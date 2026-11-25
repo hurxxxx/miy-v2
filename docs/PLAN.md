@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+miy.works에 Core·CLI 0.21.1을 반영했다. 로컬 미리보기 시작 절차, 오류 진단, Windows 프로젝트 MCP 갱신과 설치 후 로그인 안내를 개선했다. [0.21.1 반영 기록](releases/miy-works-0.21.1-2026-11-25-deployment.json)
+
 miy.works 공유 플랫폼 0.21.0을 반영했다. 로컬 미리보기는 dev 포털 로그인을 사용하며 CLI는 개발 실행과 DB 연결을 관리한다. [0.21.0 반영 기록](releases/miy-works-0.21.0-2026-11-25-deployment.json)
 
 miy.works 공유 플랫폼 0.20.1은 dev 첫 설치 전 로컬 프리뷰와 서버 빌드의 저장 공간 자동 복구를 지원한다. [0.20.1 운영 반영 기록](releases/miy-works-0.20.1-2026-11-25-deployment.json)

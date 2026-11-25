@@ -1,0 +1,87 @@
+{
+  "host": "miy.works",
+  "appliedAtUtc": "2026-11-25T23:22:44.727068+00:00",
+  "sourceCommit": "6d024125ce7291e7a7d7ba4a5400f8415e54e3c9",
+  "coreCliVersion": "0.21.1",
+  "sdkBundle": "0.15.0",
+  "cliGuidance": "1.1.1",
+  "coreSchema": 37,
+  "deployed": [
+    "Core and worker",
+    "platform host CLI",
+    "public CLI packages and DB tunnel images",
+    "online installers and public agent instructions"
+  ],
+  "ci": {
+    "package": "https://github.com/hurxxxx/miy-v2/actions/runs/45718731696",
+    "native": "https://github.com/hurxxxx/miy-v2/actions/runs/45718732098",
+    "web": "https://github.com/hurxxxx/miy-v2/actions/runs/45718732170"
+  },
+  "windowsLockRegression": {
+    "run": "https://github.com/hurxxxx/miy-v2/actions/runs/45719512830",
+    "sourceCommit": "3a79e03d88c73e9d2011df8b3546121a379cadf3",
+    "delta": "Test extension exercising an old MCP instance that locks the managed executable",
+    "status": "PASS"
+  },
+  "validation": {
+    "cargoTest": {
+      "clientPassed": 148,
+      "serverPassed": 266,
+      "serverIgnored": 7
+    },
+    "scripts/check-development-database.py": "PASS in disposable PostgreSQL with two Chromium profiles, signed app calls, permission revocation and logout",
+    "scripts/check-cli-output.py": "PASS (17 checks)",
+    "scripts/check-cli-guidance.mjs": "PASS with published 0.21.1 client and a 0.21.0 project; project setup, SDK pin and MCP instructions",
+    "scripts/test-online-cli-install.py": "PASS",
+    "temporaryPreview": {
+      "status": "PASS",
+      "runtime": "docker",
+      "database": "isolated local PostgreSQL",
+      "unauthenticatedContext": 401,
+      "browserRedirect": "dev portal common login",
+      "businessSource": "temporary scaffold"
+    },
+    "initialWebCheck": "FAIL on an installer fixture that rejected the new read-only auth status check. Fixture updated to distinguish status from login, then release CI passed."
+  },
+  "public": {
+    "scripts/check-cli-downloads.py": {
+      "status": "PASS",
+      "targets": 5,
+      "dbTunnelImages": 2,
+      "verifiedBytes": 258530804
+    },
+    "healthAndAgentGuide": [
+      "https://portal.miy.works",
+      "https://dev.miy.works",
+      "https://console.miy.works"
+    ],
+    "linuxInstall": [
+      "Existing signed-in context received project setup instructions",
+      "Fresh context received login instructions",
+      "Installed executable matched CI package"
+    ],
+    "installedProjectMcp": [
+      "get_cli_help for app dev exposed preview checks and browser profiles",
+      "get_contract reported platformBundleVersion 0.15.0"
+    ],
+    "installationSnapshotPreserved": true,
+    "mfgPlmDevelopmentDatabase": {
+      "status": "ready",
+      "heartbeatAfterCoreRestartUtc": "2026-11-25T23:24:43Z"
+    }
+  },
+  "notRun": [
+    "Interactive preview, domain workflows and startup timing on the PLM developer’s Windows workstation",
+    "Reproduction of the reported browser clipboard event"
+  ],
+  "recovery": {
+    "previousDeployment": "miy-works-0.21.0-2026-11-25-deployment.json",
+    "currentCoreCompressed": "/srv/miy-prod/evidence/cli-feedback-0211/miy-server-candidate.zst",
+    "currentCliArchive": "/srv/miy-prod/cli-downloads/6d024125ce7291e7a7d7ba4a5400f8415e54e3c9/miy-0.21.1-x86_64-unknown-linux-gnu.tar.gz",
+    "activeFileSha256": {
+      "server": "179a7f6f19770f33dfaad8776577a17c1b70f90e71d6afafdd3e45028c13df8f",
+      "cli": "4c104e86d51afa8be6eba64128fdc3e1ca8322deed23e65a052433c7699a1bb7",
+      "catalog": "86b00594a40559711c12f13be050505afe3e80d473cb057c1e5628fa626176ec"
+    }
+  }
+}

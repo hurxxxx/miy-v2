@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "origin": "https://portal.miy.works",
-  "version": "0.20.1",
+  "version": "0.21.1",
   "bundleVersion": "0.15.0",
-  "sourceCommit": "1cc081c1de6d85c533d9087891a6cb3b62e2f418",
-  "cliReleaseRun": 45559795155,
-  "record": "miy-works-0.20.1-2026-11-25-deployment.json",
+  "sourceCommit": "6d024125ce7291e7a7d7ba4a5400f8415e54e3c9",
+  "cliReleaseRun": 45718731696,
+  "record": "miy-works-0.21.1-2026-11-25-deployment.json",
   "otherHosts": {
     "https://portal.dwdcc.kr": {
       "version": "0.13.0",

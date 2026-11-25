@@ -59,7 +59,7 @@ miy completion powershell
 전역 CLI 설치, 프로젝트에 복사된 CLI, 실행 중인 MCP는 각각 갱신해야 한다. CLI 0.12.1부터 `miy describe --topic updates`와 프로젝트 MCP의 `get_cli_help({"topic":"updates"})`로 로그인·네트워크 없이 이 절차를 읽을 수 있다. 원격 HTTP MCP에는 `get_cli_update_guide`가 있으며 해당 HTTP 연결의 인증은 필요하다.
 
 1. `miy context show`의 업무 포털 origin을 확인하고 그 서버의 `/cli/install`을 연다. 도메인 또는 IP·포트를 그대로 사용한다. 설정을 읽지 못하면 관리자에게 공개 포털 주소를 확인한다.
-2. 로컬 미리보기와 CLI를 사용하는 Codex·Claude Code를 종료한다. 특히 Windows는 실행 중인 파일을 교체할 수 없다. 같은 OS 사용자의 일반 터미널에서 **기존 설치 명령을 다시 실행**한다. 기존 context·자격증명은 보존된다. 사용자 지정 설치 경로를 사용했다면 같은 경로를 지정한다.
+2. 로컬 미리보기를 종료한다. Windows에서 0.21.0 이하 프로젝트를 처음 갱신할 때는 기존 프로젝트 CLI를 실행 중인 MCP도 닫는다. 0.21.1로 구성된 Windows 프로젝트의 MCP는 버전별 실행 파일을 사용하므로 에이전트 세션에서 전역 `miy app setup`을 실행한 뒤 MCP를 다시 연결할 수 있다. 같은 OS 사용자의 일반 터미널에서 **기존 설치 명령을 다시 실행**한다. 기존 context·자격증명은 보존된다. 사용자 지정 설치 경로를 사용했다면 같은 경로를 지정한다.
 
 ```sh
 # https://PLATFORM을 선택한 서버 origin으로 바꾼다.
@@ -216,7 +216,9 @@ Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Ad
 | `app dev --runtime docker` | 위 개발 도구와 Linux 컨테이너용 Docker | 로컬 컨테이너, 기본은 서버 dev DB. 별도 DB는 `--database local`을 명시 |
 | `app build` | CLI·Git·서버 로그인, 서버의 `app.builds.v1` | 서버 Docker에서 검사·빌드. PC의 Docker·Rust·Node·SSH 불필요 |
 
-Core·CLI 0.21.0에서는 등록 승인 후 개발자가 `miy app dev`로 로컬 서버와 dev DB 연결을 엽니다. 미리보기 주소를 열면 해당 브라우저의 dev 포털 로그인으로 앱에 들어갑니다. 기존 로그인은 그대로 사용합니다. 첫 dev 설치 전에는 브라우저 사용자에게 개발 권한이 필요하고, 설치 후에는 dev 앱 사용 정책을 적용합니다. 디렉터리와 파일은 해당 dev 릴리스의 승인도 확인합니다. 두 사용자의 결재는 같은 로컬 주소를 서로 다른 브라우저 프로필에서 열어 검증합니다. 기존 프로젝트는 최신 전역 CLI로 `miy app setup`을 실행하고 미리보기를 다시 시작합니다.
+Core·CLI 0.21.x에서는 등록 승인 후 개발자가 `miy app dev`로 로컬 서버와 dev DB 연결을 엽니다. 미리보기 주소를 열면 해당 브라우저의 dev 포털 로그인으로 앱에 들어갑니다. 기존 로그인은 그대로 사용합니다. 첫 dev 설치 전에는 브라우저 사용자에게 개발 권한이 필요하고, 설치 후에는 dev 앱 사용 정책을 적용합니다. 디렉터리와 파일은 해당 dev 릴리스의 승인도 확인합니다. 두 사용자의 결재는 같은 로컬 주소를 서로 다른 브라우저 프로필에서 열어 검증합니다. 기존 프로젝트는 최신 전역 CLI로 `miy app setup`을 실행하고 미리보기를 다시 시작합니다.
+
+CLI 0.21.1의 로컬 미리보기는 프로젝트·SDK·지침·컴포넌트·마이그레이션을 검사하고 잠금 파일에 맞춰 의존성, 미리보기 UI, 백엔드를 준비한다. Docker와 Node 프로필은 실행에 필요한 앱 빌드도 수행한다. 전체 Rust 테스트, 타입 검사와 OpenAPI 대조는 게시 전에 `miy app check`로 실행한다. `app check --harness-only`가 `guidance.setupRequired: true`를 돌려주면 전역 `miy app setup`으로 지침을 갱신한다. 미리보기 주소는 실행 터미널과 프로젝트의 `.miy/preview.json`의 `url`에서 확인한다.
 
 서버는 **자신이 빌드한 이미지만 실행한다.** 로컬에서 배포용 이미지를 만들거나 이미지를 올리는 경로는 없다(CLI 0.11.0부터). 로컬 테스트는 `app dev`로 하고, 서버에 올릴 것은 커밋한 소스를 `app build`로 서버에서 빌드한다. 로컬 preview(native·Docker)의 결과물은 배포할 수 없다.
 
