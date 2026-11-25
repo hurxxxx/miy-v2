@@ -1,0 +1,70 @@
+{
+  "host": "miy.works",
+  "appliedAtUtc": "2026-11-25T08:03:30.810541+00:00",
+  "sourceCommit": "f29c7f8b5566cc5696f0af8e3384e5425e8142d0",
+  "coreCliVersion": "0.21.0",
+  "coreSchema": 37,
+  "sdkBundle": "0.15.0",
+  "cliGuidance": "1.1.0",
+  "backup": {
+    "databases": 20,
+    "restoredTables": 59,
+    "mismatchedTables": [],
+    "migrationBefore": 36,
+    "migrationAfter": 37
+  },
+  "ci": {
+    "packages": "https://github.com/hurxxxx/miy-v2/actions/runs/45571377798",
+    "native": "https://github.com/hurxxxx/miy-v2/actions/runs/45571378268",
+    "web": "https://github.com/hurxxxx/miy-v2/actions/runs/45571378258"
+  },
+  "local": {
+    "serverUnitPassed": 264,
+    "serverIgnored": 7,
+    "clientUnitPassed": 146,
+    "isolatedDevelopmentDatabase": "PASS",
+    "chromiumProfiles": [
+      "develop user",
+      "user with dev use"
+    ],
+    "checked": [
+      "browser sign-in before first installation",
+      "single use code and PKCE",
+      "wrong app and preview instance",
+      "expired preview grant",
+      "caller identity in signed app request and backend directory",
+      "release directory approval",
+      "revocation of app use and portal logout",
+      "old project app setup with same SDK"
+    ]
+  },
+  "public": {
+    "portalOrigins": [
+      "https://dev.miy.works",
+      "https://portal.miy.works",
+      "https://console.miy.works"
+    ],
+    "cliTargets": 5,
+    "helpers": 2,
+    "downloadBytesVerified": 258827305,
+    "applicationsPreserved": true,
+    "dockerLocalPreview": {
+      "status": "PASS",
+      "freshOidc": true,
+      "existingDevSession": true,
+      "portalLogout": true
+    },
+    "legacyCli": {
+      "version": "0.20.1",
+      "status": 410,
+      "code": "preview_cli_upgrade_required",
+      "gatewayStarted": false
+    },
+    "smoke": "Temporary local scaffold using the mfg-plm registration, local Docker database, real dev portal OIDC, signed app ping, existing-session return and logout"
+  },
+  "notRun": [
+    "Interactive Windows workstation with a real dev portal login",
+    "Two distinct real IdP accounts on the shared installation in the same preview. Two distinct accounts were exercised in isolated Chromium profiles."
+  ],
+  "beforeFiles": "/srv/miy-prod/evidence/preview-browser-0210/before-galyolea"
+}

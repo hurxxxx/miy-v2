@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+miy.works 공유 플랫폼 0.21.0을 반영했다. 로컬 미리보기는 dev 포털 로그인을 사용하며 CLI는 개발 실행과 DB 연결을 관리한다. [0.21.0 반영 기록](releases/miy-works-0.21.0-2026-11-25-deployment.json)
+
 miy.works 공유 플랫폼 0.20.1은 dev 첫 설치 전 로컬 프리뷰와 서버 빌드의 저장 공간 자동 복구를 지원한다. [0.20.1 운영 반영 기록](releases/miy-works-0.20.1-2026-11-25-deployment.json)
 
 miy.works 공유 플랫폼 0.20.0에 앱 탭 유지(계정당 프레임 10개), 관리자 승인 회원가입, CLI·Codex·Claude Code 통합 설치를 반영했다. 문서·화이트보드 0.3.0과 메신저 0.2.0은 앱 dev에서 확인했다. [반영과 검증 기록](releases/miy-works-0.20.0-2026-11-24-deployment.json)

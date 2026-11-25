@@ -126,7 +126,7 @@ CLI 근거는 `cli_auth.rs`의 start/approve/exchange, `auth_sessions.rs`의 app
 **dev 포털 상태:** 2026-11-09 사용자 요청으로 운영에 반영했다([배포 기록](releases/dev-portal-2026-11-09-deployment.json)). 당시 주소는 별도 호스트명 `https://v2-dev.dwdcc.kr`이었으며, 2026-11-17에는 `https://dev2.dwdcc.kr`로 변경했다. 업무 포털 `https://portal.dwdcc.kr`은 prod 앱만 실행한다. 실제 주소·인증 설정은 [운영 안내](SERVER-OPERATIONS.md)를 따른다. 당시 게시 UI `3760ef0`의 `devPortalOrigin`이 없는 구 서버용 fallback은 과거 구현 사실이며 현재의 호환 유지 요구가 아니다.
 
 - **집행:** Core는 dev 포털용 listener를 따로 열고(`devPortalOrigin`·`devPortalBind`, `MIY_DEV_PORTAL_ORIGIN`·`MIY_DEV_PORTAL_BIND_ADDR`) 세션 용도 `dev_portal`을 저장한다(migration `0021_dev_portal.sql`, 제약 확장만). 정책 한 곳(`policy.rs` `decide`)에서 포털 세션은 prod Use만, dev 포털 세션은 dev Use만 허용한다. 앱 API·UI 자산·directory·연결·목록·`canOpen`이 모두 이 판정을 따른다. 관리자도 prod 포털에서 dev 앱을 열 수 없다.
-- **dev 포털이 제공하지 않는 것:** 관리 API, CLI·MCP bearer, CLI 승인, `/identity`, OAuth 메타데이터. CLI·MCP·로컬 preview는 기존 포털 주소를 계속 쓴다.
+- **dev 포털이 제공하지 않는 것:** 관리 API, CLI·MCP bearer, CLI 승인, `/identity`, OAuth 메타데이터. CLI·MCP와 로컬 게이트웨이의 서버 요청은 업무 포털 주소를 쓴다. 로컬 미리보기의 브라우저는 dev 포털에서 로그인한 후 loopback으로 돌아간다. 게이트웨이는 앱과 실행 인스턴스에 한정된 증표로 로그인 세션 및 dev 사용 권한을 확인한다.
 - **UI:** 업무 포털과 dev 포털의 헤더는 현재 환경을 표시한다. 포털이 다른 환경의 앱 링크(게시 CLI가 출력하는 `/environments/dev/...`와 구 `/apps/...` 포함)를 받으면 로그인 확인이나 앱 import 전에 해당 포털로 같은 탭 이동한다. 콘솔에서는 환경별 설치를 관리하며 "포털에서 앱 열기"는 해당 환경의 포털을 새 탭으로 연다.
 - **포트 구분의 한계:** 포트 분리에서는 쿠키 심기(login CSRF)와 쿠키 대량 주입을 막지 못한다. 별도 호스트명을 권장하되 같은 상위 도메인의 `Domain=` 쿠키 영향은 남는다. 포트 환경용 우회 코드는 두지 않는다([배치 프로필](#배치-프로필-도메인권장과-포트-분리지원)).
 
