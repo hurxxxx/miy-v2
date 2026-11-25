@@ -1,0 +1,13 @@
+[Unit]
+Description=Reclaim MIY build and project caches
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1
+ExecStart=/usr/local/libexec/miy-prod-build-cache
+ExecStart=/usr/sbin/runuser -u miy -- /usr/local/libexec/miy-prod-project-cache
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

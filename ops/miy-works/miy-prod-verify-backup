@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1
+exec 8>/run/lock/miy-prod-full-backup.lock
+flock -n 8 || { echo "Full backup or verification already running." >&2; exit 1; }
+backup=$1
+test -f "$backup/SHA256SUMS"
+(cd "$backup" && sha256sum --check --status SHA256SUMS)
+if [[ -f "$backup/state.tar.zst" ]]; then tar -tf "$backup/state.tar.zst" > /dev/null; fi
+restore="miy-prod-restore-$(date -u +%Y%m%dT%H%M%SZ)"
+if docker volume inspect "$restore" >/dev/null 2>&1 || docker container inspect "$restore" >/dev/null 2>&1; then exit 1; fi
+docker volume create "$restore" > /dev/null
+restore_path=$(docker volume inspect --format '{{.Mountpoint}}' "$restore")
+tar --numeric-owner -C "$restore_path" -xpf "$backup/postgres.tar"
+image=$(cat "$backup/postgres-image.txt")
+docker run -d --name "$restore" --network none --memory 1g --cpus 1 \
+  -v "$restore:/var/lib/postgresql" "$image" > /dev/null
+ready=false
+for attempt in $(seq 1 60); do
+  if docker exec "$restore" pg_isready -U postgres > /dev/null 2>&1; then ready=true; break; fi
+  sleep 1
+done
+test "$ready" = true
+docker exec "$restore" psql -U postgres -d miy_core -At -c "SELECT 'users',count(*) FROM users UNION ALL SELECT 'apps',count(*) FROM apps UNION ALL SELECT 'installations',count(*) FROM installations UNION ALL SELECT 'releases',count(*) FROM releases UNION ALL SELECT 'migrations',count(*) FROM _sqlx_migrations WHERE success ORDER BY 1;" > "$backup/restored-core-counts.txt"
+docker exec "$restore" psql -U postgres -d miy_identity -At -c 'SELECT count(*) FROM user_entity;' > "$backup/restored-identity-count.txt"
+cmp "$backup/core-counts.txt" "$backup/restored-core-counts.txt"
+cmp "$backup/identity-count.txt" "$backup/restored-identity-count.txt"
+docker exec "$restore" psql -U postgres -d postgres -At -c 'SELECT datname FROM pg_database ORDER BY datname;' > "$backup/restored-databases.txt"
+docker stop "$restore" > /dev/null
+docker rm "$restore" > /dev/null
+docker volume rm "$restore" > /dev/null
+/usr/local/libexec/miy-prod-backup-retention full "$backup"
+printf 'PASS isolated PostgreSQL restore; schema, users, apps, installations, releases, and identity counts match.\n'

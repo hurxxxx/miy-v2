@@ -1,0 +1,12 @@
+[Unit]
+Description=MIY scheduled daily backup and restore verification
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+Environment=MIY_BACKUP_CLASS=daily MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1
+ExecStart=/usr/local/sbin/miy-prod-online-backup
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min

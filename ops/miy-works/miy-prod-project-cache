@@ -1,0 +1,110 @@
+#!/usr/bin/python3
+"""Reclaim local build and setup scratch from the host's first-party app checkouts."""
+import fcntl
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from contextlib import ExitStack
+from pathlib import Path
+
+APPS = Path("/projects/miy-v2/dev/apps")
+CARGO_CACHES = ("deps", ".fingerprint", "build", "incremental")
+ID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+
+
+def lock(stack, path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    stack.callback(os.close, fd)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def scratch(app, locks, launchers):
+    meta = app / ".miy"
+    root = meta / "file-transactions"
+    if not root.is_dir() or root.resolve() != root:
+        return 0
+    try:
+        lock(locks, meta / "cli-setup.lock")
+    except (FileNotFoundError, BlockingIOError):
+        return 0
+    if os.path.lexists(meta / "file-transaction.json"):
+        return 0
+    removed = 0
+    root_hash = hashlib.sha256(os.fsencode(app)).hexdigest()
+    for tx in root.iterdir():
+        manifest = tx / "backup/manifest.json"
+        if (not ID.fullmatch(tx.name) or not manifest.is_file()
+                or manifest.resolve() != manifest):
+            continue
+        try:
+            data = json.loads(manifest.read_bytes())
+        except (ValueError, OSError):
+            continue
+        if (not isinstance(data, dict) or data.get("version") != 1
+                or data.get("root_hash") != root_hash or data.get("id") != tx.name
+                or data.get("phase") != "committed"):
+            continue
+        for name in ("stage", "work"):
+            temporary = tx / name
+            if temporary.is_dir() and temporary.resolve() == temporary:
+                shutil.rmtree(temporary)
+                removed += 1
+        for i, entry in enumerate(data["entries"]):
+            saved = manifest.parent / str(i)
+            if (entry["path"] == ".miy-tools/miy" and entry["before"]
+                    and saved.is_file() and not saved.is_symlink()):
+                launchers.setdefault(entry["before"], []).append(saved)
+    return removed
+
+
+def share_identical_launchers(groups):
+    # Only archived copies from completed transactions. Compare bytes, owner,
+    # permissions and xattrs; live tools, user config and DB backups are separate.
+    for files in groups.values():
+        if len({(p.stat().st_dev, p.stat().st_ino) for p in files}) > 1:
+            subprocess.run(["hardlink", "--quiet", "--ignore-time", "--respect-xattrs",
+                            "--method", "memcmp", "--maximize", "--", *files], check=True)
+
+
+def cargo(app, profile, cutoff):
+    dirs = [profile / name for name in CARGO_CACHES if (profile / name).is_dir()]
+    if not dirs or profile.resolve() != profile or any(d.is_symlink() for d in dirs):
+        return 0
+    with ExitStack() as stack:
+        try:
+            for name in (".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"):
+                lock(stack, profile / name)
+        except (FileNotFoundError, BlockingIOError):
+            return 0
+        if max(p.stat().st_mtime for p in [profile, *dirs]) > cutoff:
+            return 0
+        paths = [str(d.relative_to(app)) for d in dirs]
+        if subprocess.check_output(["git", "ls-files", "--", *paths], cwd=app):
+            return 0
+        if subprocess.run(["git", "check-ignore", "-q", "--", paths[0]], cwd=app).returncode:
+            return 0
+        for d in dirs:
+            shutil.rmtree(d)
+        return len(dirs)
+
+
+if __name__ == "__main__":
+    if os.getuid() == 0:
+        raise SystemExit("Run project cache maintenance as miy.")
+    cutoff = time.time() - 86400
+    stages = caches = 0
+    launchers = {}
+    with ExitStack() as locks:
+        for name in ("board", "docs", "drive", "messenger", "planner", "pms", "whiteboard"):
+            app = APPS / name
+            if not app.is_dir() or app.resolve() != app:
+                continue
+            stages += scratch(app, locks, launchers)
+            for out in (app / "target", app / "target" / f"openapi-{name}"):
+                caches += cargo(app, out / "debug", cutoff)
+        share_identical_launchers(launchers)
+    print(f"Removed {stages} completed staging directories and {caches} Cargo cache directories.")

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+docker_root=$(docker info --format '{{.DockerRootDir}}')
+available=$(df -B1 --output=avail "$docker_root" | tail -1)
+args=(--builder default --force --all)
+if (( available >= 30 * 1024 * 1024 * 1024 )); then
+  args+=(--filter until=6h)
+fi
+# BuildKit retains in-use records. Image tags and volumes are managed separately.
+docker buildx prune "${args[@]}" | tail -1

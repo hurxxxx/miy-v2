@@ -18,7 +18,7 @@
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
 | 사용자 CLI | `/home/miy/.local/bin/miy` 0.21.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users`의 **회원가입 신청**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 기존 초대·비밀번호 재설정도 같은 화면에서 제공한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
-| 백업 | 매일 03:30 KST 무중단 `miy-prod-online-backup`(14일 보관), 변경 전 중지 백업 `miy-prod-backup` |
+| 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |
 | Core 내부 포트 | 업무 18080, 콘솔 18081, 앱 개발 18082, 프레임 18083; 모두 loopback |
 | Compose | `miy-prod-compose` wrapper; 프로젝트 `miy-prod`, 볼륨 `miy-prod_pgdata`, 네트워크 `miy-prod-app-runtime` |
@@ -61,13 +61,17 @@ miy --context portal auth login
 
 첫 플랫폼 관리자는 `admin`이다. 초기 비밀번호는 비공개 `/srv/miy-prod/credentials.json`의 `admin` 항목, 내부 Keycloak 관리 비밀번호는 `identity_admin` 항목에만 보관한다. 값을 문서·대화·Git에 복사하지 않는다. 계정 관리 절차는 SETUP.md §8을 따르되 상태 경로와 내부 주소는 이 설치 값을 사용한다.
 
-**매일 무중단 백업.** systemd timer `miy-prod-online-backup.timer`가 매일 18:30 UTC(03:30 KST)에 root로 `/usr/local/sbin/miy-prod-online-backup`을 실행한다. 서비스를 멈추지 않고 Core DB(한 시점의 dump와 표별 행 수), 로그인 서버 DB, 모든 앱 DB, 역할, 비공개 상태(설정·키·서버 바이너리·프레임 런타임·저장된 앱 파일)를 `/srv/miy-backups/online/<UTC시각>`(root 전용)에 만들고, Core dump는 매번 일회용 PostgreSQL에 복원해 행 수를 대조한다. 복원 확인이 실패하면 unit이 실패 상태가 된다(`systemctl status miy-prod-online-backup`, `journalctl -u miy-prod-online-backup`). 14일이 지난 자기 디렉터리만 지운다(`MIY_BACKUP_KEEP_DAYS`). 컨테이너 이미지와 게시 CLI 패키지는 포함하지 않으며 아래 중지 백업이 담당한다. **같은 호스트의 사본이므로 디스크·서버 장애에는 대비하지 못한다.** 외부 보관은 대상과 암호화 방식을 정한 뒤 추가한다.
+**무중단 백업.** `miy-prod-online-backup.timer`가 매일 18:30 UTC(03:30 KST, 최대 10분 지연)에 `miy-prod-online-backup-daily.service`를 실행한다. 변경 전 복구점은 `systemctl start miy-prod-online-backup.service` 또는 root의 `/usr/local/sbin/miy-prod-online-backup`으로 만든다. 두 종류는 같은 잠금을 사용하고 각각 최신 성공본 1개를 보관한다. 일일 백업을 실행해도 변경 전 복구점은 유지된다. 정책 전환 전에 만든 세대에는 종전의 14일 만료 기준을 적용한다. 백업에는 Core·로그인·앱 DB, 역할, 비공개 설정·키·서버 바이너리·프레임 런타임·앱 파일이 들어간다. Core DB를 격리 PostgreSQL에 복원해 테이블별 행 수를 확인한다. 새 세대를 게시한 뒤 남길 백업의 체크섬과 복원 결과를 확인하고 이전 세대를 정리한다. 운영자가 특정 시점을 고정하려면 해당 세대 디렉터리에 root 전용 `.keep` 파일을 둔다. 새 비공개 상태 아카이브는 `state.tar.zst`이며 `tar -tf state.tar.zst`로 확인한다. 기존 백업의 파일명은 `state.tar`다. 백업 경로는 `/srv/miy-backups/online/<UTC시각>`이며 root만 접근한다. 타이머 결과는 `journalctl -u miy-prod-online-backup-daily.service`로 확인한다. 같은 호스트의 복구점이므로 장비 장애 대비에는 외부 사본이 필요하다.
 
-`miy-prod-backup`의 복구 대기는 `server.json`의 현재 콘솔 주소를 읽는다. 백업은 앱을 CLI로 중지하고 개발 세션·작업·파일 업로드를 정리한 뒤 root에서 `miy-prod-backup`으로 만든다. 이 도구는 실행 중 앱/작업이 있으면 거부하고, Nginx·Core·worker·DB/IdP를 잠시 중지해 DB 볼륨·상태·정적 웹·이미지·소스·서비스 설정·TLS를 `/srv/miy-backups/prod-<UTC시각>`에 보관한 뒤 다시 기동한다. 다른 운영자와 사용자의 변경도 먼저 중지한다.
+**빌드 캐시.** `miy-prod-storage-retention.timer`가 매시간 기본 Docker 빌더에서 6시간 동안 사용하지 않은 캐시를 정리한다. 여유 공간이 30GiB 미만이면 사용 가능한 모든 미사용 빌드 캐시가 대상이다. 같은 작업이 `miy` 계정으로 공식 앱 7개 작업본의 완료된 설치 임시 파일과 24시간 지난 Cargo 디버그 의존성 캐시를 정리한다. CLI 설치 잠금·복구 저널과 Cargo 빌드 잠금을 확인한다. 완료된 설치의 백업에 들어 있는 CLI 바이너리끼리는 실제 바이트·소유자·모드·확장 속성이 같을 때 하드링크로 공간을 공유한다. 영수증과 원본 설정 파일은 각 경로에 보관한다. 즉시 실행은 `systemctl start miy-prod-storage-retention.service`, 결과 확인은 `journalctl -u miy-prod-storage-retention.service`를 사용한다. 호스트에서 사용하는 스크립트와 unit 원본은 [miy.works 운영 파일](../ops/miy-works/)에 있다.
+
+릴리스 검증용 빌드 디렉터리와 패키지 추출본은 임시 경로에 두고 검증이 끝나면 지운다. 배포 기록에는 버전·커밋·해시·검증 결과와 복구에 필요한 파일을 남긴다. 이미 게시한 불변 CLI 패키지는 커밋별 다운로드 경로를 기록해 다시 복사하는 공간을 줄인다.
+
+`miy-prod-backup`의 복구 대기는 `server.json`의 현재 콘솔 주소를 읽는다. 백업은 앱을 CLI로 중지하고 개발 세션·작업·파일 업로드를 정리한 뒤 root에서 `miy-prod-backup`으로 만든다. 이 도구는 실행 중 앱/작업이 있으면 거부하고, Nginx·Core·worker·DB/IdP를 잠시 중지해 DB 볼륨·상태·정적 웹·이미지·소스·서비스 설정·TLS를 `/srv/miy-backups/prod-<UTC시각>`에 보관한 뒤 서비스를 다시 기동하고 격리 복원 검사를 자동 실행한다. 다른 운영자와 사용자의 변경도 먼저 중지한다.
 
 중지 백업의 재개는 `--no-recreate`로 기존 DB 컨테이너를 그대로 다시 시작한다. DB 컨테이너가 재생성되면 설치별 네트워크(`miy-runtime-<설치 ID>`) 연결이 사라져 앱이 DB 이름을 찾지 못한다(2026-11-20 관찰). worker가 5초마다 실행 대상 앱의 네트워크에 DB를 다시 연결하고(`database_network_reattached` 로그), 앱 시작·재시작도 시작 전에 연결을 확인한다. 실행 중인 앱은 재시작 없이 다시 DB에 닿는다.
 
-`miy-prod-verify-backup /srv/miy-backups/prod-<UTC시각>`은 해시를 확인하고 새 임시 볼륨·네트워크 없는 컨테이너에서 DB 사본을 열어 주요 개수를 비교한다. 성공 시 자신이 만든 임시 자원만 지우고, 실패 시 조사용으로 보존한다. 이 검사와 같은 호스트의 백업만으로 별도 호스트 전체 복원·장비 장애 대비를 완료했다고 보지 않는다. 백업에는 비밀이 포함되므로 외부 보관은 암호화해서 수행한다.
+`miy-prod-verify-backup /srv/miy-backups/prod-<UTC시각>`은 해시를 확인하고 새 임시 볼륨·네트워크 없는 컨테이너에서 DB 사본을 열어 주요 개수를 비교한다. 성공하면 임시 DB 자원을 정리하고 검증된 최신 전체 백업 1개를 유지한다. 이 회전에 편입된 전체 백업만 대상이며, 정책 도입 전 주소 이전 복구본과 폐기 앱 복구 자료는 별도 보관한다. 실패 시 이전 검증본과 조사용 임시 자원을 보존한다. 이 검사와 같은 호스트의 백업만으로 별도 호스트 전체 복원·장비 장애 대비를 완료했다고 보지 않는다. 백업에는 비밀이 포함되므로 외부 보관은 암호화해서 수행한다.
 
 TLS는 DNS TXT 수동 검증으로 발급했다. **DNS API 연동이 없으므로 자동 갱신되지 않는다.** 만료 전에 root로 아래 명령을 실행하고 표시된 새 TXT 값을 Spaceship에 등록한다. 기존 TXT 값을 재사용하지 않는다. DNS-01 갱신을 자동화하려면 별도 DNS API 인증 구성이 필요하다. 성공한 갱신 후 deploy hook이 `nginx -t`와 reload를 실행한다.
 

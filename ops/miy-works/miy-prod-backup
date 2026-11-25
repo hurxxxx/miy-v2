@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+export MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1
+exec 8>/run/lock/miy-prod-full-backup.lock
+flock -n 8 || { echo "Full backup or verification already running." >&2; exit 1; }
+test "$(id -u)" -eq 0
+systemctl is-active --quiet nginx miy-prod-serve miy-prod-worker
+cd /projects/miy-v2/prod
+active=$(miy-prod-compose exec -T postgres psql -U postgres -d miy_core -At -v ON_ERROR_STOP=1 -c "SELECT
+ (SELECT count(*) FROM installations WHERE desired_state='running') +
+ (SELECT count(*) FROM runtime_jobs WHERE status IN ('queued','running')) +
+ (SELECT count(*) FROM app_builds WHERE status IN ('receiving','queued','running')) +
+ (SELECT count(*) FROM jobs WHERE status IN ('queued','running')) +
+ (SELECT count(*) FROM app_dev_sessions WHERE status IN ('queued','preparing','ready')) +
+ (SELECT count(*) FROM image_uploads WHERE status IN ('receiving','pending','loading')) +
+ (SELECT count(*) FROM app_files WHERE status IN ('pending','uploading','cancelling'));")
+if [ "$active" != 0 ]; then
+  printf 'Stop running apps and settle outstanding jobs/files before backing up; no services changed.\n' >&2
+  exit 1
+fi
+backup="/srv/miy-backups/prod-$(date -u +%Y%m%dT%H%M%SZ)"
+install -d -m 0700 /srv/miy-backups "$backup"
+pg_image=$(docker inspect --format '{{.Image}}' miy-prod-postgres-1)
+kc_image=$(docker inspect --format '{{.Image}}' miy-prod-keycloak-1)
+volume=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}' miy-prod-postgres-1)
+test "$volume" = miy-prod_pgdata
+volume_path=$(docker volume inspect --format '{{.Mountpoint}}' "$volume")
+printf '%s\n' "$pg_image" > "$backup/postgres-image.txt"
+git rev-parse HEAD > "$backup/source-commit.txt"
+git bundle create "$backup/source.bundle" HEAD
+git diff --binary > "$backup/local-changes.patch"
+docker exec miy-prod-postgres-1 psql -U postgres -d miy_core -At -c "SELECT 'users',count(*) FROM users UNION ALL SELECT 'apps',count(*) FROM apps UNION ALL SELECT 'installations',count(*) FROM installations UNION ALL SELECT 'releases',count(*) FROM releases UNION ALL SELECT 'migrations',count(*) FROM _sqlx_migrations WHERE success ORDER BY 1;" > "$backup/core-counts.txt"
+docker exec miy-prod-postgres-1 psql -U postgres -d miy_identity -At -c 'SELECT count(*) FROM user_entity;' > "$backup/identity-count.txt"
+identity_discovery=$(python3 -c 'import json; print(json.load(open("/srv/miy-prod/server.json"))["consoleOrigin"] + "/identity/realms/miy/.well-known/openid-configuration")')
+resume() {
+  # Start the same containers again. Recreating the database container would drop
+  # its attachment to every app's own network (apps then cannot resolve it).
+  miy-prod-compose up -d --no-recreate --wait --wait-timeout 120 postgres keycloak > "$backup/resume.log" 2>&1
+  systemctl start nginx
+  for attempt in $(seq 1 120); do
+    if curl -fsS --max-time 3 "$identity_discovery" > /dev/null 2>&1; then
+      systemctl start miy-prod-serve miy-prod-worker
+      return
+    fi
+    sleep 1
+  done
+  return 1
+}
+trap 'status=$?; resume || true; exit "$status"' EXIT
+systemctl stop nginx miy-prod-worker miy-prod-serve
+miy-prod-compose stop keycloak postgres > "$backup/stop.log" 2>&1
+test "$(docker inspect --format '{{.State.Running}}' miy-prod-postgres-1)" = false
+tar --numeric-owner -C "$volume_path" -cpf "$backup/postgres.tar" .
+tar --zstd --exclude=./cli-build -C /srv/miy-prod -cpf "$backup/state.tar.zst" .
+tar -C /projects/miy-v2/prod/web/platform -cpf "$backup/portal.tar" dist
+tar -C / -cpf "$backup/services.tar" \
+  etc/nginx etc/letsencrypt \
+  etc/systemd/system/miy-prod-serve.service etc/systemd/system/miy-prod-worker.service \
+  etc/systemd/system/miy-prod-serve.service.d etc/systemd/system/miy-prod-worker.service.d \
+  usr/local/bin/miy-prod-compose usr/local/sbin/miy-prod-backup \
+  usr/local/sbin/miy-prod-verify-backup usr/local/sbin/miy-prod-online-backup \
+  usr/local/libexec/miy-prod-{backup-retention,build-cache,project-cache} \
+  etc/systemd/system/miy-prod-online-backup{.service,.timer,.timer.d,-daily.service} \
+  etc/systemd/system/miy-prod-storage-retention.{service,timer} projects/miy-v2/AGENTS.md
+mapfile -t images < <(docker image ls --format '{{.Repository}}:{{.Tag}}' | awk '!/<none>/' | sort -u)
+docker image save -o "$backup/images.tar" "$pg_image" "$kc_image" "${images[@]}"
+chmod 0600 "$backup"/*
+(cd "$backup" && sha256sum *.tar *.tar.zst *.bundle *.txt local-changes.patch > SHA256SUMS)
+resume
+trap - EXIT
+# Services are online again. Verify the new generation before retiring any previous one.
+exec 8>&-
+/usr/local/sbin/miy-prod-verify-backup "$backup"
+printf 'PASS backup saved privately: %s\n' "$backup"

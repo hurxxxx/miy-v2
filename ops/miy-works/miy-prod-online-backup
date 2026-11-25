@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Daily online backup of the miy-prod databases and private state. Services keep
+# running and nothing is stopped. This protects against a bad change or a damaged
+# database on this host; it is NOT a copy on another machine. Container images and
+# published CLI packages are left to the stopped full backup (miy-prod-backup).
+#   /srv/miy-backups/online/<UTC>/  core/ (core-backup.py dump + manifest, restore-checked)
+#                                   <database>.dump, globals.sql, state.tar.zst, SHA256SUMS
+# Secrets are inside these files: the directory is root-only and nothing is printed.
+set -euo pipefail
+umask 077
+test "$(id -u)" -eq 0
+exec 9>/run/lock/miy-prod-online-backup.lock
+flock -n 9 || { echo 'Another backup is running; nothing changed.' >&2; exit 1; }
+
+DB=miy-prod-postgres-1
+SOURCE=/projects/miy-v2/prod
+STATE=/srv/miy-prod
+ROOT=/srv/miy-backups/online
+kind=${MIY_BACKUP_CLASS:-change}
+case "$kind" in daily|change) ;; *) exit 2 ;; esac
+export MIY_STATE_DIR="$STATE" MIY_DATABASE_CONTAINER="$DB"
+
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+work="$ROOT/.partial-$stamp"
+final="$ROOT/$stamp"
+install -d -m 0700 /srv/miy-backups "$ROOT"
+test ! -e "$final"
+install -d -m 0700 "$work"
+trap 'rm -rf "$work"' EXIT
+
+test "$(docker inspect --format '{{.State.Running}}' "$DB")" = true
+image=$(docker inspect --format '{{.Image}}' "$DB")
+
+# Core: one consistent snapshot with per-table counts, then restored into a
+# disposable PostgreSQL and compared. A backup that cannot be restored fails here.
+python3 "$SOURCE/scripts/core-backup.py" create --db-container "$DB" --database miy_core --out "$work/core" > "$work/core-create.json"
+python3 "$SOURCE/scripts/core-backup.py" verify "$work/core" --image "$image" > "$work/core-verify.json"
+
+# Roles, the identity database and every app database.
+docker exec "$DB" pg_dumpall -U postgres --globals-only > "$work/globals.sql"
+docker exec "$DB" psql -U postgres -X -At -c \
+  "SELECT datname FROM pg_database WHERE NOT datistemplate AND datname NOT IN ('postgres','miy_core') ORDER BY 1" > "$work/databases.txt"
+grep -Fxq miy_identity "$work/databases.txt"
+mapfile -t databases < "$work/databases.txt"
+for database in "${databases[@]}"; do
+  [[ $database =~ ^[a-z_][a-z0-9_]{0,62}$ ]]
+  docker exec "$DB" pg_dump -U postgres -Fc "$database" > "$work/$database.dump"
+  docker exec -i "$DB" pg_restore --list < "$work/$database.dump" > /dev/null
+done
+printf '%s\n' "$kind" > "$work/.retention-class"
+
+# Private settings, keys, the server binary, the frame runtime and stored app files.
+tar --zstd --exclude=./cli-build --exclude=./cli-downloads --exclude=./evidence \
+  -C "$STATE" -cpf "$work/state.tar.zst" .
+tar -tf "$work/state.tar.zst" > /dev/null
+git -C "$SOURCE" rev-parse HEAD > "$work/source-commit.txt"
+printf '%s\n' "$image" > "$work/postgres-image.txt"
+(cd "$work" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+chmod -R go-rwx "$work"
+mv "$work" "$final"
+trap - EXIT
+
+/usr/local/libexec/miy-prod-backup-retention online
+find "$ROOT" -mindepth 1 -maxdepth 1 -type d -name '.partial-*' -mmin +120 -exec rm -rf {} +
+printf 'PASS online backup saved privately: %s (%s databases, core restore verified)\n' \
+  "$final" "$(( ${#databases[@]} + 1 ))"

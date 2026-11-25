@@ -1,0 +1,8 @@
+[Unit]
+Description=Hourly MIY storage maintenance
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=2min
+[Install]
+WantedBy=timers.target

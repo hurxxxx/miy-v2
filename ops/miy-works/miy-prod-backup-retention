@@ -1,0 +1,96 @@
+#!/usr/bin/python3
+"""Rotate completed, host-owned generations. Caller holds the backup writer's lock."""
+import argparse
+import json
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+ROOT = Path("/srv/miy-backups")
+STAMP = r"[0-9]{8}T[0-9]{6}Z"
+CLASS = ".retention-class"
+
+
+def generations(parent, pattern):
+    return sorted((p for p in parent.iterdir()
+                   if re.fullmatch(pattern, p.name) and p.is_dir() and not p.is_symlink()
+                   and (p / "SHA256SUMS").is_file()), reverse=True)
+
+
+def checksums(path):
+    subprocess.run(["sha256sum", "--check", "--status", "SHA256SUMS"], cwd=path, check=True)
+
+
+def check_online(path):
+    checksums(path)
+    report = json.loads((path / "core-verify.json").read_bytes())
+    if (report["status"] != "PASS" or report["mismatchedTables"] != []
+            or not (path / "miy_identity.dump").is_file()):
+        raise RuntimeError("Missing successful restore verification")
+
+
+def rotate_online(expire_legacy):
+    copies = generations(ROOT / "online", STAMP)
+    keep = {}
+    candidates = []
+    for path in copies:
+        marker = path / CLASS
+        kind = marker.read_text().strip() if marker.is_file() else "legacy"
+        if kind not in ("daily", "change", "legacy", "legacy-change", "legacy-daily"):
+            raise ValueError("Unknown backup class")
+        group = kind.removeprefix("legacy-")
+        if group in ("daily", "change") and group not in keep:
+            keep[group] = path
+            continue
+        # Inherit the old find -mtime +14 window for pre-policy backups.
+        if kind.startswith("legacy") and not expire_legacy:
+            completed = (path / "SHA256SUMS").stat().st_mtime
+            if time.time() - completed < 15 * 86400:
+                continue
+        candidates.append(path)
+    if not keep or not candidates:
+        return 0
+    if expire_legacy and set(keep) != {"daily", "change"}:
+        raise RuntimeError("Both recovery points are required before early expiry")
+    for path in keep.values():
+        check_online(path)
+    for path in candidates:
+        if not (path / ".keep").exists():
+            shutil.rmtree(path)
+    return sum(not p.exists() for p in candidates)
+
+
+def rotate_full(verified):
+    copies = generations(ROOT, "prod-" + STAMP)
+    if verified not in copies:
+        return 0
+    # An incomplete verification must never advance full-backup retention.
+    for name in ("core-counts.txt", "identity-count.txt"):
+        expected = (verified / name).read_bytes()
+        if not expected.strip() or expected != (verified / ("restored-" + name)).read_bytes():
+            raise RuntimeError("Missing matching restore counts")
+    if not (verified / "restored-databases.txt").stat().st_size:
+        raise RuntimeError("Missing restored database inventory")
+    (verified / ".restore-verified").touch(mode=0o600)
+    marked = [p for p in copies if (p / ".restore-verified").is_file()]
+    if marked[0] != verified:
+        return 0
+    removed = 0
+    for p in marked[1:]:
+        if not (p / ".keep").exists():
+            shutil.rmtree(p)
+            removed += 1
+    return removed
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="scope", required=True)
+    sub.add_parser("online").add_argument("--expire-legacy", action="store_true")
+    sub.add_parser("full").add_argument("verified", type=Path)
+    args = parser.parse_args()
+    removed = (rotate_online(args.expire_legacy) if args.scope == "online"
+               else rotate_full(args.verified.resolve()))
+    print(f"Rotated {removed} {args.scope} backup generations.")
