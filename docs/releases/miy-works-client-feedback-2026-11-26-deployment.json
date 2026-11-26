@@ -1,0 +1,163 @@
+{
+  "host": "miy.works",
+  "status": "PASS",
+  "platformDeployedAtUtc": "2026-11-26T10:38:01.904467+00:00",
+  "verifiedAtUtc": "2026-11-26T10:38:27.890248+00:00",
+  "platform": {
+    "coreVersion": "0.23.0",
+    "cliVersion": "0.23.0",
+    "sdkBundle": "0.17.0",
+    "rustSdk": "0.7.0",
+    "developerGuidance": "1.2.0",
+    "coreSchema": 40,
+    "sourceCommit": "04c4ce55654fb12d131f23e40ba8891ff62c169f",
+    "deploymentHashes": {
+      "server": "f0fb97157077dcc5f76986144394ca09b0605c0bf05b95db246e144b7c9d0e5d",
+      "web": "9a1f8246d45f59461a0e63a08733a5bc44d3c6323c590d7a3e9e8804cd24ca54",
+      "cli": "7e1666283e925118f0f49bdfa88ed654ffcd0d51f3a278dbce24e5cebcadb3a6",
+      "index": "e804c47838448369ad2022d24974c1c5b07601cf34855cd5982b86e12701189c"
+    },
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker"
+    ],
+    "existingReportPayloadsPreserved": true,
+    "installationSnapshotPreserved": true
+  },
+  "distribution": {
+    "channel": "miy.works installer",
+    "publicBuildBranch": "release/client-feedback-0.23.0",
+    "formalGitHubRelease": false,
+    "ci": {
+      "native": "https://github.com/hurxxxx/miy-v2/actions/runs/45799836034",
+      "package": "https://github.com/hurxxxx/miy-v2/actions/runs/45799837180",
+      "web": "https://github.com/hurxxxx/miy-v2/actions/runs/45799835977"
+    },
+    "publicDownloads": {
+      "verified": true,
+      "serverUrl": "https://portal.miy.works",
+      "commit": "04c4ce55654fb12d131f23e40ba8891ff62c169f",
+      "version": "0.23.0",
+      "downloads": 7,
+      "bytes": 259854135
+    },
+    "humanReleaseNotes": "https://portal.miy.works/cli/install#maintenance",
+    "agentReleaseNotes": "https://portal.miy.works/api/v1/cli/release-notes",
+    "browserAndOfflineCli": {
+      "status": "PASS",
+      "heading": "CLI 0.23.0 · SDK 0.17.0 · 2026-11-26",
+      "url": "https://portal.miy.works/api/v1/cli/release-notes",
+      "versions": [
+        "0.23.0",
+        "0.22.0",
+        "0.21.1"
+      ],
+      "humanPortal": true,
+      "offlineCliMatches": true,
+      "publicAgentGuide": true
+    },
+    "mcp": {
+      "status": "PASS",
+      "transport": "generated project stdio",
+      "tool": "get_cli_help",
+      "topic": "updates",
+      "latest": "0.23.0"
+    }
+  },
+  "feedback": {
+    "sourceReportsReviewed": 2,
+    "itemsReviewed": 12,
+    "intake": {
+      "status": "PASS",
+      "storedCharacters": 32000,
+      "storedUtf8Bytes": 87973,
+      "mixedHangulEmoji": true,
+      "BOMAndCRLF": true,
+      "matchesSubmittedText": true,
+      "overLimitRejectedByCliAndHttp": 32001,
+      "sameReceiptAfterRetry": true,
+      "followUpReferencesFirstReceipt": true
+    },
+    "consoleAndDirectory": {
+      "status": "PASS",
+      "groupSearch": true,
+      "onlyTestReportsResolved": 2,
+      "loginMatchedWithoutExposingAliases": true,
+      "emailMatchedWithoutExposingAliases": true
+    },
+    "installedAppReadOnly": {
+      "status": "PASS",
+      "releaseSelectionAndKoreanEvidenceDryRun": true,
+      "unrelatedLocalCommitReported": true,
+      "installations": {
+        "dev": {
+          "version": "0.1.5",
+          "runtime": "running",
+          "permissionResolution": true,
+          "nomination": null,
+          "stewardCount": 1
+        },
+        "prod": {
+          "version": "0.1.5",
+          "runtime": "running",
+          "permissionResolution": true,
+          "nomination": "applied",
+          "stewardCount": 1
+        }
+      }
+    },
+    "oldClients": "Already installed CLI binaries retain their original validation rules. The installer and agent update guide publish the upgrade procedure.",
+    "adoptingApps": "The transaction callback and isolated SDK fixture are available to apps upgrading to bundle 0.17.0."
+  },
+  "validation": {
+    "cargoTestsPassed": 267,
+    "ignoredByDefault": 7,
+    "clippy": "PASS",
+    "isolatedRuntimeObservations": 165,
+    "isolatedRuntimeCleanup": "PASS",
+    "realDevAndProdMigrationVariablesMatchedInstallation": true,
+    "sdkPostgres": {
+      "checks": [
+        "SQL-filtered pagination",
+        "fresh groups",
+        "direct revocation",
+        "default deny/admin",
+        "installation/environment isolation",
+        "revision conflict",
+        "canonical idempotence",
+        "result ownership",
+        "creator/active manager protection",
+        "inactive recipients",
+        "directory failure/scope mismatch",
+        "create/replace rollback",
+        "business row lock",
+        "membership ceiling",
+        "steward audit rollback and commit",
+        "steward receipt retry after handover"
+      ],
+      "cleanupComplete": true
+    },
+    "READMERecovery": "New archive with README and older exact digest without README both verified",
+    "BOMWrappedDryRun": "PASS",
+    "restoredBackup": {
+      "tables": 61,
+      "rows": 9374,
+      "before": 39,
+      "after": 40,
+      "digestMismatches": []
+    },
+    "earlierFindings": [
+      "The isolated suite caught an acceptance input error being hidden by installation lookup. Local parsing and the locked write target were corrected.",
+      "The native recovery fixture initially shadowed its envelope-check function. Its BOM and full-output test passed after renaming the test variable."
+    ],
+    "notRun": [
+      "External end-user desktops and independent client team acceptance"
+    ]
+  },
+  "recovery": {
+    "backup": "/srv/miy-backups/online/20261126T095240Z/core",
+    "deploymentEvidence": "/srv/miy-prod/evidence/feedback-0230",
+    "previousBinariesAndWebIndex": "/srv/miy-prod/evidence/feedback-0230/before",
+    "schema": "0040 widens the existing report payload constraint; reverting binaries preserves submitted records."
+  }
+}

@@ -1,6 +1,6 @@
 # CLI 고장 신고
 
-CLI 0.12.0과 core schema 24의 기능이며 2026-11-16 miy.works에 게시·반영했다([반영 기록](releases/support-reports-2026-11-16-deployment.json)). 게시·서버 반영 여부는 [CLI 릴리스](CLI-RELEASE.md)와 [서버 운영 안내](SERVER-OPERATIONS.md)를 따른다. SDK 번들은 0.11.0 바이트를 유지한다.
+CLI 0.12.0과 코어 schema 24에서 익명 접수를 도입했다. CLI 0.23.0과 schema 40부터 한 건에 유니코드 32,000자까지 보낼 수 있다. [최초 반영 기록](releases/support-reports-2026-11-16-deployment.json) · [호스트별 게시 버전](CLI-RELEASE.md)
 
 ## 사용자
 
@@ -8,6 +8,13 @@ CLI 0.12.0과 core schema 24의 기능이며 2026-11-16 miy.works에 게시·반
 
 ```sh
 miy report send --message "브라우저 승인 후 auth status가 실패합니다"
+```
+
+긴 본문은 UTF-8 파일로 보낸다. Windows의 UTF-8 BOM과 줄바꿈을 지원한다. 후속 글은 첫 접수 응답의 `id`로 연결한다. 콘솔에서 이 ID를 검색하면 처음 글과 후속 글을 함께 읽을 수 있다.
+
+```sh
+miy report send --message-file feedback.txt
+miy report send --message-file follow-up.txt --thread-id <첫-신고-UUID>
 ```
 
 응답의 `id`가 신고 번호다. `received`는 서버 DB의 접수 응답을 받았다는 뜻이며 문제 해결을 뜻하지 않는다. 토큰·비밀번호·개인정보·원문 로그를 설명에 넣지 않는다. 미리 확인하거나 오프라인에서 저장할 수 있다.

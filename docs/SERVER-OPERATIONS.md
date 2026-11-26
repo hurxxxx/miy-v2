@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker·포털·CLI `c23be4e`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.22.0, SDK 번들 0.16.0, schema 39 |
+| 배포 소스 | Core·worker·포털·CLI `04c4ce5`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.23.0, SDK 번들 0.17.0, schema 40 |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 내부 앱 개발 포털 | `https://dev.miy.works` |
@@ -16,7 +16,7 @@
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
 | 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 포털 반영 기록은 `/srv/miy-prod/evidence/setup-guide.ePd3fCWb/portal-final.json`에 있다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
-| 사용자 CLI | `/home/miy/.local/bin/miy` 0.22.0. `default` context → 업무 포털 |
+| 사용자 CLI | `/home/miy/.local/bin/miy` 0.23.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users`의 **회원가입 신청**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 기존 초대·비밀번호 재설정도 같은 화면에서 제공한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
 | 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |
@@ -26,7 +26,9 @@
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
 
-2026-11-26에 공유 코어와 워커를 schema 39로 올리고, 포털·CLI에서 버전별 릴리스 노트를 게시했다. PLM 0.1.4의 dev는 기존 책임자를 이관했고 prod는 `admin`을 최초 책임자로 지정했다. 본인이 업무 포털의 **PLM → 관리자 설정 → 운영 책임자 수락**에서 수락한다. 이후 PLM에서 공동 책임자·후임과 품목 관리자를 지정한다. [운영 반영 기록](releases/miy-works-installation-stewards-2026-11-26-deployment.json) · [권한 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구)
+2026-11-26에 PLM 클라이언트가 보낸 12개 개선 사항을 공유 플랫폼 0.23.0에 반영했다. 운영 포털에서 한글·이모지를 포함한 32,000자 신고의 저장과 후속 신고 묶음을 확인했다. 배포 시점 PLM dev·prod는 0.1.5였다. [검증과 복구 기록](releases/miy-works-client-feedback-2026-11-26-deployment.json)
+
+2026-11-26에 공유 코어와 워커를 schema 39로 올리고, 포털·CLI에서 버전별 릴리스 노트를 게시했다. PLM 0.1.4의 dev는 기존 책임자를 이관했고 prod는 `admin`을 최초 책임자로 지정했다. 본인 수락 경로는 업무 포털의 **PLM → 관리자 설정 → 운영 책임자 수락**이다. 이후 PLM에서 공동 책임자·후임과 품목 관리자를 지정한다. [운영 반영 기록](releases/miy-works-installation-stewards-2026-11-26-deployment.json) · [권한 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구)
 
 `prod` 디렉터리의 Git HEAD와 Nginx가 제공하는 웹 배포물의 소스는 각각 확인한다. 배포 버전과 복구 경로는 아래 반영 기록을 따른다.
 
