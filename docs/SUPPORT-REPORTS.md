@@ -45,8 +45,6 @@ miy report --outbox "$HOME/miy-reports" retry <신고-UUID>
 
 설명과 관리자 메모에서 알려진 비밀 표시가 있는 줄을 가리지만, 임의의 비밀을 모두 탐지한다고 보장하지 않는다. 원문 로그·파일을 자동 첨부하지 않는 이유다. Unix 보관 폴더/파일은 0700/0600이며, Windows 파일은 기존 private-file ACL 함수를 사용한다.
 
-0.24.0부터 신고를 보낸 환경에서 `miy report result <신고-UUID>`로 현재 처리 상태와 관리자가 제보자에게 작성한 조치 결과를 읽는다. 전송 응답의 `resultCommand`도 같은 조회를 실행한다. 게시 전에는 결과가 빈 문자열이다. 조회에는 해당 신고를 저장한 outbox가 필요하다. 0.23.0까지의 신고는 보관된 접수 내용 전체를 대조한다. 새 신고는 outbox의 무작위 조회 키도 확인한다. 키는 서버에 해시로 보관한다.
-
 ## 서버와 관리자
 
 - 업무 포털은 `POST /api/v1/support/reports`로 비로그인 접수, `POST /api/v1/support/reports/result`로 개별 접수 기록 확인 후 결과 조회를 제공한다. bearer·cookie로 사용자를 식별하지 않으며 인증 실패 상태의 클라이언트도 접수할 수 있다. dev·console listener와 브라우저 Origin/Fetch Metadata 요청은 이 접수 경로를 사용할 수 없다.
