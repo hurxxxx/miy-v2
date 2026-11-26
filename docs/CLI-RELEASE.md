@@ -8,7 +8,7 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schema 25**다. CLI는 오프라인 `app source-pin`, 확인한 상태를 조건으로 한 배포·승격, 후임 담당자가 공식 릴리스 ID로 dev에 재배포하는 `app deploy --release`를 제공한다. 서버가 접수를 거절한 빌드는 같은 커밋으로 다시 요청할 수 있고, 응답만 유실된 요청은 기존 ID로 재개한다. [공식 앱 공급 절차](RUNNING.md#공식-앱-공급과-설치)
 
-miy.works는 **Core·CLI 0.23.0, SDK 번들 0.17.0, Rust SDK 0.7.0, 개발 지침 1.2.0, 코어 schema 40**를 제공한다. 전역 CLI를 갱신한 뒤 같은 번들의 기존 프로젝트에서는 `miy app setup`을 실행하고 MCP를 다시 연결한다. 설치별 운영 책임자를 도입할 앱은 `miy app upgrade`로 번들을 올리고 현재 책임자 이관과 본인 수락을 구현한다. 콘솔에서 앱·환경별로 권한을 승인하고 최초 책임자를 지정한다. [설치와 릴리스 노트](https://portal.miy.works/cli/install#maintenance) · [책임자 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구) · [운영 반영 기록](releases/miy-works-client-feedback-2026-11-26-deployment.json)
+miy.works는 **Core·CLI 0.24.0, SDK 번들 0.17.1, Rust SDK 0.7.1, 개발 지침 1.2.1, 코어 schema 41**를 제공한다. 업데이트한 전역 CLI로 신고를 보낸 환경에서 `miy report result <신고 UUID>`를 실행하면 담당자가 기록한 결과를 읽을 수 있다. 책임자 수락을 사용하는 프로젝트는 `miy app upgrade`로 번들을 올리고 MCP를 다시 연결한다. [설치와 릴리스 노트](https://portal.miy.works/cli/install#maintenance) · [운영 검증과 복구 기록](releases/miy-works-report-results-2026-11-27-deployment.json)
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 같은 데이터가 설치 화면의 ‘업데이트와 연결 관리’, 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 

@@ -1,0 +1,193 @@
+{
+  "host": "miy.works",
+  "status": "PASS",
+  "distribution": {
+    "origin": "https://portal.miy.works",
+    "version": "0.24.0",
+    "bundleVersion": "0.17.1",
+    "rustSdkVersion": "0.7.1",
+    "sourceCommit": "1d410d8ece89332baaab32ca61163a71c5f01fe8",
+    "deployedAtUtc": "2026-11-26T23:33:29.119918+00:00",
+    "cliReleaseRun": 45910021042,
+    "verifiedCliTargets": 5,
+    "verifiedTunnelImages": 2,
+    "notes": "https://portal.miy.works/api/v1/cli/release-notes"
+  },
+  "deployment": {
+    "status": "PASS",
+    "sourceCommit": "1d410d8ece89332baaab32ca61163a71c5f01fe8",
+    "reportsPreserved": true,
+    "schema": 41,
+    "hashes": {
+      "server": "7f92d84474a35671060b7a4044bf3bf20dded82370bcb80c3e78a8f1e7828952",
+      "web": "aaae251ffc9a71f4e67cf74c6c76c181253fe85ed63ddcc88798276f320771d3",
+      "cli": "84122db3dea80d6ca69184ef4326fd829db992b14c2eb05af8995f744411eb74",
+      "index": "9d0f2b639b7fc2faa463fff01995b5ce3eea2873d6d6f18881efbcf32680f310"
+    },
+    "installationsPreserved": true,
+    "utc": "2026-11-26T23:33:29.119918+00:00"
+  },
+  "ci": {
+    "CLI release candidate": "https://github.com/hurxxxx/miy-v2/actions/runs/45910021042",
+    "Web and scripts": "https://github.com/hurxxxx/miy-v2/actions/runs/45910020366",
+    "Isolated runtime regression": "https://github.com/hurxxxx/miy-v2/actions/runs/45910019737",
+    "CLI foundation": "https://github.com/hurxxxx/miy-v2/actions/runs/45910019720"
+  },
+  "reporting": {
+    "console": {
+      "status": "PASS",
+      "records": [
+        {
+          "report": 3,
+          "status": "resolved",
+          "revision": 2,
+          "publishedCharacters": 287
+        },
+        {
+          "report": 4,
+          "status": "resolved",
+          "revision": 2,
+          "publishedCharacters": 408
+        },
+        {
+          "report": 7,
+          "status": "resolved",
+          "revision": 2,
+          "publishedCharacters": 282
+        },
+        {
+          "report": "legacy",
+          "status": "resolved",
+          "revision": 2,
+          "publishedCharacters": 37
+        },
+        {
+          "report": "new",
+          "status": "resolved",
+          "revision": 3,
+          "publishedCharacters": 36
+        }
+      ],
+      "consoleFormVerified": true,
+      "resultLimitVerified": 32000
+    },
+    "before": {
+      "status": "PASS",
+      "phase": "before",
+      "receipts": {
+        "legacy": {
+          "reportedBy": "0.23.0",
+          "readBy": "0.24.0",
+          "status": "open",
+          "onlyPublicFields": true
+        },
+        "new": {
+          "reportedBy": "0.24.0",
+          "readBy": "0.24.0",
+          "status": "open",
+          "onlyPublicFields": true
+        }
+      },
+      "privateNotesExcluded": true,
+      "receiptProofVerified": true
+    },
+    "after": {
+      "status": "PASS",
+      "phase": "after",
+      "receipts": {
+        "legacy": {
+          "reportedBy": "0.23.0",
+          "readBy": "0.24.0",
+          "status": "resolved",
+          "onlyPublicFields": true
+        },
+        "new": {
+          "reportedBy": "0.24.0",
+          "readBy": "0.24.0",
+          "status": "resolved",
+          "onlyPublicFields": true
+        }
+      },
+      "privateNotesExcluded": true,
+      "receiptProofVerified": true
+    }
+  },
+  "validation": {
+    "cargo": {
+      "passed": 267,
+      "ignoredByDefault": 7
+    },
+    "clippy": "PASS",
+    "pairedAxumBuilds": {
+      "0.7.0": [
+        "default E0277",
+        "inline E0277",
+        "named PASS"
+      ],
+      "0.7.1": [
+        "default PASS",
+        "inline PASS",
+        "named PASS"
+      ]
+    },
+    "bundleUpgradeAndAppCheck": "0.17.0 to 0.17.1 PASS after component sync",
+    "sdkPostgres": [
+      "SQL-filtered pagination",
+      "fresh groups",
+      "direct revocation",
+      "default deny/admin",
+      "installation/environment isolation",
+      "revision conflict",
+      "canonical idempotence",
+      "result ownership",
+      "creator/active manager protection",
+      "inactive recipients",
+      "directory failure/scope mismatch",
+      "create/replace rollback",
+      "business row lock",
+      "membership ceiling",
+      "steward audit rollback and commit",
+      "steward receipt retry after handover"
+    ],
+    "isolatedPortalAndConsole": "PASS",
+    "downloads": {
+      "verified": true,
+      "serverUrl": "https://portal.miy.works",
+      "commit": "1d410d8ece89332baaab32ca61163a71c5f01fe8",
+      "version": "0.24.0",
+      "downloads": 7,
+      "bytes": 259925346
+    },
+    "browserAndCliNotes": {
+      "status": "PASS",
+      "heading": "CLI 0.24.0 · SDK 0.17.1 · 2026-11-27",
+      "url": "https://portal.miy.works/api/v1/cli/release-notes",
+      "versions": [
+        "0.24.0",
+        "0.23.0",
+        "0.22.0",
+        "0.21.1"
+      ],
+      "humanPortal": true,
+      "offlineCliMatches": true,
+      "publicAgentGuide": true
+    },
+    "mcpNotes": {
+      "status": "PASS",
+      "transport": "generated project stdio",
+      "tool": "get_cli_help",
+      "topic": "updates",
+      "latest": "0.24.0"
+    }
+  },
+  "restore": {
+    "databaseBackup": "/srv/miy-backups/online/20261126T230831Z/core",
+    "databaseTables": 61,
+    "digestMismatches": [],
+    "schemaBefore": 40,
+    "schemaAfter": 41,
+    "evidence": "/srv/miy-prod/evidence/report-results-0240",
+    "previousExecutablesAndIndex": "/srv/miy-prod/evidence/report-results-0240/before",
+    "migration": "0041 adds the result and receipt hash columns. Previous binaries can use the existing schema without dropping results."
+  }
+}

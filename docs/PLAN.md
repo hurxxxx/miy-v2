@@ -7,7 +7,7 @@
 
 ## 전체 작업 현황
 
-PLM 후속 신고의 Axum 컴파일 결함을 수정하고 신고자용 조치 결과를 기존·신규 CLI 접수 기록에서 조회하도록 검증한다.
+플랫폼 0.24.0을 miy.works에 반영했다. PLM 신고 3건에 조치 결과를 게시했고, 이전·현재 CLI 접수 기록에서 제보자용 결과를 조회했다. Rust SDK 0.7.1의 기본 수락 함수와 인라인 감사 콜백을 Axum 라우트에서 확인했다. [운영 검증과 복구 기록](releases/miy-works-report-results-2026-11-27-deployment.json)
 
 PLM 클라이언트가 두 신고로 보낸 개선 사항 12건을 miy.works Core·CLI 0.23.0과 SDK 번들 0.17.0에 반영했다. 운영에서 32,000자 신고, 후속 글 묶음, 설치별 책임자 조회, 로그인 ID·이메일 검색과 게시 패키지 7개의 해시를 확인했다. [운영 검증과 복구 기록](releases/miy-works-client-feedback-2026-11-26-deployment.json)
 
