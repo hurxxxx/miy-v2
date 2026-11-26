@@ -38,7 +38,7 @@ miy report --outbox "$HOME/miy-reports" retry <신고-UUID>
 ## 서버와 관리자
 
 - 업무 포털의 `POST /api/v1/support/reports`만 비로그인 접수를 허용한다. bearer·cookie로 사용자를 식별하지 않으며 인증 실패 상태의 클라이언트도 접수할 수 있다. dev·console listener와 브라우저 Origin/Fetch Metadata 요청은 이 접수 경로를 사용할 수 없다.
-- 입력은 버전이 있는 구조화 JSON이며 미정의 필드를 거부한다. 요청은 16KiB, 설명은 4,000자까지다. UUID v4는 클라이언트가 생성하고 같은 ID의 다른 내용은 409로 거부한다. 응답은 ID와 접수 상태만 반환하며 기존 신고의 내용·처리 상태를 공개하지 않는다.
+- 입력은 버전이 있는 구조화 JSON이며 미정의 필드를 거부한다. 요청은 256KiB, 설명은 유니코드 문자 32,000자까지다. 긴 본문은 `miy report send --message-file feedback.txt`로 UTF-8 파일에서 읽고, 이어 보내는 리포트에는 `--thread-id 최초신고UUID`를 지정한다. UUID v4는 클라이언트가 생성하고 같은 ID의 다른 내용은 409로 거부한다. 응답은 ID와 접수 상태만 반환하며 기존 신고의 내용·처리 상태를 공개하지 않는다.
 - `support_reports`가 정본이다. 여러 서버 프로세스가 PostgreSQL advisory lock으로 접수를 직렬화하며 동시 경합·시간당 신규 120건·총 20,000건 한도는 429로 거부한다. 한도는 전체 설치에 적용하며 IP별 제한이 아니다. 임의의 forwarded 헤더를 신뢰하거나 IP를 저장하지 않는다. 접수 제한 시 CLI 로컬 파일에서 나중에 재전송한다.
 - 콘솔의 **플랫폼 관리 → 고장 신고 → 신고 조회**에서 목록·진단·설명을 확인하고 접수/조사 중/해결/종료와 메모를 저장한다. 목록은 50건 단위로 이어서 읽고 상태로 필터링한다.
 - `GET /api/v1/support/reports`와 `PATCH /api/v1/support/reports/{id}`는 현재 활성 관리자만 허용한다. 콘솔 쿠키는 CSRF 검사를 거치며 관리 CLI bearer는 기존 업무 포털 경계를 사용한다. 일반 사용자·dev/업무 포털 쿠키·위임 토큰은 신고 내용을 읽거나 수정할 수 없다. 변경 시 트랜잭션 안에서 관리자 권한을 재확인하며 revision 충돌은 409다. 감사에는 신고 ID와 상태만 기록한다.

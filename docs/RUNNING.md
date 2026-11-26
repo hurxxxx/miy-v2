@@ -366,3 +366,10 @@ CLI에서는 평소처럼 `miy auth login`을 실행한다. 열린 브라우저�
 명시적으로 켠 loopback 개발 프로필은 설정된 포털/콘솔의 합성 계정 버튼과 `miy auth login --account developer`를 제공한다. 실제 OAuth 승인/기업 SSO 검증과 구분한다. 사설 CA의 CLI 설정과 브라우저 신뢰는 별개이며 TLS 검증을 끄지 않는다.
 
 전체 검사와 격리 회귀의 준비·정리 경계는 [검사 지도](CHECKS.md) 및 [런타임 회귀 안내](../scripts/runtime-regression/README.md)를 따른다. 과거 실행은 [보관 결과](archive/README.md)에 소스·환경별로 남긴다. 이 안내를 갱신한 사실만으로 별도 Linux 서버·실제 Windows 11·독립 AI·실제 IdP 전파 검사를 완료한 것으로 기록하지 않는다.
+
+
+### CLI 0.23 운영 피드백
+
+`miy app status --environment dev`에서 서버 릴리스와 로컬 Git 이력을 비교한다. `miy app accept --dry-run --note "검증 결과"`가 보여 주는 버전과 releaseId를 확인한 뒤 `--release ID` 또는 해당 ID를 담은 보고서로 인수한다. scope·actor는 각각 유니코드 120자, note·evidence는 각각 2,000자다. `--if-current @file`은 성공한 같은 명령의 전체 dry-run JSON과 data 객체를 받는다. PowerShell의 UTF-8 BOM을 지원한다.
+
+0.23으로 만든 릴리스 소스에는 루트 README.md가 포함된다. 이전 릴리스는 당시 서버가 받은 아카이브를 복원한다. 디렉터리에서 표시 이름·주 소속을 검색하거나 정확한 로그인 ID·이메일로 활성 플랫폼 사용자를 찾는다. 앱의 디렉터리 응답은 기존 ID·표시 이름·소속 필드를 유지한다.

@@ -296,3 +296,6 @@ AB-07은 AppRoot를 유지하면서 앱 데이터·적용 SQL·게시물 바이�
 ## 검증 기록
 
 0.7.0 권한 보강 당시의 결과와 소스는 [코어 권한 검증 기록](releases/core-permissions-2026-11-03-validation.json)에 보존한다. 해당 실행에는 실제 Windows·새 호스트·운영 배포가 포함되지 않았다. 다단계 Core 정책의 격리 PostgreSQL/HTTP·서명 검증 backend fixture와 SDK HTTP 전송의 실제 loopback TCP 검사를 운영 Docker 네트워크의 전체 연결 인수로 합산하지 않는다. AB-05와 세 출처 경계의 후속 검증·배포는 [경계 인수](APP-BOUNDARIES.md#경계-인수)의 기록을 따르며 이전 PASS를 이월하지 않는다.
+
+
+CLI 0.23부터 플랫폼 관리자는 `miy --app APP app status --environment dev --stewards`로 지정 시각·상태·수락 확인 시각을 확인한다. 앱의 현재 명단은 해당 앱이 문서화한 읽기 경로를 지정해 `--roster-path /roles`로 조회한다. 호출한 사람의 앱 접근권과 앱 자체 권한을 검사한다. 앱에는 수락 트랜잭션의 지정 UUID를 제공하며 관리 콘솔의 지정자·사유와 연결해 감사할 수 있다.
