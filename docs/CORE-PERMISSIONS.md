@@ -44,15 +44,13 @@
 
 고장 신고 후보는 익명 접수만 별도 공개한다. 내용 조회·상태/메모 변경은 현재 활성 관리자(`Administer`)이며 앱 develop/deploy나 일반 사용자에게 허용하지 않는다. 변경은 기존 `policy::Write`의 트랜잭션 재확인·감사를 사용한다. [신고 접수와 관리 계약](SUPPORT-REPORTS.md).
 
-manifest의 `requestedPermissions`는 요구 사항이다. 지원하는 권한은 `database`, `platform:directory:read`, `platform:files:read`·`write`, `platform:notifications:write`, `app:<앱>:read`·`write`, 그리고 프레임 장치 권한 `frame:clipboard-write`·`frame:fullscreen`(승인되면 그 설치의 프레임 iframe `allow`로만 쓰인다, [APP-FRAMES §3.5](APP-FRAMES.md#35-헤더와-iframe-속성))이다. 인증된 backend `connections` 경로의 다른 앱 호출·directory 조회·소유 앱 Storage는 **현재 사용자 권한 ∩ 위임 자격증명 범위 ∩ 현재 릴리스 요청 ∩ 해당 설치/릴리스 승인 ∩ 대상 앱 사용자 정책**을 모두 만족해야 한다.
+manifest의 `requestedPermissions`는 요구 사항이다. 지원하는 권한은 `database`, `platform:directory:read`, `platform:files:read`·`write`, `platform:notifications:write`, `app:<앱>:read`·`write`, 그리고 프레임 장치 권한 `frame:clipboard-write`·`frame:fullscreen`(승인되면 그 설치의 프레임 iframe `allow`로만 쓰인다, [APP-FRAMES §3.5](APP-FRAMES.md#35-헤더와-iframe-속성))이다. 인증된 backend `connections` 경로의 다른 앱 호출·directory 조회·소유 앱 Storage는 **현재 사용자 권한 ∩ 위임 자격증명 범위 ∩ 현재 릴리스 요청 ∩ 해당 설치의 유효한 승인 ∩ 대상 앱 사용자 정책**을 모두 만족해야 한다.
 
 앱 프레임의 업무 API는 프레임 토큰으로 발신 설치를 증명한다. 프레임은 자기 설치의 API만 직접 부르고, 다른 앱은 A의 설치 승인을 거친 연결(`callers=[A]`)로만 호출한다. 포털 쿠키는 업무 API에 쓰이지 않는다. 2026-11-12 운영 반영 전의 같은 페이지 MF에서는 발신 앱을 증명하지 못했다. 이 한계와 사내 승인 앱 신뢰는 APP-BOUNDARIES를 따르며 backend 연결 검증의 PASS를 브라우저 발신 앱 격리로 확대하지 않는다.
 
-승인 키는 `(installationId, releaseId)`다. dev와 prod, 서로 다른 설치, 새 릴리스 사이에 승인을 복사하지 않는다. 승인하지 않은 기능은 403 `installation_permission_denied`로 차단한다. 유효한 앱 호출 체인의 현재 권한에 필요한 기능 승인이 없을 때도 저장소·디렉터리·앱 연결·알림은 같은 코드를 쓴다. 앱의 설치·배포 자체는 부분 승인 또는 승인 없음으로도 가능하다. 자체 DB의 준비·migration·연결은 기존 앱/환경 개발·배포 권한과 격리 정책을 따른다. `database`를 이 외부 호출 승인 목록에 추가해 다른 앱의 DB에 접근할 수는 없다.
+관리자가 승인하는 단위는 설치다. 같은 앱도 dev와 prod는 따로 승인한다. 릴리스가 활성화되는 트랜잭션에서 직전 활성 릴리스의 승인·제외 결정을 새 manifest에 계속 있는 권한에만 적용한다. 신규 권한과 한 번 요청 목록에서 빠졌다가 다시 추가된 권한은 검토 대상으로 표시한다. 예전 릴리스로 되돌려도 철회된 권한은 복구되지 않는다. 승인하지 않은 기능은 403 `installation_permission_denied`로 차단한다. 유효한 앱 호출 체인의 현재 권한에 필요한 기능 승인이 없을 때도 저장소·디렉터리·앱 연결·알림은 같은 코드를 쓴다. 앱의 설치·배포 자체는 부분 승인 또는 승인 없음으로도 가능하다. 자체 DB의 준비·migration·연결은 기존 앱/환경 개발·배포 권한과 격리 정책을 따른다. `database`를 이 외부 호출 승인 목록에 추가해 다른 앱의 DB에 접근할 수는 없다.
 
-계획된 변경(미구현): 알림 발행 권한 `platform:notifications:write`를 허용 목록에 추가한다. 지금은 `unsupported_permission`으로 거부된다([범용 기능 계획 M2](COMMON-FEATURES-PLAN.md#m2-플랫폼앱-연결과-알림)).
-
-`0016_installation_permissions.sql`은 기존 설치를 자동 승인하지 않는다. 실제 서버에 migration을 적용하면 기존 외부 연결도 명시적으로 승인하기 전에는 거부된다. 기존 앱 DB와 레코드는 수정하지 않는다. 관리자는 적용 전에 실제 사용하는 연결을 검토하고, 적용 후 정확한 설치·릴리스에 필요한 부분집합만 승인해야 한다. 이전 릴리스로 돌아가면 그 릴리스의 현재 승인 기록이 적용된다.
+schema 38은 현재 설치에 적용된 승인 상태를 출발점으로 삼는다. 운영 중인 설치가 미승인이면 과거 릴리스의 결정을 소급하지 않는다. 릴리스별 스냅샷과 이력을 보관하며 자동 승계 기록에는 `inheritedFromReleaseId`를, 관리자 결정에는 `actor`를 기록한다.
 
 권한 API는 다음과 같다. `releaseId` 조회를 생략하면 현재 설치 릴리스를 조회한다.
 
@@ -61,7 +59,7 @@ GET /api/v1/installations/{id}/permissions?releaseId={releaseId}
 PUT /api/v1/installations/{id}/permissions
 ```
 
-현재 소스·운영에서 조회는 그 설치의 관리 읽기(`Manage(read)`)를 요구한다. 이전 운영 `7b43789`의 Use 허용은 2026-11-07 전환으로 제거했다. 업무 입장과 관리 조회는 독립이므로 회사 사용 중지된 prod 앱도 관리자·배포 담당자는 승인 기록을 읽는다. 수정은 위임되지 않은 관리자와 `miy.dev`가 필요하다. 수정 응답은 커밋 전에 같은 트랜잭션에서 읽은 기록이며, 커밋 뒤에 다시 판정하지 않는다. 수정 본문은 정확한 릴리스·관찰한 revision·승인할 전체 목록이다. 빈 목록은 모두 철회한다.
+현재 소스·운영에서 조회는 그 설치의 관리 읽기(`Manage(read)`)를 요구한다. 이전 운영 `7b43789`의 Use 허용은 2026-11-07 전환으로 제거했다. 업무 입장과 관리 조회는 독립이므로 회사 사용 중지된 prod 앱도 관리자·배포 담당자는 승인 기록을 읽는다. 수정은 위임되지 않은 관리자와 `miy.dev`가 필요하다. 수정 응답은 커밋 전에 같은 트랜잭션에서 읽은 기록이며, 커밋 뒤에 다시 판정하지 않는다. 수정 본문은 현재 활성 릴리스·관찰한 revision·승인할 전체 목록이다. 관리자가 검토하는 사이 배포가 끝나면 409 `installation_release_changed`를 받고 현재 릴리스를 다시 조회한다. 조회 응답은 새로 검토할 항목을 `unreviewedPermissions`로 구분한다. 빈 목록은 모두 철회한다.
 
 ```json
 {

@@ -1013,10 +1013,7 @@ pub async fn run(
     let next = Uuid::new_v4();
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'1.0.1',artifact_hash,manifest FROM releases WHERE id=$2")
         .bind(next).bind(a.release).execute(&state.pool).await?;
-    // Both releases have approvals, so these checks cannot pass merely because
-    // the replacement release lacks a connection or directory permission.
-    sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by) SELECT installation_id,$1,revision,permissions,approved_by FROM installation_permissions WHERE installation_id=$2 AND release_id=$3")
-        .bind(next).bind(a.installation).bind(a.release).execute(&state.pool).await?;
+    // Release activation carries the grants, while stale frames still require a reload.
     json(
         frame
             .request(Method::GET, &format!("/_miy/connections/{b_id}/api/probe"))

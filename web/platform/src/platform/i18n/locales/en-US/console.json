@@ -110,6 +110,7 @@
     "lastOperation": "Latest runtime job"
   },
   "permissionApproval": {
+    "scope": "Your choices apply to future releases in this environment while the app continues to request these permissions. New requests require review.",
     "title": "Platform permissions",
     "none": "This release requests no platform permissions.",
     "loadFailed": "Could not load the permission approval.",
@@ -121,6 +122,7 @@
     "approveAll": "Approve all requested",
     "save": "Save selection",
     "saveFailed": "Could not save the permission approval.",
+    "releaseChanged": "The installed release changed. Reload the page to review the current permissions.",
     "changedElsewhere": "Another administrator changed it first. The latest state is loaded again.",
     "labels": {
       "directoryRead": "Read the user and group directory",

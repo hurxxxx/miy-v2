@@ -31,7 +31,7 @@ const installation = {
   ui: { entry: "/unused-manifest.json", export: "./AppRoot", contractVersion: "miy.ui/v1alpha1" },
 };
 
-async function open(page: Page, options: { locale?: string; conflict?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
+async function open(page: Page, options: { locale?: string; conflict?: boolean; inherited?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
   await mockSurface(page, "console");
   const puts: unknown[] = [];
   const switches: { user: string; body: unknown; csrf: string | null }[] = [];
@@ -45,8 +45,9 @@ async function open(page: Page, options: { locale?: string; conflict?: boolean; 
     installationId: installation.id,
     releaseId: installation.releaseId,
     requestedPermissions: ["database", "platform:directory:read", "platform:files:read"],
-    approvedPermissions: [] as string[],
-    revision: 0,
+    approvedPermissions: options.inherited ? ["platform:directory:read"] : [],
+    unreviewedPermissions: options.inherited ? ["platform:files:read"] : ["platform:directory:read", "platform:files:read"],
+    revision: options.inherited ? 1 : 0,
     approvedAt: null as string | null,
   };
   await page.route("**/api/**", async (route) => {
@@ -65,7 +66,7 @@ async function open(page: Page, options: { locale?: string; conflict?: boolean; 
         const body = request.postDataJSON() as { permissions: string[]; expectedRevision: number };
         puts.push({ body, csrf: request.headers()["x-miy-csrf"] });
         if (options.conflict) return route.fulfill({ status: 409, json: { error: { code: "permission_revision_changed" } } });
-        approval = { ...approval, approvedPermissions: body.permissions, revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
+        approval = { ...approval, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
       }
       return route.fulfill({ json: approval });
     }
@@ -201,6 +202,13 @@ test("CSV export walks all server pages for the active filters", async ({ page }
   expect(csv).not.toContain('"alice"');
   const exportQueries = directoryQueries.filter((query) => query.get("limit") === "200");
   expect(exportQueries.map((query) => [query.get("q"), query.get("cursor")])).toEqual([["직원", null], ["직원", "200"]]);
+});
+
+test("a new release lists only added permissions as awaiting review", async ({ page }) => {
+  await open(page, { path: "/admin/apps/ledger/installations", inherited: true });
+  await expect(page.getByText("승인 대기 1개")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: /사용자·그룹 디렉터리 읽기/ })).toBeChecked();
+  await expect(page.getByRole("button", { name: "선택한 대로 저장" })).toBeEnabled();
 });
 
 test("an administrator approves a release's requested platform permissions in place", async ({ page }) => {
