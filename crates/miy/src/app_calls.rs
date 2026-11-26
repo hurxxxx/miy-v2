@@ -53,7 +53,9 @@ pub fn origin(
     p: &Principal,
     headers: &axum::http::HeaderMap,
 ) -> Option<Origin> {
-    if p.cli_session_id.is_some() {
+    // The preview rechecks its own host and browser grant after reading the body
+    // and never issues a continuation. Its bearer is not a legacy CLI origin.
+    if p.cli_session_id.is_some() || p.preview_login.is_some() {
         return None;
     }
     if p.csrf.is_some() {
