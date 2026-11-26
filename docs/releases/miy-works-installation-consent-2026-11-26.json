@@ -1,0 +1,69 @@
+{
+  "host": "miy.works",
+  "deployedAtUtc": "2026-11-26T00:59:22.913018+00:00",
+  "sourceCommit": "03ff9ccb7413c783e48b763457f1eb15b3b07f20",
+  "services": [
+    "miy-prod-serve",
+    "miy-prod-worker"
+  ],
+  "portalUpdated": true,
+  "coreVersion": "0.21.1",
+  "publishedCliVersion": "0.21.1",
+  "sdkBundle": "0.15.0",
+  "coreSchema": 38,
+  "change": "Continue admin decisions only for permissions requested by consecutive active releases within one installation; retain explicit exclusions, require approval for added or reintroduced requests and prevent revocation reversal on rollback.",
+  "migration": {
+    "fromSchema": 37,
+    "toSchema": 38,
+    "activeApprovalsPreserved": true,
+    "backupClass": "change",
+    "backupVerification": "Isolated PostgreSQL restored all core tables and rehearsed migration with the deployed binary",
+    "restoredTables": 60,
+    "rowCountDifferences": []
+  },
+  "regression": {
+    "unitPassed": 266,
+    "ignoredInUnitRun": 7,
+    "runtimeObservations": 164,
+    "permissionObservations": 29,
+    "consoleBrowserCases": 12,
+    "restoredPlm": [
+      "same permissions",
+      "only new permission remains pending",
+      "rollback after withdrawal",
+      "inheritance audit"
+    ],
+    "firstRun": "FAIL at preview cross-app request: the separately authenticated browser grant was treated as a legacy CLI origin. Retried after correcting the origin classification; backend continuation remains disabled for preview.",
+    "cargoClippy": "PASS (workspace, all targets, warnings denied)",
+    "apiCompatibility": "PASS (63 types)"
+  },
+  "live": {
+    "installedAppsPreserved": true,
+    "origins": [
+      "portal.miy.works",
+      "console.miy.works",
+      "dev.miy.works"
+    ],
+    "app": "mfg-plm",
+    "environment": "dev",
+    "releaseId": "3c8b8795-62ce-48f3-bb67-9a25e0223e7f",
+    "permissions": [
+      "platform:directory:read"
+    ],
+    "unreviewed": [],
+    "directorySearchHttp": 200,
+    "directoryResultReturned": true,
+    "consoleCheckbox": true,
+    "consoleNotice": true,
+    "appFrameRead": true
+  },
+  "scope": "PLM maintained its existing live release. Successive deployment, additions, revocation and rollback were exercised in isolated environments.",
+  "recovery": {
+    "coreSha256": "ae7a29b2e919be803abbcd82c20d4e095be0ae971b3e2a4142f422fe0719f039",
+    "portalIndexSha256": "3b2c9383315208b62e25cd2e6cff2b549fd62911e6cd14116d7474ed4bb815f9",
+    "evidenceDirectory": "/srv/miy-prod/evidence/install-consent-38",
+    "previousCoreRecord": "miy-works-0.21.1-2026-11-25-deployment.json",
+    "currentCoreCompressed": "/srv/miy-prod/evidence/install-consent-38/server.zst",
+    "previousPortalIndex": "/srv/miy-prod/evidence/install-consent-38/previous-portal-index.html"
+  }
+}

@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+같은 설치에서 계속 요청하는 권한의 승인을 릴리스 전환 시 유지한다. 추가·재요청 권한은 관리자 검토 대상으로 표시한다. miy.works의 공유 코어·워커와 콘솔에 적용했다. [반영 및 검증 기록](releases/miy-works-installation-consent-2026-11-26.json)
+
 miy.works에 Core·CLI 0.21.1을 반영했다. 로컬 미리보기 시작 절차, 오류 진단, Windows 프로젝트 MCP 갱신과 설치 후 로그인 안내를 개선했다. [0.21.1 반영 기록](releases/miy-works-0.21.1-2026-11-25-deployment.json)
 
 miy.works 공유 플랫폼 0.21.0을 반영했다. 로컬 미리보기는 dev 포털 로그인을 사용하며 CLI는 개발 실행과 DB 연결을 관리한다. [0.21.0 반영 기록](releases/miy-works-0.21.0-2026-11-25-deployment.json)
