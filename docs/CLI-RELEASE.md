@@ -8,9 +8,9 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schema 25**다. CLI는 오프라인 `app source-pin`, 확인한 상태를 조건으로 한 배포·승격, 후임 담당자가 공식 릴리스 ID로 dev에 재배포하는 `app deploy --release`를 제공한다. 서버가 접수를 거절한 빌드는 같은 커밋으로 다시 요청할 수 있고, 응답만 유실된 요청은 기존 ID로 재개한다. [공식 앱 공급 절차](RUNNING.md#공식-앱-공급과-설치)
 
-miy.works는 **Core·CLI 0.21.1, SDK 번들 0.15.0, 개발 지침 1.1.1, 코어 schema 38**을 제공한다. 통합 설치에서 전역 CLI를 갱신하고 기존 프로젝트에서 `miy app setup`을 실행한다. Windows에서 0.21.0 이하 프로젝트의 실행 파일을 사용하는 MCP는 첫 갱신 전에 닫는다. 이후 MCP는 버전별 실행 파일을 사용하며 `app setup` 뒤 다시 연결하면 새 지침을 읽는다. 로컬 미리보기는 dev 포털로 로그인하며 실행에 필요한 검사와 빌드를 수행한다. 전체 검사는 `miy app check`로 실행한다. [0.21.1 반영 기록](releases/miy-works-0.21.1-2026-11-25-deployment.json)
+miy.works는 **Core·CLI 0.22.0, SDK 번들 0.16.0, Rust SDK 0.6.0, 개발 지침 1.1.1, 코어 schema 39**를 제공한다. 전역 CLI를 갱신한 뒤 같은 번들의 기존 프로젝트에서는 `miy app setup`을 실행하고 MCP를 다시 연결한다. 설치별 운영 책임자를 도입할 앱은 `miy app upgrade`로 번들을 올리고 현재 책임자 이관과 본인 수락을 구현한다. 콘솔에서 앱·환경별로 권한을 승인하고 최초 책임자를 지정한다. [설치와 릴리스 노트](https://portal.miy.works/cli/install#maintenance) · [책임자 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구) · [운영 반영 기록](releases/miy-works-installation-stewards-2026-11-26-deployment.json)
 
-소스 후보 CLI 0.22.0 / 번들 0.16.0은 Rust SDK 0.6.0의 설치별 운영 책임자 수락을 제공한다. 코어 schema 39와 콘솔 변경을 함께 반영한 뒤 대상 앱이 번들을 업그레이드하고 앱 migration과 수락 동작을 연결한다. [책임자 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구)
+릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 같은 데이터가 설치 화면의 ‘업데이트와 연결 관리’, 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 
 0.20.1에서는 조직 앱의 첫 dev 설치 전에 로컬 프리뷰를 시작할 수 있다. 새 코어(schema 36)와 프로젝트 CLI를 함께 사용한다. `miy app dev`의 초기 개발 권한 확인과 디렉터리 API의 릴리스 권한 확인을 분리했다. 서버 빌드는 Docker 공간이 부족하면 미사용 빌드 캐시를 정리하고 같은 빌드 ID로 공간 확보를 기다린다. [서버 빌드 용량과 복구](CAPACITY.md)
 
