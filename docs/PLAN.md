@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+PLM 후속 신고의 Axum 컴파일 결함을 수정하고 신고자용 조치 결과를 기존·신규 CLI 접수 기록에서 조회하도록 검증한다.
+
 PLM 클라이언트가 두 신고로 보낸 개선 사항 12건을 miy.works Core·CLI 0.23.0과 SDK 번들 0.17.0에 반영했다. 운영에서 32,000자 신고, 후속 글 묶음, 설치별 책임자 조회, 로그인 ID·이메일 검색과 게시 패키지 7개의 해시를 확인했다. [운영 검증과 복구 기록](releases/miy-works-client-feedback-2026-11-26-deployment.json)
 
 miy.works Core·CLI 0.22.0에서 설치별 운영 책임자 지정·수락·복구와 공개 릴리스 노트를 제공한다. PLM 0.1.4를 dev에 반영하고 같은 릴리스로 prod를 개설했다. dev 책임자 1명을 이관했고 당시 prod의 최초 지정은 `admin` 본인 수락 대기였다. [운영 반영 기록](releases/miy-works-installation-stewards-2026-11-26-deployment.json)

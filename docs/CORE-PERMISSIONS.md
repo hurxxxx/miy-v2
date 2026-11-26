@@ -42,7 +42,7 @@
 
 ## 설치가 요청한 권한과 관리자가 승인한 권한
 
-고장 신고 후보는 익명 접수만 별도 공개한다. 내용 조회·상태/메모 변경은 현재 활성 관리자(`Administer`)이며 앱 develop/deploy나 일반 사용자에게 허용하지 않는다. 변경은 기존 `policy::Write`의 트랜잭션 재확인·감사를 사용한다. [신고 접수와 관리 계약](SUPPORT-REPORTS.md).
+제보자는 제출에 사용한 CLI 접수 기록으로 해당 신고의 처리 상태와 제보자용 조치 결과를 확인한다. 전체 목록·본문·내부 메모와 처리 상태 변경은 활성 관리자(`Administer`) 권한을 요구한다. 변경은 트랜잭션 안에서 권한을 재확인하고 감사 기록을 남긴다. [신고 접수와 관리 계약](SUPPORT-REPORTS.md)
 
 manifest의 `requestedPermissions`는 요구 사항이다. 지원하는 권한은 `database`, `platform:directory:read`, `platform:stewards:claim`, `platform:files:read`·`write`, `platform:notifications:write`, `app:<앱>:read`·`write`, 그리고 프레임 장치 권한 `frame:clipboard-write`·`frame:fullscreen`(승인되면 그 설치의 프레임 iframe `allow`로만 쓰인다, [APP-FRAMES §3.5](APP-FRAMES.md#35-헤더와-iframe-속성))이다. 인증된 backend `connections` 경로의 다른 앱 호출·directory 조회·소유 앱 Storage는 **현재 사용자 권한 ∩ 위임 자격증명 범위 ∩ 현재 릴리스 요청 ∩ 해당 설치의 유효한 승인 ∩ 대상 앱 사용자 정책**을 모두 만족해야 한다.
 
