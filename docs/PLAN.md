@@ -130,6 +130,7 @@ STO-14의 실패한 증표 재시도는 소스에 반영했다. 브라우저의 
 
 | 대기 묶음 | 남은 확인 | 수행 시점·정본 |
 | --- | --- | --- |
+| 설치별 앱 운영 책임자 | 콘솔 지정, SDK 수락 및 책임자 부재 시 복구. 코어 schema 39·콘솔과 CLI 0.22.0 / 번들 0.16.0 게시 및 대상 앱 연동 대기 | [권한 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구) · [격리 검증](releases/installation-stewards-2026-11-26-validation.json) |
 | 하루 변경 리뷰 후속 반영 | 원격 GitHub Actions 재검증, Core·웹 반영, 메신저·PMS 0.1.2 공식 게시와 실제 설치 화면 인수 | [로컬·격리 검증 기록](releases/daily-change-review-fixes-2026-11-23-validation.json) · [서버 운영 안내](SERVER-OPERATIONS.md). 설치된 메신저·PMS는 배포 기록상 0.1.1이다 |
 | 파일럿 리뷰 후속 | 서버 반영 완료. 남은 것은 새 프록시 복구 도구의 실제 복구와 새 파일럿 검사의 실서버 실행 | [후속 검증](releases/pilot-review-fixes-2026-11-15-validation.json). 기존 배포물과 .local의 당시 도구·백업을 보존하며, 확인만을 위해 운영 복구를 실행하지 않음 |
 | 공통 기능 전체 경로 | 실제 OIDC·native/Docker preview·배포 프레임에서 디렉터리 선택/공유/첨부를 함께 쓰는 연결. 새로 등록한 사용자의 로그인은 miy.works에서 계정 링크 인수로 확인했고([반영 기록](releases/account-links-2026-11-20-deployment.json)) 그 사용자의 앱 사용은 남아 있다 | 게시·서버 반영과 템플릿 새 앱의 생성→서버 빌드→dev 배포→프레임은 [2026-11-15 반영 기록](releases/pilot-0.10.0-2026-11-15-deployment.json)으로 완료. 모의 Core 대표 앱·Core 단독 회귀·모의 HTTP 브라우저의 PASS를 전체 연결 PASS로 바꾸지 않음 |

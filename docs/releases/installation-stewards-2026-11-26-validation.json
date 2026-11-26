@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-26",
+  "status": "SOURCE_CHECKED",
+  "scope": "설치별 앱 운영 책임자의 최초 지정과 복구. 코어 schema 39, CLI 0.22.0, SDK 번들 0.16.0, Rust SDK 0.6.0 개발 후보.",
+  "checks": [
+    {
+      "status": "PASS",
+      "command": "scripts/check-static.sh rust (isolated MIY_CONFIG_DIR)",
+      "scope": "fmt, Clippy in both configurations, 266 default and 148 client-only unit checks passed. The ignored external-service tests are separate."
+    },
+    {
+      "status": "PASS",
+      "command": "scripts/check-static.sh scripts",
+      "scope": "Source and API checks, i18n, managed script checks and development proxy fixtures."
+    },
+    {
+      "status": "PASS",
+      "command": "pnpm exec playwright test -c scripts/runtime-regression/ui.config.ts tests/console-features.spec.ts",
+      "scope": "13 browser checks using fixture APIs, including selecting a user by name, the initial nomination body, pending status and required recovery reason."
+    },
+    {
+      "status": "PASS",
+      "command": "python3 scripts/test-sdk-acl.py",
+      "scope": "Real app PostgreSQL. Lost acknowledgement, committed receipt and subsequent handover: retry acknowledges without regranting the previous user's role."
+    },
+    {
+      "status": "PASS",
+      "command": "0.21.1 CLI scaffold followed by candidate miy app upgrade",
+      "scope": "A project created by the published CLI with bundle 0.15.0 upgraded to 0.16.0 including the steward SDK and SQL."
+    },
+    {
+      "status": "PASS",
+      "command": "Disposable loopback Core and Rust SDK application, separate PostgreSQL databases and login roles",
+      "scope": "Three distinct user sessions. Only the console admin approved the permission and nominated. The app received its own gateway/DB configuration and no admin account ID, login, password, token or Core database access. Only the nominee saw canAccept=true. App response to acceptance contained just applied. A repeat made no change. Recovery with an active steward returned 409. After disabling that account and recording a reason, the new nominee successfully took over. Two committed app receipts. The API rejected a recovery reason on an initial nomination."
+    },
+    {
+      "status": "PASS",
+      "command": "python3 scripts/check-common-work.py",
+      "scope": "The representative HTTP application compiled with the new SDK. Its 11 database, business permission, identity, sharing, attachment and restore checks passed."
+    },
+    {
+      "status": "PASS",
+      "command": "MIY_CONFIG_DIR=<isolated> python3 scripts/runtime-regression/run.py",
+      "scope": "165/165 observations, including all 19 frame observations, test and cleanup exit 0. Final candidate SHA-256 fd7ce7c29bcad6644f33b6bf484c0220d9e611c3c5e41743065bef32f326551a."
+    },
+    {
+      "status": "PASS_WITH_RETRIES",
+      "command": "check-static.sh web stages with isolated Vite build output and Playwright --retries=2",
+      "scope": "Typecheck and three Vite builds passed. Common UI 78 passed including one retry, platform UI 134 passed with three optional tab-cost measurements skipped, CLI UI 17 passed including one retry, surface boundaries 20 passed and HTTP UI 1 passed. The desktop component gallery and CLI installation guide each required a retry."
+    }
+  ],
+  "earlierRuns": [
+    {
+      "status": "FAIL",
+      "scope": "Initial upgrade check and unit-test setup. Allowed the two SDK files and bundled collab crate in staged upgrades and isolated the CLI config. Actual published-to-candidate scaffold upgrade and final Rust checks passed."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Clippy rejected the first redundant result conversion; an intermediate regression test needed rustfmt. Corrected both and reran the static Rust suite."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Initial loopback identity-provider fixture omitted its discovery logout endpoint. Completed the fixture and reran the two-process flow successfully."
+    },
+    {
+      "status": "FAIL",
+      "scope": "First full web run: 77/78 common UI tests passed, the existing lost project/task response browser check timed out on a reload. That check passed on the rerun."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Second full web invocation: 77/78 common UI tests passed. The light mobile component gallery timed out while loading. All 78 ran successfully in the final run with retries enabled."
+    }
+  ],
+  "notRun": [
+    "miy.works 서비스 배포·DB 적용, CLI 게시, 실제 PLM 앱의 책임자 화면/기존 역할 이관. 플랫폼 소스 개발 범위."
+  ]
+}

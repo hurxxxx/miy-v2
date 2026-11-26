@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, request } from "@miy/sdk";
+import { StewardAssignment } from "./StewardAssignment";
 import { Badge, Button } from "../ui";
 
 /** GET /api/v1/installations/{id}/permissions for the current release. */
@@ -22,6 +23,7 @@ const LABELS: Record<string, string> = {
   "platform:directory:read": "directoryRead",
   "platform:files:read": "filesRead",
   "platform:files:write": "filesWrite",
+  "platform:stewards:claim": "stewardsClaim",
   "platform:notifications:write": "notificationsWrite",
   "frame:clipboard-write": "clipboardWrite",
   "frame:fullscreen": "fullscreen",
@@ -61,10 +63,12 @@ export function PermissionApproval({
   releaseId,
   csrf,
   onChange,
+  showStewards = false,
 }: {
   installationId: string;
   releaseId: string;
   csrf: string;
+  showStewards?: boolean;
   onChange?: (pending: number) => void;
 }) {
   const { t } = useTranslation("console");
@@ -139,6 +143,7 @@ export function PermissionApproval({
   }
 
   return (
+    <>
     <fieldset className="permission-approval">
       <legend>
         {t("permissionApproval.title")}{" "}
@@ -185,5 +190,9 @@ export function PermissionApproval({
         </Button>
       </div>
     </fieldset>
+    {showStewards && approval.approvedPermissions.includes("platform:stewards:claim") && (
+      <StewardAssignment installationId={installationId} csrf={csrf} />
+    )}
+    </>
   );
 }
