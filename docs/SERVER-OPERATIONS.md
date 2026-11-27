@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker·포털·CLI `1d410d8`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.24.0, SDK 번들 0.17.1, schema 41 |
+| 배포 소스 | Core·worker·포털·CLI `28af6d9`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.25.0, SDK 번들 0.17.1, schema 41 |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 내부 앱 개발 포털 | `https://dev.miy.works` |
@@ -16,7 +16,7 @@
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
 | 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 포털 반영 기록은 `/srv/miy-prod/evidence/setup-guide.ePd3fCWb/portal-final.json`에 있다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
-| 사용자 CLI | `/home/miy/.local/bin/miy` 0.24.0. `default` context → 업무 포털 |
+| 사용자 CLI | `/home/miy/.local/bin/miy` 0.25.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users`의 **회원가입 신청**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 기존 초대·비밀번호 재설정도 같은 화면에서 제공한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
 | 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |
@@ -25,6 +25,8 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-11-27 KST에 공유 코어·워커와 CLI를 0.25.0으로 올렸다. 버전 확인은 각 포털의 공개 설치 목록을 사용한다. [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
 2026-11-27 KST에 공유 플랫폼 0.24.0과 schema 41을 반영했다. 제보자는 원래 보관한 CLI 접수 기록으로 조치 결과를 조회한다. 백업 복원본과 운영에서 기존 기록을 확인했다. [운영 검증과 복구 기록](releases/miy-works-report-results-2026-11-27-deployment.json)
 

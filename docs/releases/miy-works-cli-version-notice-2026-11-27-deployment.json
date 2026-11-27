@@ -1,0 +1,124 @@
+{
+  "status": "PASS",
+  "host": "miy.works",
+  "distribution": {
+    "origin": "https://portal.miy.works",
+    "version": "0.25.0",
+    "bundleVersion": "0.17.1",
+    "rustSdkVersion": "0.7.1",
+    "sourceCommit": "28af6d920f4423c3c4b216ab1cd8ef31285f0afb",
+    "deployedAtUtc": "2026-11-27T02:03:34.244576+00:00",
+    "cliReleaseRun": 45924621317,
+    "verifiedCliTargets": 5,
+    "verifiedTunnelImages": 2,
+    "notes": "https://portal.miy.works/api/v1/cli/release-notes"
+  },
+  "deployment": {
+    "status": "PASS",
+    "sourceCommit": "28af6d920f4423c3c4b216ab1cd8ef31285f0afb",
+    "schema": 41,
+    "hashes": {
+      "server": "3883f5d76feba34903b2e4f2ac19b51470c137e942301d8d730b7317efe2447c",
+      "cli": "b77253781c2b307242ca9641a65784f5566eb1aa4d1159b7bbcd2985da9aca9d",
+      "index": "2d82cc15f9146acb7dfde1d51136d3ffd6621a7be1bfd6c853d5cad61ce4d545",
+      "web": "cf425df2fc28b93363bb5b39ce75d8f384e6c6227ea449bf2173e6201431dd72"
+    },
+    "installationsPreserved": true,
+    "utc": "2026-11-27T02:03:34.244576+00:00",
+    "portalUpdatedAtUtc": "2026-11-27T02:04:51.451691+00:00"
+  },
+  "ci": {
+    "CLI foundation": "https://github.com/hurxxxx/miy-v2/actions/runs/45924621433",
+    "Isolated runtime regression": "https://github.com/hurxxxx/miy-v2/actions/runs/45924621436",
+    "Web and scripts": "https://github.com/hurxxxx/miy-v2/actions/runs/45924621417",
+    "CLI release candidate": "https://github.com/hurxxxx/miy-v2/actions/runs/45924621317"
+  },
+  "publicDownloads": {
+    "verified": true,
+    "serverUrl": "https://portal.miy.works",
+    "commit": "28af6d920f4423c3c4b216ab1cd8ef31285f0afb",
+    "version": "0.25.0",
+    "downloads": 7,
+    "bytes": 260003409
+  },
+  "validation": {
+    "portalBeforePublish": {
+      "status": "PASS",
+      "origin": "https://portal.miy.works",
+      "installed": "0.25.0",
+      "published": "0.24.0",
+      "notice": {
+        "installUrl": "https://portal.miy.works/cli/install",
+        "installedVersion": "0.25.0",
+        "publishedVersion": "0.24.0",
+        "status": "client_newer"
+      },
+      "versionStdoutStable": true,
+      "reportListSucceeded": true
+    },
+    "portalAfterPublish": {
+      "status": "PASS",
+      "origin": "https://portal.miy.works",
+      "installed": "0.25.0",
+      "published": "0.25.0",
+      "notice": null,
+      "versionStdoutStable": true,
+      "reportListSucceeded": true
+    },
+    "packagedClientAgainstControlledInstaller": {
+      "status": "PASS",
+      "checks": [
+        "preview_without_network_or_files_and_redaction",
+        "published_cli_comparison_text_json_errors_cache_and_unavailable_server",
+        "broken_credential_store_does_not_block_anonymous_send",
+        "private_local_outbox",
+        "origin_bound_anonymous_receipt_result",
+        "lost_response_retry_preserves_id_and_payload",
+        "rate_limit_keeps_retryable_report",
+        "save_show_list_and_explicit_retry",
+        "explicit_server_and_outbox_bypass_broken_context",
+        "bounded_input"
+      ]
+    },
+    "crossPortalAndExpiryChecks": {
+      "status": "PASS",
+      "twoPortalCaches": true,
+      "receiptUsesOriginalOrigin": true,
+      "expiredCacheRefetched": true,
+      "offlineGuideNoProbe": true
+    },
+    "releaseNotes": {
+      "status": "PASS",
+      "heading": "CLI 0.25.0 · SDK 0.17.1 · 2026-11-27",
+      "url": "https://portal.miy.works/api/v1/cli/release-notes",
+      "versions": [
+        "0.25.0",
+        "0.24.0",
+        "0.23.0",
+        "0.22.0",
+        "0.21.1"
+      ],
+      "humanPortal": true,
+      "offlineCliMatches": true,
+      "publicAgentGuide": true
+    },
+    "projectMcpUpdates": {
+      "status": "PASS",
+      "transport": "generated project stdio",
+      "tool": "get_cli_help",
+      "topic": "updates",
+      "latest": "0.25.0"
+    },
+    "coreUnitTests": {
+      "passed": 267,
+      "ignoredByDefault": 7
+    },
+    "clippy": "PASS"
+  },
+  "rollback": {
+    "evidence": "/srv/miy-prod/evidence/cli-version-notice-0250",
+    "previousExecutablesAndIndex": "/srv/miy-prod/evidence/cli-version-notice-0250/before",
+    "schema": 41,
+    "databaseMigrationApplied": false
+  }
+}
