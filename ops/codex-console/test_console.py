@@ -1,5 +1,6 @@
 """Tests for tenant separation, RPC admission and private Codex events."""
 
+import asyncio
 import json
 import tempfile
 import unittest
@@ -9,6 +10,8 @@ from unittest.mock import AsyncMock
 
 from native import Failure
 from runtime import Console
+
+T1, T2 = (str(uuid.uuid4()) for _ in range(2))
 
 
 class Isolation(unittest.IsolatedAsyncioTestCase):
@@ -36,13 +39,13 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
                 (room, own),
             )
             self.ids.append(room)
-            self.console.event(room, "user", own)
+            self.console.event(room, "user", {"text": own})
 
     async def test_list_and_history(self):
         home = await self.console.dispatch(self.a, "home", {})
         self.assertEqual([r["id"] for r in home["rooms"]], self.ids[:1])
         info = await self.console.dispatch(self.a, "events", {"room": self.ids[0]})
-        self.assertEqual([e["body"] for e in info["events"]], [self.a])
+        self.assertEqual([e["body"]["text"] for e in info["events"]], [self.a])
         info = await self.console.dispatch(
             self.a, "events", {"room": self.ids[0], "after": info["events"][-1]["id"]}
         )
@@ -64,6 +67,9 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             "retrySetup",
             "resume",
             "job",
+            "models",
+            "newChat",
+            "openChat",
         ):
             for rid in (self.ids[1], str(uuid.uuid4())):
                 with self.assertRaises(Failure) as ctx:
@@ -185,6 +191,126 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         console.item(room, item)
         state = await console.dispatch(self.a, "events", {"room": room})
         self.assertEqual(sum(e["kind"] == "assistant" for e in state["events"]), 1)
+
+    def start_turn(self, room, thread=T1, turn="turn-1"):
+        console = self.console
+        console.db.execute(
+            "UPDATE room SET thread=?,status='running' WHERE id=?", (thread, room)
+        )
+        console.db.execute("UPDATE event SET thread=? WHERE room=? AND thread IS NULL", (thread, room))
+        console.on_notice(self.a, room, "turn/started", {"threadId": thread, "turn": {"id": turn}})
+        return lambda method, **p: console.on_notice(
+            self.a, room, method, {"threadId": thread, "turnId": turn, **p}
+        )
+
+    async def test_stream_exposes_reasoning_output_plan_and_turn_summary(self):
+        console, room = self.console, self.ids[0]
+        notify = self.start_turn(room)
+        notify("item/started", item={"type": "reasoning", "id": "r1", "summary": [], "content": []})
+        notify("item/reasoning/summaryPartAdded", itemId="r1", summaryIndex=0)
+        notify("item/reasoning/summaryTextDelta", itemId="r1", summaryIndex=0, delta="**Plan** ")
+        notify("item/reasoning/summaryTextDelta", itemId="r1", summaryIndex=0, delta="read files")
+        notify("item/commandExecution/outputDelta", itemId="c1", delta="line 1\n")
+        notify("item/agentMessage/delta", itemId="m1", delta="Hel")
+        notify("item/agentMessage/delta", itemId="m1", delta="lo")
+        notify("turn/plan/updated", explanation=None, plan=[{"step": "Edit", "status": "inProgress"}])
+        notify("turn/diff/updated", diff="diff --git a/x b/x")
+        notify("thread/tokenUsage/updated", tokenUsage={"total": {"totalTokens": 9}, "last": {"totalTokens": 5}, "modelContextWindow": 100})
+        state = await console.dispatch(self.a, "events", {"room": room})
+        live = state["live"]
+        self.assertEqual(live["ids"], ["r1", "c1", "m1"])
+        by_id = {i["id"]: i for i in live["items"]}
+        self.assertEqual(by_id["r1"]["body"]["summary"], ["**Plan** read files"])
+        self.assertEqual(by_id["c1"]["body"]["output"], "line 1\n")
+        self.assertEqual(by_id["m1"]["body"]["text"], "Hello")
+        self.assertEqual(live["plan"]["steps"][0]["status"], "inProgress")
+        self.assertEqual(state["usage"]["window"], 100)
+        # Only items changed after the browser's revision are sent again.
+        notify("item/agentMessage/delta", itemId="m1", delta="!")
+        again = await console.dispatch(
+            self.a, "events",
+            {"room": room, "after": state["events"][-1]["id"], "seen": live["rev"], "liveTurn": live["turn"]},
+        )
+        self.assertEqual([i["id"] for i in again["live"]["items"]], ["m1"])
+        self.assertNotIn("diff", again["live"])
+        notify("item/completed", item={"type": "commandExecution", "id": "c1", "command": "ls", "cwd": "/work/app",
+               "status": "completed", "exitCode": 0, "durationMs": 12, "aggregatedOutput": "line 1\n", "commandActions": []})
+        notify("item/completed", item={"type": "agentMessage", "id": "m1", "text": "Hello!", "phase": "final_answer"})
+        notify("turn/completed", turn={"id": "turn-1", "status": "completed", "durationMs": 1500, "error": None})
+        done = await console.dispatch(self.a, "events", {"room": room})
+        kinds = [e["kind"] for e in done["events"]]
+        self.assertEqual(kinds[-3:], ["command", "assistant", "turn"])
+        turn = done["events"][-1]["body"]
+        self.assertEqual((turn["status"], turn["durationMs"], turn["diff"]), ("completed", 1500, "diff --git a/x b/x"))
+        self.assertEqual(done["events"][-3]["body"]["exitCode"], 0)
+        self.assertIsNone(done["live"])
+        self.assertEqual(done["status"], "idle")
+        # A delta from another turn or thread is ignored.
+        console.on_notice(self.a, room, "item/agentMessage/delta", {"threadId": "other", "turnId": "turn-1", "itemId": "x", "delta": "no"})
+        self.assertNotIn(room, console.streams)
+
+    async def test_waiting_poll_returns_on_change_and_history_is_per_conversation(self):
+        console, room = self.console, self.ids[0]
+        notify = self.start_turn(room)
+        first = await console.dispatch(self.a, "events", {"room": room})
+        cursor = first["events"][-1]["id"]
+        waiter = asyncio.create_task(
+            console.dispatch(self.a, "events", {"room": room, "after": cursor, "wait": True, "version": first["version"]})
+        )
+        await asyncio.sleep(0.05)
+        self.assertFalse(waiter.done())
+        notify("item/agentMessage/delta", itemId="m1", delta="hi")
+        woke = await asyncio.wait_for(waiter, 2)
+        self.assertEqual(woke["live"]["items"][0]["body"]["text"], "hi")
+        notify("turn/completed", turn={"id": "turn-1", "status": "interrupted", "error": None})
+        console.db.execute("UPDATE room SET thread=? WHERE id=?", (T2, room))
+        console.event(room, "user", {"text": "second"})
+        home = await console.dispatch(self.a, "home", {})
+        chats = home["rooms"][0]["chats"]
+        self.assertEqual({c["thread"] for c in chats}, {T1, T2})
+        old = await console.dispatch(self.a, "events", {"room": room, "thread": T1})
+        self.assertTrue(old["readonly"])
+        self.assertEqual(old["events"][0]["body"]["text"], self.a)
+        self.assertNotIn("second", [e["body"].get("text") for e in old["events"]])
+        with self.assertRaises(Failure) as ctx:
+            await console.dispatch(self.a, "openChat", {"room": room, "thread": str(uuid.uuid4())})
+        self.assertEqual(ctx.exception.status, 404)
+
+    async def test_approval_accepts_only_offered_decisions(self):
+        console, room = self.console, self.ids[0]
+        self.start_turn(room)
+        rpc = AsyncMock()
+        rpc.process.returncode = None
+        console.live[room] = (rpc, [])
+        console.approvals[room] = {"id": 7, "key": "k", "decisions": ["accept", "decline"]}
+        with self.assertRaises(Failure):
+            await console.dispatch(self.a, "approve", {"room": room, "key": "k", "decision": "acceptForSession"})
+        await console.dispatch(self.a, "approve", {"room": room, "key": "k", "decision": "decline"})
+        rpc.send.assert_awaited_with({"id": 7, "result": {"decision": "decline"}})
+        self.assertEqual(console.room(self.a, room)["status"], "running")
+
+    async def test_workspace_setup_runs_in_background_and_reports_failure(self):
+        console, room = self.console, self.ids[0]
+        console.db.execute("UPDATE room SET status='setup_failed' WHERE id=?", (room,))
+        gate = asyncio.Event()
+
+        async def prepare(*_):
+            await gate.wait()
+            raise Failure("릴리스 소스 복원 실패")
+
+        console.delivery.prepare = prepare
+        await console.dispatch(self.a, "retrySetup", {"room": room})
+        await asyncio.sleep(0)
+        state = await console.dispatch(self.a, "events", {"room": room})
+        self.assertEqual(state["progress"]["label"], "소스 복원과 프로젝트 설정")
+        with self.assertRaises(Failure):
+            await console.dispatch(self.a, "diff", {"room": room})
+        gate.set()
+        await asyncio.sleep(0.05)
+        state = await console.dispatch(self.a, "events", {"room": room})
+        self.assertIsNone(state["progress"])
+        self.assertEqual(state["status"], "setup_failed")
+        self.assertEqual(state["events"][-1]["body"], {"text": "릴리스 소스 복원 실패", "level": "error"})
 
 
 if __name__ == "__main__":

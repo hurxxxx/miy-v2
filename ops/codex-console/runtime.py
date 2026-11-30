@@ -17,12 +17,213 @@ from delivery import Delivery
 from native import Failure, Rpc
 from sandbox import Linux, capture, private
 
+# Stored and streamed fields are bounded so one long tool result cannot fill a reply.
+TEXT_CAP = 60000
+OUTPUT_CAP = 24000
+LIVE_OUTPUT_CAP = 16000
+DIFF_CAP = 160000
+PAGE_BYTES = 1_500_000
+POLL_SECONDS = 25
+PHASES = ("commentary", "partial_answer", "final_answer")
+DECISIONS = ("accept", "acceptForSession", "decline", "cancel")
+BUSY = ("starting", "running", "waiting")
+ERROR_HINTS = {
+    "contextWindowExceeded": "대화가 모델의 컨텍스트 한도를 넘었습니다. 새 대화를 시작해 주세요.",
+    "usageLimitExceeded": "Codex 사용 한도에 도달했습니다. 한도가 초기화된 뒤 다시 시도해 주세요.",
+    "unauthorized": "Codex 계정 인증을 다시 확인해 주세요.",
+    "badRequest": "모델이 요청을 처리하지 못했습니다.",
+    "sandboxError": "프로젝트 실행 환경에서 오류가 발생했습니다.",
+}
+
 
 def uid(value):
     try:
         return str(uuid.UUID(value))
     except (ValueError, TypeError, AttributeError):
         raise Failure("대화를 찾을 수 없습니다.", 404) from None
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+def clip(value, limit):
+    if value is None:
+        return ""
+    value = value if isinstance(value, str) else str(value)
+    return value if len(value) <= limit else value[:limit] + "\n…"
+
+
+def tail(value, limit):
+    value = value or ""
+    return value if len(value) <= limit else "…" + value[-limit:]
+
+
+def number(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def command_actions(actions):
+    out = []
+    for a in (actions or [])[:20]:
+        if not isinstance(a, dict):
+            continue
+        kind = a.get("type")
+        if kind == "read":
+            out.append(
+                {"type": "read", "name": clip(a.get("name"), 300), "path": clip(a.get("path"), 600)}
+            )
+        elif kind == "listFiles":
+            out.append({"type": "list", "path": clip(a.get("path"), 600)})
+        elif kind == "search":
+            out.append(
+                {"type": "search", "query": clip(a.get("query"), 300), "path": clip(a.get("path"), 600)}
+            )
+        else:
+            out.append({"type": "run"})
+    return out
+
+
+def tool_text(result):
+    parts = []
+    for c in (result or {}).get("content") or []:
+        if isinstance(c, dict) and c.get("type") == "text":
+            parts.append(str(c.get("text", "")))
+    return clip("\n".join(parts), 12000)
+
+
+def view(item):
+    """Typed, bounded projection of a native thread item for the owner's browser."""
+    t = item.get("type")
+    if t == "agentMessage":
+        kind, body = "assistant", {
+            "text": clip(item.get("text"), TEXT_CAP),
+            "phase": item.get("phase") if item.get("phase") in PHASES else None,
+        }
+    elif t == "reasoning":
+        kind, body = "reasoning", {
+            "summary": [clip(s, 8000) for s in (item.get("summary") or [])[:32]],
+            "content": [clip(s, 8000) for s in (item.get("content") or [])[:32]],
+        }
+    elif t == "commandExecution":
+        kind, body = "command", {
+            "command": clip(item.get("command"), 4000),
+            "cwd": clip(item.get("cwd"), 600),
+            "status": item.get("status"),
+            "exitCode": number(item.get("exitCode")),
+            "durationMs": number(item.get("durationMs")),
+            "output": tail(item.get("aggregatedOutput"), OUTPUT_CAP),
+            "actions": command_actions(item.get("commandActions")),
+        }
+    elif t == "fileChange":
+        budget, changes = DIFF_CAP, []
+        for c in (item.get("changes") or [])[:300]:
+            if not isinstance(c, dict):
+                continue
+            kind_info = c.get("kind") if isinstance(c.get("kind"), dict) else {}
+            diff = c.get("diff") if isinstance(c.get("diff"), str) else ""
+            take = diff[: max(0, budget)]
+            budget -= len(take)
+            changes.append(
+                {
+                    "path": clip(c.get("path"), 600),
+                    "kind": kind_info.get("type"),
+                    "movePath": clip(kind_info.get("move_path"), 600) or None,
+                    "diff": take,
+                    "truncated": len(take) < len(diff),
+                }
+            )
+        kind, body = "fileChange", {"status": item.get("status"), "changes": changes}
+    elif t in ("mcpToolCall", "dynamicToolCall"):
+        error = item.get("error")
+        kind, body = "tool", {
+            "server": clip(item.get("server") or item.get("namespace") or "tool", 200),
+            "tool": clip(item.get("tool"), 200),
+            "status": item.get("status"),
+            "arguments": clip(json.dumps(item.get("arguments"), ensure_ascii=False), 6000),
+            "result": tool_text(item.get("result"))
+            if t == "mcpToolCall"
+            else clip(
+                "\n".join(
+                    str(c.get("text", ""))
+                    for c in item.get("contentItems") or []
+                    if isinstance(c, dict)
+                ),
+                12000,
+            ),
+            "error": clip(error.get("message"), 2000) if isinstance(error, dict) else None,
+            "durationMs": number(item.get("durationMs")),
+        }
+    elif t == "webSearch":
+        action = item.get("action") if isinstance(item.get("action"), dict) else {}
+        kind, body = "webSearch", {
+            "query": clip(item.get("query") or action.get("query"), 1000),
+            "action": action.get("type"),
+            "url": clip(action.get("url"), 1000) or None,
+        }
+    elif t == "plan":
+        kind, body = "plan", {"text": clip(item.get("text"), TEXT_CAP)}
+    elif t == "imageView":
+        kind, body = "image", {"path": clip(item.get("path"), 600)}
+    elif t == "contextCompaction":
+        kind, body = "compaction", {}
+    elif t in ("enteredReviewMode", "exitedReviewMode"):
+        kind, body = "review", {
+            "entered": t == "enteredReviewMode",
+            "text": clip(item.get("review"), TEXT_CAP),
+        }
+    else:
+        return None
+    for key in ("startedAtMs", "completedAtMs"):
+        if number(item.get(key)):
+            body[key] = item[key]
+    return kind, body
+
+
+def failure(error):
+    if not isinstance(error, dict):
+        return None
+    info = error.get("codexErrorInfo")
+    code = info if isinstance(info, str) else next(iter(info), None) if isinstance(info, dict) else None
+    return {
+        "code": clip(code, 80) or None,
+        "message": clip(error.get("message"), 2000),
+        "hint": ERROR_HINTS.get(code),
+    }
+
+
+def token_usage(usage):
+    def part(b):
+        if not isinstance(b, dict):
+            return None
+        return {
+            k: number(b.get(k)) or 0
+            for k in (
+                "totalTokens",
+                "inputTokens",
+                "cachedInputTokens",
+                "outputTokens",
+                "reasoningOutputTokens",
+            )
+        }
+
+    if not isinstance(usage, dict):
+        return None
+    return {
+        "total": part(usage.get("total")),
+        "last": part(usage.get("last")),
+        "window": number(usage.get("modelContextWindow")),
+    }
+
+
+def rate_window(w):
+    if not isinstance(w, dict) or not isinstance(w.get("usedPercent"), (int, float)):
+        return None
+    return {
+        "usedPercent": w["usedPercent"],
+        "windowMins": number(w.get("windowDurationMins")),
+        "resetsAt": number(w.get("resetsAt")),
+    }
 
 
 class Console:
@@ -47,24 +248,44 @@ class Console:
         self.db.execute(
             "UPDATE room SET status='interrupted' WHERE status IN ('starting','running','waiting')"
         )
-        for table, col in (
-            ("room", "baseline"),
-            ("room", "publishing"),
-            ("event", "native_id"),
+        for table, col, kind in (
+            ("room", "baseline", "TEXT"),
+            ("room", "publishing", "TEXT"),
+            ("room", "created", "INTEGER"),
+            ("room", "model", "TEXT"),
+            ("room", "effort", "TEXT"),
+            ("room", "usage", "TEXT"),
+            ("event", "native_id", "TEXT"),
+            ("event", "thread", "TEXT"),
+            ("event", "turn", "TEXT"),
+            ("event", "at", "INTEGER"),
         ):
             if col not in {
                 r[1] for r in self.db.execute(f"PRAGMA table_info({table})")
             }:
-                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {kind}")
+                if (table, col) == ("event", "thread"):
+                    # Earlier rooms had one conversation: attach its history to that thread.
+                    self.db.execute(
+                        "UPDATE event SET thread=(SELECT thread FROM room WHERE room.id=event.room)"
+                    )
         self.db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS event_native ON event(room,native_id)"
         )
+        self.db.execute("CREATE INDEX IF NOT EXISTS event_thread ON event(room,thread,id)")
         self.live = {}
         self.used = {}
-        self.drafts = {}
         self.locks = defaultdict(asyncio.Lock)
         self.approvals = {}
         self.flows = {}
+        # Browser-visible turn state that is not yet a completed, stored item.
+        self.streams = {}
+        self.usage = {}
+        self.progress = {}
+        self.tasks = {}
+        self.versions = {}
+        self.signals = {}
+        self.epoch = uuid.uuid4().hex[:8]
 
     def allowed(self, owner):
         try:
@@ -85,41 +306,231 @@ class Console:
             raise Failure("대화를 찾을 수 없습니다.", 404)
         return row
 
-    def event(self, rid, kind, body, native_id=None):
+    def version(self, rid):
+        return f"{self.epoch}:{self.versions.get(rid, 0)}"
+
+    def bump(self, rid):
+        self.versions[rid] = self.versions.get(rid, 0) + 1
+        signal = self.signals.pop(rid, None)
+        if signal:
+            signal.set()
+
+    async def changed(self, rid, timeout):
+        signal = self.signals.setdefault(rid, asyncio.Event())
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(signal.wait(), timeout)
+
+    def event(self, rid, kind, body, native_id=None, turn=None, thread=...):
+        if thread is ...:
+            thread = self.db.execute("SELECT thread FROM room WHERE id=?", (rid,)).fetchone()
+            thread = thread[0] if thread else None
         self.db.execute(
-            "INSERT OR IGNORE INTO event(room,kind,body,native_id) VALUES(?,?,?,?)",
-            (rid, kind, json.dumps(str(body)[:24000], ensure_ascii=False), native_id),
+            "INSERT OR IGNORE INTO event(room,kind,body,native_id,thread,turn,at) VALUES(?,?,?,?,?,?,?)",
+            (
+                rid,
+                kind,
+                json.dumps(body, ensure_ascii=False),
+                native_id,
+                thread,
+                turn,
+                now_ms(),
+            ),
         )
+        self.bump(rid)
+
+    def note(self, rid, text, level="info"):
+        self.event(rid, "status", {"text": clip(text, 2000), "level": level})
 
     def status(self, rid, status):
         self.db.execute("UPDATE room SET status=? WHERE id=?", (status, rid))
+        self.bump(rid)
 
-    def item(self, rid, item):
-        key = item.get("id")
-        if item.get("type") == "agentMessage":
-            self.event(rid, "assistant", item.get("text", ""), key)
-            if self.drafts.get(rid, {}).get("item") == key:
-                self.drafts.pop(rid, None)
-        elif item.get("type") == "commandExecution":
+    def step(self, rid, label, index=None, total=None):
+        if label is None:
+            self.progress.pop(rid, None)
+        else:
+            self.progress[rid] = {"label": label, "step": index, "total": total}
+        self.bump(rid)
+
+    def item(self, rid, item, turn=None, thread=...):
+        shown = view(item)
+        if shown:
+            self.event(rid, shown[0], shown[1], item.get("id"), turn, thread)
+
+    def stream(self, rid, turn):
+        current = self.streams.get(rid)
+        if not current or current["turn"] != turn:
+            current = self.streams[rid] = {
+                "turn": turn,
+                "startedAt": now_ms(),
+                "rev": 0,
+                "items": {},
+                "plan": None,
+                "planRev": 0,
+                "diff": "",
+                "diffRev": 0,
+                "retry": None,
+            }
+        return current
+
+    def live_item(self, stream, key, kind):
+        entry = stream["items"].get(key)
+        if entry is None:
+            entry = stream["items"][key] = {"id": key, "kind": kind, "body": {}, "rev": 0}
+        stream["rev"] += 1
+        entry["rev"] = stream["rev"]
+        return entry["body"]
+
+    def live_view(self, rid, seen, turn):
+        stream = self.streams.get(rid)
+        if not stream:
+            return None
+        floor = seen if turn == stream["turn"] and isinstance(seen, int) else -1
+        view_ = {
+            "turn": stream["turn"],
+            "startedAt": stream["startedAt"],
+            "rev": stream["rev"],
+            "ids": list(stream["items"]),
+            "items": [
+                {k: e[k] for k in ("id", "kind", "body")}
+                for e in stream["items"].values()
+                if e["rev"] > floor
+            ],
+            "retry": stream["retry"],
+        }
+        if stream["planRev"] > floor:
+            view_["plan"] = stream["plan"]
+        if stream["diffRev"] > floor:
+            view_["diff"] = stream["diff"]
+        return view_
+
+    def on_notice(self, owner, rid, method, p):
+        if method == "account/login/completed":
+            self.flows.pop(owner, None)
+        row = self.room(owner, rid)
+        if method == "disconnected":
+            if row["status"] in BUSY:
+                self.status(rid, "interrupted")
+            self.approvals.pop(rid, None)
+            self.streams.pop(rid, None)
+            self.bump(rid)
+            return
+        if not row["thread"] or p.get("threadId") != row["thread"]:
+            return
+        self.used[rid] = time.monotonic()
+        if method == "turn/started":
+            self.db.execute("UPDATE room SET turn=? WHERE id=?", (p["turn"]["id"], rid))
+            self.stream(rid, p["turn"]["id"])
+            self.bump(rid)
+            return
+        if p.get("turnId") and p["turnId"] != row["turn"]:
+            return
+        if method == "thread/tokenUsage/updated":
+            self.usage[rid] = token_usage(p.get("tokenUsage"))
+            self.bump(rid)
+            return
+        if not row["turn"]:
+            return
+        s = self.stream(rid, row["turn"])
+        key = p.get("itemId")
+        delta = p.get("delta") if isinstance(p.get("delta"), str) else ""
+        if method == "item/started":
+            item = p.get("item") or {}
+            shown = view(item)
+            if shown and item.get("id"):
+                body = self.live_item(s, item["id"], shown[0])
+                body.update(shown[1])
+                body.setdefault("startedAtMs", number(p.get("startedAtMs")) or now_ms())
+        elif method == "item/agentMessage/delta" and key:
+            body = self.live_item(s, key, "assistant")
+            body["text"] = clip(body.get("text", "") + delta, TEXT_CAP)
+        elif method in ("item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta") and key:
+            body = self.live_item(s, key, "reasoning")
+            parts = body.setdefault("summary", [])
+            index = min(max(number(p.get("summaryIndex")) or 0, 0), 31)
+            while len(parts) <= index:
+                parts.append("")
+            parts[index] = clip(parts[index] + delta, 8000)
+        elif method == "item/reasoning/textDelta" and key:
+            body = self.live_item(s, key, "reasoning")
+            parts = body.setdefault("content", [])
+            index = min(max(number(p.get("contentIndex")) or 0, 0), 31)
+            while len(parts) <= index:
+                parts.append("")
+            parts[index] = clip(parts[index] + delta, 8000)
+        elif method == "item/commandExecution/outputDelta" and key:
+            body = self.live_item(s, key, "command")
+            body["output"] = tail(body.get("output", "") + delta, LIVE_OUTPUT_CAP)
+        elif method == "item/plan/delta" and key:
+            body = self.live_item(s, key, "plan")
+            body["text"] = clip(body.get("text", "") + delta, TEXT_CAP)
+        elif method == "item/fileChange/patchUpdated" and key:
+            body = self.live_item(s, key, "fileChange")
+            body["changes"] = view({"type": "fileChange", "changes": p.get("changes")})[1][
+                "changes"
+            ]
+        elif method == "item/mcpToolCall/progress" and key:
+            body = self.live_item(s, key, "tool")
+            body["progress"] = clip(p.get("message"), 500)
+        elif method == "item/completed":
+            item = p.get("item") or {}
+            self.item(rid, item, row["turn"], row["thread"])
+            s["items"].pop(item.get("id"), None)
+            s["rev"] += 1
+        elif method == "turn/plan/updated":
+            s["plan"] = {
+                "explanation": clip(p.get("explanation"), 2000) or None,
+                "steps": [
+                    {"step": clip(x.get("step"), 500), "status": x.get("status")}
+                    for x in (p.get("plan") or [])[:50]
+                    if isinstance(x, dict)
+                ],
+            }
+            s["rev"] += 1
+            s["planRev"] = s["rev"]
+        elif method == "turn/diff/updated":
+            s["diff"] = clip(p.get("diff"), DIFF_CAP)
+            s["rev"] += 1
+            s["diffRev"] = s["rev"]
+        elif method == "error":
+            if p.get("willRetry"):
+                s["retry"] = failure(p.get("error"))
+                s["rev"] += 1
+        elif method == "turn/completed" and p["turn"]["id"] == row["turn"]:
+            turn = p["turn"]
+            state = turn.get("status")
             self.event(
                 rid,
-                "command",
-                item.get("command", "") + " · " + str(item.get("status", "")),
-                key,
+                "turn",
+                {
+                    "status": state,
+                    "durationMs": number(turn.get("durationMs")) or now_ms() - s["startedAt"],
+                    "diff": s["diff"],
+                    "plan": s["plan"],
+                    "error": failure(turn.get("error")),
+                    "usage": (self.usage.get(rid) or {}).get("last"),
+                },
+                "turn:" + turn["id"],
+                turn["id"],
+                row["thread"],
             )
-        elif item.get("type") == "mcpToolCall":
-            self.event(
-                rid,
-                "command",
-                str(item.get("server"))
-                + " / "
-                + str(item.get("tool"))
-                + " · "
-                + str(item.get("status")),
-                key,
-            )
-        elif item.get("type") == "fileChange":
-            self.event(rid, "command", "파일 변경 · " + str(item.get("status")), key)
+            if self.usage.get(rid):
+                self.db.execute(
+                    "UPDATE room SET usage=? WHERE id=?",
+                    (json.dumps(self.usage[rid]), rid),
+                )
+            self.status(rid, "idle" if state == "completed" else str(state))
+            self.streams.pop(rid, None)
+            self.approvals.pop(rid, None)
+        elif method == "serverRequest/resolved" and self.approvals.get(rid, {}).get(
+            "id"
+        ) == p.get("requestId"):
+            self.approvals.pop(rid, None)
+            if row["status"] == "waiting":
+                self.status(rid, "running")
+        else:
+            return
+        self.bump(rid)
 
     async def owner_grant(self, owner):
         r, w = await asyncio.open_unix_connection(self.cfg["owner_socket"])
@@ -143,7 +554,7 @@ class Console:
             rpc = self.live[rid][0]
             if getattr(rpc, "expires", float("inf")) > time.time() + 300 or self.room(
                 owner, rid
-            )["status"] in ("starting", "running", "waiting"):
+            )["status"] in BUSY:
                 return rpc
         await self.close(rid)
         links = self.linux.root / "links" / rid
@@ -151,39 +562,7 @@ class Console:
         private(self.linux.root / "accounts" / owner / ".codex")
 
         def notice(method, p):
-            if method == "account/login/completed":
-                self.flows.pop(owner, None)
-            row = self.room(owner, rid)
-            if method == "disconnected":
-                if row["status"] in ("starting", "running", "waiting"):
-                    self.status(rid, "interrupted")
-                self.approvals.pop(rid, None)
-                return
-            if not row["thread"] or p.get("threadId") != row["thread"]:
-                return
-            self.used[rid] = time.monotonic()
-            if method == "turn/started":
-                self.db.execute(
-                    "UPDATE room SET turn=? WHERE id=?", (p["turn"]["id"], rid)
-                )
-            if p.get("turnId") and p["turnId"] != row["turn"]:
-                return
-            if method == "item/agentMessage/delta":
-                key = p["itemId"]
-                draft = self.drafts.get(rid, {})
-                prev = draft.get("text", "") if draft.get("item") == key else ""
-                self.drafts[rid] = {"item": key, "text": (prev + p["delta"])[:24000]}
-            if method == "item/completed":
-                self.item(rid, p.get("item") or {})
-            if method == "turn/completed" and p["turn"]["id"] == row["turn"]:
-                state = p["turn"].get("status")
-                self.status(rid, "idle" if state == "completed" else str(state))
-                self.drafts.pop(rid, None)
-                self.approvals.pop(rid, None)
-            if method == "serverRequest/resolved" and self.approvals.get(rid, {}).get(
-                "id"
-            ) == p.get("requestId"):
-                self.approvals.pop(rid, None)
+            self.on_notice(owner, rid, method, p)
 
         async def request(rpc, msg):
             m, p = msg["method"], msg.get("params") or {}
@@ -201,12 +580,26 @@ class Console:
                 and p.get("turnId") == row["turn"]
                 and rid not in self.approvals
             ):
+                offered = [
+                    d for d in p.get("availableDecisions") or DECISIONS if d in DECISIONS
+                ] or ["accept", "decline"]
+                network = p.get("networkApprovalContext")
                 self.approvals[rid] = {
                     "id": msg["id"],
                     "key": str(uuid.uuid4()),
-                    "prompt": str(
-                        p.get("command") or p.get("reason") or "파일 변경 승인"
-                    )[:4000],
+                    "kind": "command" if m.startswith("item/commandExecution") else "fileChange",
+                    "itemId": clip(p.get("itemId"), 200),
+                    "command": clip(p.get("command"), 4000) or None,
+                    "cwd": clip(p.get("cwd"), 600) or None,
+                    "reason": clip(p.get("reason"), 4000) or None,
+                    "grantRoot": clip(p.get("grantRoot"), 600) or None,
+                    "network": {
+                        "host": clip(network.get("host"), 300),
+                        "protocol": clip(network.get("protocol"), 40),
+                    }
+                    if isinstance(network, dict)
+                    else None,
+                    "decisions": offered,
                 }
                 self.status(rid, "waiting")
                 return
@@ -258,10 +651,11 @@ class Console:
                 server.close()
             await rpc.close()
         self.approvals.pop(rid, None)
-        self.drafts.pop(rid, None)
+        self.streams.pop(rid, None)
         self.used.pop(rid, None)
 
     async def thread(self, owner, row, rpc):
+        """Load row["thread"] into the controller, or start a new one when it is empty."""
         if row["thread"] and getattr(rpc, "loaded_thread", None) == row["thread"]:
             return row["thread"]
         status, guide = await capture(
@@ -290,7 +684,7 @@ class Console:
                 raise Failure("thread_mismatch")
             for turn in result["thread"].get("turns", []):
                 for item in turn.get("items", []):
-                    self.item(row["id"], item)
+                    self.item(row["id"], item, turn.get("id"), row["thread"])
         else:
             result = await rpc.call(
                 "thread/start",
@@ -299,12 +693,49 @@ class Console:
                     "environments": [{"environmentId": "project", "cwd": "/work/app"}],
                 },
             )
+            tid = result["thread"]["id"]
             self.db.execute(
                 "UPDATE room SET thread=? WHERE id=? AND owner=?",
-                (result["thread"]["id"], row["id"], owner),
+                (tid, row["id"], owner),
             )
+            # Workspace notes written before the first conversation open it.
+            self.db.execute(
+                "UPDATE event SET thread=? WHERE room=? AND thread IS NULL", (tid, row["id"])
+            )
+            self.bump(row["id"])
         rpc.loaded_thread = result["thread"]["id"]
         return rpc.loaded_thread
+
+    async def models(self, rpc):
+        if getattr(rpc, "models", None) is None:
+            listed = []
+            with contextlib.suppress(Failure, KeyError, TypeError):
+                result = await rpc.call("model/list", {"limit": 50}, timeout=20)
+                for m in result.get("data") or []:
+                    if m.get("hidden"):
+                        continue
+                    listed.append(
+                        {
+                            "id": clip(m.get("id"), 120),
+                            "model": clip(m.get("model") or m.get("id"), 120),
+                            "name": clip(m.get("displayName") or m.get("id"), 120),
+                            "description": clip(m.get("description"), 400),
+                            "efforts": [
+                                {
+                                    "id": clip(e.get("reasoningEffort"), 40),
+                                    "description": clip(e.get("description"), 200),
+                                }
+                                for e in m.get("supportedReasoningEfforts") or []
+                                if isinstance(e, dict)
+                            ],
+                            "defaultEffort": m.get("defaultReasoningEffort"),
+                            "default": m.get("isDefault") is True,
+                        }
+                    )
+            if not listed:
+                return []  # Retry after the account is connected.
+            rpc.models = listed
+        return rpc.models
 
     async def setup_project(self, owner, rid):
         row = self.room(owner, rid)
@@ -314,10 +745,27 @@ class Console:
         self.db.execute(
             "UPDATE room SET baseline=?,status='configured' WHERE id=?", (baseline, rid)
         )
+        self.bump(rid)
 
-    async def ready(self, owner, row):
-        rid = row["id"]
+    async def ready(self, owner, rid):
+        labels = (
+            "MIY CLI 연결 확인",
+            "앱 dev 위임 확인",
+            "컴포넌트 동기화",
+            "하네스 검사",
+            "개발 환경 진단",
+            "Codex 세션 시작",
+            "대화 준비",
+            "프로젝트 MCP 확인",
+        )
+
+        def at(i):
+            self.step(rid, labels[i], i + 1, len(labels))
+
+        row = self.room(owner, rid)
+        at(0)
         await self.delivery.verify(owner)
+        at(1)
         valid = False
         if row["grant_id"]:
             try:
@@ -333,16 +781,20 @@ class Console:
                     await self.delivery.operator(
                         owner, "auth", "delegations", "revoke", row["grant_id"]
                     )
-        for args in (
-            ("component", "sync"),
-            ("app", "check", "--harness-only"),
-            ("doctor", "--for", "develop"),
+        for i, args in (
+            (2, ("component", "sync")),
+            (3, ("app", "check", "--harness-only")),
+            (4, ("doctor", "--for", "develop")),
         ):
+            at(i)
             await self.delivery.project(rid, *args)
+        at(5)
         rpc = await self.session(owner, rid)
         if not (await rpc.call("account/read", {})).get("account"):
             raise Failure("Codex 계정을 연결해 주세요.")
-        tid = await self.thread(owner, row, rpc)
+        at(6)
+        tid = await self.thread(owner, self.room(owner, rid), rpc)
+        at(7)
         for tool, args in (
             ("get_cli_help", {"topic": "harness"}),
             ("get_contract", {}),
@@ -354,7 +806,125 @@ class Console:
             if result.get("isError") or not result.get("content"):
                 raise Failure(tool + " 호출 실패")
         self.status(rid, "idle")
-        self.event(rid, "status", "프로젝트 CLI·MCP 연결 확인")
+        self.note(rid, "프로젝트 CLI·MCP 연결 확인", "success")
+
+    def busy(self, rid):
+        task = self.tasks.get(rid)
+        return task is not None and not task.done()
+
+    def background(self, owner, rid, kind):
+        """Run a long workspace operation; the browser follows it through events."""
+
+        async def run():
+            async with self.locks[rid]:
+                try:
+                    if kind == "setup":
+                        self.step(rid, "소스 복원과 프로젝트 설정")
+                        await self.setup_project(owner, rid)
+                        self.note(rid, "작업공간 준비 완료", "success")
+                    else:
+                        await self.ready(owner, rid)
+                except (Failure, OSError, TimeoutError, ValueError, KeyError) as e:
+                    if kind == "setup":
+                        self.status(rid, "setup_failed")
+                    self.note(
+                        rid,
+                        str(e)
+                        if isinstance(e, Failure)
+                        else ("작업공간 준비 실패" if kind == "setup" else "CLI·MCP 확인 실패"),
+                        "error",
+                    )
+                except Exception as e:  # noqa: BLE001 - keep raw native errors out of the browser
+                    print("console task failed:", type(e).__name__, file=sys.stderr, flush=True)
+                    if kind == "setup":
+                        self.status(rid, "setup_failed")
+                    self.note(rid, "작업을 완료하지 못했습니다.", "error")
+                finally:
+                    self.tasks.pop(rid, None)
+                    self.step(rid, None)
+
+        self.tasks[rid] = asyncio.create_task(run())
+
+    def chats(self, owner):
+        rows = self.db.execute(
+            """SELECT e.room, e.thread, MIN(e.at) started, MAX(e.at) updated,
+                 SUM(e.kind='user') messages,
+                 (SELECT u.body FROM event u WHERE u.room=e.room AND u.thread=e.thread AND u.kind='user'
+                  ORDER BY u.id LIMIT 1) first
+               FROM event e JOIN room r ON r.id=e.room
+               WHERE r.owner=? AND e.thread IS NOT NULL
+               GROUP BY e.room, e.thread ORDER BY updated DESC""",
+            (owner,),
+        )
+        grouped = defaultdict(list)
+        for r in rows:
+            title = ""
+            if r["first"]:
+                body = json.loads(r["first"])
+                title = body.get("text", "") if isinstance(body, dict) else str(body)
+            grouped[r["room"]].append(
+                {
+                    "thread": r["thread"],
+                    "title": " ".join(title.split())[:100],
+                    "started": r["started"],
+                    "updated": r["updated"],
+                    "messages": r["messages"] or 0,
+                }
+            )
+        return grouped
+
+    async def events(self, owner, rid, data):
+        after = data.get("after", 0)
+        if not isinstance(after, int) or isinstance(after, bool) or after < 0:
+            raise Failure("invalid_request", 400)
+        target = uid(data["thread"]) if data.get("thread") else None
+
+        def query(row):
+            active = row["thread"]
+            shown = target or active
+            if shown == active:
+                where, args = "(thread IS ? OR thread IS NULL)", (active,)
+            else:
+                where, args = "thread=?", (shown,)
+            return shown, shown == active, self.db.execute(
+                f"SELECT id,kind,body,thread,turn,at FROM event WHERE room=? AND id>? AND {where} ORDER BY id LIMIT 400",
+                (rid, after, *args),
+            ).fetchall()
+
+        row = self.room(owner, rid)
+        shown, active, rows = query(row)
+        if data.get("wait") is True and not rows and data.get("version") == self.version(rid):
+            await self.changed(rid, POLL_SECONDS)
+            await asyncio.sleep(0.06)  # Coalesce a burst of deltas into one reply.
+            self.require_allowed(owner)
+            row = self.room(owner, rid)
+            shown, active, rows = query(row)
+        events, size = [], 0
+        for e in rows:
+            size += len(e["body"])
+            if events and size > PAGE_BYTES:
+                break
+            events.append({**dict(e), "body": json.loads(e["body"])})
+        approval = self.approvals.get(rid) if active else None
+        stored_usage = json.loads(row["usage"]) if row["usage"] else None
+        return {
+            "events": events,
+            "more": len(events) < len(rows),
+            "status": row["status"],
+            "thread": row["thread"],
+            "viewing": shown,
+            "readonly": not active,
+            "version": self.version(rid),
+            "live": self.live_view(rid, data.get("seen"), data.get("liveTurn"))
+            if active
+            else None,
+            "approval": {k: v for k, v in approval.items() if k != "id"} if approval else None,
+            "progress": self.progress.get(rid),
+            "job": row["job"],
+            "usage": self.usage.get(rid) or stored_usage,
+            "model": row["model"],
+            "effort": row["effort"],
+        }
 
     async def dispatch(self, owner, action, data):
         owner = uid(owner)
@@ -363,11 +933,22 @@ class Console:
             raise Failure("invalid_request", 400)
         if action == "home":
             rows = self.db.execute(
-                "SELECT id,app,name,status FROM room WHERE owner=? ORDER BY rowid DESC",
+                """SELECT * FROM (SELECT r.id,r.app,r.name,r.status,r.thread,r.created,r.rowid AS position,
+                     (SELECT MAX(at) FROM event e WHERE e.room=r.id) AS updated
+                   FROM room r WHERE r.owner=?)
+                   ORDER BY COALESCE(updated, created, 0) DESC, position DESC""",
                 (owner,),
             )
+            chats = self.chats(owner)
             return {
-                "rooms": [dict(r) for r in rows],
+                "rooms": [
+                    {
+                        **{k: r[k] for k in ("id", "app", "name", "status", "thread", "created", "updated")},
+                        "busy": self.busy(r["id"]),
+                        "chats": chats.get(r["id"], []),
+                    }
+                    for r in rows
+                ],
                 "localOwner": owner == self.cfg.get("local_owner"),
                 "localEmail": self.cfg.get("owner_email")
                 if owner == self.cfg.get("local_owner")
@@ -396,9 +977,11 @@ class Console:
                 if action == "miyWait":
                     return await self.delivery.wait(owner, uid(data.get("login")))
                 app = data.get("app", "")
-                name = data.get("name", "").strip()
+                name = data.get("name", "")
+                name = name.strip() if isinstance(name, str) else ""
                 if (
-                    not re.fullmatch("[a-z][a-z0-9-]{0,47}", app)
+                    not isinstance(app, str)
+                    or not re.fullmatch("[a-z][a-z0-9-]{0,47}", app)
                     or not 0 < len(name.encode()) <= 120
                 ):
                     raise Failure("앱 ID와 이름을 확인해 주세요.", 400)
@@ -406,47 +989,23 @@ class Console:
                 await self.delivery.verify(owner)
                 rid = str(uuid.uuid4())
                 self.db.execute(
-                    "INSERT INTO room(id,owner,app,name,release,status) VALUES(?,?,?,?,?,'new')",
-                    (rid, owner, app, name, release),
+                    "INSERT INTO room(id,owner,app,name,release,status,created) VALUES(?,?,?,?,?,'new',?)",
+                    (rid, owner, app, name, release, now_ms()),
                 )
-                try:
-                    async with self.locks[rid]:
-                        await self.setup_project(owner, rid)
-                except (Failure, OSError, TimeoutError, ValueError, KeyError) as e:
-                    self.status(rid, "setup_failed")
-                    self.event(
-                        rid,
-                        "status",
-                        str(e) if isinstance(e, Failure) else "작업공간 준비 실패",
-                    )
-                    return {"id": rid, "setupFailed": True}
+                self.background(owner, rid, "setup")
                 return {"id": rid}
         rid = uid(data.get("room"))
         self.room(owner, rid)
+        if action == "events":
+            return await self.events(owner, rid, data)
+        if self.busy(rid):
+            raise Failure("작업공간 준비가 진행 중입니다. 끝난 뒤 다시 시도해 주세요.")
         async with self.locks[rid]:
             self.require_allowed(owner)
             row = self.room(owner, rid)
             if action == "retrySetup" and row["status"] in ("new", "setup_failed"):
-                await self.setup_project(owner, rid)
+                self.background(owner, rid, "setup")
                 return {}
-            if action == "events":
-                cursor = max(0, int(data.get("after", 0)))
-                events = self.db.execute(
-                    "SELECT id,kind,body FROM event WHERE room=? AND id>? ORDER BY id LIMIT 40",
-                    (rid, cursor),
-                )
-                approval = self.approvals.get(rid)
-                return {
-                    "events": [
-                        {**dict(e), "body": json.loads(e["body"])} for e in events
-                    ],
-                    "status": row["status"],
-                    "draft": self.drafts.get(rid, {}).get("text"),
-                    "approval": {k: approval[k] for k in ("key", "prompt")}
-                    if approval
-                    else None,
-                    "job": row["job"],
-                }
             if action == "resume":
                 if row["status"] != "interrupted" or not row["thread"]:
                     return {}
@@ -456,10 +1015,31 @@ class Console:
             if action == "codexStatus":
                 rpc = await self.session(owner, rid)
                 a = (await rpc.call("account/read", {})).get("account") or {}
+                limits = None
+                if a.get("type") == "chatgpt":
+                    with contextlib.suppress(Failure, KeyError, TypeError, AttributeError):
+                        snap = (await rpc.call("account/rateLimits/read", {}, timeout=10))[
+                            "rateLimits"
+                        ]
+                        limits = {
+                            "primary": rate_window(snap.get("primary")),
+                            "secondary": rate_window(snap.get("secondary")),
+                        }
                 return {
                     "connected": a.get("type") in ("chatgpt", "apiKey"),
                     "email": a.get("email"),
                     "type": a.get("type"),
+                    "plan": a.get("planType"),
+                    "limits": limits,
+                }
+            if action == "models":
+                if row["status"] in ("new", "setup_failed"):
+                    return {"models": [], "model": row["model"], "effort": row["effort"]}
+                rpc = await self.session(owner, rid)
+                return {
+                    "models": await self.models(rpc),
+                    "model": row["model"],
+                    "effort": row["effort"],
                 }
             if action in ("codexLogin", "codexApiKey"):
                 if owner == self.cfg.get("local_owner"):
@@ -489,22 +1069,20 @@ class Console:
                     r = await rpc.call(
                         "account/login/start", {"type": "chatgptDeviceCode"}
                     )
-                    view = {k: r[k] for k in ("verificationUrl", "userCode")}
-                    self.flows[owner] = (time.time() + 600, view)
-                    return view
+                    view_ = {k: r[k] for k in ("verificationUrl", "userCode")}
+                    self.flows[owner] = (time.time() + 600, view_)
+                    return view_
             if action == "approve":
                 approval = self.approvals.get(rid)
                 if not approval or data.get("key") != approval["key"]:
                     raise Failure("승인 요청이 만료됐습니다.")
+                decision = data.get("decision")
+                if decision is None:
+                    decision = "accept" if data.get("accept") is True else "decline"
+                if decision not in approval["decisions"]:
+                    raise Failure("이 요청에서 선택할 수 없는 응답입니다.", 400)
                 await self.live[rid][0].send(
-                    {
-                        "id": approval["id"],
-                        "result": {
-                            "decision": "accept"
-                            if data.get("accept") is True
-                            else "decline"
-                        },
-                    }
+                    {"id": approval["id"], "result": {"decision": decision}}
                 )
                 self.approvals.pop(rid, None)
                 self.status(rid, "running")
@@ -523,31 +1101,92 @@ class Console:
                 ).fetchone()
             ):
                 return {}
-            if row["status"] in ("starting", "running", "waiting"):
+            if action == "send" and row["status"] == "running" and row["turn"]:
+                # Add guidance to the active turn instead of waiting for it to finish.
+                text, nonce = self.message(data)
+                if rid not in self.live:
+                    raise Failure("실행이 끝난 뒤 다시 시도해 주세요.")
+                await self.live[rid][0].call(
+                    "turn/steer",
+                    {
+                        "threadId": row["thread"],
+                        "expectedTurnId": row["turn"],
+                        "clientUserMessageId": nonce,
+                        "input": [{"type": "text", "text": text}],
+                    },
+                )
+                self.db.execute("INSERT INTO sent VALUES(?,?)", (rid, nonce))
+                self.event(rid, "user", {"text": text, "steer": True}, turn=row["turn"])
+                return {"steered": True}
+            if row["status"] in BUSY:
                 raise Failure("실행이 끝난 뒤 다시 시도해 주세요.")
             if row["status"] in ("new", "setup_failed"):
                 raise Failure("작업공간 준비를 다시 실행해 주세요.")
             if action == "prepare":
-                await self.ready(owner, row)
+                self.background(owner, rid, "prepare")
                 return {}
+            if action == "newChat":
+                if not row["thread"]:
+                    raise Failure("프로젝트 연결 확인을 먼저 실행해 주세요.")
+                rpc = await self.session(owner, rid)
+                tid = await self.thread(owner, {**dict(row), "thread": None}, rpc)
+                self.db.execute(
+                    "UPDATE room SET turn=NULL,status=CASE WHEN status='configured' THEN status ELSE 'idle' END WHERE id=?",
+                    (rid,),
+                )
+                self.streams.pop(rid, None)
+                self.bump(rid)
+                return {"thread": tid}
+            if action == "openChat":
+                tid = uid(data.get("thread"))
+                if tid == row["thread"]:
+                    return {"thread": tid}
+                if not self.db.execute(
+                    "SELECT 1 FROM event WHERE room=? AND thread=? LIMIT 1", (rid, tid)
+                ).fetchone():
+                    raise Failure("대화를 찾을 수 없습니다.", 404)
+                rpc = await self.session(owner, rid)
+                await self.thread(owner, {**dict(row), "thread": tid}, rpc)
+                self.db.execute(
+                    "UPDATE room SET thread=?,turn=NULL,status=CASE WHEN status='configured' THEN status ELSE 'idle' END WHERE id=?",
+                    (tid, rid),
+                )
+                self.streams.pop(rid, None)
+                self.bump(rid)
+                return {"thread": tid}
             if action == "send":
-                text = data.get("text", "").strip()
-                nonce = uid(data.get("nonce"))
-                if not 0 < len(text) <= 24000:
-                    raise Failure("내용을 확인해 주세요.", 400)
+                text, nonce = self.message(data)
                 if (
                     row["status"] not in ("idle", "interrupted", "failed")
                     or not row["thread"]
                 ):
                     raise Failure("프로젝트 연결 확인을 먼저 실행해 주세요.")
                 rpc = await self.session(owner, rid)
+                overrides = {}
+                model, effort = data.get("model"), data.get("effort")
+                if model is not None:
+                    chosen = next(
+                        (m for m in await self.models(rpc) if m["id"] == model), None
+                    )
+                    if chosen is None:
+                        raise Failure("선택한 모델을 사용할 수 없습니다.", 400)
+                    overrides["model"] = chosen["model"]
+                    if effort is not None:
+                        if effort not in {e["id"] for e in chosen["efforts"]}:
+                            raise Failure("선택한 추론 강도를 사용할 수 없습니다.", 400)
+                        overrides["effort"] = effort
+                    self.db.execute(
+                        "UPDATE room SET model=?,effort=? WHERE id=?",
+                        (chosen["id"], overrides.get("effort"), rid),
+                    )
                 tid = await self.thread(owner, row, rpc)
                 self.require_allowed(owner)
                 self.db.execute(
                     "UPDATE room SET status='starting',turn=NULL WHERE id=?", (rid,)
                 )
                 self.db.execute("INSERT INTO sent VALUES(?,?)", (rid, nonce))
-                self.event(rid, "user", text)
+                self.streams.pop(rid, None)
+                self.event(rid, "user", {"text": text})
                 try:
                     r = await rpc.call(
                         "turn/start",
@@ -562,6 +1201,8 @@ class Console:
                             },
                             "clientUserMessageId": nonce,
                             "input": [{"type": "text", "text": text}],
+                            "summary": "auto",
+                            **overrides,
                         },
                     )
                 except BaseException:
@@ -571,6 +1212,8 @@ class Console:
                     "UPDATE room SET turn=?,status=CASE WHEN status='starting' THEN 'running' ELSE status END WHERE id=?",
                     (r["turn"]["id"], rid),
                 )
+                self.stream(rid, r["turn"]["id"])
+                self.bump(rid)
                 return {}
             if action == "diff":
                 if not row["baseline"]:
@@ -594,9 +1237,11 @@ class Console:
                 )
                 if code:
                     raise Failure("새 파일 조회 실패")
-                if others:
-                    out += b"\n" + "새 파일\n".encode() + others
-                return {"text": out[:60000].decode(errors="replace")}
+                return {
+                    "text": out[:400000].decode(errors="replace"),
+                    "truncated": len(out) > 400000,
+                    "untracked": others.decode(errors="replace").splitlines()[:500],
+                }
             if action == "review":
                 if row["publishing"] and row["publishing"] == row["request"]:
                     previous = json.loads(row["review"])
@@ -668,6 +1313,7 @@ class Console:
                 self.db.execute(
                     "UPDATE room SET job=?,publishing=NULL WHERE id=?", (jid, rid)
                 )
+                self.bump(rid)
                 return {"job": jid}
             if action == "job" and row["job"]:
                 job = await self.delivery.api(
@@ -687,6 +1333,15 @@ class Console:
                     else None,
                 }
             raise Failure("unknown_action", 404)
+
+    @staticmethod
+    def message(data):
+        text = data.get("text", "")
+        text = text.strip() if isinstance(text, str) else ""
+        nonce = uid(data.get("nonce"))
+        if not 0 < len(text) <= 24000:
+            raise Failure("내용을 확인해 주세요.", 400)
+        return text, nonce
 
     async def client(self, r, w):
         try:
@@ -730,7 +1385,7 @@ async def main(cfg):
                 ).fetchone()[0]
                 row = app.room(owner, rid)
                 if not app.allowed(owner) or (
-                    row["status"] not in ("waiting", "running", "starting")
+                    row["status"] not in BUSY
                     and not app.locks[rid].locked()
                     and time.monotonic() - app.used.get(rid, 0) > 900
                 ):

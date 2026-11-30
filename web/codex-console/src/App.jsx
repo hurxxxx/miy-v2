@@ -1,0 +1,833 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowDown,
+  CheckCircle2,
+  ChevronDown,
+  GitCompare,
+  History,
+  Loader2,
+  Menu as MenuIcon,
+  MoreHorizontal,
+  Plug,
+  Rocket,
+  RotateCcw,
+  ShieldAlert,
+  Sparkles,
+  Terminal,
+  FilePen,
+  WifiOff,
+  X,
+  MessageSquarePlus,
+  KeyRound,
+} from "lucide-react";
+import { api, authErrors, sleep } from "./api.js";
+import { Thread, buildBlocks } from "./Thread.jsx";
+import { Composer, Menu } from "./Composer.jsx";
+import { ChangesPanel, PublishPanel } from "./Panels.jsx";
+import { ApiKeyDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
+import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
+import { DiffList } from "./Diff.jsx";
+import { changeDiff, statusLabel, tone } from "./format.js";
+
+const store = {
+  get(key, fallback = "") {
+    try {
+      return localStorage.getItem(key) ?? fallback;
+    } catch {
+      return fallback;
+    }
+  },
+  set(key, value) {
+    try {
+      if (value) localStorage.setItem(key, value);
+      else localStorage.removeItem(key);
+    } catch {
+      /* per-viewer convenience only */
+    }
+  },
+};
+
+function mergeLive(prev, next) {
+  if (!next) return null;
+  const same = prev && prev.turn === next.turn;
+  const changed = Object.fromEntries(next.items.map((i) => [i.id, i]));
+  const items = {};
+  for (const id of next.ids) items[id] = changed[id] || (same ? prev.items[id] : undefined);
+  return {
+    turn: next.turn,
+    startedAt: next.startedAt,
+    rev: next.rev,
+    order: next.ids,
+    items,
+    plan: "plan" in next ? next.plan : same ? prev.plan : null,
+    diff: "diff" in next ? next.diff : same ? prev.diff : "",
+    retry: next.retry,
+  };
+}
+
+const emptyFeed = { events: [], live: null, info: {}, loaded: false, offline: false };
+
+/** Long-polls the workspace feed: stored events after a cursor plus the in-progress turn. */
+function useFeed(room, thread, onAuth) {
+  const [feed, setFeed] = useState(emptyFeed);
+  useEffect(() => {
+    setFeed(emptyFeed);
+    if (!room) return;
+    const ctrl = new AbortController();
+    let cursor = 0,
+      version = null,
+      live = null,
+      immediate = true,
+      failures = 0,
+      active;
+    (async () => {
+      while (!ctrl.signal.aborted) {
+        try {
+          const d = await api(
+            "events",
+            {
+              room,
+              ...(thread ? { thread } : {}),
+              after: cursor,
+              wait: !immediate,
+              version,
+              seen: live?.rev ?? null,
+              liveTurn: live?.turn ?? null,
+            },
+            ctrl.signal,
+          );
+          if (ctrl.signal.aborted) return;
+          failures = 0;
+          let reset = false;
+          if (!thread && active !== undefined && d.thread !== active) {
+            // Another tab opened a different conversation: reload it from the start.
+            reset = true;
+            cursor = 0;
+            live = null;
+          }
+          active = d.thread;
+          if (reset) {
+            setFeed(emptyFeed);
+            immediate = true;
+            version = null;
+            continue;
+          }
+          live = mergeLive(live, d.live);
+          if (d.events.length) cursor = d.events.at(-1).id;
+          version = d.version;
+          immediate = d.more;
+          const { events, ...info } = d;
+          setFeed((s) => ({
+            events: events.length ? [...s.events, ...events] : s.events,
+            live,
+            info,
+            loaded: !d.more || s.loaded,
+            offline: false,
+          }));
+        } catch (e) {
+          if (ctrl.signal.aborted) return;
+          if (authErrors.includes(e.message)) return onAuth(e);
+          failures++;
+          if (failures > 1) setFeed((s) => ({ ...s, offline: true }));
+          if (e.status === 404) return setFeed((s) => ({ ...s, missing: true }));
+          await sleep(Math.min(8000, 800 * 2 ** failures), ctrl.signal);
+          immediate = true;
+        }
+      }
+    })();
+    return () => ctrl.abort();
+  }, [room, thread]);
+  return feed;
+}
+
+function useTheme() {
+  const [theme, setTheme] = useState(() => store.get("miy-codex-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1211" : "#f6f7f5");
+  }, [theme]);
+  return [theme, () => {
+    const next = theme === "dark" ? "light" : "dark";
+    store.set("miy-codex-theme", next);
+    setTheme(next);
+  }];
+}
+
+function Toasts({ toasts, dismiss }) {
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {toasts.map((t) => (
+        <div key={t.id} className={`toast ${t.tone}`}>
+          {t.tone === "bad" ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
+          <span>{t.text}</span>
+          <button type="button" className="icon-btn" onClick={() => dismiss(t.id)} aria-label="닫기">
+            <X size={14} />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const decisionLabels = {
+  accept: "승인",
+  acceptForSession: "이 세션 동안 허용",
+  decline: "거절",
+  cancel: "거절하고 중단",
+};
+
+function ApprovalCard({ approval, live, onDecide, pending }) {
+  const item = approval.itemId && live?.items?.[approval.itemId];
+  const files = item?.kind === "fileChange" ? (item.body.changes || []).map(changeDiff) : [];
+  const order = ["accept", "acceptForSession", "decline", "cancel"].filter((d) => approval.decisions.includes(d));
+  return (
+    <div className="approval" role="alertdialog" aria-label="승인 요청">
+      <div className="approval-head">
+        <ShieldAlert size={16} />
+        <b>
+          {approval.network
+            ? "네트워크 접근 승인 요청"
+            : approval.kind === "command"
+              ? "명령 실행 승인 요청"
+              : "파일 변경 승인 요청"}
+        </b>
+      </div>
+      {approval.reason && <p className="approval-reason">{approval.reason}</p>}
+      {approval.network && (
+        <div className="term-cmd">
+          <span className="prompt">↗</span>
+          <code>
+            {approval.network.protocol}://{approval.network.host}
+          </code>
+        </div>
+      )}
+      {approval.command && (
+        <div className="term-cmd">
+          <Terminal size={13} className="prompt" />
+          <code>{approval.command}</code>
+        </div>
+      )}
+      {approval.cwd && <div className="small mute mono">{approval.cwd}</div>}
+      {approval.grantRoot && <div className="small mute">쓰기 권한 요청 경로: <span className="mono">{approval.grantRoot}</span></div>}
+      {files.length > 0 && (
+        <div className="approval-files">
+          <div className="label">
+            <FilePen size={13} /> 변경 예정 파일 {files.length}개
+          </div>
+          <DiffList files={files} openFirst />
+        </div>
+      )}
+      <div className="approval-actions">
+        {order.map((d) => (
+          <button
+            type="button"
+            key={d}
+            className={`btn ${d === "accept" ? "primary" : d === "cancel" ? "danger" : d === "decline" ? "" : "ghost"}`}
+            disabled={!!pending}
+            onClick={() => onDecide(d)}
+          >
+            {pending === d && <Loader2 size={14} className="spin" />}
+            {decisionLabels[d]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AccountChip({ codex, localOwner, onConnect }) {
+  if (codex === undefined) return <span className="acct mute"><Loader2 size={13} className="spin" /> Codex 확인 중</span>;
+  if (!codex) return null;
+  if (!codex.connected)
+    return (
+      <button type="button" className="acct warn" onClick={onConnect}>
+        <KeyRound size={13} /> {localOwner ? "서버 Codex 확인 필요" : "Codex 연결"}
+      </button>
+    );
+  const p = codex.limits?.primary;
+  const s = codex.limits?.secondary;
+  const title = [
+    codex.email || "API 키",
+    codex.plan && `플랜 ${codex.plan}`,
+    p && `${p.windowMins ? Math.round(p.windowMins / 60) + "시간" : "단기"} 한도 ${Math.round(p.usedPercent)}% 사용`,
+    s && `${s.windowMins ? Math.round(s.windowMins / 1440) + "일" : "장기"} 한도 ${Math.round(s.usedPercent)}% 사용`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <span className="acct" title={title}>
+      <span className="dot ok" />
+      <span className="acct-name">{codex.type === "apiKey" ? "API 키" : codex.email}</span>
+      {p && (
+        <span className="meter" aria-label={`사용량 ${Math.round(p.usedPercent)}%`}>
+          <i style={{ width: `${Math.min(100, p.usedPercent)}%` }} />
+        </span>
+      )}
+    </span>
+  );
+}
+
+const suggestions = [
+  { icon: Sparkles, text: "이 앱의 구조와 주요 화면을 설명해줘" },
+  { icon: FilePen, text: "목록 화면에 검색과 필터를 추가해줘" },
+  { icon: Terminal, text: "하네스 검사를 실행하고 실패하는 항목을 고쳐줘" },
+  { icon: Rocket, text: "변경을 커밋하고 서버 빌드까지 진행해줘" },
+];
+
+export function App() {
+  const [home, setHome] = useState(null);
+  const [access, setAccess] = useState("");
+  const [roomId, setRoomId] = useState(() => store.get("miy-codex-room"));
+  const [viewThread, setViewThread] = useState(null);
+  const [codex, setCodex] = useState(null);
+  const [models, setModels] = useState({ list: [], model: null, effort: null });
+  const [panel, setPanel] = useState(null);
+  const [dialog, setDialog] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [text, setText] = useState("");
+  const [pending, setPending] = useState("");
+  const [sideOpen, setSideOpen] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const [theme, toggleTheme] = useTheme();
+  const scroller = useRef(null);
+  const textarea = useRef(null);
+  const submission = useRef(null);
+  const resumed = useRef(new Set());
+
+  const notify = useCallback((text, tone = "bad") => {
+    const id = Math.random();
+    setToasts((t) => [...t.slice(-3), { id, text, tone }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "bad" ? 7000 : 3500);
+  }, []);
+  const onAuth = useCallback((e) => {
+    setAccess(e.message);
+    setHome(null);
+  }, []);
+  const fail = useCallback(
+    (e) => {
+      if (authErrors.includes(e.message)) onAuth(e);
+      else notify(e.message);
+    },
+    [notify, onAuth],
+  );
+
+  const refresh = useCallback(async () => {
+    const h = await api("home");
+    setHome(h);
+    return h;
+  }, []);
+
+  useEffect(() => {
+    refresh()
+      .then((h) => {
+        if (!h.rooms.some((r) => r.id === roomId)) setRoomId(h.rooms[0]?.id || "");
+      })
+      .catch((e) => (authErrors.includes(e.message) ? onAuth(e) : setAccess("error:" + e.message)));
+  }, []);
+  useEffect(() => {
+    if (!home) return;
+    const t = setInterval(() => refresh().catch(() => {}), 15000);
+    return () => clearInterval(t);
+  }, [!!home]);
+
+  useEffect(() => store.set("miy-codex-room", roomId), [roomId]);
+
+  const feed = useFeed(home ? roomId : "", viewThread, onAuth);
+  const room = home?.rooms.find((r) => r.id === roomId);
+  const info = feed.info;
+  const status = info.status || room?.status;
+  const readonly = !!info.readonly;
+  const blocks = useMemo(() => buildBlocks(feed.events, readonly ? null : feed.live), [feed.events, feed.live, readonly]);
+
+  // Room-scoped state resets.
+  useEffect(() => {
+    setViewThread(null);
+    setPanel(null);
+    setCodex(null);
+    setModels({ list: [], model: null, effort: null });
+    setText(store.get("miy-codex-draft:" + roomId));
+    submission.current = null;
+    setSideOpen(false);
+  }, [roomId]);
+  useEffect(() => {
+    if (roomId) store.set("miy-codex-draft:" + roomId, text);
+  }, [text, roomId]);
+
+  // Codex account and models once the workspace has a project.
+  const sourceReady = status && !["new", "setup_failed"].includes(status);
+  const progress = info.progress;
+  useEffect(() => {
+    if (!home || !roomId || !feed.loaded || !sourceReady || progress || codex) return;
+    let stop = false;
+    setCodex(undefined);
+    api("codexStatus", { room: roomId })
+      .then(async (a) => {
+        if (stop) return;
+        setCodex(a);
+        if (a.connected) {
+          const m = await api("models", { room: roomId });
+          if (!stop) setModels({ list: m.models, model: m.model, effort: m.effort });
+        }
+      })
+      .catch((e) => {
+        if (stop) return;
+        setCodex({ connected: false, error: e.message });
+        if (authErrors.includes(e.message)) onAuth(e);
+      });
+    return () => {
+      stop = true;
+    };
+  }, [home && roomId, feed.loaded, sourceReady, !!progress, codex === null]);
+
+  // Reload the controller once for a conversation interrupted by a restart.
+  useEffect(() => {
+    if (status === "interrupted" && info.thread && !readonly && !resumed.current.has(roomId)) {
+      resumed.current.add(roomId);
+      api("resume", { room: roomId }).catch(() => {});
+    }
+  }, [status, info.thread, readonly, roomId]);
+
+  // Sidebar state follows the end of a turn or a workspace task.
+  const prevStatus = useRef(status);
+  useEffect(() => {
+    if (prevStatus.current !== status || !progress) refresh().catch(() => {});
+    prevStatus.current = status;
+  }, [status, !!progress]);
+
+  // Scroll management: stick to the bottom while the user is there.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && atBottom) el.scrollTop = el.scrollHeight;
+  }, [feed.events, feed.live, info.approval, atBottom]);
+  useEffect(() => setAtBottom(true), [roomId, viewThread]);
+  const onScroll = () => {
+    const el = scroller.current;
+    if (el) setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
+  };
+
+  const run = useCallback((action, input = {}) => api(action, { room: roomId, ...input }), [roomId]);
+  const act = async (label, fn) => {
+    if (pending) return;
+    setPending(label);
+    try {
+      return await fn();
+    } catch (e) {
+      fail(e);
+    } finally {
+      setPending("");
+    }
+  };
+
+  const connectMiy = () =>
+    act("miy", async () => {
+      const flow = await api("miyLogin");
+      setDialog({ type: "device", flow: { ...flow, kind: "miy" } });
+    });
+  const connectCodex = () =>
+    act("codex", async () => {
+      const a = await run("codexStatus");
+      if (a.connected) return setCodex(a);
+      const flow = await run("codexLogin");
+      setDialog({ type: "device", flow: { ...flow, kind: "codex" } });
+    });
+
+  const send = () =>
+    act("send", async () => {
+      const value = text.trim();
+      if (submission.current?.text !== value) submission.current = { text: value, nonce: crypto.randomUUID() };
+      const extra = {};
+      const model = models.model || (models.effort && (models.list.find((m) => m.default) || models.list[0])?.id);
+      if (model) {
+        extra.model = model;
+        if (models.effort) extra.effort = models.effort;
+      }
+      await run("send", { ...submission.current, ...extra });
+      submission.current = null;
+      setText("");
+      setAtBottom(true);
+    });
+
+  const newChat = () =>
+    act("newChat", async () => {
+      await run("newChat");
+      setViewThread(null);
+      await refresh();
+      textarea.current?.focus();
+    });
+  const openChat = (thread) =>
+    act("openChat", async () => {
+      await run("openChat", { thread });
+      setViewThread(null);
+      await refresh();
+    });
+
+  if (!home) return <Login access={access} />;
+
+  const ready = sourceReady && !!info.thread && status !== "configured" && codex?.connected;
+  const busyRun = ["running", "starting", "waiting"].includes(status);
+  const hasUser = feed.events.some((e) => e.kind === "user");
+  const disabledReason = !room
+    ? "작업공간을 선택하세요"
+    : progress
+      ? `${progress.label} 진행 중…`
+      : !sourceReady
+        ? "작업공간 준비가 끝나면 대화할 수 있습니다"
+        : codex && !codex.connected
+          ? "Codex 계정을 연결해 주세요"
+          : !info.thread || status === "configured"
+            ? "프로젝트 CLI·MCP 확인을 먼저 실행해 주세요"
+            : "";
+  const chat = room && chatsOf(room).find((c) => c.thread === (viewThread || room.thread));
+  const selectModel = (id) => {
+    const m = models.list.find((x) => x.id === id);
+    const effort = m?.efforts.some((e) => e.id === models.effort) ? models.effort : m?.defaultEffort || null;
+    setModels({ ...models, model: id, effort });
+  };
+
+  return (
+    <div className={`app ${panel ? "with-panel" : ""} ${sideOpen ? "side-open" : ""}`}>
+      <Sidebar
+        home={home}
+        roomId={roomId}
+        viewing={viewThread}
+        theme={theme}
+        onTheme={toggleTheme}
+        onSelectRoom={(id) => {
+          if (id === roomId) setViewThread(null);
+          setRoomId(id);
+          setSideOpen(false);
+        }}
+        onSelectChat={(r, thread) => {
+          setViewThread(thread === r.thread ? null : thread);
+          setSideOpen(false);
+        }}
+        onNewWorkspace={() => setDialog({ type: "new" })}
+        onNewChat={newChat}
+        canNewChat={!!room && !busyRun && !!info.thread && status !== "configured" && !progress && !pending}
+        onConnectMiy={connectMiy}
+        onLogout={() =>
+          act("logout", async () => {
+            const r = await fetch("/auth/logout", { method: "POST" });
+            if (!r.ok) throw new Error("로그아웃에 실패했습니다. 다시 시도해 주세요.");
+            location.replace("/");
+          })
+        }
+      />
+      <div className="scrim" onClick={() => setSideOpen(false)} />
+      <main className="main">
+        <header className="top">
+          <button type="button" className="icon-btn mobile-only" onClick={() => setSideOpen(true)} aria-label="메뉴">
+            <MenuIcon size={18} />
+          </button>
+          {room ? (
+            <div className="title">
+              <h1>{room.name}</h1>
+              <div className="sub">
+                <code>{room.app}</code>
+                <span className="sep">/</span>
+                <span className="chat-name">{chat?.title || "새 대화"}</span>
+                {readonly && <span className="pill">지난 대화</span>}
+              </div>
+            </div>
+          ) : (
+            <div className="title">
+              <h1>Codex 개발 콘솔</h1>
+            </div>
+          )}
+          {room && (
+            <span className={`status-pill ${tone(status)} ${progress ? "run" : ""}`}>
+              <span className="dot" />
+              {progress ? "준비 중" : statusLabel[status] || status}
+            </span>
+          )}
+          <span className="spacer" />
+          {room && sourceReady && <AccountChip codex={codex} localOwner={home.localOwner} onConnect={connectCodex} />}
+          {room && sourceReady && (
+            <>
+              <button type="button" className={`tool-btn ${panel === "changes" ? "on" : ""}`} onClick={() => setPanel(panel === "changes" ? null : "changes")} title="변경사항">
+                <GitCompare size={15} />
+                <span>변경사항</span>
+              </button>
+              <button type="button" className={`tool-btn ${panel === "publish" ? "on" : ""}`} onClick={() => setPanel(panel === "publish" ? null : "publish")} title="dev 게시">
+                <Rocket size={15} />
+                <span>게시</span>
+              </button>
+            </>
+          )}
+          {room && (
+            <Menu
+              icon={MoreHorizontal}
+              label=""
+              title="작업공간 메뉴"
+              align="right"
+              value={null}
+              items={[
+                { id: "newChat", label: "새 대화", icon: MessageSquarePlus, disabled: busyRun || !info.thread || !!progress },
+                { id: "prepare", label: "CLI·MCP 다시 확인", description: "dev 위임을 다시 발급하고 프로젝트 도구를 확인합니다", icon: Plug, disabled: busyRun || !sourceReady || !!progress },
+                ...(status === "setup_failed" || status === "new"
+                  ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }]
+                  : []),
+                ...(!home.localOwner && codex && !codex.connected ? [{ id: "apikey", label: "개인 API 키 연결", icon: KeyRound }] : []),
+              ]}
+              onChange={(id) => {
+                if (id === "newChat") newChat();
+                if (id === "prepare") act("prepare", () => run("prepare"));
+                if (id === "retry") act("retry", () => run("retrySetup"));
+                if (id === "apikey") setDialog({ type: "apikey" });
+              }}
+            />
+          )}
+        </header>
+        {feed.offline && (
+          <div className="banner warn">
+            <WifiOff size={14} /> 서버와 연결이 불안정합니다. 다시 연결하는 중…
+          </div>
+        )}
+        <div className="scroller" ref={scroller} onScroll={onScroll}>
+          <div className="column">
+            {!room ? (
+              <Welcome home={home} onNew={() => setDialog({ type: "new" })} onConnectMiy={connectMiy} />
+            ) : !feed.loaded ? (
+              <div className="loading-thread">
+                <Loader2 size={18} className="spin" />
+              </div>
+            ) : (
+              <>
+                {readonly && (
+                  <div className="banner info inline">
+                    <History size={14} /> 지난 대화를 보고 있습니다. 이어서 작업하려면 아래에서 이 대화로 전환하세요.
+                  </div>
+                )}
+                {!readonly && !hasUser && (
+                  <div className="hero">
+                    <div className="hero-mark">
+                      <Logo />
+                    </div>
+                    <h2>{ready ? `${room.name}에서 무엇을 만들까요?` : `${room.name} 작업공간`}</h2>
+                    <p className="mute">
+                      Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.
+                    </p>
+                  </div>
+                )}
+                {!readonly && !ready && (
+                  <Readiness
+                    room={room}
+                    info={info}
+                    home={home}
+                    codex={codex}
+                    onConnectMiy={connectMiy}
+                    onConnectCodex={connectCodex}
+                    onApiKey={() => setDialog({ type: "apikey" })}
+                    onRetrySetup={() => act("retry", () => run("retrySetup"))}
+                    onPrepare={() => act("prepare", () => run("prepare"))}
+                  />
+                )}
+                {!readonly && ready && !hasUser && (
+                  <div className="suggestions">
+                    {suggestions.map((s) => (
+                      <button
+                        type="button"
+                        key={s.text}
+                        className="suggestion"
+                        onClick={() => {
+                          setText(s.text);
+                          textarea.current?.focus();
+                        }}
+                      >
+                        <s.icon size={15} />
+                        <span>{s.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <Thread blocks={blocks} status={status} />
+              </>
+            )}
+          </div>
+        </div>
+        {room && (
+          <div className="dock">
+            <div className="column">
+              {!atBottom && (
+                <button type="button" className="jump" onClick={() => setAtBottom(true)} aria-label="최신 메시지로 이동">
+                  <ArrowDown size={15} />
+                </button>
+              )}
+              {!readonly && info.approval && (
+                <ApprovalCard
+                  approval={info.approval}
+                  live={feed.live}
+                  pending={pending.startsWith("approve:") ? pending.slice(8) : ""}
+                  onDecide={(decision) => act("approve:" + decision, () => run("approve", { key: info.approval.key, decision }))}
+                />
+              )}
+              {readonly ? (
+                <div className="readonly-bar">
+                  <History size={15} />
+                  <span>지난 대화 · 읽기 전용</span>
+                  <span className="spacer" />
+                  <button type="button" className="btn ghost" onClick={() => setViewThread(null)}>
+                    현재 대화로
+                  </button>
+                  <button type="button" className="btn primary" disabled={busyRun || !!pending || !!progress} onClick={() => openChat(viewThread)}>
+                    {pending === "openChat" && <Loader2 size={14} className="spin" />}이 대화 이어가기
+                  </button>
+                </div>
+              ) : (
+                <Composer
+                  value={text}
+                  onChange={setText}
+                  onSubmit={send}
+                  onInterrupt={() => act("interrupt", () => run("interrupt"))}
+                  status={status}
+                  disabledReason={disabledReason}
+                  models={models.list}
+                  model={models.model}
+                  effort={models.effort}
+                  onModel={selectModel}
+                  onEffort={(effort) => setModels({ ...models, effort })}
+                  usage={info.usage}
+                  sending={pending === "send"}
+                  textareaRef={textarea}
+                />
+              )}
+            </div>
+          </div>
+        )}
+      </main>
+      {panel === "changes" && room && <ChangesPanel key={roomId} run={run} onClose={() => setPanel(null)} onError={fail} />}
+      {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}
+      {dialog?.type === "new" && (
+        <NewWorkspaceDialog
+          miyConnected={home.miyConnected}
+          onConnectMiy={connectMiy}
+          onClose={() => setDialog(null)}
+          lookup={(app) => api("sources", { app })}
+          onCreate={async (data) => {
+            const r = await api("create", data);
+            await refresh();
+            setDialog(null);
+            setRoomId(r.id);
+            notify("작업공간을 준비하고 있습니다.", "ok");
+          }}
+        />
+      )}
+      {dialog?.type === "device" && (
+        <DeviceDialog
+          flow={dialog.flow}
+          onClose={() => setDialog(null)}
+          onError={fail}
+          wait={async () => {
+            if (dialog.flow.kind === "miy") {
+              await api("miyWait", { login: dialog.flow.loginId });
+              await refresh();
+              return true;
+            }
+            const a = await run("codexStatus");
+            if (a.connected) setCodex(a);
+            return a.connected;
+          }}
+          onDone={() => {
+            setDialog(null);
+            notify(dialog.flow.kind === "miy" ? "MIY CLI를 연결했습니다." : "Codex 계정을 연결했습니다.", "ok");
+            if (dialog.flow.kind === "codex") setCodex(null);
+          }}
+        />
+      )}
+      {dialog?.type === "apikey" && (
+        <ApiKeyDialog
+          onClose={() => setDialog(null)}
+          onSubmit={async (key) => {
+            try {
+              await run("codexApiKey", { apiKey: key });
+              setDialog(null);
+              setCodex(null);
+              notify("개인 API 키를 연결했습니다.", "ok");
+            } catch (e) {
+              fail(e);
+            }
+          }}
+        />
+      )}
+      <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+    </div>
+  );
+}
+
+function Welcome({ home, onNew, onConnectMiy }) {
+  return (
+    <div className="welcome">
+      <div className="hero">
+        <div className="hero-mark">
+          <Logo />
+        </div>
+        <h2>Codex로 업무 앱을 만들어 보세요</h2>
+        <p className="mute">작업공간마다 격리된 프로젝트와 Codex 세션이 준비됩니다. 대화는 서버에 저장되어 언제든 이어갈 수 있습니다.</p>
+      </div>
+      <ol className="welcome-steps">
+        <li className={home.miyConnected ? "done" : ""}>
+          <span className="step-no">{home.miyConnected ? <CheckCircle2 size={16} /> : 1}</span>
+          <div>
+            <b>MIY CLI 연결</b>
+            <p className="small mute">웹에 로그인한 MIY 계정으로 CLI를 승인합니다.</p>
+          </div>
+          {!home.miyConnected && (
+            <button type="button" className="btn" onClick={onConnectMiy}>
+              연결
+            </button>
+          )}
+        </li>
+        <li>
+          <span className="step-no">2</span>
+          <div>
+            <b>작업공간 만들기</b>
+            <p className="small mute">새 업무 앱을 시작하거나 설치된 릴리스 소스를 복원합니다.</p>
+          </div>
+          <button type="button" className="btn primary" onClick={onNew} disabled={!home.miyConnected}>
+            새 작업공간
+          </button>
+        </li>
+        <li>
+          <span className="step-no">3</span>
+          <div>
+            <b>Codex와 개발하고 dev에 게시</b>
+            <p className="small mute">변경을 검토한 뒤 직접 dev에 게시합니다.</p>
+          </div>
+        </li>
+      </ol>
+    </div>
+  );
+}
+
+function Login({ access }) {
+  const denied = access === "access_denied";
+  const error = access.startsWith("error:") ? access.slice(6) : "";
+  return (
+    <main className="login">
+      <div className="login-card">
+        <Logo />
+        <h1>Codex 개발 콘솔</h1>
+        <p className="mute">
+          {denied ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요." : error || "MIY 계정으로 로그인해 내 업무 앱 개발을 이어가세요."}
+        </p>
+        <a className="btn primary lg" href="/auth/login">
+          MIY 계정으로 로그인
+        </a>
+        <ul className="login-points">
+          <li>
+            <Sparkles size={14} /> 실시간 추론·명령·파일 변경 스트리밍
+          </li>
+          <li>
+            <History size={14} /> 작업공간별 대화 기록과 이어가기
+          </li>
+          <li>
+            <Rocket size={14} /> 검토 후 dev 게시
+          </li>
+        </ul>
+      </div>
+    </main>
+  );
+}
+
+export { ChevronDown };

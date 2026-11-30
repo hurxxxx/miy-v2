@@ -73,21 +73,28 @@ async def main():
                     "text": "Use your shell to create console-smoke.txt containing the single line MIY_CONSOLE_OK in the workspace. Read the file and reply with that line. Do not deploy.",
                 },
             )
+            streamed = set()
             async with asyncio.timeout(120):
                 while app.room(owner, rid)["status"] in (
                     "starting",
                     "running",
                     "waiting",
                 ):
-                    await asyncio.sleep(1)
+                    live = app.live_view(rid, None, None) or {}
+                    streamed |= {i["kind"] for i in live.get("items", [])}
+                    await asyncio.sleep(0.2)
+            assert streamed, "streamed in-progress items"
             assert (
                 Path(tmp) / "rooms" / rid / "project" / "console-smoke.txt"
             ).read_text().strip() == "MIY_CONSOLE_OK", "file edit"
             history = await app.dispatch(owner, "events", {"room": rid})
             assert any(
-                e["kind"] == "assistant" and "MIY_CONSOLE_OK" in e["body"]
+                e["kind"] == "assistant" and "MIY_CONSOLE_OK" in e["body"]["text"]
                 for e in history["events"]
             ), "reply"
+            kinds = {e["kind"] for e in history["events"]}
+            assert {"command", "turn"} <= kinds, "structured command and turn events"
+            print("streamed kinds:", sorted(streamed), "stored kinds:", sorted(kinds))
             await app.close(rid)
             rpc = await app.session(owner, rid)
             assert await app.thread(owner, app.room(owner, rid), rpc) == tid, (
@@ -117,7 +124,7 @@ async def main():
                 owner, "events", {"room": rid, "after": recovered["events"][-1]["id"]}
             )
             assert any(
-                e["kind"] == "assistant" and "MIY_CONSOLE_OK" in e["body"]
+                e["kind"] == "assistant" and "MIY_CONSOLE_OK" in e["body"]["text"]
                 for e in continuation["events"]
             ), "continuation"
             code, _ = await capture(
