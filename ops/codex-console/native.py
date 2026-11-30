@@ -26,7 +26,7 @@ class Rpc:
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
-            limit=8 << 20,
+            limit=96 << 20,
             env=env,
         )
         rpc = cls(process, on_event, on_request)

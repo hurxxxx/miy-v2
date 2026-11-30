@@ -1,17 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  ExternalLink,
-  FilePlus2,
-  GitCommitHorizontal,
-  Loader2,
-  RefreshCw,
-  Rocket,
-  ShieldCheck,
-  X,
-  CheckCircle2,
-  AlertTriangle,
-  CircleDashed,
-} from "lucide-react";
+import { ExternalLink, FilePlus2, GitCommitHorizontal, Loader2, RefreshCw, Rocket, ShieldCheck, X, CheckCircle2, AlertTriangle, CircleDashed } from "lucide-react";
 import { DiffList, DiffStat } from "./Diff.jsx";
 import { CopyButton } from "./Thread.jsx";
 import { diffStats, parseDiff } from "./format.js";
@@ -68,7 +56,11 @@ export function ChangesPanel({ run, onClose, onError }) {
       }
     >
       <p className="small mute">작업공간 기준 커밋 이후 커밋·작업 중인 모든 변경입니다.</p>
-      {!data && loading && <div className="panel-loading"><Loader2 className="spin" size={18} /> 변경을 불러오는 중</div>}
+      {!data && loading && (
+        <div className="panel-loading">
+          <Loader2 className="spin" size={18} /> 변경을 불러오는 중
+        </div>
+      )}
       {data && (
         <>
           <div className="panel-summary">
@@ -85,7 +77,11 @@ export function ChangesPanel({ run, onClose, onError }) {
               </div>
               <ul>
                 {data.untracked.map((f) => (
-                  <li key={f}>{f}</li>
+                  <li key={f}>
+                    <button className="file-ref" data-open-file={f}>
+                      {f}
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -118,8 +114,14 @@ export function PublishPanel({ run, hasJob, onClose, onError }) {
     if (hasJob && !job) check();
   }, [hasJob]);
   useEffect(() => {
-    if (!job || jobDone(job.status) && (job.url || job.status !== "succeeded")) return;
-    const t = setTimeout(() => run("job").then(setJob).catch(() => {}), 4000);
+    if (!job || (jobDone(job.status) && (job.url || job.status !== "succeeded"))) return;
+    const t = setTimeout(
+      () =>
+        run("job")
+          .then(setJob)
+          .catch(() => {}),
+      4000,
+    );
     return () => clearTimeout(t);
   }, [job]);
   return (

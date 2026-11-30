@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   GitCompare,
+  FolderOpen,
   History,
   Loader2,
   Menu as MenuIcon,
@@ -22,6 +23,7 @@ import {
   KeyRound,
 } from "lucide-react";
 import { api, authErrors, sleep } from "./api.js";
+import { WorkspaceRoom } from "./FileCard.jsx";
 import { Thread, buildBlocks } from "./Thread.jsx";
 import { Composer, Menu } from "./Composer.jsx";
 import { ChangesPanel, PublishPanel } from "./Panels.jsx";
@@ -29,6 +31,8 @@ import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
 import { DiffList } from "./Diff.jsx";
 import { changeDiff, statusLabel, tone } from "./format.js";
+
+const ArtifactViewer = React.lazy(() => import("./ArtifactViewer.jsx"));
 
 const store = {
   get(key, fallback = "") {
@@ -290,6 +294,7 @@ export function App() {
   const [accountRetry, setAccountRetry] = useState(0);
   const [models, setModels] = useState({ list: [], model: null, effort: null });
   const [panel, setPanel] = useState(null);
+  const [fileTarget, setFileTarget] = useState(null);
   const [device, setDevice] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [toasts, setToasts] = useState([]);
@@ -358,6 +363,7 @@ export function App() {
   useEffect(() => {
     setViewThread(null);
     setPanel(null);
+    setFileTarget(null);
     setCodex(null);
     setModels({ list: [], model: null, effort: null });
 
@@ -528,7 +534,33 @@ export function App() {
   };
 
   return (
-    <div className={`app ${panel ? "with-panel" : ""} ${sideOpen ? "side-open" : ""}`}>
+    <div
+      className={`app ${panel ? "with-panel" : ""} ${sideOpen ? "side-open" : ""}`}
+      onClick={(e) => {
+        if (!room || e.defaultPrevented) return;
+        const button = e.target.closest("[data-open-file],[data-html-preview],[data-resource-event]");
+        if (!button) return;
+        const path = button.dataset.openFile;
+        if (button.dataset.resourceEvent) {
+          setFileTarget({ resource: { event: Number(button.dataset.resourceEvent), index: Number(button.dataset.resourceIndex) } });
+          setPanel("files");
+          return;
+        }
+        const turn = button.closest("[data-turn]")?.dataset.turn;
+        const captured = turn
+          ? Object.fromEntries(
+              feed.events
+                .filter((ev) => ev.turn === turn)
+                .flatMap((ev) => (ev.body.files || []).filter((f) => f.source).map((f) => [f.source.replace(/^sandbox:/, ""), f.path])),
+            )
+          : {};
+        if (path) {
+          const match = path.match(/^(.*?)(?:#L(\d+)(?:C\d+)?|:(\d+)(?::\d+)?)$/);
+          setFileTarget({ path: match?.[1] || path, line: Number(match?.[2] || match?.[3] || 0), source: button.dataset.fileSource, captured });
+        } else setFileTarget({ inline: button.closest(".code")?.querySelector("pre code")?.textContent || "" });
+        setPanel("files");
+      }}
+    >
       <Sidebar
         home={home}
         roomId={roomId}
@@ -558,7 +590,7 @@ export function App() {
             if (!r.ok) throw new Error("로그아웃에 실패했습니다. 다시 시도해 주세요.");
             try {
               for (const key of Object.keys(sessionStorage)) {
-                if (key.startsWith("miy-draft/")) sessionStorage.removeItem(key);
+                if (key.startsWith("miy-draft/") || key.startsWith("miy-file-draft/")) sessionStorage.removeItem(key);
               }
               for (const key of Object.keys(localStorage)) {
                 if (key.startsWith("miy-codex-draft:") || key === "miy-codex-room") localStorage.removeItem(key);
@@ -603,6 +635,17 @@ export function App() {
           )}
           {room && sourceReady && (
             <>
+              <button
+                className={`tool-btn ${panel === "files" ? "on" : ""}`}
+                title="작업공간 파일"
+                onClick={() => {
+                  setFileTarget(null);
+                  setPanel(panel === "files" ? null : "files");
+                }}
+              >
+                <FolderOpen size={15} />
+                <span>파일</span>
+              </button>
               <button
                 type="button"
                 className={`tool-btn ${panel === "changes" ? "on" : ""}`}
@@ -708,7 +751,9 @@ export function App() {
                     ))}
                   </div>
                 )}
-                <Thread blocks={blocks} status={status} />
+                <WorkspaceRoom.Provider value={room.id}>
+                  <Thread blocks={blocks} status={status} />
+                </WorkspaceRoom.Provider>
               </>
             )}
           </div>
@@ -763,6 +808,24 @@ export function App() {
           </div>
         )}
       </main>
+      {panel === "files" && room && (
+        <React.Suspense fallback={<aside className="drawer">파일 열기…</aside>}>
+          <ArtifactViewer
+            key={home.viewer + "/" + roomId}
+            room={roomId}
+            viewer={home.viewer}
+            target={fileTarget}
+            onTarget={setFileTarget}
+            close={() => setPanel(null)}
+            thread={info.thread}
+            writable={!readonly && home.subscriptionActive && !!info.thread}
+            annotate={(note) => {
+              setText((text ? text + "\n\n" : "") + note);
+              textarea.current?.focus();
+            }}
+          />
+        </React.Suspense>
+      )}
       {panel === "changes" && room && <ChangesPanel key={roomId} run={run} onClose={() => setPanel(null)} onError={fail} />}
       {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}
       {dialog?.type === "new" && (

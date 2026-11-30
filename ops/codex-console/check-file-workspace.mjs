@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { chromium } from "@playwright/test";
+const origin = process.env.TEST_ORIGIN,
+  rooms = JSON.parse(process.env.TEST_ROOMS),
+  cookies = JSON.parse(process.env.TEST_COOKIES);
+const browser = await chromium.launch({ executablePath: "/opt/google/chrome/chrome", args: ["--no-sandbox"] });
+try {
+  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true });
+  await ctx.addCookies([{ url: origin, name: "__Host-miycodex", value: cookies[0], secure: true, httpOnly: true }]);
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(10000);
+  p.on("pageerror", (e) => console.error("page error", e.message));
+  await p.route("**/api/codexStatus", (r) => r.fulfill({ json: { connected: true, email: "test@example.invalid" } }));
+  await p.route("**/api/models", (r) => r.fulfill({ json: { models: [] } }));
+  await p.goto(origin);
+  const request = (method, input) =>
+    p.evaluate(
+      async ({ method, input }) => {
+        const r = await fetch("/api/" + method, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        });
+        return [r.status, await r.json()];
+      },
+      { method, input },
+    );
+  await p.getByRole("img", { name: "generated-image.png" }).waitFor();
+  await p.getByRole("button", { name: "페이지", exact: true }).click();
+  const frame = p.frameLocator("iframe[title='HTML 캔버스']");
+  await frame.getByText("Count").click();
+  await frame.getByText("1", { exact: true }).waitFor();
+  assert.equal(await frame.locator("output").evaluate((el) => getComputedStyle(el).color), "rgb(40, 60, 80)");
+  console.log("PASS sandbox HTML, local JS and stylesheet");
+  await p.getByRole("button", { name: "주석", exact: true }).click();
+  await p.getByRole("button", { name: "주석 위치 선택" }).click({ position: { x: 60, y: 70 } });
+  await p.getByPlaceholder("이 위치에서 바꿀 내용을 적으세요.").fill("데모 수정");
+  await p.getByRole("button", { name: "대화 입력에 추가" }).click();
+  assert.ok(await p.locator("textarea").evaluateAll((els) => els.some((el) => el.value.includes("데모 수정"))));
+  console.log("PASS canvas annotation into current thread draft");
+  await p.getByRole("button", { name: "메모", exact: true }).click();
+  const editor = p.getByRole("textbox", { name: "파일 소스" });
+  await editor.waitFor();
+  await editor.fill("saved through code editor");
+  await Promise.all([
+    p.waitForResponse((r) => r.url().endsWith("/api/fileSave") && r.status() === 200),
+    p.getByRole("button", { name: "저장", exact: true }).click(),
+  ]);
+  const meta = (await request("fileInfo", { room: rooms[0], path: "notes.txt" }))[1];
+  const getFile = (room, path) => ctx.request.get(origin + "/files/" + room + "?" + new URLSearchParams({ path }));
+  assert.equal(await (await getFile(rooms[0], "notes.txt")).text(), "saved through code editor");
+  const big = "x".repeat(70000);
+  assert.equal(
+    (
+      await request("fileSave", {
+        room: rooms[0],
+        path: "notes.txt",
+        version: meta.version,
+        text: big,
+        expectedThread: process.env.TEST_THREAD,
+      })
+    )[0],
+    200,
+  );
+  assert.equal(
+    (
+      await request("fileSave", {
+        room: rooms[0],
+        path: "notes.txt",
+        version: meta.version,
+        text: "stale",
+        expectedThread: process.env.TEST_THREAD,
+      })
+    )[0],
+    409,
+  );
+  assert.equal((await request("fileList", { room: rooms[1], path: "/work/app" }))[0], 404);
+  assert.equal((await getFile(rooms[1], "binary.bin")).status(), 404);
+  const binary = await getFile(rooms[0], "binary.bin");
+  assert.equal(binary.status(), 200);
+  assert.equal((await binary.body()).length, 2097152);
+  assert.match(binary.headers()["content-disposition"], /^attachment/);
+  const pending = p.waitForEvent("download");
+  await p.getByRole("button", { name: "새로고침", exact: true }).click();
+  await editor.waitFor();
+  await p.getByRole("link", { name: "원본 다운로드" }).click();
+  const dl = await pending;
+  assert.equal(dl.suggestedFilename(), "notes.txt");
+  console.log("PASS user download, 2 MiB binary transport, code save, stale edit and other-room denial");
+  await p.getByRole("button", { name: "보고서", exact: true }).click();
+  const canvas = p.locator("canvas[aria-label='문서 페이지']");
+  await canvas.waitFor({ timeout: 80000 });
+  await p.waitForFunction(() => document.querySelector("canvas")?.width > 300, {}, { timeout: 30000 });
+  console.log("PASS real Office to PDF rendering in browser");
+  await p.reload();
+  await p.getByRole("button", { name: "메모", exact: true }).click();
+  await editor.waitFor();
+  assert.ok((await editor.textContent()).startsWith("xxxx"));
+  const duplicate = {
+    room: rooms[0],
+    expectedThread: process.env.TEST_THREAD,
+    createCopy: true,
+    name: "canvas.html",
+    text: "<canvas></canvas>",
+  };
+  assert.equal((await request("fileSave", duplicate))[0], 200);
+  assert.equal((await request("fileSave", duplicate))[0], 409);
+  assert.equal(await (await getFile(rooms[0], "/mnt/data/canvas.html")).text(), duplicate.text);
+  console.log("PASS reopened conversation and edited source");
+} finally {
+  await browser.close();
+}

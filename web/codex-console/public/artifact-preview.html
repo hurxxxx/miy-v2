@@ -1,0 +1,16 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>HTML 미리보기</title>
+<script>
+addEventListener("message", function receive(e) {
+  if (e.source !== parent || parent === window || e.origin !== new URL(location.href).origin || typeof e.data?.html !== "string") return;
+  removeEventListener("message", receive);
+  const channel=e.ports[0];
+  document.open();
+  document.write(e.data.html);
+  document.close();
+  if(channel) channel.onmessage = ({data}) => {
+    if(!(data.x>=0 && data.x<=1 && data.y>=0 && data.y<=1)) return;
+    const el=document.elementFromPoint(data.x*innerWidth,data.y*innerHeight);
+    if(el) channel.postMessage({label:(el.tagName.toLowerCase()+(el.id?"#"+el.id:"")+" "+(el.getAttribute("aria-label")||el.textContent||"")).trim().slice(0,240)});
+  };
+});
+</script></html>

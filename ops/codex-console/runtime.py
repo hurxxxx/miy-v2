@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
+from artifacts import Files, native_files
 from delivery import Delivery
 from native import Failure, Rpc
 from owner import demo_names
@@ -185,6 +186,35 @@ def view(item):
                 "durationMs": number(item.get("durationMs")),
             },
         )
+        if t == "mcpToolCall":
+            resources = []
+            for entry in (item.get("result") or {}).get("content") or []:
+                if (
+                    isinstance(entry, dict)
+                    and entry.get("type") == "resource_link"
+                    and isinstance(entry.get("uri"), str)
+                ):
+                    resources.append(
+                        {
+                            "uri": entry["uri"][:4096],
+                            "name": clip(entry.get("name") or entry["uri"], 200),
+                            "mime": clip(entry.get("mimeType"), 100),
+                        }
+                    )
+            presentation = (item.get("mcpAppUi") or {}).get("resourceUri") or item.get(
+                "mcpAppResourceUri"
+            )
+            if isinstance(presentation, str):
+                resources.append(
+                    {
+                        "uri": presentation[:4096],
+                        "name": "도구 화면",
+                        "mime": "text/html",
+                    }
+                )
+            if resources:
+                body["resources"] = resources[:64]
+                body["environment"] = item.get("environmentId")
     elif t == "webSearch":
         action = item.get("action") if isinstance(item.get("action"), dict) else {}
         kind, body = (
@@ -199,6 +229,48 @@ def view(item):
         kind, body = "plan", {"text": clip(item.get("text"), TEXT_CAP)}
     elif t == "imageView":
         kind, body = "image", {"path": clip(item.get("path"), 600)}
+    elif t == "imageGeneration":
+        kind, body = (
+            "generation",
+            {
+                "status": item.get("status"),
+                "text": clip(item.get("revisedPrompt"), 4000),
+                "fileId": clip(item.get("fileId"), 300),
+                "failure": (item.get("failure") or {}).get("type"),
+            },
+        )
+    elif t in {
+        "functionCallOutput",
+        "hookPrompt",
+        "collabAgentToolCall",
+        "subAgentActivity",
+        "sleep",
+    }:
+        if t == "functionCallOutput":
+            output = item.get("output", "")
+            text = (
+                output
+                if isinstance(output, str)
+                else "\n".join(
+                    p["text"]
+                    for p in output or []
+                    if isinstance(p, dict) and isinstance(p.get("text"), str)
+                )
+            )
+        else:
+            text = json.dumps(
+                {
+                    k: v
+                    for k, v in item.items()
+                    if k not in {"id", "type", "startedAtMs", "completedAtMs"}
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        kind, body = (
+            "activity",
+            {"type": t, "text": clip(text, 12000), "name": clip(item.get("name"), 300)},
+        )
     elif t == "contextCompaction":
         kind, body = "compaction", {}
     elif t in ("enteredReviewMode", "exitedReviewMode"):
@@ -423,6 +495,7 @@ class Console:
         self.used = {}
         self.locks = defaultdict(asyncio.Lock)
         self.approvals = {}
+        self.document_slots = asyncio.Semaphore(2)
         self.miy_waiters = {}
         # Browser-visible turn state that is not yet a completed, stored item.
         self.streams = {}
@@ -503,9 +576,41 @@ class Console:
             self.progress[rid] = {"label": label, "step": index, "total": total}
         self.bump(rid)
 
+    def files(self, rid):
+        return Files(self.linux.root / "rooms" / rid)
+
     def item(self, rid, item, turn=None, thread=...):
         shown = view(item)
         if shown:
+            row = self.db.execute(
+                "SELECT owner,thread FROM room WHERE id=?", (rid,)
+            ).fetchone()
+            previous = self.db.execute(
+                "SELECT id, body FROM event WHERE room=? AND native_id=?",
+                (rid, item.get("id")),
+            ).fetchone()
+            if previous and json.loads(previous["body"]).get("outputVersion") == 1:
+                return
+            try:
+                attachments = native_files(
+                    self.files(rid),
+                    item,
+                    row["thread"] if thread is ... else thread,
+                    self.linux.root / "accounts" / row["owner"],
+                )
+            except (Failure, OSError, ValueError):
+                attachments = []
+                shown[1]["attachmentError"] = "첨부 파일을 저장하지 못했습니다."
+            shown[1]["outputVersion"] = 1
+            if attachments:
+                shown[1]["files"] = attachments
+            if previous:
+                self.db.execute(
+                    "UPDATE event SET body=? WHERE id=?",
+                    (json.dumps(shown[1], ensure_ascii=False), previous["id"]),
+                )
+                self.bump(rid)
+                return
             self.event(rid, shown[0], shown[1], item.get("id"), turn, thread)
 
     def stream(self, rid, turn):
@@ -561,8 +666,6 @@ class Console:
         return view_
 
     def on_notice(self, owner, rid, method, p):
-        if method == "account/login/completed":
-            self.flows.pop(owner, None)
         row = self.room(owner, rid)
         if method == "disconnected":
             if row["status"] in BUSY:
@@ -668,6 +771,7 @@ class Console:
                     or now_ms() - s["startedAt"],
                     "diff": s["diff"],
                     "plan": s["plan"],
+                    "files": self.files(rid).turn_outputs(s["startedAt"]),
                     "error": failure(turn.get("error")),
                     "usage": (self.usage.get(rid) or {}).get("last"),
                 },
@@ -853,6 +957,8 @@ class Console:
             "approvalPolicy": "on-request",
             "developerInstructions": (
                 "Use the assigned MIY app, its project CLI, miy_app MCP and referenced skills. "
+                "Place downloadable deliverables in /mnt/data and link them in the final answer as [name](sandbox:/mnt/data/name). "
+                "Use /work/app for project source and relative links for project files. "
                 "Publish through the user's web review. Apply nested AGENTS.md files in their directories."
                 "\n\n# /work/app/AGENTS.md\n\n" + guide.decode("utf-8")
             ),
@@ -1331,11 +1437,82 @@ class Console:
         self.room(owner, rid)
         if action == "events":
             return await self.events(owner, rid, data)
+        files = self.files(rid)
+        if action == "fileList":
+            return files.list(data.get("path"), str(data.get("after", "")))
+        if action == "fileInfo":
+            return files.info(data.get("path"))
+        if action == "documentPreview":
+            async with self.locks[("document", rid)], self.document_slots:
+                self.require_allowed(owner)
+                return await files.document(data.get("path"), data.get("version"))
         if self.busy(rid):
             raise Failure("작업공간 준비가 진행 중입니다. 끝난 뒤 다시 시도해 주세요.")
         async with self.locks[rid]:
             self.require_allowed(owner)
             row = self.room(owner, rid)
+            if action == "resourceFile":
+                event = self.db.execute(
+                    "SELECT id,thread,native_id,body FROM event WHERE room=? AND kind='tool' AND id=?",
+                    (rid, data.get("event")),
+                ).fetchone()
+                index = data.get("index")
+                if not event or type(index) is not int:
+                    raise Failure("리소스를 찾을 수 없습니다.", 404)
+                body = json.loads(event["body"])
+                resources = body.get("resources") or []
+                if not 0 <= index < len(resources):
+                    raise Failure("리소스를 찾을 수 없습니다.", 404)
+                resource = resources[index]
+                if resource.get("file"):
+                    return resource["file"]
+                if event["thread"] != row["thread"] or not await self.subscription(
+                    owner
+                ):
+                    raise Failure("리소스를 열려면 이 대화를 이어가 주세요.", 409)
+                rpc = await self.session(owner, rid)
+                await self.thread(owner, row, rpc)
+                result = await rpc.call(
+                    "mcpServer/resource/read",
+                    {
+                        "server": body["server"],
+                        "threadId": row["thread"],
+                        "originCallId": event["native_id"],
+                        "environmentId": body.get("environment"),
+                        "uri": resource["uri"],
+                    },
+                )
+                parts = [
+                    {"type": "resource", "resource": r}
+                    for r in result.get("contents", [])
+                    if isinstance(r, dict)
+                ]
+                saved = native_files(
+                    files,
+                    {"type": "mcpToolCall", "result": {"content": parts}},
+                    row["thread"],
+                    None,
+                )
+                if not saved:
+                    raise Failure("도구가 열 수 있는 파일을 반환하지 않았습니다.", 422)
+                resource["file"] = saved[0]
+                body.setdefault("files", []).extend(saved)
+                self.db.execute(
+                    "UPDATE event SET body=? WHERE id=?",
+                    (json.dumps(body, ensure_ascii=False), event["id"]),
+                )
+                self.bump(rid)
+                return saved[0]
+            if action == "fileSave":
+                if not await self.subscription(owner):
+                    raise Failure("Codex 연결이 필요합니다.", 403)
+                if row["status"] in BUSY or row["thread"] != data.get("expectedThread"):
+                    raise Failure("현재 대화와 실행 상태를 다시 확인해 주세요.", 409)
+                if data.get("createCopy") is True:
+                    return files.create_copy(data.get("name"), data.get("text"))
+                return files.save(
+                    data.get("path"), data.get("version"), data.get("text")
+                )
             if action == "retrySetup" and row["status"] in ("new", "setup_failed"):
                 self.background(owner, rid, "setup")
                 return {}
@@ -1673,12 +1850,37 @@ class Console:
             raise Failure("내용을 확인해 주세요.", 400)
         return text, nonce
 
+    async def download(self, req, w):
+        owner, room = uid(req["owner"]), uid(req["room"])
+        self.require_allowed(owner)
+        self.room(owner, room)
+        with self.files(room).open(req.get("path"), req.get("version")) as (f, info):
+            w.write(json.dumps({"size": info.st_size}).encode() + b"\n")
+            try:
+                remaining = info.st_size
+                while remaining:
+                    chunk = await asyncio.to_thread(f.read, min(262144, remaining))
+                    if not chunk:
+                        break
+                    w.write(chunk)
+                    await w.drain()
+                    remaining -= len(chunk)
+            except (ConnectionError, OSError):
+                pass
+            finally:
+                w.close()
+
     async def client(self, r, w):
         try:
             raw = await asyncio.wait_for(r.read(-1), 5)
-            if len(raw) > 65536:
+            if len(raw) > 3 * 1024 * 1024:
                 raise Failure("request_too_large", 413)
             req = json.loads(raw)
+            if len(raw) > 65536 and req.get("action") != "fileSave":
+                raise Failure("request_too_large", 413)
+            if req.get("download"):
+                await self.download(req, w)
+                return
             browser_session.set(req.get("browser"))
             result = await self.dispatch(req["owner"], req["action"], req["input"])
             response = {"status": 200, "body": result}

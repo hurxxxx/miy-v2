@@ -1,4 +1,7 @@
-import React, { memo, useMemo } from "react";
+import React, { memo, useMemo, useEffect, useRef, useContext } from "react";
+import { WorkspaceRoom } from "./FileCard.jsx";
+import { api } from "./api.js";
+import { displayImage, readFile } from "./filePreview.js";
 import { Marked } from "marked";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/core";
@@ -17,7 +20,19 @@ import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
 
 for (const [name, lang] of Object.entries({
-  bash, css, diff, ini, javascript, json, markdown, python, rust, sql, typescript, xml, yaml,
+  bash,
+  css,
+  diff,
+  ini,
+  javascript,
+  json,
+  markdown,
+  python,
+  rust,
+  sql,
+  typescript,
+  xml,
+  yaml,
 })) {
   hljs.registerLanguage(name, lang);
 }
@@ -30,8 +45,7 @@ hljs.registerAliases(["py"], { languageName: "python" });
 hljs.registerAliases(["rs"], { languageName: "rust" });
 hljs.registerAliases(["yml"], { languageName: "yaml" });
 
-const escape = (s) =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const escape = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 export function highlight(code, lang) {
   try {
@@ -42,6 +56,15 @@ export function highlight(code, lang) {
   return escape(code);
 }
 
+function fileReference(href) {
+  if (!href || href.startsWith("#") || href.startsWith("//") || (/^[a-z][\w+.-]*:/i.test(href) && !/^(sandbox:|file:\/\/|artifact:)/.test(href))) return "";
+  try {
+    return decodeURIComponent(href);
+  } catch {
+    return "";
+  }
+}
+
 const marked = new Marked({
   gfm: true,
   breaks: false,
@@ -50,17 +73,23 @@ const marked = new Marked({
       const language = (lang || "").trim().split(/\s+/)[0].toLowerCase();
       return (
         `<div class="code"><div class="code-head"><span>${escape(language || "text")}</span>` +
+        (["html", "htm"].includes(language) ? '<button type="button" data-html-preview>캔버스 열기</button>' : "") +
         `<button type="button" data-copy>복사</button></div>` +
         `<pre><code class="hljs">${highlight(text, language)}</code></pre></div>`
       );
+    },
+    image({ href, text }) {
+      const path = fileReference(href);
+      if (path) return `<button type="button" class="file-ref" data-inline-image data-open-file="${escape(path)}">${escape(text || path.split("/").pop())}</button>`;
+      return /^https?:\/\//i.test(href || "") ? `<a target="_blank" rel="noreferrer noopener" href="${escape(href)}">${escape(text || "이미지 열기")}</a>` : "";
     },
     link({ href, title, tokens }) {
       const text = this.parser.parseInline(tokens);
       if (/^https?:\/\//i.test(href || "")) {
         return `<a href="${escape(href)}"${title ? ` title="${escape(title)}"` : ""} target="_blank" rel="noreferrer noopener">${text}</a>`;
       }
-      // Workspace file references stay readable without navigating the console.
-      return `<span class="file-ref" title="${escape((href || "").replace(/^file:\/\//, ""))}">${text}</span>`;
+      const path = fileReference(href);
+      return path ? `<button type="button" class="file-ref" data-open-file="${escape(path)}">${text}</button>` : text;
     },
   },
 });
@@ -81,12 +110,65 @@ export function onCopyClick(e) {
   });
 }
 
-export const Markdown = memo(function Markdown({ text, className = "", streaming = false }) {
+export const Markdown = memo(function Markdown({ text, className = "", streaming = false, files, roomId, basePath }) {
   const html = useMemo(() => render(text), [text]);
+  const container = useRef(null);
+  const contextRoom = useContext(WorkspaceRoom);
+  const room = roomId || contextRoom;
+  const localPath = (path) => {
+    if (!basePath || /^(?:[a-z]+:|\/)/i.test(path)) return path;
+    const base = basePath.replace(/^sandbox:/, "");
+    if (!base.startsWith("/")) return path;
+    return decodeURIComponent(new URL(path, "https://workspace.invalid" + base).pathname);
+  };
+  useEffect(() => {
+    if (!room || streaming) return;
+    const ac = new AbortController(),
+      urls = [];
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const button = entry.target;
+        observer.unobserve(button);
+        const path = files?.find((f) => f.source === button.dataset.openFile)?.path || localPath(button.dataset.openFile);
+        (async () => {
+          const meta = await api("fileInfo", { room, path }, ac.signal);
+          if (meta.kind !== "image" || meta.size > 16 * 1024 * 1024) return;
+          const blob = await displayImage(await readFile(room, meta, ac.signal));
+          if (ac.signal.aborted) return;
+          const url = URL.createObjectURL(blob);
+          const img = document.createElement("img");
+          img.alt = button.textContent;
+          img.src = url;
+          button.prepend(img);
+          urls.push([url, img]);
+        })().catch(() => {});
+      }
+    });
+    container.current?.querySelectorAll("[data-inline-image]").forEach((el) => observer.observe(el));
+    return () => {
+      ac.abort();
+      observer.disconnect();
+      for (const [url, img] of urls) {
+        img.remove();
+        URL.revokeObjectURL(url);
+      }
+    };
+  }, [html, room, streaming, files, basePath]);
   return (
     <div
+      ref={container}
       className={`md ${streaming ? "streaming" : ""} ${className}`}
-      onClick={onCopyClick}
+      onClick={(e) => {
+        const ref = e.target.closest("[data-open-file]");
+        const saved = ref && files?.find((f) => f.source === ref.dataset.openFile);
+        if (saved) {
+          ref.dataset.fileSource = saved.source;
+          ref.dataset.openFile = saved.path;
+        }
+        if (ref && !saved && basePath) ref.dataset.openFile = localPath(ref.dataset.openFile);
+        onCopyClick(e);
+      }}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

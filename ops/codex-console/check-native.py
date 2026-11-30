@@ -72,7 +72,7 @@ async def main():
                     "nonce": str(uuid.uuid4()),
                     "expectedThread": tid,
                     "expectedTurn": None,
-                    "text": "Use your shell to create console-smoke.txt containing the single line MIY_CONSOLE_OK in the workspace. Read the file and reply with that line. Do not deploy.",
+                    "text": "Use your shell to create console-smoke.txt containing the single line MIY_CONSOLE_OK in the workspace. Also copy that file to /mnt/data/console-smoke.txt. Read the file and reply with that line and a Markdown link to the downloadable copy. Do not deploy.",
                 },
             )
             streamed = set()
@@ -94,6 +94,17 @@ async def main():
                 e["kind"] == "assistant" and "MIY_CONSOLE_OK" in e["body"]["text"]
                 for e in history["events"]
             ), "reply"
+            files = [
+                attachment
+                for e in history["events"]
+                for attachment in e["body"].get("files", [])
+            ]
+            result_file = next(f for f in files if f["name"] == "console-smoke.txt")
+            with app.files(rid).open(result_file["path"]) as (stream, _):
+                assert stream.read().strip() == b"MIY_CONSOLE_OK", (
+                    "native artifact bytes"
+                )
+            print("PASS native model produced downloadable workspace result")
             kinds = {e["kind"] for e in history["events"]}
             assert {"command", "turn"} <= kinds, "structured command and turn events"
             print("streamed kinds:", sorted(streamed), "stored kinds:", sorted(kinds))

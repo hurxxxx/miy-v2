@@ -56,11 +56,7 @@ export function DiffBody({ file, limit = 1500 }) {
                 <td className="ln">{l.b ?? ""}</td>
                 <td className="src">
                   <span className="sign">{l.t === "add" ? "+" : l.t === "del" ? "−" : " "}</span>
-                  {highlightOn && l.t !== "meta" ? (
-                    <span dangerouslySetInnerHTML={{ __html: highlight(l.s, lang) || " " }} />
-                  ) : (
-                    <span>{l.s || " "}</span>
-                  )}
+                  {highlightOn && l.t !== "meta" ? <span dangerouslySetInnerHTML={{ __html: highlight(l.s, lang) || " " }} /> : <span>{l.s || " "}</span>}
                 </td>
               </tr>
             ),
@@ -93,7 +89,16 @@ export function DiffFile({ file, defaultOpen = false }) {
         {file.status !== "modified" && <span className={`tag fs-${file.status}`}>{statusText[file.status]}</span>}
         <DiffStat add={file.add} del={file.del} />
       </button>
-      {open && <DiffBody file={file} />}
+      {open && (
+        <>
+          {file.status !== "deleted" && (
+            <button className="file-ref" data-open-file={file.path}>
+              파일 열기
+            </button>
+          )}
+          <DiffBody file={file} />
+        </>
+      )}
     </div>
   );
 }

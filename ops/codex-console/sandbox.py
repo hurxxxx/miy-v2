@@ -93,6 +93,7 @@ class Linux:
             + mount(self.cfg["node"], "/tools/node")
             + mount(self.cfg["pnpm"], "/tools/pnpm-package")
             + mount(private(project or base / "project"), "/work/app", writable=True)
+            + mount(private(base / "outputs"), "/mnt/data", writable=True)
             + mount(private(base / "home"), "/home/work", writable=True)
             + [
                 "-e",

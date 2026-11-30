@@ -59,6 +59,11 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
     async def test_foreign_room_is_indistinguishable_from_unknown(self):
         for op in (
             "events",
+            "fileInfo",
+            "fileList",
+            "fileSave",
+            "documentPreview",
+            "resourceFile",
             "send",
             "approve",
             "interrupt",
@@ -153,6 +158,55 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             db.execute("DELETE FROM sessions WHERE token=?", (sponsor,))
             db.commit()
             self.assertFalse(demo_authorized(cfg, self.b, browser))
+
+    async def test_mcp_resource_reads_the_recorded_uri_and_survives_restart(self):
+        app = self.console
+        rid = self.ids[0]
+        app.db.execute("UPDATE room SET thread=? WHERE id=?", (T1, rid))
+        app.item(
+            rid,
+            {
+                "id": "call-1",
+                "type": "mcpToolCall",
+                "server": "miy_app",
+                "tool": "sample",
+                "result": {
+                    "content": [
+                        {
+                            "type": "resource_link",
+                            "name": "report",
+                            "uri": "report://current",
+                        }
+                    ]
+                },
+            },
+            "turn",
+            T1,
+        )
+        event = app.db.execute(
+            "SELECT id FROM event WHERE room=? AND native_id='call-1'", (rid,)
+        ).fetchone()[0]
+        rpc = AsyncMock()
+        rpc.call.return_value = {
+            "contents": [
+                {
+                    "uri": "report://current/report.html",
+                    "mimeType": "text/html",
+                    "text": "<p>report</p>",
+                }
+            ]
+        }
+        app.session = AsyncMock(return_value=rpc)
+        app.thread = AsyncMock(return_value=T1)
+        inputs = {"room": rid, "event": event, "index": 0, "uri": "ignored"}
+        saved = await app.dispatch(self.a, "resourceFile", inputs)
+        self.assertEqual(rpc.call.await_args.args[1]["uri"], "report://current")
+        self.assertEqual(saved, await app.dispatch(self.a, "resourceFile", inputs))
+        rpc.call.assert_awaited_once()
+        with app.files(rid).open(saved["path"]) as (stream, _):
+            self.assertEqual(stream.read(), b"<p>report</p>")
+        with self.assertRaises(Failure):
+            await app.dispatch(self.b, "resourceFile", inputs)
 
     async def test_stale_action_keeps_current_turn(self):
         self.start_turn(self.ids[0])

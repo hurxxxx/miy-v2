@@ -371,6 +371,77 @@ async fn api(
         StatusCode::from_u16(r["status"].as_u64().unwrap_or(503) as u16).map_err(internal)?;
     Ok((status, Json(r["body"].clone())).into_response())
 }
+async fn save_file(
+    state: State<Shared>,
+    h: HeaderMap,
+    body: Json<Value>,
+) -> Result<Response, ErrCode> {
+    api(state, h, Path("fileSave".into()), body).await
+}
+
+#[derive(Deserialize)]
+struct FileQuery {
+    path: String,
+    version: Option<String>,
+}
+
+async fn download(
+    State(s): State<Shared>,
+    h: HeaderMap,
+    Path(room): Path<String>,
+    Query(q): Query<FileQuery>,
+) -> Result<Response, ErrCode> {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let owner = subject(&s, &h).await?;
+    let mut socket = UnixStream::connect(&s.cfg.runtime_socket)
+        .await
+        .map_err(internal)?;
+    let request = json!({"download":true,"room":room.to_string(),"owner":owner,"path":q.path,"version":q.version});
+    socket
+        .write_all(&serde_json::to_vec(&request).map_err(internal)?)
+        .await
+        .map_err(internal)?;
+    socket.shutdown().await.map_err(internal)?;
+    let mut reader = BufReader::new(socket);
+    let mut line = String::new();
+    tokio::time::timeout(Duration::from_secs(10), reader.read_line(&mut line))
+        .await
+        .map_err(internal)?
+        .map_err(internal)?;
+    let meta: Value = serde_json::from_str(&line).map_err(internal)?;
+    if let Some(code) = meta["status"].as_u64() {
+        return Ok((
+            StatusCode::from_u16(code as u16).map_err(internal)?,
+            Json(meta["body"].clone()),
+        )
+            .into_response());
+    }
+    let size = meta["size"].as_u64().ok_or_else(|| internal("size"))?;
+    subject(&s, &h).await?;
+    let name = q.path.rsplit('/').next().unwrap_or("download");
+    let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes())
+        .collect::<String>()
+        .replace('+', "%20");
+    let stream = tokio_util::io::ReaderStream::new(reader.take(size));
+    let mut r = Response::new(axum::body::Body::from_stream(stream));
+    let headers = r.headers_mut();
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{encoded}"))
+            .map_err(internal)?,
+    );
+    headers.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    headers.insert(header::CONTENT_LENGTH, size.into());
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    Ok(r)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cfg: Config = serde_json::from_slice(&std::fs::read(
@@ -407,6 +478,11 @@ async fn main() -> Result<()> {
         .route("/auth/logout", post(logout))
         .route("/api/{action}", post(api))
         .layer(DefaultBodyLimit::max(48 * 1024))
+        .route(
+            "/api/fileSave",
+            post(save_file).layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
+        )
+        .route("/files/{room}", get(download))
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut()
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

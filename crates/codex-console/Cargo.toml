@@ -17,3 +17,5 @@ sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runti
 tokio = { version = "1", features = ["full"] }
 url = "2"
 uuid = { version = "1", features = ["v4"] }
+
+tokio-util = { version = "0.7", features = ["io"] }

@@ -13,6 +13,15 @@
 7. 같은 작업공간에서 **새 대화**를 열 수 있다. 왼쪽 목록에서 지난 대화를 열면 읽기 전용으로 보이고 **이 대화 이어가기**로 해당 Codex thread를 다시 연다.
 8. 오른쪽 위 **변경사항**은 기준 커밋 이후 전체 diff와 추적하지 않는 새 파일을, **게시**는 빌드 검토 → **이 빌드를 dev에 게시** → 배포 상태를 단계로 보여 준다. 서버가 게시 직전에 현재 소스 해시와 빌드 작성자·이미지·설치 상태를 다시 대조한다. 대상 릴리스와 이미지가 dev에서 실행 중이면 앱 링크가 표시된다.
 
+## 생성 파일 열기·편집
+
+- 답변의 파일명, 첨부 카드 또는 **파일**을 누른다. 파일 패널의 **프로젝트**는 `/work/app`, **생성 파일**은 작업공간에 보관하는 `/mnt/data`다. 생성 파일은 대화가 끝날 때 카드로 표시되며 **원본 다운로드**로 받을 수 있다. 이미지 썸네일과 MCP 첨부, 구조화 결과(JSON), 길이 제한을 넘긴 명령 출력도 대화에서 연다.
+- HTML 코드 블록은 **캔버스 열기**, 프로젝트 HTML은 파일명으로 미리본다. HTML과 함께 있는 CSS·JS·이미지는 같은 작업공간에서 읽는다. 페이지의 스크립트는 콘솔 쿠키와 분리된 프레임에서 실행되며 외부 네트워크에 연결하지 않는다. 서버·외부 API를 필요로 하는 앱은 기존 **게시 → dev 앱 열기** 경로에서 실행한다.
+- 이미지, PDF, 오디오·비디오, 마크다운을 바로 확인한다. Word·Excel·PowerPoint와 OpenDocument 파일은 외부 전송 없이 전용 컨테이너에서 PDF로 변환해 페이지별로 표시한다. 변환 실패나 미리보기 한도를 넘는 경우에도 인증된 원본 다운로드를 제공한다. 일반 미리보기는 32 MiB, 오피스 변환 입력은 64 MiB까지다.
+- **소스 보기**에서 UTF-8 소스와 문서를 편집하고 저장한다(1 MiB까지). 같은 파일을 다른 창이나 Codex가 변경했다면 최신 버전을 다시 확인한다. 대화 첨부와 HTML 코드 블록은 **사본으로 저장**을 사용한다. **주석**을 눌러 미리보기 위치, 문서 페이지 또는 편집기에서 선택한 행에 의견을 쓰면 현재 대화 입력에 추가된다. 입력 내용을 검토한 뒤 보낸다.
+- 파일 읽기·다운로드·쓰기·MCP 리소스 열기는 로그인 사용자의 작업공간 소유권을 확인한다. 다른 사용자의 파일이나 호스트 절대 경로를 URL로 공개하지 않는다. 원본 바이트나 저장 경로를 제공하지 않는 도구의 원격 파일 ID는 상태로 표시된다. 과거 응답은 네이티브 대화 재개 시 남아 있는 결과를 복원한다.
+- 구현 기준은 설치된 App Server의 `ThreadItem`, `ImageGenerationItem`, `McpResourceReadParams`와 파일 검토·주석·브라우저 기능이다. [공식 파일 검토 안내](https://learn.chatgpt.com/docs/artifacts-viewer) · [공식 브라우저 안내](https://learn.chatgpt.com/docs/browser?surface=app)
+
 ## 데모 계정 연결
 
 1. 기존 MIY 관리 화면에서 `testadmin1`, `testadmin2`를 생성하고 각 사용자의 ID(UUID)를 복사한다.
@@ -52,6 +61,8 @@ runuser -u miy -- pnpm --filter @miy/codex-console build
 runuser -u miy -- /home/miy/.cargo/bin/cargo test --release --locked -p miy-codex-console
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/codex-console
 node ops/codex-console/check-browser.mjs
+docker build -f ops/codex-console/DocumentPreview.Dockerfile -t miy-codex-document-preview:1 ops/codex-console
+setpriv --reuid=miy-codex --regid=miy-codex --groups=docker,miy-codex env PYTHONDONTWRITEBYTECODE=1 python3 ops/codex-console/check-file-workspace.py
 docker build -t miy-codex-runner:1 ops/codex-console
 ```
 

@@ -33,6 +33,8 @@ install -m 0644 "$op"/{relay,restore,import_grant}.py /opt/miy-codex/tools/
 install -m 0644 "$repo/templates/rust-react/.gitignore" /opt/miy-codex/tools/project.gitignore
 printf '#!/bin/sh\nexec /tools/node/bin/node /tools/pnpm-package/bin/pnpm.cjs "$@"\n' > /opt/miy-codex/tools/pnpm
 chmod 0755 /opt/miy-codex/tools/pnpm
+docker build -f "$op/DocumentPreview.Dockerfile" -t miy-codex-document-preview:1 "$op"
+install -m 0644 "$repo/web/codex-console/dist/artifact-preview.html" /var/www/miy-codex/
 cp -r "$repo/web/codex-console/dist/assets" /var/www/miy-codex/
 install -m 0644 "$repo/web/codex-console/dist/index.html" /var/www/miy-codex/index.new
 mv /var/www/miy-codex/index.new /var/www/miy-codex/index.html

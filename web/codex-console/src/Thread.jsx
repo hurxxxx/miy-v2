@@ -21,22 +21,12 @@ import {
   Circle,
   CornerDownRight,
 } from "lucide-react";
+import { FileCard } from "./FileCard.jsx";
 import { Markdown } from "./Markdown.jsx";
 import { DiffList, DiffStat } from "./Diff.jsx";
-import {
-  changeDiff,
-  clock,
-  commandLabel,
-  diffStats,
-  duration,
-  parseDiff,
-  reasoningTitle,
-  shellCommand,
-  stripAnsi,
-  tokens,
-} from "./format.js";
+import { changeDiff, clock, commandLabel, diffStats, duration, parseDiff, reasoningTitle, shellCommand, stripAnsi, tokens } from "./format.js";
 
-const WORK = new Set(["reasoning", "command", "fileChange", "tool", "webSearch", "plan", "image", "compaction", "review"]);
+const WORK = new Set(["reasoning", "command", "fileChange", "tool", "webSearch", "plan", "image", "compaction", "review", "activity", "generation"]);
 
 /** Group stored events and live items into user messages, notes and Codex turns. */
 export function buildBlocks(events, live) {
@@ -98,13 +88,7 @@ function Row({ icon: Icon, verb, detail, state, meta, children, defaultOpen = fa
   const expandable = !!children;
   return (
     <div className={`row ${open ? "open" : ""} ${state || ""}`}>
-      <button
-        type="button"
-        className="row-head"
-        onClick={() => expandable && setOpen(!open)}
-        aria-expanded={expandable ? open : undefined}
-        disabled={!expandable}
-      >
+      <button type="button" className="row-head" onClick={() => expandable && setOpen(!open)} aria-expanded={expandable ? open : undefined} disabled={!expandable}>
         <span className="row-icon">{live ? <Spin /> : <Icon size={14} />}</span>
         <span className={`row-verb ${live ? "shimmer" : ""}`}>{verb}</span>
         {detail && <span className={`row-detail ${mono ? "mono" : ""}`}>{detail}</span>}
@@ -128,14 +112,7 @@ function Reasoning({ item, running }) {
     .join("\n\n");
   const took = b.completedAtMs && b.startedAtMs ? duration(b.completedAtMs - b.startedAtMs) : "";
   return (
-    <Row
-      icon={Brain}
-      verb={live ? "생각 중" : took ? `${took} 동안 생각` : "생각"}
-      detail={title}
-      live={live}
-      defaultOpen={live}
-      state="reasoning"
-    >
+    <Row icon={Brain} verb={live ? "생각 중" : took ? `${took} 동안 생각` : "생각"} detail={title} live={live} defaultOpen={live} state="reasoning">
       {text ? <Markdown className="thought" text={text} streaming={live} /> : <p className="mute small">요약이 제공되지 않았습니다.</p>}
     </Row>
   );
@@ -144,8 +121,7 @@ function Reasoning({ item, running }) {
 function Status({ status, exitCode }) {
   if (status === "inProgress") return <Spin size={13} />;
   if (status === "declined") return <span className="pill warn">거절됨</span>;
-  if (status === "failed" || (exitCode != null && exitCode !== 0))
-    return <span className="pill bad">{exitCode != null ? `종료 ${exitCode}` : "실패"}</span>;
+  if (status === "failed" || (exitCode != null && exitCode !== 0)) return <span className="pill bad">{exitCode != null ? `종료 ${exitCode}` : "실패"}</span>;
   return <Check size={13} className="ok-icon" />;
 }
 
@@ -296,7 +272,29 @@ function WorkItem({ item, running }) {
         </Row>
       );
     case "image":
-      return <Row icon={ImageIcon} verb="이미지 확인" detail={b.path} mono />;
+      return (
+        <button className="file-ref" data-open-file={b.path}>
+          <ImageIcon size={14} /> {b.path}
+        </button>
+      );
+    case "generation":
+      return (
+        <Row icon={ImageIcon} verb="이미지 생성" detail={b.status} defaultOpen>
+          <p>{b.failure || b.text || (b.fileId && !b.files?.length ? "원본 바이트가 제공되지 않았습니다. " + b.fileId : "")}</p>
+        </Row>
+      );
+    case "activity":
+      return (
+        <Row
+          icon={Terminal}
+          verb={
+            b.name || { functionCallOutput: "함수 결과", hookPrompt: "훅", collabAgentToolCall: "에이전트 작업", subAgentActivity: "하위 에이전트", sleep: "대기" }[b.type]
+          }
+          detail=""
+        >
+          <pre className="json">{b.text}</pre>
+        </Row>
+      );
     case "compaction":
       return <Row icon={Layers} verb="대화 맥락을 압축했습니다" />;
     case "review":
@@ -356,19 +354,16 @@ function Elapsed({ since }) {
 function summarize(items) {
   const n = (k) => items.filter((i) => i.kind === k).length;
   const files = new Set(items.filter((i) => i.kind === "fileChange").flatMap((i) => (i.body.changes || []).map((c) => c.path)));
-  return [
-    n("command") && `명령 ${n("command")}`,
-    files.size && `파일 ${files.size}`,
-    n("tool") && `도구 ${n("tool")}`,
-    n("webSearch") && `검색 ${n("webSearch")}`,
-  ]
+  return [n("command") && `명령 ${n("command")}`, files.size && `파일 ${files.size}`, n("tool") && `도구 ${n("tool")}`, n("webSearch") && `검색 ${n("webSearch")}`]
     .filter(Boolean)
     .join(" · ");
 }
 
 function currentActivity(items) {
   const live = items.filter((it) => it.liveItem);
-  const busy = [...live].reverse().find((it) => ["command", "tool", "fileChange", "webSearch"].includes(it.kind) && (it.body.status === "inProgress" || it.body.status == null));
+  const busy = [...live]
+    .reverse()
+    .find((it) => ["command", "tool", "fileChange", "webSearch"].includes(it.kind) && (it.body.status === "inProgress" || it.body.status == null));
   if (busy?.kind === "command") {
     const l = commandLabel(busy.body);
     return `${l.verb} · ${l.detail}`;
@@ -431,7 +426,7 @@ const Turn = memo(function Turn({ block, status }) {
   const ms = done?.durationMs;
   const waiting = running && status === "waiting";
   return (
-    <section className={`turn ${running ? "running" : ""}`}>
+    <section data-turn={block.turn} className={`turn ${running ? "running" : ""}`}>
       {(work.length > 0 || running || plan) && (
         <div className={`worklog ${open ? "open" : ""}`}>
           <button type="button" className="worklog-head" onClick={() => setManual(!open)} aria-expanded={open}>
@@ -477,9 +472,37 @@ const Turn = memo(function Turn({ block, status }) {
       )}
       {answer && (
         <div className="answer">
-          <Markdown text={answer.body.text} streaming={answer.liveItem && running} />
+          <Markdown text={answer.body.text} files={answer.body.files} streaming={answer.liveItem && running} />
         </div>
       )}
+      {(done?.files?.length > 0 || block.items.some((i) => i.body.files?.length || i.body.attachmentError)) && (
+        <div className="artifact-cards">
+          {block.items.map((it) => (
+            <React.Fragment key={it.key || it.id}>
+              {it.body.files?.map((f, i) => (
+                <FileCard file={f} key={i} />
+              ))}
+              {it.body.attachmentError && <span>{it.body.attachmentError}</span>}
+            </React.Fragment>
+          ))}
+          {done?.files
+            ?.filter((f) => !block.items.some((i) => i.body.files?.some((v) => v.path === f.path)))
+            .map((f) => (
+              <FileCard key={f.path + f.source} file={f} />
+            ))}
+        </div>
+      )}
+      {block.items
+        .filter((i) => i.body.resources?.length && !i.liveItem)
+        .map((i) => (
+          <div className="artifact-cards" key={i.key || i.id}>
+            {i.body.resources.map((r, n) => (
+              <button key={n} className="btn" data-resource-event={i.id} data-resource-index={n}>
+                {r.name}
+              </button>
+            ))}
+          </div>
+        ))}
       {running && !answer && block.items.length === 0 && (
         <div className="thinking-placeholder">
           <span className="dots">
