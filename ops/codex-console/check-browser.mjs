@@ -20,6 +20,9 @@ try {
 
   const room = "11111111-1111-4111-8111-111111111111";
   const release = "22222222-2222-4222-8222-222222222222";
+  const promoted = "33333333-3333-4333-8333-333333333333";
+  const pasted = "44444444-4444-4444-8444-444444444444";
+  const created = [];
   const thread = "019a0000-0000-7000-8000-000000000001";
   const errors = [];
   let publishes = 0;
@@ -92,10 +95,24 @@ try {
       },
       codexStatus: { connected: true, email: "owner@example.invalid", type: "chatgpt" },
       models: { models: [], model: null, effort: null },
-      sources: {
-        name: "복원 샘플",
-        releases: [{ releaseId: release, environment: "dev", version: "1" }],
+      sourceApps: {
+        complete: true,
+        apps: [
+          { id: "stock", name: "재고 관리", disabled: false, official: false, canDevelop: true },
+          { id: "sample", name: "개발 샘플", disabled: false, official: false, canDevelop: true },
+          { id: "hr", name: "인사", disabled: true, official: true, canDevelop: false },
+        ],
       },
+      sources: {
+        name: "재고 관리",
+        history: true,
+        complete: true,
+        releases: [
+          { releaseId: release, version: "1.2.0", sourceCommit: "abc1234def", installed: ["dev"], deployed: ["dev"], deployments: 1, at: Date.now() - 3600e3, action: "deploy", status: "succeeded" },
+          { releaseId: promoted, version: "1.1.0", sourceCommit: null, installed: ["prod"], deployed: ["dev", "prod"], deployments: 2, at: Date.now() - 86400e3, action: "promote", status: "succeeded" },
+        ],
+      },
+      create: { id: room },
       review: {
         key: "reviewed",
         app: "sample",
@@ -114,6 +131,7 @@ try {
       assert.equal(input.key, "reviewed");
     }
     if (action === "approve") approvals.push(input.decision);
+    if (action === "create") created.push(input);
     assert.ok(Object.hasOwn(fixtures, action), action);
     await route.fulfill({ json: fixtures[action] });
   });
@@ -141,14 +159,31 @@ try {
   assert.equal(publishes, 1);
   await page.getByRole("button", { name: "닫기" }).click();
   await page.getByRole("button", { name: "새 작업공간" }).first().click();
-  await page.getByRole("radio", { name: /기존 릴리스 복원/ }).click();
-  await page.locator("input[name=app]").fill("sample");
-  await page.getByRole("button", { name: "설치된 릴리스 조회" }).click();
-  await page.waitForFunction(
-    (r) => document.querySelector("input[name=release]")?.value === r,
-    release,
-  );
-  assert.equal(await page.getByLabel("표시 이름").inputValue(), "복원 샘플");
+  await page.getByRole("radio", { name: /기존 앱 이어서 개발/ }).click();
+  const apps = page.getByRole("listbox", { name: "복원할 앱" });
+  await apps.getByRole("option").first().waitFor();
+  assert.equal(await apps.getByRole("option", { name: /인사/ }).isDisabled(), true);
+  // Initial consonants narrow the list; Enter picks the first app the account may develop.
+  await page.getByPlaceholder(/앱 이름 또는 ID 검색/).fill("ㅈㄱ");
+  assert.equal(await apps.getByRole("option").count(), 1);
+  await page.getByPlaceholder(/앱 이름 또는 ID 검색/).press("Enter");
+  const releases = page.getByRole("listbox", { name: "복원할 릴리스" });
+  await releases.getByRole("option", { name: /v1\.2\.0/ }).waitFor();
+  assert.equal(await releases.getByRole("option", { name: /v1\.2\.0/ }).getAttribute("aria-selected"), "true");
+  assert.equal(await page.getByLabel("작업공간 이름").inputValue(), "재고 관리");
+  const find = page.getByPlaceholder(/버전·릴리스 ID/);
+  await find.fill("1.1");
+  assert.equal(await releases.getByRole("option").count(), 1);
+  await releases.getByRole("option", { name: /prod 실행 중/ }).click();
+  assert.equal(await releases.getByRole("option", { name: /v1\.1\.0/ }).getAttribute("aria-selected"), "true");
+  await find.fill(pasted);
+  await releases.getByRole("option", { name: /입력한 릴리스 ID 사용/ }).click();
+  await find.fill("");
+  assert.equal(await releases.getByRole("option", { name: /입력한 릴리스 ID 사용/ }).getAttribute("aria-selected"), "true");
+  await page.getByLabel("작업공간 이름").fill("재고 개선");
+  await page.getByRole("button", { name: "작업공간 만들기" }).click();
+  await page.getByRole("dialog", { name: "새 작업공간" }).waitFor({ state: "detached" });
+  assert.deepEqual(created, [{ app: "stock", name: "재고 개선", release: pasted }]);
   assert.deepEqual(errors, []);
   console.log(
     "PASS workspace navigation, release selection and explicit dev publishing with fixture data",

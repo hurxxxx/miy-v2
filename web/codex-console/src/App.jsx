@@ -502,7 +502,10 @@ export function App() {
           setViewThread(thread === r.thread ? null : thread);
           setSideOpen(false);
         }}
-        onNewWorkspace={() => setDialog({ type: "new" })}
+        onNewWorkspace={() => {
+          setSideOpen(false);
+          setDialog({ type: "new" });
+        }}
         onNewChat={newChat}
         canNewChat={!!room && !busyRun && !!info.thread && status !== "configured" && !progress && !pending}
         onConnectMiy={connectMiy}
@@ -704,6 +707,7 @@ export function App() {
           onConnectMiy={connectMiy}
           onClose={() => setDialog(null)}
           lookup={(app) => api("sources", { app })}
+          listApps={() => api("sourceApps", {})}
           onCreate={async (data) => {
             const r = await api("create", data);
             await refresh();

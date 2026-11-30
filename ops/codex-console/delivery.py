@@ -109,6 +109,10 @@ class Delivery:
         return me
 
     async def api(self, owner, path, body=None):
+        return await (await self.session(owner))(path, body)
+
+    async def session(self, owner):
+        """Verify the connected MIY account once; the caller reuses it for several reads."""
         me = await self.verify(owner)
         token = None
         profile = str(uuid.UUID((self.folder(owner) / "active").read_text()))
@@ -130,7 +134,7 @@ class Delivery:
         if not token:
             raise Failure("개인 MIY 연결을 다시 승인해 주세요.")
 
-        def request():
+        def request(path, body):
             data = None if body is None else json.dumps(body).encode()
             req = urllib.request.Request(
                 self.portal + path,
@@ -152,7 +156,10 @@ class Delivery:
                     reason = "miy_http_error"
                 raise Failure(str(reason)[:100], e.code) from None
 
-        return await asyncio.to_thread(request)
+        async def call(path, body=None):
+            return await asyncio.to_thread(request, path, body)
+
+        return call
 
     async def project(self, room, *args):
         return await cli(

@@ -11,7 +11,9 @@ import tempfile
 import time
 import uuid
 from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlencode
 
 from delivery import Delivery
 from native import Failure, Rpc
@@ -71,13 +73,21 @@ def command_actions(actions):
         kind = a.get("type")
         if kind == "read":
             out.append(
-                {"type": "read", "name": clip(a.get("name"), 300), "path": clip(a.get("path"), 600)}
+                {
+                    "type": "read",
+                    "name": clip(a.get("name"), 300),
+                    "path": clip(a.get("path"), 600),
+                }
             )
         elif kind == "listFiles":
             out.append({"type": "list", "path": clip(a.get("path"), 600)})
         elif kind == "search":
             out.append(
-                {"type": "search", "query": clip(a.get("query"), 300), "path": clip(a.get("path"), 600)}
+                {
+                    "type": "search",
+                    "query": clip(a.get("query"), 300),
+                    "path": clip(a.get("path"), 600),
+                }
             )
         else:
             out.append({"type": "run"})
@@ -96,25 +106,34 @@ def view(item):
     """Typed, bounded projection of a native thread item for the owner's browser."""
     t = item.get("type")
     if t == "agentMessage":
-        kind, body = "assistant", {
-            "text": clip(item.get("text"), TEXT_CAP),
-            "phase": item.get("phase") if item.get("phase") in PHASES else None,
-        }
+        kind, body = (
+            "assistant",
+            {
+                "text": clip(item.get("text"), TEXT_CAP),
+                "phase": item.get("phase") if item.get("phase") in PHASES else None,
+            },
+        )
     elif t == "reasoning":
-        kind, body = "reasoning", {
-            "summary": [clip(s, 8000) for s in (item.get("summary") or [])[:32]],
-            "content": [clip(s, 8000) for s in (item.get("content") or [])[:32]],
-        }
+        kind, body = (
+            "reasoning",
+            {
+                "summary": [clip(s, 8000) for s in (item.get("summary") or [])[:32]],
+                "content": [clip(s, 8000) for s in (item.get("content") or [])[:32]],
+            },
+        )
     elif t == "commandExecution":
-        kind, body = "command", {
-            "command": clip(item.get("command"), 4000),
-            "cwd": clip(item.get("cwd"), 600),
-            "status": item.get("status"),
-            "exitCode": number(item.get("exitCode")),
-            "durationMs": number(item.get("durationMs")),
-            "output": tail(item.get("aggregatedOutput"), OUTPUT_CAP),
-            "actions": command_actions(item.get("commandActions")),
-        }
+        kind, body = (
+            "command",
+            {
+                "command": clip(item.get("command"), 4000),
+                "cwd": clip(item.get("cwd"), 600),
+                "status": item.get("status"),
+                "exitCode": number(item.get("exitCode")),
+                "durationMs": number(item.get("durationMs")),
+                "output": tail(item.get("aggregatedOutput"), OUTPUT_CAP),
+                "actions": command_actions(item.get("commandActions")),
+            },
+        )
     elif t == "fileChange":
         budget, changes = DIFF_CAP, []
         for c in (item.get("changes") or [])[:300]:
@@ -136,31 +155,43 @@ def view(item):
         kind, body = "fileChange", {"status": item.get("status"), "changes": changes}
     elif t in ("mcpToolCall", "dynamicToolCall"):
         error = item.get("error")
-        kind, body = "tool", {
-            "server": clip(item.get("server") or item.get("namespace") or "tool", 200),
-            "tool": clip(item.get("tool"), 200),
-            "status": item.get("status"),
-            "arguments": clip(json.dumps(item.get("arguments"), ensure_ascii=False), 6000),
-            "result": tool_text(item.get("result"))
-            if t == "mcpToolCall"
-            else clip(
-                "\n".join(
-                    str(c.get("text", ""))
-                    for c in item.get("contentItems") or []
-                    if isinstance(c, dict)
+        kind, body = (
+            "tool",
+            {
+                "server": clip(
+                    item.get("server") or item.get("namespace") or "tool", 200
                 ),
-                12000,
-            ),
-            "error": clip(error.get("message"), 2000) if isinstance(error, dict) else None,
-            "durationMs": number(item.get("durationMs")),
-        }
+                "tool": clip(item.get("tool"), 200),
+                "status": item.get("status"),
+                "arguments": clip(
+                    json.dumps(item.get("arguments"), ensure_ascii=False), 6000
+                ),
+                "result": tool_text(item.get("result"))
+                if t == "mcpToolCall"
+                else clip(
+                    "\n".join(
+                        str(c.get("text", ""))
+                        for c in item.get("contentItems") or []
+                        if isinstance(c, dict)
+                    ),
+                    12000,
+                ),
+                "error": clip(error.get("message"), 2000)
+                if isinstance(error, dict)
+                else None,
+                "durationMs": number(item.get("durationMs")),
+            },
+        )
     elif t == "webSearch":
         action = item.get("action") if isinstance(item.get("action"), dict) else {}
-        kind, body = "webSearch", {
-            "query": clip(item.get("query") or action.get("query"), 1000),
-            "action": action.get("type"),
-            "url": clip(action.get("url"), 1000) or None,
-        }
+        kind, body = (
+            "webSearch",
+            {
+                "query": clip(item.get("query") or action.get("query"), 1000),
+                "action": action.get("type"),
+                "url": clip(action.get("url"), 1000) or None,
+            },
+        )
     elif t == "plan":
         kind, body = "plan", {"text": clip(item.get("text"), TEXT_CAP)}
     elif t == "imageView":
@@ -168,10 +199,13 @@ def view(item):
     elif t == "contextCompaction":
         kind, body = "compaction", {}
     elif t in ("enteredReviewMode", "exitedReviewMode"):
-        kind, body = "review", {
-            "entered": t == "enteredReviewMode",
-            "text": clip(item.get("review"), TEXT_CAP),
-        }
+        kind, body = (
+            "review",
+            {
+                "entered": t == "enteredReviewMode",
+                "text": clip(item.get("review"), TEXT_CAP),
+            },
+        )
     else:
         return None
     for key in ("startedAtMs", "completedAtMs"):
@@ -184,7 +218,13 @@ def failure(error):
     if not isinstance(error, dict):
         return None
     info = error.get("codexErrorInfo")
-    code = info if isinstance(info, str) else next(iter(info), None) if isinstance(info, dict) else None
+    code = (
+        info
+        if isinstance(info, str)
+        else next(iter(info), None)
+        if isinstance(info, dict)
+        else None
+    )
     return {
         "code": clip(code, 80) or None,
         "message": clip(error.get("message"), 2000),
@@ -224,6 +264,106 @@ def rate_window(w):
         "windowMins": number(w.get("windowDurationMins")),
         "resetsAt": number(w.get("resetsAt")),
     }
+
+
+async def pages(call, path, key, most=25):
+    """Read a cursor-paged MIY list (200 rows a page); returns (rows, complete)."""
+    rows, cursor = [], None
+    for _ in range(most):
+        query = {"limit": 200, **({"cursor": cursor} if cursor else {})}
+        page = await call(path + ("&" if "?" in path else "?") + urlencode(query))
+        rows += [r for r in page.get(key) or [] if isinstance(r, dict)]
+        cursor = page.get("nextCursor")
+        if not cursor:
+            return rows, True
+    return rows, False
+
+
+def epoch_ms(text):
+    try:
+        return int(datetime.fromisoformat(str(text)).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def release_id(value):
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        return None
+
+
+def source_apps(me, apps):
+    """Visible apps, marking those the account may develop in dev (admin or develop grant)."""
+    admin = me.get("admin") is True
+    develop = {
+        g.get("appId")
+        for g in me.get("grants") or []
+        if isinstance(g, dict)
+        and g.get("environment") == "dev"
+        and g.get("permission") == "develop"
+    }
+    out = [
+        {
+            "id": a["id"],
+            "name": clip(a.get("name") or a["id"], 120),
+            "disabled": a.get("disabled") is True,
+            "official": a.get("distribution") not in (None, "organization"),
+            "canDevelop": admin or a["id"] in develop,
+        }
+        for a in apps
+        if isinstance(a.get("id"), str)
+    ]
+    out.sort(key=lambda a: (not a["canDevelop"], a["name"].casefold(), a["id"]))
+    return out
+
+
+def release_rows(installations, jobs):
+    """One row per release: where it runs now and when it was deployed or promoted."""
+    rows = {}
+
+    def row(rid):
+        return rows.setdefault(
+            rid,
+            {
+                "releaseId": rid,
+                "version": None,
+                "sourceCommit": None,
+                "installed": [],
+                "deployed": [],
+                "deployments": 0,
+                "at": None,
+                "action": None,
+                "status": None,
+            },
+        )
+
+    for i in installations:
+        rid = release_id(i.get("releaseId"))
+        if rid:
+            r = row(rid)
+            r["installed"].append(i.get("environment"))
+            r["version"] = i.get("version") or r["version"]
+            r["sourceCommit"] = i.get("sourceCommit") or r["sourceCommit"]
+    for j in jobs:
+        rid = release_id(j.get("releaseId"))
+        if not rid or j.get("action") not in ("deploy", "promote"):
+            continue
+        r = row(rid)
+        r["deployments"] += 1
+        if j.get("environment") not in r["deployed"]:
+            r["deployed"].append(j.get("environment"))
+        at = epoch_ms(j.get("createdAt"))
+        if at is not None and (r["at"] is None or at >= r["at"]):
+            r.update(at=at, action=j["action"], status=j.get("status"))
+    place = {"dev": 0, "prod": 1}
+    return sorted(
+        rows.values(),
+        key=lambda r: (
+            min((place.get(e, 2) for e in r["installed"]), default=3),
+            -(r["at"] or 0),
+        ),
+    )
 
 
 class Console:
@@ -272,7 +412,9 @@ class Console:
         self.db.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS event_native ON event(room,native_id)"
         )
-        self.db.execute("CREATE INDEX IF NOT EXISTS event_thread ON event(room,thread,id)")
+        self.db.execute(
+            "CREATE INDEX IF NOT EXISTS event_thread ON event(room,thread,id)"
+        )
         self.live = {}
         self.used = {}
         self.locks = defaultdict(asyncio.Lock)
@@ -322,7 +464,9 @@ class Console:
 
     def event(self, rid, kind, body, native_id=None, turn=None, thread=...):
         if thread is ...:
-            thread = self.db.execute("SELECT thread FROM room WHERE id=?", (rid,)).fetchone()
+            thread = self.db.execute(
+                "SELECT thread FROM room WHERE id=?", (rid,)
+            ).fetchone()
             thread = thread[0] if thread else None
         self.db.execute(
             "INSERT OR IGNORE INTO event(room,kind,body,native_id,thread,turn,at) VALUES(?,?,?,?,?,?,?)",
@@ -376,7 +520,12 @@ class Console:
     def live_item(self, stream, key, kind):
         entry = stream["items"].get(key)
         if entry is None:
-            entry = stream["items"][key] = {"id": key, "kind": kind, "body": {}, "rev": 0}
+            entry = stream["items"][key] = {
+                "id": key,
+                "kind": kind,
+                "body": {},
+                "rev": 0,
+            }
         stream["rev"] += 1
         entry["rev"] = stream["rev"]
         return entry["body"]
@@ -444,7 +593,11 @@ class Console:
         elif method == "item/agentMessage/delta" and key:
             body = self.live_item(s, key, "assistant")
             body["text"] = clip(body.get("text", "") + delta, TEXT_CAP)
-        elif method in ("item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta") and key:
+        elif (
+            method
+            in ("item/reasoning/summaryPartAdded", "item/reasoning/summaryTextDelta")
+            and key
+        ):
             body = self.live_item(s, key, "reasoning")
             parts = body.setdefault("summary", [])
             index = min(max(number(p.get("summaryIndex")) or 0, 0), 31)
@@ -466,9 +619,9 @@ class Console:
             body["text"] = clip(body.get("text", "") + delta, TEXT_CAP)
         elif method == "item/fileChange/patchUpdated" and key:
             body = self.live_item(s, key, "fileChange")
-            body["changes"] = view({"type": "fileChange", "changes": p.get("changes")})[1][
-                "changes"
-            ]
+            body["changes"] = view({"type": "fileChange", "changes": p.get("changes")})[
+                1
+            ]["changes"]
         elif method == "item/mcpToolCall/progress" and key:
             body = self.live_item(s, key, "tool")
             body["progress"] = clip(p.get("message"), 500)
@@ -504,7 +657,8 @@ class Console:
                 "turn",
                 {
                     "status": state,
-                    "durationMs": number(turn.get("durationMs")) or now_ms() - s["startedAt"],
+                    "durationMs": number(turn.get("durationMs"))
+                    or now_ms() - s["startedAt"],
                     "diff": s["diff"],
                     "plan": s["plan"],
                     "error": failure(turn.get("error")),
@@ -552,9 +706,10 @@ class Console:
             and not self.live[rid][0].reader.done()
         ):
             rpc = self.live[rid][0]
-            if getattr(rpc, "expires", float("inf")) > time.time() + 300 or self.room(
-                owner, rid
-            )["status"] in BUSY:
+            if (
+                getattr(rpc, "expires", float("inf")) > time.time() + 300
+                or self.room(owner, rid)["status"] in BUSY
+            ):
                 return rpc
         await self.close(rid)
         links = self.linux.root / "links" / rid
@@ -581,13 +736,17 @@ class Console:
                 and rid not in self.approvals
             ):
                 offered = [
-                    d for d in p.get("availableDecisions") or DECISIONS if d in DECISIONS
+                    d
+                    for d in p.get("availableDecisions") or DECISIONS
+                    if d in DECISIONS
                 ] or ["accept", "decline"]
                 network = p.get("networkApprovalContext")
                 self.approvals[rid] = {
                     "id": msg["id"],
                     "key": str(uuid.uuid4()),
-                    "kind": "command" if m.startswith("item/commandExecution") else "fileChange",
+                    "kind": "command"
+                    if m.startswith("item/commandExecution")
+                    else "fileChange",
                     "itemId": clip(p.get("itemId"), 200),
                     "command": clip(p.get("command"), 4000) or None,
                     "cwd": clip(p.get("cwd"), 600) or None,
@@ -700,7 +859,8 @@ class Console:
             )
             # Workspace notes written before the first conversation open it.
             self.db.execute(
-                "UPDATE event SET thread=? WHERE room=? AND thread IS NULL", (tid, row["id"])
+                "UPDATE event SET thread=? WHERE room=? AND thread IS NULL",
+                (tid, row["id"]),
             )
             self.bump(row["id"])
         rpc.loaded_thread = result["thread"]["id"]
@@ -831,11 +991,20 @@ class Console:
                         rid,
                         str(e)
                         if isinstance(e, Failure)
-                        else ("작업공간 준비 실패" if kind == "setup" else "CLI·MCP 확인 실패"),
+                        else (
+                            "작업공간 준비 실패"
+                            if kind == "setup"
+                            else "CLI·MCP 확인 실패"
+                        ),
                         "error",
                     )
                 except Exception as e:  # noqa: BLE001 - keep raw native errors out of the browser
-                    print("console task failed:", type(e).__name__, file=sys.stderr, flush=True)
+                    print(
+                        "console task failed:",
+                        type(e).__name__,
+                        file=sys.stderr,
+                        flush=True,
+                    )
                     if kind == "setup":
                         self.status(rid, "setup_failed")
                     self.note(rid, "작업을 완료하지 못했습니다.", "error")
@@ -886,14 +1055,22 @@ class Console:
                 where, args = "(thread IS ? OR thread IS NULL)", (active,)
             else:
                 where, args = "thread=?", (shown,)
-            return shown, shown == active, self.db.execute(
-                f"SELECT id,kind,body,thread,turn,at FROM event WHERE room=? AND id>? AND {where} ORDER BY id LIMIT 400",
-                (rid, after, *args),
-            ).fetchall()
+            return (
+                shown,
+                shown == active,
+                self.db.execute(
+                    f"SELECT id,kind,body,thread,turn,at FROM event WHERE room=? AND id>? AND {where} ORDER BY id LIMIT 400",
+                    (rid, after, *args),
+                ).fetchall(),
+            )
 
         row = self.room(owner, rid)
         shown, active, rows = query(row)
-        if data.get("wait") is True and not rows and data.get("version") == self.version(rid):
+        if (
+            data.get("wait") is True
+            and not rows
+            and data.get("version") == self.version(rid)
+        ):
             await self.changed(rid, POLL_SECONDS)
             await asyncio.sleep(0.06)  # Coalesce a burst of deltas into one reply.
             self.require_allowed(owner)
@@ -918,7 +1095,9 @@ class Console:
             "live": self.live_view(rid, data.get("seen"), data.get("liveTurn"))
             if active
             else None,
-            "approval": {k: v for k, v in approval.items() if k != "id"} if approval else None,
+            "approval": {k: v for k, v in approval.items() if k != "id"}
+            if approval
+            else None,
             "progress": self.progress.get(rid),
             "job": row["job"],
             "usage": self.usage.get(rid) or stored_usage,
@@ -943,7 +1122,18 @@ class Console:
             return {
                 "rooms": [
                     {
-                        **{k: r[k] for k in ("id", "app", "name", "status", "thread", "created", "updated")},
+                        **{
+                            k: r[k]
+                            for k in (
+                                "id",
+                                "app",
+                                "name",
+                                "status",
+                                "thread",
+                                "created",
+                                "updated",
+                            )
+                        },
                         "busy": self.busy(r["id"]),
                         "chats": chats.get(r["id"], []),
                     }
@@ -955,19 +1145,32 @@ class Console:
                 else None,
                 "miyConnected": (self.delivery.folder(owner) / "active").is_file(),
             }
+        if action == "sourceApps":
+            call = await self.delivery.session(owner)
+            me = await call("/api/v1/me")
+            apps, complete = await pages(call, "/api/v1/apps", "apps")
+            return {"apps": source_apps(me, apps), "complete": complete}
         if action == "sources":
             app = data.get("app", "")
             if not isinstance(app, str) or not re.fullmatch(
                 "[a-z][a-z0-9-]{0,47}", app
             ):
                 raise Failure("앱 ID를 확인해 주세요.", 400)
-            detail = await self.delivery.api(owner, f"/api/v1/apps/{app}")
+            call = await self.delivery.session(owner)
+            detail = await call(f"/api/v1/apps/{app}")
+            try:
+                jobs, complete = await pages(
+                    call, f"/api/v1/runtime/jobs?appId={app}", "jobs"
+                )
+                history = True
+            except Failure:
+                # Deployment history needs a management read; installations remain usable.
+                jobs, complete, history = [], False, False
             return {
                 "name": detail["app"]["name"],
-                "releases": [
-                    {k: i[k] for k in ("environment", "version", "releaseId")}
-                    for i in detail["installations"]
-                ],
+                "releases": release_rows(detail.get("installations") or [], jobs),
+                "history": history,
+                "complete": complete,
             }
         if action in ("miyLogin", "miyWait", "create"):
             async with self.locks[owner]:
@@ -1017,10 +1220,12 @@ class Console:
                 a = (await rpc.call("account/read", {})).get("account") or {}
                 limits = None
                 if a.get("type") == "chatgpt":
-                    with contextlib.suppress(Failure, KeyError, TypeError, AttributeError):
-                        snap = (await rpc.call("account/rateLimits/read", {}, timeout=10))[
-                            "rateLimits"
-                        ]
+                    with contextlib.suppress(
+                        Failure, KeyError, TypeError, AttributeError
+                    ):
+                        snap = (
+                            await rpc.call("account/rateLimits/read", {}, timeout=10)
+                        )["rateLimits"]
                         limits = {
                             "primary": rate_window(snap.get("primary")),
                             "secondary": rate_window(snap.get("secondary")),
@@ -1034,7 +1239,11 @@ class Console:
                 }
             if action == "models":
                 if row["status"] in ("new", "setup_failed"):
-                    return {"models": [], "model": row["model"], "effort": row["effort"]}
+                    return {
+                        "models": [],
+                        "model": row["model"],
+                        "effort": row["effort"],
+                    }
                 rpc = await self.session(owner, rid)
                 return {
                     "models": await self.models(rpc),

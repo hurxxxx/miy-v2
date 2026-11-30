@@ -12,9 +12,9 @@ import {
   Sparkles,
   X,
   AlertTriangle,
-  Search,
 } from "lucide-react";
 import { CopyButton } from "./Thread.jsx";
+import { SourcePicker } from "./SourcePicker.jsx";
 
 export function Modal({ title, onClose, children, wide = false }) {
   const ref = useRef(null);
@@ -150,14 +150,17 @@ export function ApiKeyDialog({ onClose, onSubmit }) {
   );
 }
 
-export function NewWorkspaceDialog({ onClose, onCreate, lookup, miyConnected, onConnectMiy }) {
+export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyConnected, onConnectMiy }) {
   const [mode, setMode] = useState("new");
   const [app, setApp] = useState("");
+  const [picked, setPicked] = useState(null);
   const [name, setName] = useState("");
+  const [named, setNamed] = useState(false);
   const [release, setRelease] = useState("");
-  const [releases, setReleases] = useState(null);
   const [pending, setPending] = useState("");
   const [hint, setHint] = useState("");
+  const restoring = mode === "release";
+  const ready = restoring ? !!(picked && release && name.trim()) : !!(app && name.trim());
   const run = async (label, fn) => {
     setPending(label);
     setHint("");
@@ -169,6 +172,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, miyConnected, on
       setPending("");
     }
   };
+  const suggest = (value) => !named && setName(value || "");
   return (
     <Modal title="새 작업공간" onClose={onClose} wide>
       {!miyConnected && (
@@ -187,98 +191,101 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, miyConnected, on
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          run("create", () => onCreate({ app, name, ...(mode === "release" ? { release } : {}) }));
+          if (!ready) return;
+          run("create", () => onCreate(restoring ? { app: picked.id, name: name.trim(), release } : { app, name: name.trim() }));
         }}
       >
         <div className="segmented" role="radiogroup" aria-label="소스">
-          <button type="button" role="radio" aria-checked={mode === "new"} className={mode === "new" ? "on" : ""} onClick={() => setMode("new")}>
+          <button type="button" role="radio" aria-checked={!restoring} className={!restoring ? "on" : ""} onClick={() => setMode("new")}>
             <Sparkles size={15} />
             <span>
               <b>새 업무 앱</b>
               <small>템플릿으로 시작 · 등록 승인 필요</small>
             </span>
           </button>
-          <button type="button" role="radio" aria-checked={mode === "release"} className={mode === "release" ? "on" : ""} onClick={() => setMode("release")}>
+          <button type="button" role="radio" aria-checked={restoring} className={restoring ? "on" : ""} onClick={() => setMode("release")}>
             <PackageOpen size={15} />
             <span>
-              <b>기존 릴리스 복원</b>
-              <small>설치된 릴리스 소스에서 이어서 개발</small>
+              <b>기존 앱 이어서 개발</b>
+              <small>배포했던 릴리스의 소스로 시작</small>
             </span>
           </button>
         </div>
-        <div className="grid2">
-          <label>
-            앱 ID
-            <input
-              required
-              name="app"
-              value={app}
-              onChange={(e) => {
-                setApp(e.target.value.toLowerCase());
-                setReleases(null);
-                setRelease("");
+        {restoring ? (
+          <>
+            <SourcePicker
+              enabled={miyConnected}
+              listApps={listApps}
+              lookup={lookup}
+              app={picked}
+              onApp={(a) => {
+                setPicked(a);
+                setHint("");
+                if (a) suggest(a.name);
               }}
-              maxLength={48}
-              pattern="[a-z][a-z0-9\-]{0,47}"
-              placeholder="inventory"
-              autoComplete="off"
-              spellCheck={false}
+              release={release}
+              onRelease={setRelease}
+              onName={suggest}
             />
-          </label>
-          <label>
-            표시 이름
-            <input required name="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} placeholder="재고 관리" />
-          </label>
-        </div>
-        {mode === "release" && (
-          <div className="release-pick">
-            <div className="release-row">
+            {picked && (
               <label>
-                기준 릴리스 ID
-                <input required name="release" value={release} onChange={(e) => setRelease(e.target.value)} placeholder="릴리스 UUID" spellCheck={false} autoComplete="off" />
+                작업공간 이름
+                <input
+                  required
+                  name="name"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setNamed(true);
+                  }}
+                  maxLength={120}
+                />
               </label>
-              <button
-                type="button"
-                className="btn"
-                disabled={!app || !!pending}
-                onClick={() =>
-                  run("lookup", async () => {
-                    const r = await lookup(app);
-                    setReleases(r.releases);
-                    if (!name) setName(r.name);
-                    const preferred = r.releases.find((x) => x.environment === "dev") || r.releases[0];
-                    if (preferred) setRelease(preferred.releaseId);
-                    else setHint("조회 가능한 설치가 없습니다. 보관한 릴리스 ID를 입력할 수 있습니다.");
-                  })
-                }
-              >
-                {pending === "lookup" ? <Loader2 size={14} className="spin" /> : <Search size={14} />} 설치된 릴리스 조회
-              </button>
-            </div>
-            {releases?.length > 0 && (
-              <div className="release-list">
-                {releases.map((r) => (
-                  <button type="button" key={r.environment + r.releaseId} className={`release ${release === r.releaseId ? "on" : ""}`} onClick={() => setRelease(r.releaseId)}>
-                    <span className="pill">{r.environment}</span>
-                    <b>{r.version}</b>
-                    <code>{r.releaseId.slice(0, 8)}</code>
-                  </button>
-                ))}
-              </div>
             )}
+          </>
+        ) : (
+          <div className="grid2">
+            <label>
+              앱 ID
+              <input
+                required
+                name="app"
+                value={app}
+                onChange={(e) => setApp(e.target.value.toLowerCase())}
+                maxLength={48}
+                pattern="[a-z][a-z0-9\-]{0,47}"
+                placeholder="inventory"
+                autoComplete="off"
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              표시 이름
+              <input
+                required
+                name="name"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setNamed(true);
+                }}
+                maxLength={120}
+                placeholder="재고 관리"
+              />
+            </label>
           </div>
         )}
         {hint && <p className="small bad">{hint}</p>}
         <p className="small mute">
-          {mode === "new"
-            ? "새 앱은 플랫폼에 등록을 신청합니다. 관리 승인 후 서버 빌드와 게시를 할 수 있습니다."
-            : "앱 SDK 버전에 맞는 CLI를 이 설치의 게시 패키지에서 선택하고 바이너리 해시를 검증합니다."}
+          {restoring
+            ? "선택한 릴리스를 서버가 빌드한 그대로의 소스로 받아 새 작업공간을 만듭니다. Git 이력과 앱 데이터는 포함되지 않으며, 게시하면 같은 앱의 dev에 배포됩니다."
+            : "새 앱은 플랫폼에 등록을 신청합니다. 관리 승인 후 서버 빌드와 게시를 할 수 있습니다."}
         </p>
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
             취소
           </button>
-          <button className="btn primary" disabled={!!pending || !miyConnected}>
+          <button className="btn primary" disabled={!!pending || !miyConnected || !ready}>
             {pending === "create" && <Loader2 size={14} className="spin" />} 작업공간 만들기
           </button>
         </div>

@@ -174,6 +174,137 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             state = await app.dispatch(self.a, "job", room)
             self.assertEqual(bool(state["url"]), valid)
 
+    async def test_source_picker_lists_apps_and_merges_release_history(self):
+        r0, r1, r2, r3 = (str(uuid.uuid4()) for _ in range(4))
+        jobs = [
+            ("deploy", "dev", r0, "succeeded", "2026-11-20T01:00:00Z"),
+            ("deploy", "dev", r1, "succeeded", "2026-11-21T01:00:00.5Z"),
+            ("promote", "prod", r1, "succeeded", "2026-11-22T01:00:00Z"),
+            ("restart", "dev", r1, "succeeded", "2026-11-23T01:00:00Z"),
+            ("deploy", "dev", r3, "failed", "2026-11-24T01:00:00Z"),
+            ("deploy", "dev", r2, "succeeded", "2026-11-25T01:00:00Z"),
+        ]
+        history = {"open": True}
+        paths = []
+
+        async def call(path, body=None):
+            paths.append(path)
+            if path == "/api/v1/me":
+                return {
+                    "admin": False,
+                    "grants": [
+                        {
+                            "appId": "stock",
+                            "environment": "dev",
+                            "permission": "develop",
+                        },
+                        {"appId": "hr", "environment": "prod", "permission": "deploy"},
+                    ],
+                }
+            if path.startswith("/api/v1/apps?"):
+                if "cursor=" not in path:
+                    return {
+                        "apps": [
+                            {
+                                "id": "hr",
+                                "name": "인사",
+                                "disabled": True,
+                                "distribution": "default_official",
+                            }
+                        ],
+                        "nextCursor": "c/1",
+                    }
+                self.assertIn("cursor=c%2F1", path)
+                return {
+                    "apps": [
+                        {
+                            "id": "stock",
+                            "name": "재고 관리",
+                            "distribution": "organization",
+                        }
+                    ]
+                }
+            if path == "/api/v1/apps/stock":
+                return {
+                    "app": {"name": "재고 관리"},
+                    "installations": [
+                        {
+                            "environment": "dev",
+                            "version": "1.2.0",
+                            "releaseId": r2,
+                            "sourceCommit": "abc1234def",
+                        },
+                        {"environment": "prod", "version": "1.1.0", "releaseId": r1},
+                    ],
+                }
+            if path.startswith("/api/v1/runtime/jobs?appId=stock&limit=200"):
+                if not history["open"]:
+                    raise Failure("forbidden", 403)
+                return {
+                    "jobs": [
+                        dict(
+                            zip(
+                                (
+                                    "action",
+                                    "environment",
+                                    "releaseId",
+                                    "status",
+                                    "createdAt",
+                                ),
+                                j,
+                            )
+                        )
+                        for j in jobs
+                    ]
+                }
+            raise AssertionError(path)
+
+        self.console.delivery.session = AsyncMock(return_value=call)
+        listing = await self.console.dispatch(self.a, "sourceApps", {})
+        self.assertEqual(
+            [
+                (a["id"], a["canDevelop"], a["official"], a["disabled"])
+                for a in listing["apps"]
+            ],
+            [("stock", True, False, False), ("hr", False, True, True)],
+        )
+        self.assertTrue(listing["complete"])
+        self.assertEqual(self.console.delivery.session.await_count, 1)
+
+        source = await self.console.dispatch(self.a, "sources", {"app": "stock"})
+        rows = source["releases"]
+        self.assertEqual([r["releaseId"] for r in rows], [r2, r1, r3, r0])
+        self.assertEqual(
+            (rows[0]["installed"], rows[0]["sourceCommit"]), (["dev"], "abc1234def")
+        )
+        self.assertEqual(
+            (
+                rows[1]["installed"],
+                rows[1]["deployments"],
+                rows[1]["action"],
+                rows[1]["version"],
+                rows[1]["deployed"],
+            ),
+            (["prod"], 2, "promote", "1.1.0", ["dev", "prod"]),
+        )
+        self.assertEqual(
+            (rows[2]["status"], rows[2]["version"], rows[2]["installed"]),
+            ("failed", None, []),
+        )
+        self.assertTrue(source["history"] and source["complete"])
+
+        history["open"] = False
+        source = await self.console.dispatch(self.a, "sources", {"app": "stock"})
+        self.assertEqual([r["releaseId"] for r in source["releases"]], [r2, r1])
+        self.assertFalse(source["history"])
+
+        before = len(paths)
+        with self.assertRaises(Failure):
+            await self.console.dispatch(self.a, "sources", {"app": "../me"})
+        with self.assertRaises(Failure):
+            await self.console.dispatch(self.c, "sourceApps", {})
+        self.assertEqual(len(paths), before)
+
     async def test_send_retry_and_recovered_events_do_not_duplicate(self):
         console = self.console
         room = self.ids[0]
@@ -197,8 +328,12 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         console.db.execute(
             "UPDATE room SET thread=?,status='running' WHERE id=?", (thread, room)
         )
-        console.db.execute("UPDATE event SET thread=? WHERE room=? AND thread IS NULL", (thread, room))
-        console.on_notice(self.a, room, "turn/started", {"threadId": thread, "turn": {"id": turn}})
+        console.db.execute(
+            "UPDATE event SET thread=? WHERE room=? AND thread IS NULL", (thread, room)
+        )
+        console.on_notice(
+            self.a, room, "turn/started", {"threadId": thread, "turn": {"id": turn}}
+        )
         return lambda method, **p: console.on_notice(
             self.a, room, method, {"threadId": thread, "turnId": turn, **p}
         )
@@ -206,16 +341,40 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
     async def test_stream_exposes_reasoning_output_plan_and_turn_summary(self):
         console, room = self.console, self.ids[0]
         notify = self.start_turn(room)
-        notify("item/started", item={"type": "reasoning", "id": "r1", "summary": [], "content": []})
+        notify(
+            "item/started",
+            item={"type": "reasoning", "id": "r1", "summary": [], "content": []},
+        )
         notify("item/reasoning/summaryPartAdded", itemId="r1", summaryIndex=0)
-        notify("item/reasoning/summaryTextDelta", itemId="r1", summaryIndex=0, delta="**Plan** ")
-        notify("item/reasoning/summaryTextDelta", itemId="r1", summaryIndex=0, delta="read files")
+        notify(
+            "item/reasoning/summaryTextDelta",
+            itemId="r1",
+            summaryIndex=0,
+            delta="**Plan** ",
+        )
+        notify(
+            "item/reasoning/summaryTextDelta",
+            itemId="r1",
+            summaryIndex=0,
+            delta="read files",
+        )
         notify("item/commandExecution/outputDelta", itemId="c1", delta="line 1\n")
         notify("item/agentMessage/delta", itemId="m1", delta="Hel")
         notify("item/agentMessage/delta", itemId="m1", delta="lo")
-        notify("turn/plan/updated", explanation=None, plan=[{"step": "Edit", "status": "inProgress"}])
+        notify(
+            "turn/plan/updated",
+            explanation=None,
+            plan=[{"step": "Edit", "status": "inProgress"}],
+        )
         notify("turn/diff/updated", diff="diff --git a/x b/x")
-        notify("thread/tokenUsage/updated", tokenUsage={"total": {"totalTokens": 9}, "last": {"totalTokens": 5}, "modelContextWindow": 100})
+        notify(
+            "thread/tokenUsage/updated",
+            tokenUsage={
+                "total": {"totalTokens": 9},
+                "last": {"totalTokens": 5},
+                "modelContextWindow": 100,
+            },
+        )
         state = await console.dispatch(self.a, "events", {"room": room})
         live = state["live"]
         self.assertEqual(live["ids"], ["r1", "c1", "m1"])
@@ -228,25 +387,67 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         # Only items changed after the browser's revision are sent again.
         notify("item/agentMessage/delta", itemId="m1", delta="!")
         again = await console.dispatch(
-            self.a, "events",
-            {"room": room, "after": state["events"][-1]["id"], "seen": live["rev"], "liveTurn": live["turn"]},
+            self.a,
+            "events",
+            {
+                "room": room,
+                "after": state["events"][-1]["id"],
+                "seen": live["rev"],
+                "liveTurn": live["turn"],
+            },
         )
         self.assertEqual([i["id"] for i in again["live"]["items"]], ["m1"])
         self.assertNotIn("diff", again["live"])
-        notify("item/completed", item={"type": "commandExecution", "id": "c1", "command": "ls", "cwd": "/work/app",
-               "status": "completed", "exitCode": 0, "durationMs": 12, "aggregatedOutput": "line 1\n", "commandActions": []})
-        notify("item/completed", item={"type": "agentMessage", "id": "m1", "text": "Hello!", "phase": "final_answer"})
-        notify("turn/completed", turn={"id": "turn-1", "status": "completed", "durationMs": 1500, "error": None})
+        notify(
+            "item/completed",
+            item={
+                "type": "commandExecution",
+                "id": "c1",
+                "command": "ls",
+                "cwd": "/work/app",
+                "status": "completed",
+                "exitCode": 0,
+                "durationMs": 12,
+                "aggregatedOutput": "line 1\n",
+                "commandActions": [],
+            },
+        )
+        notify(
+            "item/completed",
+            item={
+                "type": "agentMessage",
+                "id": "m1",
+                "text": "Hello!",
+                "phase": "final_answer",
+            },
+        )
+        notify(
+            "turn/completed",
+            turn={
+                "id": "turn-1",
+                "status": "completed",
+                "durationMs": 1500,
+                "error": None,
+            },
+        )
         done = await console.dispatch(self.a, "events", {"room": room})
         kinds = [e["kind"] for e in done["events"]]
         self.assertEqual(kinds[-3:], ["command", "assistant", "turn"])
         turn = done["events"][-1]["body"]
-        self.assertEqual((turn["status"], turn["durationMs"], turn["diff"]), ("completed", 1500, "diff --git a/x b/x"))
+        self.assertEqual(
+            (turn["status"], turn["durationMs"], turn["diff"]),
+            ("completed", 1500, "diff --git a/x b/x"),
+        )
         self.assertEqual(done["events"][-3]["body"]["exitCode"], 0)
         self.assertIsNone(done["live"])
         self.assertEqual(done["status"], "idle")
         # A delta from another turn or thread is ignored.
-        console.on_notice(self.a, room, "item/agentMessage/delta", {"threadId": "other", "turnId": "turn-1", "itemId": "x", "delta": "no"})
+        console.on_notice(
+            self.a,
+            room,
+            "item/agentMessage/delta",
+            {"threadId": "other", "turnId": "turn-1", "itemId": "x", "delta": "no"},
+        )
         self.assertNotIn(room, console.streams)
 
     async def test_waiting_poll_returns_on_change_and_history_is_per_conversation(self):
@@ -255,14 +456,26 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         first = await console.dispatch(self.a, "events", {"room": room})
         cursor = first["events"][-1]["id"]
         waiter = asyncio.create_task(
-            console.dispatch(self.a, "events", {"room": room, "after": cursor, "wait": True, "version": first["version"]})
+            console.dispatch(
+                self.a,
+                "events",
+                {
+                    "room": room,
+                    "after": cursor,
+                    "wait": True,
+                    "version": first["version"],
+                },
+            )
         )
         await asyncio.sleep(0.05)
         self.assertFalse(waiter.done())
         notify("item/agentMessage/delta", itemId="m1", delta="hi")
         woke = await asyncio.wait_for(waiter, 2)
         self.assertEqual(woke["live"]["items"][0]["body"]["text"], "hi")
-        notify("turn/completed", turn={"id": "turn-1", "status": "interrupted", "error": None})
+        notify(
+            "turn/completed",
+            turn={"id": "turn-1", "status": "interrupted", "error": None},
+        )
         console.db.execute("UPDATE room SET thread=? WHERE id=?", (T2, room))
         console.event(room, "user", {"text": "second"})
         home = await console.dispatch(self.a, "home", {})
@@ -273,7 +486,9 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(old["events"][0]["body"]["text"], self.a)
         self.assertNotIn("second", [e["body"].get("text") for e in old["events"]])
         with self.assertRaises(Failure) as ctx:
-            await console.dispatch(self.a, "openChat", {"room": room, "thread": str(uuid.uuid4())})
+            await console.dispatch(
+                self.a, "openChat", {"room": room, "thread": str(uuid.uuid4())}
+            )
         self.assertEqual(ctx.exception.status, 404)
 
     async def test_approval_accepts_only_offered_decisions(self):
@@ -282,10 +497,20 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         rpc = AsyncMock()
         rpc.process.returncode = None
         console.live[room] = (rpc, [])
-        console.approvals[room] = {"id": 7, "key": "k", "decisions": ["accept", "decline"]}
+        console.approvals[room] = {
+            "id": 7,
+            "key": "k",
+            "decisions": ["accept", "decline"],
+        }
         with self.assertRaises(Failure):
-            await console.dispatch(self.a, "approve", {"room": room, "key": "k", "decision": "acceptForSession"})
-        await console.dispatch(self.a, "approve", {"room": room, "key": "k", "decision": "decline"})
+            await console.dispatch(
+                self.a,
+                "approve",
+                {"room": room, "key": "k", "decision": "acceptForSession"},
+            )
+        await console.dispatch(
+            self.a, "approve", {"room": room, "key": "k", "decision": "decline"}
+        )
         rpc.send.assert_awaited_with({"id": 7, "result": {"decision": "decline"}})
         self.assertEqual(console.room(self.a, room)["status"], "running")
 
@@ -310,7 +535,10 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         state = await console.dispatch(self.a, "events", {"room": room})
         self.assertIsNone(state["progress"])
         self.assertEqual(state["status"], "setup_failed")
-        self.assertEqual(state["events"][-1]["body"], {"text": "릴리스 소스 복원 실패", "level": "error"})
+        self.assertEqual(
+            state["events"][-1]["body"],
+            {"text": "릴리스 소스 복원 실패", "level": "error"},
+        )
 
 
 if __name__ == "__main__":
