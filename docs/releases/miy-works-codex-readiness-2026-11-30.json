@@ -1,0 +1,39 @@
+{
+  "origin": "https://codex.miy.works",
+  "source": "4aaae5e954a253f7488edc152aa9498e55105e68",
+  "deployedAt": "20261130T231851Z",
+  "backup": "/srv/miy-backups/codex-console/20261130T231851Z",
+  "evidence": "/srv/miy-prod/evidence/codex-readiness-20261130T231851Z",
+  "restored": "Compared contents, modes, owners and symlinks in a separate restore and checked both SQLite databases.",
+  "beforeSha256": {
+    "/opt/miy-codex/service/runtime.py": "71e38919a4a1bff76cd2b7295bcc54f49a1e290a04b6f176c4b087bc3b4241da",
+    "/opt/miy-codex/service/delivery.py": "96b192419067da4480fc207561cf7a3712fb41d4a1aea5c09778337de65bbade",
+    "/opt/miy-codex/service/test_console.py": "98634a53c5c0799288e07ed1aa11a7c45a81801ba5c0a1507ccbd4af2c8b7834",
+    "/var/www/miy-codex/index.html": "ed0428fafbd7499737db34fdc92dce4a81ab24a9bef06666c5ac1186ef258e13"
+  },
+  "installedSha256": {
+    "/opt/miy-codex/service/runtime.py": "782e8acbdea533291db50741e2ea1fc997f8f89f08e44dfbf6e909e5f4daea7b",
+    "/opt/miy-codex/service/delivery.py": "fe061a60462290bb203b4394029b557f26feab2b4dc8093c7c50d319805985cb",
+    "/opt/miy-codex/service/test_console.py": "3c614c6c95b9a262907d5fac4a86d1665be45629dcd43ae8e403e0853fdee4ad",
+    "/var/www/miy-codex/index.html": "fb8d8a1c4ecfad3979feb742c0a861f9e0e915efead29c7cfe4ea2cb0f373fa1"
+  },
+  "assetsVerified": 206,
+  "rollback": "Restore the files in before to their original paths and restart miy-codex-runtime and miy-codex-web. Previous hashed assets remain installed.",
+  "verified": {
+    "runtimeTests": 24,
+    "browser": [
+      "Valid app ID accepted and invalid ID blocks submission with guidance",
+      "Pending app registration links to admin and retries the correct workspace",
+      "Workspace root and file display app-relative paths",
+      "Two users with the same app ID have isolated files, file reads and updates",
+      "Existing file downloads, source saves, HTML and Office previews"
+    ],
+    "production": [
+      "Public index, entry and file viewer match the verified build",
+      "Console runtime, gateway, owner socket, platform core and worker active",
+      "prepare on the affected inventory workspace returned approval pending and retained the source baseline without issuing a grant or creating a thread",
+      "fileList and fileInfo resolved inventory/manifest.json inside that same workspace"
+    ],
+    "pending": "The production inventory registration requires an administrator decision. The post-approval branch was tested with simulated MIY and MCP responses."
+  }
+}
