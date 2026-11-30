@@ -7,6 +7,7 @@ import os
 import shutil
 import tarfile
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import uuid
@@ -38,6 +39,7 @@ class Delivery:
         self.linux = linux
         self.cfg = cfg
         self.portal = cfg["portal"]
+        self.checked = {}
 
     def folder(self, owner):
         return private(self.linux.root / "operators" / owner)
@@ -82,25 +84,123 @@ class Delivery:
             profile
         )
         return {
-            k: flow[k] for k in ("loginId", "verificationUrl", "userCode", "expiresIn")
+            k: flow[k]
+            for k in (
+                "loginId",
+                "verificationUrl",
+                "userCode",
+                "expiresIn",
+                "expiresAt",
+            )
         }
 
-    async def wait(self, owner, login):
+    async def wait(self, owner, login, require_allowed=None):
         root = self.folder(owner)
         link = root / ("flow-" + login)
         if not link.exists():
             raise Failure("승인 요청이 만료됐습니다.")
         profile = str(uuid.UUID(link.read_text()))
-        await self.operator(owner, "auth", "wait", login, profile=profile, timeout=120)
+        try:
+            await self.operator(
+                owner, "auth", "wait", login, profile=profile, timeout=315
+            )
+        except Failure as original:
+            # A service restart may follow native approval but precede activation.
+            try:
+                saved = await self.operator(owner, "auth", "status", profile=profile)
+            except Failure:
+                raise original from None
+            if not saved.get("authenticated"):
+                raise
         me = await self.operator(owner, "auth", "status", profile=profile)
         if me.get("userId") != owner or me.get("authenticated") is not True:
             await self.operator(owner, "auth", "logout", profile=profile)
             link.unlink(missing_ok=True)
+            shutil.rmtree(root / profile, ignore_errors=True)
             raise Failure("웹에 로그인한 MIY 계정으로 승인해 주세요.", 403)
+        if require_allowed:
+            try:
+                require_allowed(owner)
+            except Failure:
+                (root / ("retire-" + profile)).touch()
+                await self.retire(owner)
+                link.unlink(missing_ok=True)
+                raise
+        previous = root / "active"
+        if previous.exists() and previous.read_text() != profile:
+            old = str(uuid.UUID(previous.read_text()))
+            (root / ("retire-" + old)).touch()
         (root / "active.new").write_text(profile)
         (root / "active.new").replace(root / "active")
-        link.unlink(missing_ok=True)
+        self.checked.pop(owner, None)
+        await self.retire(owner)
         return {"connected": True}
+
+    async def retire(self, owner):
+        root = self.folder(owner)
+        active = (root / "active").read_text() if (root / "active").exists() else None
+        for marker in root.glob("retire-*"):
+            profile = str(uuid.UUID(marker.name[7:]))
+            if profile == active:
+                continue
+            try:
+                await self.operator(owner, "auth", "logout", profile=profile)
+            except (Failure, TimeoutError, OSError):
+                continue
+            marker.unlink(missing_ok=True)
+            shutil.rmtree(root / profile, ignore_errors=True)
+
+    async def disconnect(self, owner):
+        root = self.folder(owner)
+        pointer = root / "active"
+        if pointer.exists():
+            profile = str(uuid.UUID(pointer.read_text()))
+            await self.operator(owner, "auth", "logout", profile=profile)
+            pointer.unlink()
+            self.checked.pop(owner, None)
+            shutil.rmtree(root / profile, ignore_errors=True)
+        await self.retire(owner)
+
+    async def connection(self, owner):
+        pointer = self.folder(owner) / "active"
+        if not pointer.exists():
+            return "unlinked"
+        profile = pointer.read_text()
+        cached = self.checked.get(owner)
+        if cached and cached[0] == profile and cached[1] > time.monotonic():
+            return cached[2]
+        try:
+            me = await self.operator(
+                owner, "auth", "status", profile=str(uuid.UUID(profile)), timeout=10
+            )
+            state = (
+                "connected"
+                if me.get("authenticated") is True and me.get("userId") == owner
+                else "reauth"
+            )
+        except Failure as e:
+            state = (
+                "reauth"
+                if str(e)
+                in {
+                    "reauthentication_required",
+                    "session_expired_or_revoked",
+                    "unauthorized",
+                    "credential_not_found",
+                    "authentication_subject_mismatch",
+                    "login_required",
+                    "invalid_grant",
+                    "refresh_reuse_detected",
+                    "user_disabled",
+                    "access_denied",
+                    "forbidden",
+                }
+                else "unavailable"
+            )
+        except (TimeoutError, OSError, ValueError):
+            state = "unavailable"
+        self.checked[owner] = (profile, time.monotonic() + 15, state)
+        return state
 
     async def verify(self, owner):
         me = await self.operator(owner, "auth", "status")

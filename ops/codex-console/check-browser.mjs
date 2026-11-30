@@ -188,6 +188,38 @@ try {
   console.log(
     "PASS workspace navigation, release selection and explicit dev publishing with fixture data",
   );
+  let approved = false;
+  await page.route("https://approval-test.invalid/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (!path.startsWith("/api/")) {
+      const asset = path === "/" ? "/index.html" : path;
+      return route.fulfill({body: await readFile(new URL("../../web/codex-console/dist"+asset, import.meta.url)),
+        contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html"});
+    }
+    const actions = {
+      home: {rooms:[],localOwner:true,viewer:"test-operator",subscriptionActive:true,miyConnected:approved},
+      miyLogin: {loginId:room, expiresAt:Math.floor((await page.evaluate(()=>Date.now()))/1000)+300, userCode:"DEMO-CODE",verificationUrl:"https://example.invalid"},
+      miyPoll: {connected:approved},
+    };
+    return route.fulfill({json:actions[path.slice(5)]});
+  });
+  await page.clock.install();
+  await page.goto("https://approval-test.invalid/");
+  await page.getByRole("button",{name:"새 작업공간",exact:true}).first().click();
+  const form=page.getByRole("dialog",{name:"새 작업공간"});
+  await form.locator('[name="app"]').fill("approval-app");
+  await form.locator('[name="name"]').fill("승인 후 계속");
+  await page.clock.fastForward(16000);
+  assert.equal(await page.evaluate(()=>document.activeElement.name),"name");
+  await form.getByRole("button",{name:"MIY 앱 개발 권한 승인",exact:true}).click();
+  await page.getByText("DEMO-CODE",{exact:true}).waitFor();
+  await page.clock.fastForward(181000);
+  approved=true;
+  await page.clock.runFor(5000);
+  await form.waitFor();
+  assert.equal(await form.locator('[name="name"]').inputValue(),"승인 후 계속");
+  assert.equal(await form.locator('[name="app"]').inputValue(),"approval-app");
+  console.log("PASS three-minute MIY approval returns to the populated workspace form");
 } finally {
   await browser.close();
 }

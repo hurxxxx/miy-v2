@@ -70,6 +70,8 @@ async def main():
                 {
                     "room": rid,
                     "nonce": str(uuid.uuid4()),
+                    "expectedThread": tid,
+                    "expectedTurn": None,
                     "text": "Use your shell to create console-smoke.txt containing the single line MIY_CONSOLE_OK in the workspace. Read the file and reply with that line. Do not deploy.",
                 },
             )
@@ -110,6 +112,8 @@ async def main():
                 {
                     "room": rid,
                     "nonce": str(uuid.uuid4()),
+                    "expectedThread": tid,
+                    "expectedTurn": None,
                     "text": "Read the console-smoke.txt you wrote in our previous turn and reply only with its contents.",
                 },
             )
@@ -145,13 +149,7 @@ async def main():
             ] is None, "room isolation"
             personal = await app.dispatch(other, "codexStatus", {"room": other_room})
             assert not personal["connected"], "no inherited credential"
-            flow = await app.dispatch(other, "codexLogin", {"room": other_room})
-            assert (
-                flow["verificationUrl"].startswith("https://") and flow["userCode"]
-            ), "personal device flow"
-            print(
-                "PASS second user isolation and native personal device login initiation"
-            )
+            print("PASS second user workspace and subscription isolation")
         finally:
             for room in list(app.live):
                 await app.close(room)

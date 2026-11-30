@@ -10,6 +10,7 @@ repo=$(cd "$op/../.." && pwd)
 for user in miy-codex miy-codex-web; do
     id "$user" >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
 done
+install -d -m2750 -o miy-codex-web -g miy-codex /var/lib/miy-codex-demo
 install -d /opt/miy-codex/{tools,tools/rust,tools/node,tools/pnpm-package,service} /var/www/miy-codex /etc/miy-codex
 install -m 0755 "$repo/target/release/miy-codex-console" /opt/miy-codex/service/
 install -m 0644 "$op"/*.py /opt/miy-codex/service/

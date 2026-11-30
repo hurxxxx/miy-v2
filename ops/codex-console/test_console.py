@@ -2,13 +2,17 @@
 
 import asyncio
 import json
+import sqlite3
 import tempfile
+import time
 import unittest
 import uuid
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 from native import Failure
+from owner import demo_authorized
 from runtime import Console
 
 T1, T2 = (str(uuid.uuid4()) for _ in range(2))
@@ -25,6 +29,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         self.console = Console(
             {
                 "allowlist": str(self.allow),
+                "local_owner": self.a,
                 "tools": p,
                 "data": p / "data",
                 "portal": "https://portal.invalid",
@@ -123,6 +128,101 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             else:
                 await delivery.wait(self.a, login)
                 self.assertEqual((root / "active").read_text(), profile)
+
+    def test_demo_needs_both_live_browser_sessions(self):
+        base = self.allow.parent
+        state = base / "web"
+        state.mkdir()
+        directory = base / "miy-codex-demo"
+        directory.mkdir()
+        (directory / "testadmin1").write_text(self.b)
+        cfg = dict(self.console.cfg, state=state)
+        browser, sponsor = "a" * 64, "b" * 64
+        with closing(sqlite3.connect(state / "browser.db")) as db:
+            db.executescript(
+                "CREATE TABLE sessions(token,subject,expires); CREATE TABLE demos(browser,sponsor);"
+            )
+            db.executemany(
+                "INSERT INTO sessions VALUES(?,?,unixepoch()+300)",
+                [(browser, self.b), (sponsor, self.a)],
+            )
+            db.execute("INSERT INTO demos VALUES(?,?)", (browser, sponsor))
+            db.commit()
+            self.assertTrue(demo_authorized(cfg, self.b, browser))
+            self.assertFalse(demo_authorized(cfg, self.b, "c" * 64))
+            db.execute("DELETE FROM sessions WHERE token=?", (sponsor,))
+            db.commit()
+            self.assertFalse(demo_authorized(cfg, self.b, browser))
+
+    async def test_stale_action_keeps_current_turn(self):
+        self.start_turn(self.ids[0])
+        for action in ("approve", "interrupt", "send"):
+            with self.assertRaises(Failure) as failed:
+                await self.console.dispatch(
+                    self.a,
+                    action,
+                    {
+                        "room": self.ids[0],
+                        "expectedThread": T2,
+                        "expectedTurn": "turn-1",
+                        "nonce": str(uuid.uuid4()),
+                        "text": "hello",
+                    },
+                )
+            self.assertEqual(failed.exception.status, 409)
+        self.assertEqual(self.console.room(self.a, self.ids[0])["turn"], "turn-1")
+
+    async def test_two_independent_cli_approvals_and_disconnect(self):
+        console = self.console
+        delivery = console.delivery
+        approved = {owner: asyncio.Event() for owner in (self.a, self.b)}
+        revoked = []
+
+        async def operator(owner, *args, profile=None, timeout=None):
+            if args[:2] == ("auth", "login"):
+                return {
+                    "loginId": str(uuid.uuid4()),
+                    "userCode": "EXAMPLE",
+                    "verificationUrl": "https://portal.invalid",
+                    "expiresAt": int(time.time()) + 300,
+                    "expiresIn": 300,
+                }
+            if args[:2] == ("auth", "wait"):
+                self.assertGreaterEqual(timeout, 300)
+                await approved[owner].wait()
+            if args[:2] == ("auth", "status"):
+                return {"userId": owner, "authenticated": True}
+            if args[:2] == ("auth", "logout"):
+                revoked.append(owner)
+            return {}
+
+        delivery.operator = operator
+        requests = await asyncio.gather(
+            *(console.dispatch(owner, "miyLogin", {}) for owner in approved)
+        )
+        self.assertEqual(await console.dispatch(self.a, "miyLogin", {}), requests[0])
+        approved[self.b].set()
+        await asyncio.sleep(0)
+        self.assertTrue(
+            (
+                await console.dispatch(
+                    self.b, "miyPoll", {"login": requests[1]["loginId"]}
+                )
+            )["connected"]
+        )
+        self.assertFalse(
+            (
+                await console.dispatch(
+                    self.a, "miyPoll", {"login": requests[0]["loginId"]}
+                )
+            )["connected"]
+        )
+        approved[self.a].set()
+        await asyncio.sleep(0)
+        await console.dispatch(self.a, "miyDisconnect", {})
+        self.assertEqual(revoked, [self.a])
+        self.assertEqual(await delivery.connection(self.a), "unlinked")
+        self.assertEqual(await delivery.connection(self.b), "connected")
 
     async def test_publish_recovers_lost_reply_and_checks_installed_release(self):
         app = self.console
@@ -313,7 +413,15 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         console.status(room, "running")
         self.assertEqual(
             await console.dispatch(
-                self.a, "send", {"room": room, "nonce": nonce, "text": "test"}
+                self.a,
+                "send",
+                {
+                    "room": room,
+                    "nonce": nonce,
+                    "text": "test",
+                    "expectedThread": None,
+                    "expectedTurn": None,
+                },
             ),
             {},
         )
@@ -506,10 +614,24 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             await console.dispatch(
                 self.a,
                 "approve",
-                {"room": room, "key": "k", "decision": "acceptForSession"},
+                {
+                    "room": room,
+                    "key": "k",
+                    "expectedThread": T1,
+                    "expectedTurn": "turn-1",
+                    "decision": "acceptForSession",
+                },
             )
         await console.dispatch(
-            self.a, "approve", {"room": room, "key": "k", "decision": "decline"}
+            self.a,
+            "approve",
+            {
+                "room": room,
+                "key": "k",
+                "expectedThread": T1,
+                "expectedTurn": "turn-1",
+                "decision": "decline",
+            },
         )
         rpc.send.assert_awaited_with({"id": 7, "result": {"decision": "decline"}})
         self.assertEqual(console.room(self.a, room)["status"], "running")

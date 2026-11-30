@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{SqlitePool, sqlite::SqliteConnectOptions};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -31,6 +31,7 @@ struct Config {
     issuer: String,
     client_id: String,
     allowlist: PathBuf,
+    local_owner: String,
     state: PathBuf,
     runtime_socket: PathBuf,
     listen: std::net::SocketAddr,
@@ -39,6 +40,7 @@ struct App {
     cfg: Config,
     db: SqlitePool,
     client: reqwest::Client,
+    enrollment: tokio::sync::Mutex<()>,
 }
 type Shared = Arc<App>;
 type ErrCode = (StatusCode, &'static str);
@@ -83,7 +85,8 @@ fn set_cookie(r: &mut Response, name: &str, value: &str, seconds: i64) {
 async fn allowed(s: &App, subject: &str) -> Result<bool, ErrCode> {
     let b = tokio::fs::read(&s.cfg.allowlist).await.map_err(internal)?;
     let ids: BTreeSet<String> = serde_json::from_slice(&b).map_err(internal)?;
-    Ok(ids.contains(subject))
+    Ok(ids.contains(subject)
+        || (ids.contains(&s.cfg.local_owner) && demo_names(s).await?.contains_key(subject)))
 }
 async fn subject(s: &App, h: &HeaderMap) -> Result<String, ErrCode> {
     let token = cookie(h, "__Host-miycodex").ok_or((StatusCode::UNAUTHORIZED, "login_required"))?;
@@ -227,6 +230,110 @@ async fn logout(State(s): State<Shared>, h: HeaderMap) -> Result<Response, ErrCo
     set_cookie(&mut r, "__Host-miycodex", "", 0);
     Ok(r)
 }
+// Only the gateway knows which authenticated browser a pairing belongs to.
+const DEMO_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS demos(
+    browser TEXT PRIMARY KEY REFERENCES sessions(token) ON DELETE CASCADE,
+    code TEXT UNIQUE, deadline INTEGER NOT NULL,
+    sponsor TEXT REFERENCES sessions(token) ON DELETE CASCADE)";
+async fn demo_names(s: &App) -> Result<BTreeMap<String, String>, ErrCode> {
+    let mut names = BTreeMap::new();
+    for name in ["testadmin1", "testadmin2"] {
+        match tokio::fs::read_to_string(demo_dir(s).join(name)).await {
+            Ok(id) => {
+                names.insert(
+                    Uuid::parse_str(id.trim()).map_err(internal)?.to_string(),
+                    name.to_string(),
+                );
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(internal(e)),
+        }
+    }
+    Ok(names)
+}
+fn demo_dir(s: &App) -> PathBuf {
+    s.cfg.state.with_file_name("miy-codex-demo")
+}
+async fn demo_action(
+    s: &App,
+    owner: &str,
+    browser: &str,
+    action: &str,
+    input: &Value,
+) -> Result<Value, ErrCode> {
+    if action == "demoEnroll" && owner == s.cfg.local_owner {
+        let _lock = s.enrollment.lock().await;
+        let names = demo_names(s).await?;
+        let name = input["name"].as_str().unwrap_or("");
+        let id = Uuid::parse_str(input["subject"].as_str().unwrap_or(""))
+            .map_err(|_| (StatusCode::BAD_REQUEST, "MIY 사용자 UUID를 확인해 주세요."))?
+            .to_string();
+        if !["testadmin1", "testadmin2"].contains(&name) || id == owner {
+            return Err(denied());
+        }
+        if names.get(&id).map(String::as_str) == Some(name) {
+            return Ok(json!({"registered":true}));
+        }
+        if names.contains_key(&id) {
+            return Err((StatusCode::CONFLICT, "이미 등록된 사용자입니다."));
+        }
+        // Publish the complete pin once. Concurrent registrations cannot replace it.
+        let dir = demo_dir(s);
+        let tmp = dir.join(random());
+        tokio::fs::write(&tmp, &id).await.map_err(internal)?;
+        use std::os::unix::fs::PermissionsExt;
+        tokio::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o640))
+            .await
+            .map_err(internal)?;
+        let linked = tokio::fs::hard_link(&tmp, dir.join(name)).await;
+        let _ = tokio::fs::remove_file(&tmp).await;
+        linked.map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                (
+                    StatusCode::CONFLICT,
+                    "이 이름에는 이미 MIY 계정이 등록되어 있습니다.",
+                )
+            } else {
+                internal(e)
+            }
+        })?;
+        return Ok(json!({"registered":true}));
+    }
+    if action == "demoEnd" {
+        sqlx::query("DELETE FROM demos WHERE browser=? OR sponsor=?")
+            .bind(browser)
+            .bind(browser)
+            .execute(&s.db)
+            .await
+            .map_err(internal)?;
+        return Ok(json!({"ended":true}));
+    }
+    let names = demo_names(s).await?;
+    if action == "demoRequest" && names.contains_key(owner) {
+        let code = Uuid::new_v4().simple().to_string()[..16].to_uppercase();
+        sqlx::query("INSERT INTO demos(browser,code,deadline) VALUES(?,?,?) ON CONFLICT(browser) DO UPDATE SET code=excluded.code,deadline=excluded.deadline,sponsor=NULL")
+            .bind(browser).bind(hash(&code)).bind(now()+300).execute(&s.db).await.map_err(internal)?;
+        return Ok(json!({"code":code}));
+    }
+    if action == "demoApprove" && owner == s.cfg.local_owner {
+        let target = input["target"].as_str().ok_or_else(denied)?;
+        let code = input["code"]
+            .as_str()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_uppercase();
+        if !names.contains_key(target) || !allowed(s, target).await? {
+            return Err(denied());
+        }
+        let r=sqlx::query("UPDATE demos SET sponsor=?,code=NULL WHERE code=? AND sponsor IS NULL AND deadline>? AND browser IN (SELECT token FROM sessions WHERE subject=? AND expires>?)")
+            .bind(browser).bind(hash(&code)).bind(now()).bind(target).bind(now()).execute(&s.db).await.map_err(internal)?;
+        if r.rows_affected() != 1 {
+            return Err((StatusCode::CONFLICT, "코드 또는 대상 계정을 확인해 주세요."));
+        }
+        return Ok(json!({"active":true}));
+    }
+    Err(denied())
+}
 async fn api(
     State(s): State<Shared>,
     h: HeaderMap,
@@ -235,11 +342,19 @@ async fn api(
 ) -> Result<Response, ErrCode> {
     same_origin(&s, &h)?;
     let owner = subject(&s, &h).await?;
+    let browser = hash(cookie(&h, "__Host-miycodex").ok_or_else(denied)?);
+    if matches!(
+        action.as_str(),
+        "demoRequest" | "demoApprove" | "demoEnd" | "demoEnroll"
+    ) {
+        return Ok(Json(demo_action(&s, &owner, &browser, &action, &input).await?).into_response());
+    }
     let mut sock = UnixStream::connect(&s.cfg.runtime_socket)
         .await
         .map_err(internal)?;
-    let body = serde_json::to_vec(&json!({"owner":owner,"action":action,"input":input}))
-        .map_err(internal)?;
+    let body =
+        serde_json::to_vec(&json!({"owner":owner,"browser":browser,"action":action,"input":input}))
+            .map_err(internal)?;
     sock.write_all(&body).await.map_err(internal)?;
     sock.shutdown().await.map_err(internal)?;
     let mut reply = Vec::new();
@@ -271,13 +386,16 @@ async fn main() -> Result<()> {
     let db = SqlitePool::connect_with(
         SqliteConnectOptions::new()
             .filename(cfg.state.join("browser.db"))
+            .foreign_keys(true)
             .create_if_missing(true),
     )
     .await?;
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,subject TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS flows(browser TEXT PRIMARY KEY,state TEXT,verifier TEXT,expires INTEGER);").execute(&db).await?;
+    sqlx::query(DEMO_SCHEMA).execute(&db).await?;
     let app = Arc::new(App {
         cfg,
         db,
+        enrollment: Default::default(),
         client: reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .redirect(reqwest::redirect::Policy::none())
@@ -318,7 +436,8 @@ mod tests {
                 issuer: "https://id.example".into(),
                 client_id: "test-client".into(),
                 allowlist: allowlist.clone(),
-                state: folder.clone(),
+                local_owner: alice.clone(),
+                state: folder.join("web"),
                 runtime_socket: folder.join("unused"),
                 listen: "127.0.0.1:0".parse()?,
             },
@@ -327,8 +446,9 @@ mod tests {
                 .connect("sqlite::memory:")
                 .await?,
             client: reqwest::Client::new(),
+            enrollment: Default::default(),
         });
-        sqlx::raw_sql("CREATE TABLE sessions(token TEXT, subject TEXT, expires INTEGER); CREATE TABLE flows(browser TEXT,state TEXT,verifier TEXT,expires INTEGER);").execute(&app.db).await?;
+        sqlx::raw_sql("CREATE TABLE sessions(token TEXT PRIMARY KEY, subject TEXT, expires INTEGER); CREATE TABLE flows(browser TEXT,state TEXT,verifier TEXT,expires INTEGER);").execute(&app.db).await?;
         let mut headers = HeaderMap::new();
         for who in [&alice, &bob] {
             let token = random();
@@ -341,7 +461,7 @@ mod tests {
             headers.insert(header::COOKIE, format!("__Host-miycodex={token}").parse()?);
             assert_eq!(&subject(&app, &headers).await.unwrap(), who);
         }
-        std::fs::write(&allowlist, serde_json::to_vec(&[alice])?)?;
+        std::fs::write(&allowlist, serde_json::to_vec(&[&alice])?)?;
         assert_eq!(subject(&app, &headers).await.unwrap_err(), denied());
         headers.insert(header::ORIGIN, "https://another.example".parse()?);
         assert_eq!(same_origin(&app, &headers), Err(denied()));
@@ -382,6 +502,55 @@ mod tests {
                 expected_rows
             );
         }
+        std::fs::create_dir(demo_dir(&app))?;
+        let first = json!({"name":"testadmin1","subject":bob});
+        let second = json!({"name":"testadmin2","subject":bob});
+        let (a, b) = tokio::join!(
+            demo_action(&app, &alice, "", "demoEnroll", &first),
+            demo_action(&app, &alice, "", "demoEnroll", &second)
+        );
+        assert_ne!(a.is_ok(), b.is_ok());
+        assert_eq!(demo_names(&app).await.unwrap().len(), 1);
+        assert!(allowed(&app, &bob).await.unwrap());
+        sqlx::query(DEMO_SCHEMA).execute(&app.db).await?;
+        let viewer: String = sqlx::query_scalar("SELECT token FROM sessions WHERE subject=?")
+            .bind(&bob)
+            .fetch_one(&app.db)
+            .await?;
+        let sponsor: String = sqlx::query_scalar("SELECT token FROM sessions WHERE subject=?")
+            .bind(&alice)
+            .fetch_one(&app.db)
+            .await?;
+        let issued = demo_action(&app, &bob, &viewer, "demoRequest", &Value::Null)
+            .await
+            .unwrap();
+        let grant = json!({"target":bob,"code":issued["code"]});
+        assert_eq!(
+            demo_action(&app, &bob, &viewer, "demoApprove", &grant)
+                .await
+                .unwrap_err(),
+            denied()
+        );
+        demo_action(&app, &alice, &sponsor, "demoApprove", &grant)
+            .await
+            .unwrap();
+        assert_eq!(
+            demo_action(&app, &alice, &sponsor, "demoApprove", &grant)
+                .await
+                .unwrap_err()
+                .0,
+            StatusCode::CONFLICT
+        );
+        sqlx::query("DELETE FROM sessions WHERE token=?")
+            .bind(sponsor)
+            .execute(&app.db)
+            .await?;
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>("SELECT count(*) FROM demos")
+                .fetch_one(&app.db)
+                .await?,
+            0
+        );
         std::fs::remove_dir_all(folder)?;
         Ok(())
     }

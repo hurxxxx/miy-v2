@@ -25,7 +25,7 @@ import { api, authErrors, sleep } from "./api.js";
 import { Thread, buildBlocks } from "./Thread.jsx";
 import { Composer, Menu } from "./Composer.jsx";
 import { ChangesPanel, PublishPanel } from "./Panels.jsx";
-import { ApiKeyDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
+import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
 import { DiffList } from "./Diff.jsx";
 import { changeDiff, statusLabel, tone } from "./format.js";
@@ -147,11 +147,14 @@ function useTheme() {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1211" : "#f6f7f5");
   }, [theme]);
-  return [theme, () => {
-    const next = theme === "dark" ? "light" : "dark";
-    store.set("miy-codex-theme", next);
-    setTheme(next);
-  }];
+  return [
+    theme,
+    () => {
+      const next = theme === "dark" ? "light" : "dark";
+      store.set("miy-codex-theme", next);
+      setTheme(next);
+    },
+  ];
 }
 
 function Toasts({ toasts, dismiss }) {
@@ -185,13 +188,7 @@ function ApprovalCard({ approval, live, onDecide, pending }) {
     <div className="approval" role="alertdialog" aria-label="승인 요청">
       <div className="approval-head">
         <ShieldAlert size={16} />
-        <b>
-          {approval.network
-            ? "네트워크 접근 승인 요청"
-            : approval.kind === "command"
-              ? "명령 실행 승인 요청"
-              : "파일 변경 승인 요청"}
-        </b>
+        <b>{approval.network ? "네트워크 접근 승인 요청" : approval.kind === "command" ? "명령 실행 승인 요청" : "파일 변경 승인 요청"}</b>
       </div>
       {approval.reason && <p className="approval-reason">{approval.reason}</p>}
       {approval.network && (
@@ -209,7 +206,11 @@ function ApprovalCard({ approval, live, onDecide, pending }) {
         </div>
       )}
       {approval.cwd && <div className="small mute mono">{approval.cwd}</div>}
-      {approval.grantRoot && <div className="small mute">쓰기 권한 요청 경로: <span className="mono">{approval.grantRoot}</span></div>}
+      {approval.grantRoot && (
+        <div className="small mute">
+          쓰기 권한 요청 경로: <span className="mono">{approval.grantRoot}</span>
+        </div>
+      )}
       {files.length > 0 && (
         <div className="approval-files">
           <div className="label">
@@ -236,19 +237,24 @@ function ApprovalCard({ approval, live, onDecide, pending }) {
   );
 }
 
-function AccountChip({ codex, localOwner, onConnect }) {
-  if (codex === undefined) return <span className="acct mute"><Loader2 size={13} className="spin" /> Codex 확인 중</span>;
+function AccountChip({ codex, subscriptionActive, onConnect }) {
+  if (codex === undefined)
+    return (
+      <span className="acct mute">
+        <Loader2 size={13} className="spin" /> Codex 확인 중
+      </span>
+    );
   if (!codex) return null;
   if (!codex.connected)
     return (
-      <button type="button" className="acct warn" onClick={onConnect}>
-        <KeyRound size={13} /> {localOwner ? "서버 Codex 확인 필요" : "Codex 연결"}
+      <button type="button" className="acct warn" title={codex.error} onClick={onConnect}>
+        <KeyRound size={13} /> {subscriptionActive ? "서버 Codex 다시 확인" : "데모 세션 연결"}
       </button>
     );
   const p = codex.limits?.primary;
   const s = codex.limits?.secondary;
   const title = [
-    codex.email || "API 키",
+    codex.email || "서버 Codex 구독",
     codex.plan && `플랜 ${codex.plan}`,
     p && `${p.windowMins ? Math.round(p.windowMins / 60) + "시간" : "단기"} 한도 ${Math.round(p.usedPercent)}% 사용`,
     s && `${s.windowMins ? Math.round(s.windowMins / 1440) + "일" : "장기"} 한도 ${Math.round(s.usedPercent)}% 사용`,
@@ -258,7 +264,7 @@ function AccountChip({ codex, localOwner, onConnect }) {
   return (
     <span className="acct" title={title}>
       <span className="dot ok" />
-      <span className="acct-name">{codex.type === "apiKey" ? "API 키" : codex.email}</span>
+      <span className="acct-name">{codex.email || "서버 Codex 구독"}</span>
       {p && (
         <span className="meter" aria-label={`사용량 ${Math.round(p.usedPercent)}%`}>
           <i style={{ width: `${Math.min(100, p.usedPercent)}%` }} />
@@ -281,11 +287,13 @@ export function App() {
   const [roomId, setRoomId] = useState(() => store.get("miy-codex-room"));
   const [viewThread, setViewThread] = useState(null);
   const [codex, setCodex] = useState(null);
+  const [accountRetry, setAccountRetry] = useState(0);
   const [models, setModels] = useState({ list: [], model: null, effort: null });
   const [panel, setPanel] = useState(null);
+  const [device, setDevice] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [toasts, setToasts] = useState([]);
-  const [text, setText] = useState("");
+  const [draft, setDraft] = useState({ key: "", text: "" });
   const [pending, setPending] = useState("");
   const [sideOpen, setSideOpen] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
@@ -327,7 +335,13 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!home) return;
-    const t = setInterval(() => refresh().catch(() => {}), 15000);
+    const t = setInterval(
+      () =>
+        refresh().catch((e) => {
+          if (authErrors.includes(e.message)) onAuth(e);
+        }),
+      15000,
+    );
     return () => clearInterval(t);
   }, [!!home]);
 
@@ -346,39 +360,64 @@ export function App() {
     setPanel(null);
     setCodex(null);
     setModels({ list: [], model: null, effort: null });
-    setText(store.get("miy-codex-draft:" + roomId));
+
     submission.current = null;
     setSideOpen(false);
   }, [roomId]);
+  const draftKey = home?.viewer && room && info.viewing ? ["miy-draft", home.viewer, room.id, info.viewing].join("/") : "";
+  const text = draft.key === draftKey ? draft.text : "";
   useEffect(() => {
-    if (roomId) store.set("miy-codex-draft:" + roomId, text);
-  }, [text, roomId]);
+    let value = "";
+    try {
+      if (draftKey) value = sessionStorage.getItem(draftKey) || "";
+      if (draftKey && roomId && info.thread === info.viewing) {
+        const old = "miy-codex-draft:" + roomId;
+        if (!value) value = localStorage.getItem(old) || "";
+        if (value) sessionStorage.setItem(draftKey, value);
+        localStorage.removeItem(old);
+      }
+    } catch {
+      /* Browser storage may be disabled. */
+    }
+    setDraft({ key: draftKey, text: value });
+    submission.current = null;
+  }, [draftKey]);
+  const setText = (value) => {
+    if (!draftKey) return;
+    setDraft({ key: draftKey, text: value });
+    try {
+      if (value) sessionStorage.setItem(draftKey, value);
+      else sessionStorage.removeItem(draftKey);
+    } catch {
+      /* Keep the draft in this tab. */
+    }
+  };
 
   // Codex account and models once the workspace has a project.
   const sourceReady = status && !["new", "setup_failed"].includes(status);
   const progress = info.progress;
   useEffect(() => {
-    if (!home || !roomId || !feed.loaded || !sourceReady || progress || codex) return;
-    let stop = false;
+    if (!home || !roomId || !feed.loaded || !sourceReady || progress) return;
+    let closed = false;
     setCodex(undefined);
     api("codexStatus", { room: roomId })
-      .then(async (a) => {
-        if (stop) return;
-        setCodex(a);
-        if (a.connected) {
+      .then(async (account) => {
+        if (closed) return;
+        setCodex(account);
+        if (account.connected) {
           const m = await api("models", { room: roomId });
-          if (!stop) setModels({ list: m.models, model: m.model, effort: m.effort });
+          if (!closed) setModels({ list: m.models, model: m.model, effort: m.effort });
         }
       })
       .catch((e) => {
-        if (stop) return;
-        setCodex({ connected: false, error: e.message });
+        if (closed) return;
+        setCodex((current) => (current?.connected ? current : { connected: false, error: e.message }));
         if (authErrors.includes(e.message)) onAuth(e);
       });
     return () => {
-      stop = true;
+      closed = true;
     };
-  }, [home && roomId, feed.loaded, sourceReady, !!progress, codex === null]);
+  }, [!!home, home?.subscriptionActive, roomId, feed.loaded, sourceReady, !!progress, accountRetry]);
 
   // Reload the controller once for a conversation interrupted by a restart.
   useEffect(() => {
@@ -391,7 +430,10 @@ export function App() {
   // Sidebar state follows the end of a turn or a workspace task.
   const prevStatus = useRef(status);
   useEffect(() => {
-    if (prevStatus.current !== status || !progress) refresh().catch(() => {});
+    if (prevStatus.current !== status || !progress)
+      refresh().catch((e) => {
+        if (authErrors.includes(e.message)) onAuth(e);
+      });
     prevStatus.current = status;
   }, [status, !!progress]);
 
@@ -406,7 +448,13 @@ export function App() {
     if (el) setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 80);
   };
 
-  const run = useCallback((action, input = {}) => api(action, { room: roomId, ...input }), [roomId]);
+  const run = useCallback(
+    (action, input = {}) => {
+      const target = ["send", "interrupt", "approve"].includes(action) ? { expectedThread: info.viewing || info.thread, expectedTurn: info.activeTurn || null } : {};
+      return api(action, { room: roomId, ...target, ...input });
+    },
+    [roomId, info.viewing, info.thread, info.activeTurn],
+  );
   const act = async (label, fn) => {
     if (pending) return;
     setPending(label);
@@ -422,19 +470,13 @@ export function App() {
   const connectMiy = () =>
     act("miy", async () => {
       const flow = await api("miyLogin");
-      setDialog({ type: "device", flow: { ...flow, kind: "miy" } });
+      setDevice(flow);
     });
-  const connectCodex = () =>
-    act("codex", async () => {
-      const a = await run("codexStatus");
-      if (a.connected) return setCodex(a);
-      const flow = await run("codexLogin");
-      setDialog({ type: "device", flow: { ...flow, kind: "codex" } });
-    });
-
+  const connectCodex = () => setDialog({ type: "demo" });
   const send = () =>
     act("send", async () => {
       const value = text.trim();
+      if (!value) return;
       if (submission.current?.text !== value) submission.current = { text: value, nonce: crypto.randomUUID() };
       const extra = {};
       const model = models.model || (models.effort && (models.list.find((m) => m.default) || models.list[0])?.id);
@@ -508,11 +550,22 @@ export function App() {
         }}
         onNewChat={newChat}
         canNewChat={!!room && !busyRun && !!info.thread && status !== "configured" && !progress && !pending}
-        onConnectMiy={connectMiy}
+        onConnectMiy={() => setDialog({ type: "miy" })}
+        onDemo={connectCodex}
         onLogout={() =>
           act("logout", async () => {
             const r = await fetch("/auth/logout", { method: "POST" });
             if (!r.ok) throw new Error("로그아웃에 실패했습니다. 다시 시도해 주세요.");
+            try {
+              for (const key of Object.keys(sessionStorage)) {
+                if (key.startsWith("miy-draft/")) sessionStorage.removeItem(key);
+              }
+              for (const key of Object.keys(localStorage)) {
+                if (key.startsWith("miy-codex-draft:") || key === "miy-codex-room") localStorage.removeItem(key);
+              }
+            } catch {
+              /* The server session is already closed. */
+            }
             location.replace("/");
           })
         }
@@ -545,14 +598,26 @@ export function App() {
             </span>
           )}
           <span className="spacer" />
-          {room && sourceReady && <AccountChip codex={codex} localOwner={home.localOwner} onConnect={connectCodex} />}
+          {room && sourceReady && (
+            <AccountChip codex={codex} subscriptionActive={home.subscriptionActive} onConnect={home.subscriptionActive ? () => setAccountRetry((n) => n + 1) : connectCodex} />
+          )}
           {room && sourceReady && (
             <>
-              <button type="button" className={`tool-btn ${panel === "changes" ? "on" : ""}`} onClick={() => setPanel(panel === "changes" ? null : "changes")} title="변경사항">
+              <button
+                type="button"
+                className={`tool-btn ${panel === "changes" ? "on" : ""}`}
+                onClick={() => setPanel(panel === "changes" ? null : "changes")}
+                title="변경사항"
+              >
                 <GitCompare size={15} />
                 <span>변경사항</span>
               </button>
-              <button type="button" className={`tool-btn ${panel === "publish" ? "on" : ""}`} onClick={() => setPanel(panel === "publish" ? null : "publish")} title="dev 게시">
+              <button
+                type="button"
+                className={`tool-btn ${panel === "publish" ? "on" : ""}`}
+                onClick={() => setPanel(panel === "publish" ? null : "publish")}
+                title="dev 게시"
+              >
                 <Rocket size={15} />
                 <span>게시</span>
               </button>
@@ -567,17 +632,19 @@ export function App() {
               value={null}
               items={[
                 { id: "newChat", label: "새 대화", icon: MessageSquarePlus, disabled: busyRun || !info.thread || !!progress },
-                { id: "prepare", label: "CLI·MCP 다시 확인", description: "dev 위임을 다시 발급하고 프로젝트 도구를 확인합니다", icon: Plug, disabled: busyRun || !sourceReady || !!progress },
-                ...(status === "setup_failed" || status === "new"
-                  ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }]
-                  : []),
-                ...(!home.localOwner && codex && !codex.connected ? [{ id: "apikey", label: "개인 API 키 연결", icon: KeyRound }] : []),
+                {
+                  id: "prepare",
+                  label: "CLI·MCP 다시 확인",
+                  description: "dev 위임을 다시 발급하고 프로젝트 도구를 확인합니다",
+                  icon: Plug,
+                  disabled: busyRun || !sourceReady || !!progress,
+                },
+                ...(status === "setup_failed" || status === "new" ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }] : []),
               ]}
               onChange={(id) => {
                 if (id === "newChat") newChat();
                 if (id === "prepare") act("prepare", () => run("prepare"));
                 if (id === "retry") act("retry", () => run("retrySetup"));
-                if (id === "apikey") setDialog({ type: "apikey" });
               }}
             />
           )}
@@ -608,9 +675,7 @@ export function App() {
                       <Logo />
                     </div>
                     <h2>{ready ? `${room.name}에서 무엇을 만들까요?` : `${room.name} 작업공간`}</h2>
-                    <p className="mute">
-                      Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.
-                    </p>
+                    <p className="mute">Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.</p>
                   </div>
                 )}
                 {!readonly && !ready && (
@@ -621,7 +686,6 @@ export function App() {
                     codex={codex}
                     onConnectMiy={connectMiy}
                     onConnectCodex={connectCodex}
-                    onApiKey={() => setDialog({ type: "apikey" })}
                     onRetrySetup={() => act("retry", () => run("retrySetup"))}
                     onPrepare={() => act("prepare", () => run("prepare"))}
                   />
@@ -703,6 +767,7 @@ export function App() {
       {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}
       {dialog?.type === "new" && (
         <NewWorkspaceDialog
+          hidden={!!device}
           miyConnected={home.miyConnected}
           onConnectMiy={connectMiy}
           onClose={() => setDialog(null)}
@@ -717,44 +782,43 @@ export function App() {
           }}
         />
       )}
-      {dialog?.type === "device" && (
+      {dialog?.type === "miy" && !device && (
+        <Modal title="MIY 앱 개발 권한" onClose={() => setDialog(null)}>
+          <p>{home.viewerName} 계정으로 앱 소스와 빌드에 접근합니다.</p>
+          <button className="btn primary" disabled={!!pending} onClick={connectMiy}>
+            {home.miyConnected ? "다시 승인" : "개발 권한 승인"}
+          </button>
+          {(home.miyState !== "unlinked" || home.miyPending) && (
+            <button
+              className="btn"
+              disabled={!!pending}
+              onClick={() =>
+                act("unlink", async () => {
+                  await api("miyDisconnect");
+                  await refresh();
+                  setDialog(null);
+                })
+              }
+            >
+              MIY CLI 연결 해제
+            </button>
+          )}
+        </Modal>
+      )}
+      {device && (
         <DeviceDialog
-          flow={dialog.flow}
-          onClose={() => setDialog(null)}
-          onError={fail}
-          wait={async () => {
-            if (dialog.flow.kind === "miy") {
-              await api("miyWait", { login: dialog.flow.loginId });
-              await refresh();
-              return true;
-            }
-            const a = await run("codexStatus");
-            if (a.connected) setCodex(a);
-            return a.connected;
-          }}
+          flow={device}
+          onClose={() => setDevice(null)}
+          poll={() => api("miyPoll", { login: device.loginId })}
           onDone={() => {
-            setDialog(null);
-            notify(dialog.flow.kind === "miy" ? "MIY CLI를 연결했습니다." : "Codex 계정을 연결했습니다.", "ok");
-            if (dialog.flow.kind === "codex") setCodex(null);
+            setDevice(null);
+            if (dialog?.type === "miy") setDialog(null);
+            refresh().catch(fail);
+            notify("MIY 앱 개발 권한을 연결했습니다.", "ok");
           }}
         />
       )}
-      {dialog?.type === "apikey" && (
-        <ApiKeyDialog
-          onClose={() => setDialog(null)}
-          onSubmit={async (key) => {
-            try {
-              await run("codexApiKey", { apiKey: key });
-              setDialog(null);
-              setCodex(null);
-              notify("개인 API 키를 연결했습니다.", "ok");
-            } catch (e) {
-              fail(e);
-            }
-          }}
-        />
-      )}
-      <Toasts toasts={toasts} dismiss={(id) => setToasts((t) => t.filter((x) => x.id !== id))} />
+      {dialog?.type === "demo" && <DemoDialog home={home} request={api} refresh={refresh} onClose={() => setDialog(null)} />}
     </div>
   );
 }
@@ -773,7 +837,7 @@ function Welcome({ home, onNew, onConnectMiy }) {
         <li className={home.miyConnected ? "done" : ""}>
           <span className="step-no">{home.miyConnected ? <CheckCircle2 size={16} /> : 1}</span>
           <div>
-            <b>MIY CLI 연결</b>
+            <b>MIY 앱 개발 권한 승인</b>
             <p className="small mute">웹에 로그인한 MIY 계정으로 CLI를 승인합니다.</p>
           </div>
           {!home.miyConnected && (

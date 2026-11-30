@@ -21,31 +21,11 @@ export function chatsOf(room) {
   return list;
 }
 
-export function Sidebar({
-  home,
-  roomId,
-  viewing,
-  onSelectRoom,
-  onSelectChat,
-  onNewWorkspace,
-  onNewChat,
-  onConnectMiy,
-  onLogout,
-  theme,
-  onTheme,
-  canNewChat,
-}) {
+export function Sidebar({ home, roomId, viewing, onSelectRoom, onSelectChat, onNewWorkspace, onNewChat, onConnectMiy, onDemo, onLogout, theme, onTheme, canNewChat }) {
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const rooms = useMemo(
-    () =>
-      home.rooms.filter(
-        (r) =>
-          !q ||
-          r.name.toLowerCase().includes(q) ||
-          r.app.includes(q) ||
-          (r.chats || []).some((c) => c.title.toLowerCase().includes(q)),
-      ),
+    () => home.rooms.filter((r) => !q || r.name.toLowerCase().includes(q) || r.app.includes(q) || (r.chats || []).some((c) => c.title.toLowerCase().includes(q))),
     [home.rooms, q],
   );
   return (
@@ -91,20 +71,20 @@ export function Sidebar({
                     const current = c.thread === r.thread;
                     const active = (viewing || r.thread) === c.thread;
                     return (
-                      <button
-                        type="button"
-                        key={c.thread}
-                        className={`chat ${active ? "active" : ""}`}
-                        onClick={() => onSelectChat(r, c.thread)}
-                        title={c.title || "새 대화"}
-                      >
+                      <button type="button" key={c.thread} className={`chat ${active ? "active" : ""}`} onClick={() => onSelectChat(r, c.thread)} title={c.title || "새 대화"}>
                         <MessageSquare size={13} />
                         <span className="chat-title">{c.title || "새 대화"}</span>
                         {current ? <span className="badge">현재</span> : <time>{ago(c.updated)}</time>}
                       </button>
                     );
                   })}
-                  <button type="button" className="chat new-chat" onClick={onNewChat} disabled={!canNewChat} title={canNewChat ? "같은 작업공간에서 새 대화 시작" : "CLI·MCP 확인 후, 실행 중이 아닐 때 시작할 수 있습니다"}>
+                  <button
+                    type="button"
+                    className="chat new-chat"
+                    onClick={onNewChat}
+                    disabled={!canNewChat}
+                    title={canNewChat ? "같은 작업공간에서 새 대화 시작" : "CLI·MCP 확인 후, 실행 중이 아닐 때 시작할 수 있습니다"}
+                  >
                     <MessageSquarePlus size={13} />
                     <span className="chat-title">새 대화</span>
                   </button>
@@ -115,9 +95,19 @@ export function Sidebar({
         })}
       </nav>
       <div className="side-foot">
+        {home.viewerName && <span className="small mute">MIY · {home.viewerName}</span>}
+        {(home.localOwner || home.demoEligible) && (
+          <button className="conn" type="button" onClick={onDemo}>
+            Codex 데모 세션
+          </button>
+        )}
         <button type="button" className={`conn ${home.miyConnected ? "ok" : "warn"}`} onClick={onConnectMiy} title={home.miyConnected ? "MIY CLI 다시 연결" : "MIY CLI 연결"}>
           <Link2 size={14} />
-          <span>{home.miyConnected ? "MIY CLI 연결됨" : "MIY CLI 연결 필요"}</span>
+          <span>
+            {home.miyPending
+              ? "MIY 승인 대기 중"
+              : { connected: "MIY 개발 권한 연결됨", reauth: "MIY 권한 재승인 필요", unavailable: "MIY 연결 확인 지연" }[home.miyState] || "MIY 개발 권한 승인"}
+          </span>
           <i className="dot-mini" />
         </button>
         {home.localEmail && (

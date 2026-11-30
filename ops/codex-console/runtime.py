@@ -11,12 +11,14 @@ import tempfile
 import time
 import uuid
 from collections import defaultdict
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
 from delivery import Delivery
 from native import Failure, Rpc
+from owner import demo_names
 from sandbox import Linux, capture, private
 
 # Stored and streamed fields are bounded so one long tool result cannot fill a reply.
@@ -28,6 +30,7 @@ PAGE_BYTES = 1_500_000
 POLL_SECONDS = 25
 PHASES = ("commentary", "partial_answer", "final_answer")
 DECISIONS = ("accept", "acceptForSession", "decline", "cancel")
+browser_session = ContextVar("browser_session", default=None)
 BUSY = ("starting", "running", "waiting")
 ERROR_HINTS = {
     "contextWindowExceeded": "대화가 모델의 컨텍스트 한도를 넘었습니다. 새 대화를 시작해 주세요.",
@@ -380,6 +383,7 @@ class Console:
           CREATE TABLE IF NOT EXISTS room(
             id TEXT PRIMARY KEY,owner TEXT NOT NULL,app TEXT NOT NULL,name TEXT NOT NULL,release TEXT,
             thread TEXT,turn TEXT,status TEXT NOT NULL,grant_id TEXT,review TEXT,request TEXT,job TEXT);
+          CREATE TABLE IF NOT EXISTS miy_login(owner TEXT PRIMARY KEY,flow TEXT NOT NULL,state TEXT NOT NULL,error TEXT);
           CREATE INDEX IF NOT EXISTS room_owner ON room(owner);
           CREATE TABLE IF NOT EXISTS event(id INTEGER PRIMARY KEY,room TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL);
           CREATE INDEX IF NOT EXISTS event_room ON event(room,id);
@@ -419,7 +423,7 @@ class Console:
         self.used = {}
         self.locks = defaultdict(asyncio.Lock)
         self.approvals = {}
-        self.flows = {}
+        self.miy_waiters = {}
         # Browser-visible turn state that is not yet a completed, stored item.
         self.streams = {}
         self.usage = {}
@@ -432,7 +436,10 @@ class Console:
     def allowed(self, owner):
         try:
             ids = json.loads(Path(self.cfg["allowlist"]).read_bytes())
-            return isinstance(ids, list) and owner in ids
+            return isinstance(ids, list) and (
+                owner in ids
+                or (self.cfg.get("local_owner") in ids and owner in self.demo_names())
+            )
         except (OSError, ValueError):
             return False
 
@@ -686,19 +693,42 @@ class Console:
             return
         self.bump(rid)
 
-    async def owner_grant(self, owner):
+    async def owner_grant(self, owner, *, check=False, browser=None):
         r, w = await asyncio.open_unix_connection(self.cfg["owner_socket"])
         try:
-            w.write(json.dumps({"owner": owner}).encode() + b"\n")
+            w.write(
+                json.dumps(
+                    {
+                        "owner": owner,
+                        "browser": browser or browser_session.get(),
+                        "check": check,
+                    }
+                ).encode()
+                + b"\n"
+            )
             await w.drain()
-            raw = await asyncio.wait_for(r.readline(), 20)
+            raw = await asyncio.wait_for(r.readline(), 45)
             if not raw:
                 raise Failure("서버 Codex 계정의 인증과 이메일을 확인해 주세요.")
             return json.loads(raw)
         finally:
             w.close()
 
+    def demo_names(self):
+        return demo_names(self.cfg) if "state" in self.cfg else {}
+
+    async def subscription(self, owner, browser=None):
+        if owner == self.cfg.get("local_owner"):
+            return True
+        if owner not in self.demo_names() or not (browser or browser_session.get()):
+            return False
+        return (await self.owner_grant(owner, check=True, browser=browser)).get(
+            "active"
+        ) is True
+
     async def session(self, owner, rid):
+        if not await self.subscription(owner):
+            raise Failure("이 브라우저에서 데모 구독 연결이 필요합니다.", 403)
         self.used[rid] = time.monotonic()
         if (
             rid in self.live
@@ -770,31 +800,26 @@ class Console:
             )
 
         try:
-            if owner == self.cfg.get("local_owner"):
-                grant = await self.owner_grant(owner)
-                with tempfile.TemporaryDirectory(
-                    dir=Path(self.cfg["runtime_socket"]).parent
-                ) as tmp:
-                    auth_file = Path(tmp) / "auth.json"
-                    auth_file.write_text(json.dumps(grant["credential"]))
-                    rpc = await Rpc.start(
-                        self.linux.controller(owner, links, auth_file), notice, request
-                    )
-                rpc.expires = grant["expires"]
-            else:
+            grant = await self.owner_grant(owner)
+            with tempfile.TemporaryDirectory(
+                dir=Path(self.cfg["runtime_socket"]).parent
+            ) as tmp:
+                auth_file = Path(tmp) / "auth.json"
+                auth_file.write_text(json.dumps(grant["credential"]))
                 rpc = await Rpc.start(
-                    self.linux.controller(owner, links), notice, request
+                    self.linux.controller(owner, links, auth_file), notice, request
                 )
+            rpc.expires = grant["expires"]
+            rpc.browser = browser_session.get()
             self.live[rid] = (rpc, servers)
             self.used[rid] = time.monotonic()
-            if owner == self.cfg.get("local_owner"):
-                account = (await rpc.call("account/read", {})).get("account") or {}
-                if (
-                    account.get("type") != "chatgpt"
-                    or account.get("email", "").casefold()
-                    != self.cfg["owner_email"].casefold()
-                ):
-                    raise Failure("지정한 서버 구독 계정을 확인할 수 없습니다.")
+            account = (await rpc.call("account/read", {})).get("account") or {}
+            if (
+                account.get("type") != "chatgpt"
+                or account.get("email", "").casefold()
+                != self.cfg["owner_email"].casefold()
+            ):
+                raise Failure("지정한 서버 구독 계정을 확인할 수 없습니다.")
             return rpc
         except BaseException:
             await self.close(rid)
@@ -1090,6 +1115,7 @@ class Console:
             "status": row["status"],
             "thread": row["thread"],
             "viewing": shown,
+            "activeTurn": row["turn"] if active and row["status"] in BUSY else None,
             "readonly": not active,
             "version": self.version(rid),
             "live": self.live_view(rid, data.get("seen"), data.get("liveTurn"))
@@ -1105,6 +1131,100 @@ class Console:
             "effort": row["effort"],
         }
 
+    def login_record(self, owner):
+        return self.db.execute(
+            "SELECT * FROM miy_login WHERE owner=?", (owner,)
+        ).fetchone()
+
+    def track_login(self, owner, flow):
+        if owner in self.miy_waiters:
+            return
+
+        async def watch():
+            login = flow["loginId"]
+            try:
+                self.require_allowed(owner)
+                await self.delivery.wait(owner, login, self.require_allowed)
+                state, error = "connected", None
+            except (Failure, TimeoutError, OSError) as e:
+                state, error = (
+                    "failed",
+                    str(e)
+                    if isinstance(e, Failure)
+                    else "승인 상태를 확인하지 못했습니다.",
+                )
+            self.db.execute(
+                "UPDATE miy_login SET state=?,error=? WHERE owner=? AND flow=?",
+                (state, error, owner, json.dumps(flow)),
+            )
+            if state == "connected":
+                (self.delivery.folder(owner) / ("flow-" + login)).unlink(
+                    missing_ok=True
+                )
+
+        task = asyncio.create_task(watch())
+        self.miy_waiters[owner] = task
+        task.add_done_callback(
+            lambda done: (
+                self.miy_waiters.pop(owner, None)
+                if self.miy_waiters.get(owner) is done
+                else None
+            )
+        )
+
+    async def login_action(self, owner, action, data):
+        record = self.login_record(owner)
+        flow = json.loads(record["flow"]) if record else None
+        if action == "miyDisconnect":
+            task = self.miy_waiters.pop(owner, None)
+            if task:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            if flow:
+                await self.cleanup_flow(owner, flow)
+            await self.delivery.disconnect(owner)
+            self.db.execute("DELETE FROM miy_login WHERE owner=?", (owner,))
+            return {"connected": False}
+        if action == "miyLogin":
+            if (
+                record
+                and record["state"] == "pending"
+                and flow["expiresAt"] > time.time()
+            ):
+                self.track_login(owner, flow)
+                return flow
+            if owner in self.miy_waiters:
+                return flow
+            if flow:
+                await self.cleanup_flow(owner, flow)
+            flow = await self.delivery.connect(owner)
+            self.db.execute(
+                "INSERT OR REPLACE INTO miy_login VALUES(?,?,'pending',NULL)",
+                (owner, json.dumps(flow)),
+            )
+            self.track_login(owner, flow)
+            return flow
+        if not record or uid(data.get("login")) != flow["loginId"]:
+            raise Failure("승인 요청을 다시 시작해 주세요.", 409)
+        if record["state"] == "failed":
+            raise Failure(record["error"] or "승인 요청을 다시 시작해 주세요.", 409)
+        if record["state"] == "pending":
+            self.track_login(owner, flow)
+        return {"connected": record["state"] == "connected"}
+
+    async def cleanup_flow(self, owner, flow):
+        root = self.delivery.folder(owner)
+        link = root / ("flow-" + uid(flow["loginId"]))
+        if link.exists():
+            profile = uid(link.read_text())
+            if (
+                not (root / "active").exists()
+                or (root / "active").read_text() != profile
+            ):
+                (root / ("retire-" + profile)).touch()
+            link.unlink()
+            await self.delivery.retire(owner)
+
     async def dispatch(self, owner, action, data):
         owner = uid(owner)
         self.require_allowed(owner)
@@ -1119,7 +1239,20 @@ class Console:
                 (owner,),
             )
             chats = self.chats(owner)
+            names = self.demo_names()
+            active = await self.subscription(owner)
+            miy_state = await self.delivery.connection(owner)
+            login = self.login_record(owner)
             return {
+                "viewer": owner,
+                "viewerName": "admin"
+                if owner == self.cfg.get("local_owner")
+                else names.get(owner, owner),
+                "demoEligible": owner in names,
+                "demoTargets": names if owner == self.cfg.get("local_owner") else {},
+                "subscriptionActive": active,
+                "miyState": miy_state,
+                "miyPending": bool(login and login["state"] == "pending"),
                 "rooms": [
                     {
                         **{
@@ -1140,10 +1273,8 @@ class Console:
                     for r in rows
                 ],
                 "localOwner": owner == self.cfg.get("local_owner"),
-                "localEmail": self.cfg.get("owner_email")
-                if owner == self.cfg.get("local_owner")
-                else None,
-                "miyConnected": (self.delivery.folder(owner) / "active").is_file(),
+                "localEmail": self.cfg.get("owner_email") if active else None,
+                "miyConnected": miy_state == "connected",
             }
         if action == "sourceApps":
             call = await self.delivery.session(owner)
@@ -1172,13 +1303,12 @@ class Console:
                 "history": history,
                 "complete": complete,
             }
-        if action in ("miyLogin", "miyWait", "create"):
+        if action in ("miyLogin", "miyPoll", "miyDisconnect"):
+            async with self.locks[owner]:
+                return await self.login_action(owner, action, data)
+        if action == "create":
             async with self.locks[owner]:
                 self.require_allowed(owner)
-                if action == "miyLogin":
-                    return await self.delivery.connect(owner)
-                if action == "miyWait":
-                    return await self.delivery.wait(owner, uid(data.get("login")))
                 app = data.get("app", "")
                 name = data.get("name", "")
                 name = name.strip() if isinstance(name, str) else ""
@@ -1216,6 +1346,8 @@ class Console:
                 await self.thread(owner, row, rpc)
                 return {}
             if action == "codexStatus":
+                if not await self.subscription(owner):
+                    return {"connected": False}
                 rpc = await self.session(owner, rid)
                 a = (await rpc.call("account/read", {})).get("account") or {}
                 limits = None
@@ -1231,7 +1363,7 @@ class Console:
                             "secondary": rate_window(snap.get("secondary")),
                         }
                 return {
-                    "connected": a.get("type") in ("chatgpt", "apiKey"),
+                    "connected": a.get("type") == "chatgpt",
                     "email": a.get("email"),
                     "type": a.get("type"),
                     "plan": a.get("planType"),
@@ -1251,36 +1383,33 @@ class Console:
                     "effort": row["effort"],
                 }
             if action in ("codexLogin", "codexApiKey"):
-                if owner == self.cfg.get("local_owner"):
-                    raise Failure("서버 계정이 지정되어 있습니다.")
-                rpc = await self.session(owner, rid)
-                async with self.locks[owner]:
-                    if (await rpc.call("account/read", {})).get("account"):
-                        raise Failure("이미 연결된 계정입니다.")
-                    if owner in self.flows and self.flows[owner][0] > time.time():
-                        if action == "codexApiKey":
-                            raise Failure(
-                                "진행 중인 ChatGPT 승인을 먼저 완료해 주세요."
-                            )
-                        return self.flows[owner][1]
-                    if action == "codexApiKey":
-                        key = data.get("apiKey", "")
-                        if (
-                            not isinstance(key, str)
-                            or not key.startswith("sk-")
-                            or len(key) > 4096
-                        ):
-                            raise Failure("API 키 형식을 확인해 주세요.")
-                        await rpc.call(
-                            "account/login/start", {"type": "apiKey", "apiKey": key}
-                        )
-                        return {"connected": True, "type": "apiKey"}
-                    r = await rpc.call(
-                        "account/login/start", {"type": "chatgptDeviceCode"}
-                    )
-                    view_ = {k: r[k] for k in ("verificationUrl", "userCode")}
-                    self.flows[owner] = (time.time() + 600, view_)
-                    return view_
+                raise Failure("서버에 지정된 구독을 사용합니다.", 403)
+            if action in {
+                "approve",
+                "interrupt",
+                "send",
+                "prepare",
+                "newChat",
+                "openChat",
+            } and not await self.subscription(owner):
+                raise Failure("이 브라우저의 데모 연결이 종료됐습니다.", 403)
+            if (
+                action == "send"
+                and self.db.execute(
+                    "SELECT 1 FROM sent WHERE room=? AND nonce=?",
+                    (rid, uid(data.get("nonce"))),
+                ).fetchone()
+            ):
+                return {}
+            if action in ("approve", "interrupt", "send") and (
+                data.get("expectedThread") != row["thread"]
+                or "expectedTurn" not in data
+                or data["expectedTurn"]
+                != (row["turn"] if row["status"] in BUSY else None)
+            ):
+                raise Failure(
+                    "대화 또는 실행이 바뀌었습니다. 대상을 다시 확인해 주세요.", 409
+                )
             if action == "approve":
                 approval = self.approvals.get(rid)
                 if not approval or data.get("key") != approval["key"]:
@@ -1302,14 +1431,6 @@ class Console:
                 return await self.live[rid][0].call(
                     "turn/interrupt", {"threadId": row["thread"], "turnId": row["turn"]}
                 )
-            if (
-                action == "send"
-                and self.db.execute(
-                    "SELECT 1 FROM sent WHERE room=? AND nonce=?",
-                    (rid, uid(data.get("nonce"))),
-                ).fetchone()
-            ):
-                return {}
             if action == "send" and row["status"] == "running" and row["turn"]:
                 # Add guidance to the active turn instead of waiting for it to finish.
                 text, nonce = self.message(data)
@@ -1558,6 +1679,7 @@ class Console:
             if len(raw) > 65536:
                 raise Failure("request_too_large", 413)
             req = json.loads(raw)
+            browser_session.set(req.get("browser"))
             result = await self.dispatch(req["owner"], req["action"], req["input"])
             response = {"status": 200, "body": result}
         except Failure as e:
@@ -1573,6 +1695,8 @@ class Console:
         try:
             w.write(json.dumps(response, ensure_ascii=False).encode())
             await w.drain()
+        except ConnectionError:
+            pass  # The browser may have abandoned a long poll.
         finally:
             w.close()
 
@@ -1580,6 +1704,10 @@ class Console:
 async def main(cfg):
     os.umask(0o077)
     app = Console(cfg)
+    for record in app.db.execute(
+        "SELECT owner, flow FROM miy_login WHERE state='pending'"
+    ):
+        app.track_login(record["owner"], json.loads(record["flow"]))
     path = Path(cfg["runtime_socket"])
     path.unlink(missing_ok=True)
     server = await asyncio.start_unix_server(app.client, path)
@@ -1593,7 +1721,18 @@ async def main(cfg):
                     "SELECT owner FROM room WHERE id=?", (rid,)
                 ).fetchone()[0]
                 row = app.room(owner, rid)
-                if not app.allowed(owner) or (
+                rpc = app.live[rid][0]
+                try:
+                    authorized = app.allowed(owner) and await app.subscription(
+                        owner, getattr(rpc, "browser", None)
+                    )
+                except (Failure, OSError, TimeoutError, ValueError):
+                    authorized = False
+                if app.live.get(rid, (None,))[0] is not rpc:
+                    continue
+                if not authorized and row["status"] in BUSY:
+                    app.status(rid, "interrupted")
+                if not authorized or (
                     row["status"] not in BUSY
                     and not app.locks[rid].locked()
                     and time.monotonic() - app.used.get(rid, 0) > 900

@@ -1,29 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
-import {
-  CheckCircle2,
-  Circle,
-  ExternalLink,
-  KeyRound,
-  Link2,
-  Loader2,
-  PackageOpen,
-  Plug,
-  RotateCcw,
-  Sparkles,
-  X,
-  AlertTriangle,
-} from "lucide-react";
+import { CheckCircle2, Circle, ExternalLink, Link2, Loader2, PackageOpen, Plug, RotateCcw, Sparkles, X, AlertTriangle } from "lucide-react";
 import { CopyButton } from "./Thread.jsx";
 import { SourcePicker } from "./SourcePicker.jsx";
 
-export function Modal({ title, onClose, children, wide = false }) {
+export function Modal({ title, onClose, children, wide = false, hidden = false }) {
   const ref = useRef(null);
   useEffect(() => {
+    if (hidden) return;
     const esc = (e) => e.key === "Escape" && onClose();
     document.addEventListener("keydown", esc);
-    ref.current?.querySelector("input,button.primary,select")?.focus();
+
     return () => document.removeEventListener("keydown", esc);
-  }, [onClose]);
+  }, [onClose, hidden]);
+  useEffect(() => {
+    if (!hidden)
+      Array.from(ref.current?.querySelectorAll("input,button.primary,select,summary") || [])
+        .find((el) => el.getClientRects().length && !el.closest("details:not([open]) form") && !el.disabled)
+        ?.focus();
+  }, [hidden]);
+  if (hidden) return null;
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
@@ -39,118 +34,163 @@ export function Modal({ title, onClose, children, wide = false }) {
   );
 }
 
-/** Device-code approval: MIY CLI waits on the server; ChatGPT is polled until connected. */
-export function DeviceDialog({ flow, onClose, onDone, wait, onError }) {
-  const [state, setState] = useState("waiting");
-  const alive = useRef(true);
+export function DeviceDialog({ flow, onClose, poll, onDone }) {
+  const [error, setError] = useState("");
+  const callbacks = useRef({ poll, onDone });
+  callbacks.current = { poll, onDone };
   useEffect(() => {
-    alive.current = true;
-    let timer;
+    let closed = false,
+      timer;
     const tick = async () => {
       try {
-        const ok = await wait();
-        if (!alive.current) return;
-        if (ok) {
-          setState("done");
-          setTimeout(onDone, 700);
-          return;
-        }
+        const result = await callbacks.current.poll();
+        if (closed) return;
+        if (result.connected) return callbacks.current.onDone();
       } catch (e) {
-        if (!alive.current) return;
-        if (flow.kind === "miy") {
-          setState("retry");
-          onError(e);
-          return;
-        }
+        if (closed) return;
+        setError(e.message);
+        if (e.status === 409 || e.status === 401 || e.status === 403) return;
       }
-      if (alive.current) timer = setTimeout(tick, 4000);
+      if (Date.now() >= flow.expiresAt * 1000) {
+        setError("승인 시간이 만료되었습니다. 창을 닫고 다시 시작하세요.");
+      } else if (!closed) timer = setTimeout(tick, 2000);
     };
-    if (state === "waiting") tick();
+    tick();
     return () => {
-      alive.current = false;
+      closed = true;
       clearTimeout(timer);
     };
-  }, [state]);
-  const miy = flow.kind === "miy";
+  }, [flow.loginId]);
   return (
-    <Modal title={miy ? "MIY CLI 연결" : "ChatGPT 계정 연결"} onClose={onClose}>
-      <ol className="device-steps">
-        <li>
-          <b>승인 페이지를 엽니다</b>
-          <a className="btn" href={flow.verificationUrl} target="_blank" rel="noreferrer">
-            승인 페이지 열기 <ExternalLink size={13} />
-          </a>
-        </li>
-        <li>
-          <b>{miy ? "웹에 로그인한 같은 MIY 계정으로 이 코드를 확인합니다" : "ChatGPT 계정으로 로그인하고 이 코드를 입력합니다"}</b>
-          <div className="user-code">
-            <code>{flow.userCode}</code>
-            <CopyButton text={flow.userCode} label="복사" />
-          </div>
-        </li>
-      </ol>
-      <div className={`device-state ${state}`}>
-        {state === "waiting" && (
+    <Modal title="MIY 앱 개발 권한 승인" onClose={onClose}>
+      <p>현재 로그인한 MIY 계정으로 승인 페이지에 다음 코드를 입력하세요.</p>
+      <div className="user-code">
+        <code>{flow.userCode}</code>
+        <CopyButton text={flow.userCode} label="복사" />
+      </div>
+      <a className="btn primary" href={flow.verificationUrl} target="_blank" rel="noreferrer">
+        승인 페이지 열기 <ExternalLink size={14} />
+      </a>
+      <p role="status">{error || "승인하면 이 화면에서 자동으로 이어집니다."}</p>
+    </Modal>
+  );
+}
+
+export function DemoDialog({ home, request, onClose, refresh }) {
+  const [target, setTarget] = useState(Object.keys(home.demoTargets || {})[0] || "");
+  const [code, setCode] = useState("");
+  const [subject, setSubject] = useState("");
+  const [alias, setAlias] = useState("testadmin1");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const perform = async (action, input) => {
+    setBusy(true);
+    try {
+      const result = await request(action, input);
+      setCode(result.code || "");
+      if (result.registered) {
+        setTarget(subject);
+        setSubject("");
+      }
+      setMessage(
+        result.registered
+          ? "MIY 계정을 등록했습니다."
+          : action === "demoEnd"
+            ? "데모 연결을 종료했습니다."
+            : result.code
+              ? "5분 안에 admin 창에서 이 코드를 승인하세요."
+              : "선택한 브라우저를 연결했습니다.",
+      );
+      await refresh();
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Codex 데모 세션" onClose={onClose}>
+      {home.localOwner && Object.keys(home.demoTargets || {}).length < 2 && (
+        <details>
+          <summary>데모용 MIY 계정 등록</summary>
+          <form
+            className="form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              perform("demoEnroll", { name: alias, subject: subject.trim() });
+            }}
+          >
+            <label>
+              계정 이름
+              <select aria-label="계정 이름" value={alias} onChange={(e) => setAlias(e.target.value)}>
+                {["testadmin1", "testadmin2"].map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              관리 화면에서 복사한 MIY 사용자 ID
+              <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="UUID" />
+            </label>
+            <button className="btn" disabled={busy}>
+              계정 등록
+            </button>
+          </form>
+        </details>
+      )}
+      {home.localOwner ? (
+        <form
+          className="form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            perform("demoApprove", { target, code });
+          }}
+        >
+          <label>
+            MIY 계정
+            <select aria-label="MIY 계정" value={target} onChange={(e) => setTarget(e.target.value)}>
+              {Object.entries(home.demoTargets || {}).map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            대상 브라우저에 표시된 코드
+            <input required value={code} maxLength={16} autoComplete="off" onChange={(e) => setCode(e.target.value)} />
+          </label>
+          <button className="btn primary" disabled={busy || !target || code.length !== 16}>
+            이 브라우저 연결
+          </button>
+        </form>
+      ) : (
+        !home.subscriptionActive && (
           <>
-            <Loader2 size={15} className="spin" /> 승인을 기다리는 중입니다. 승인하면 자동으로 이어집니다.
-          </>
-        )}
-        {state === "done" && (
-          <>
-            <CheckCircle2 size={15} /> 연결됐습니다.
-          </>
-        )}
-        {state === "retry" && (
-          <>
-            <AlertTriangle size={15} /> 승인을 확인하지 못했습니다.
-            <button type="button" className="btn" onClick={() => setState("waiting")}>
-              다시 확인
+            <p>이 브라우저를 서버 구독에 연결하려면 코드를 발급한 뒤 admin 창에서 승인하세요.</p>
+            {code && (
+              <div className="user-code">
+                <code>{code}</code>
+                <CopyButton text={code} label="복사" />
+              </div>
+            )}
+            <button className="btn" disabled={busy} onClick={() => perform("demoRequest", {})}>
+              브라우저 연결 코드 발급
             </button>
           </>
-        )}
-      </div>
+        )
+      )}
+      {(home.localOwner || home.subscriptionActive) && (
+        <button className="btn" disabled={busy} onClick={() => perform("demoEnd", {})}>
+          {home.localOwner ? "내가 연결한 데모 모두 종료" : "이 브라우저의 데모 종료"}
+        </button>
+      )}
+      <p role="status">{message}</p>
     </Modal>
   );
 }
 
-export function ApiKeyDialog({ onClose, onSubmit }) {
-  const [pending, setPending] = useState(false);
-  return (
-    <Modal title="개인 OpenAI API 키 연결" onClose={onClose}>
-      <form
-        className="form"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const input = e.currentTarget.elements.key;
-          const key = input.value;
-          input.value = "";
-          setPending(true);
-          try {
-            await onSubmit(key);
-          } finally {
-            setPending(false);
-          }
-        }}
-      >
-        <label>
-          API 키
-          <input name="key" type="password" required autoComplete="off" maxLength={4096} placeholder="sk-…" />
-        </label>
-        <p className="small mute">키는 내 Codex 프로필에만 저장되며 다른 사용자와 공유되지 않습니다.</p>
-        <div className="form-actions">
-          <button type="button" className="btn ghost" onClick={onClose}>
-            취소
-          </button>
-          <button className="btn primary" disabled={pending}>
-            {pending && <Loader2 size={14} className="spin" />} 연결
-          </button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
-export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyConnected, onConnectMiy }) {
+export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyConnected, onConnectMiy, hidden }) {
   const [mode, setMode] = useState("new");
   const [app, setApp] = useState("");
   const [picked, setPicked] = useState(null);
@@ -174,15 +214,15 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
   };
   const suggest = (value) => !named && setName(value || "");
   return (
-    <Modal title="새 작업공간" onClose={onClose} wide>
+    <Modal title="새 작업공간" onClose={onClose} wide hidden={hidden}>
       {!miyConnected && (
         <div className="callout warn">
           <Link2 size={16} />
           <div>
-            <b>MIY CLI 연결이 필요합니다</b>
+            <b>MIY 앱 개발 권한 승인이 필요합니다</b>
             <p>작업공간은 내 MIY 권한으로 앱을 만들거나 릴리스를 복원합니다.</p>
             <button type="button" className="btn" onClick={onConnectMiy}>
-              MIY CLI 연결
+              MIY 앱 개발 권한 승인
             </button>
           </div>
         </div>
@@ -309,7 +349,7 @@ function Check({ done, active, failed, title, children, action }) {
   );
 }
 
-export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCodex, onApiKey, onRetrySetup, onPrepare }) {
+export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCodex, onRetrySetup, onPrepare }) {
   const status = info.status || room.status;
   const progress = info.progress;
   const sourceReady = !["new", "setup_failed"].includes(status);
@@ -321,47 +361,45 @@ export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCode
       <ol className="checks">
         <Check
           done={home.miyConnected}
-          title="MIY CLI 연결"
-          action={!home.miyConnected && <button type="button" className="btn" onClick={onConnectMiy}>연결</button>}
+          title="MIY 앱 개발 권한 승인"
+          action={
+            !home.miyConnected && (
+              <button type="button" className="btn" onClick={onConnectMiy}>
+                연결
+              </button>
+            )
+          }
         >
           내 MIY 권한으로 앱 소스·빌드·게시를 처리합니다.
         </Check>
         <Check
           done={codex?.connected}
           active={codex === undefined && sourceReady}
-          title={home.localOwner ? "서버 Codex 계정" : "Codex 계정"}
+          title="Codex 실행 계정"
           action={
-            sourceReady &&
-            codex &&
-            !codex.connected &&
-            !home.localOwner && (
-              <>
-                <button type="button" className="btn" onClick={onConnectCodex}>
-                  ChatGPT 연결
-                </button>
-                <button type="button" className="btn ghost" onClick={onApiKey}>
-                  <KeyRound size={13} /> API 키
-                </button>
-              </>
+            !home.subscriptionActive &&
+            home.demoEligible && (
+              <button type="button" className="btn" onClick={onConnectCodex}>
+                데모 세션 연결
+              </button>
             )
           }
         >
-          {codex?.connected
-            ? codex.email || "개인 API 키 연결됨"
-            : home.localOwner
-              ? "지정된 서버 구독 계정을 사용합니다."
-              : "내 ChatGPT 구독으로 기기 승인하거나 개인 API 키를 연결합니다."}
+          {home.localEmail || "데모 연결 후 서버 구독으로 실행합니다."}
         </Check>
         <Check
           done={sourceReady}
           active={!sourceReady && !!progress}
           failed={status === "setup_failed" && !progress}
           title="작업공간 소스 준비"
-          action={!sourceReady && !progress && (
-            <button type="button" className="btn" onClick={onRetrySetup}>
-              <RotateCcw size={13} /> 다시 시도
-            </button>
-          )}
+          action={
+            !sourceReady &&
+            !progress && (
+              <button type="button" className="btn" onClick={onRetrySetup}>
+                <RotateCcw size={13} /> 다시 시도
+              </button>
+            )
+          }
         >
           {!sourceReady && progress ? progress.label + "…" : "소스 복원·프로젝트 설정 후 기준 커밋을 저장합니다."}
         </Check>
@@ -381,7 +419,12 @@ export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCode
         >
           {preparing ? (
             <span className="progress-line">
-              {progress.step && <span className="pill">{progress.step}/{progress.total}</span>} {progress.label}…
+              {progress.step && (
+                <span className="pill">
+                  {progress.step}/{progress.total}
+                </span>
+              )}{" "}
+              {progress.label}…
             </span>
           ) : (
             "dev 위임, 컴포넌트 동기화, 하네스 검사, 개발 환경 진단과 프로젝트 MCP를 확인합니다."

@@ -5,6 +5,6 @@ ListenStream=/run/miy-codex-owner.sock
 SocketUser=miy-codex
 SocketMode=0600
 Accept=yes
-MaxConnections=3
+MaxConnections=32
 [Install]
 WantedBy=sockets.target
