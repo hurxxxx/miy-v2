@@ -1,0 +1,71 @@
+{
+  "host": "miy.works",
+  "origin": "https://codex.miy.works",
+  "deployedAt": "20261130T094547Z",
+  "evidence": "/srv/miy-prod/evidence/codex-console-demo-20261130T094547Z",
+  "backup": "/srv/miy-backups/codex-console/20261130T094547Z",
+  "legacyRoomEventSentCounts": [
+    0,
+    0,
+    0
+  ],
+  "backupAndRecovery": "PASS tree/modes/owners/SHA256 + SQLite integrity; migration on restored runtime database twice",
+  "artifactSha256": {
+    "/opt/miy-codex/service/owner.py": "7b9359402e8f31e83545be673c72f63f69d9d883bc2c17e340f619f7337e1de3",
+    "/opt/miy-codex/service/runtime.py": "994103a595b99e8067d1fbf520bca7533051efe96d2090a0ecf27ecf0f3b989b",
+    "/opt/miy-codex/service/delivery.py": "96b192419067da4480fc207561cf7a3712fb41d4a1aea5c09778337de65bbade",
+    "/opt/miy-codex/service/test_console.py": "657612e074880ac6084443f6f950089187bdbfad4b9c8e054eeb1c1ac12f110e",
+    "/opt/miy-codex/service/check-native.py": "aa6421f844ba318402ea7205f131bac4edb7ed951b9b5e8266761b38d0dcd17e",
+    "/opt/miy-codex/service/miy-codex-console": "5330f570b625c69f49a98a49a5d720fa1f6dec8dda3b9695d4d2daf1406befc0",
+    "/etc/systemd/system/miy-codex-web.service": "412b74242dddf8c7b05f8fea3a2b931e6f7f7a294a9653e235b60ca0be7cc56e",
+    "/etc/systemd/system/miy-codex-owner.socket": "64e3ad1a7c23a9df5611ab89921fedf80119d58f3ee4ef932eeafca46a726eb4",
+    "/var/www/miy-codex/index.html": "593f580eb3ddb981bbb3534b0d672ae899d51c88b7d40033e26c95c153412894",
+    "/var/www/miy-codex/assets/index-CwfZMGXh.css": "2ecc24f356e8f25e3e99c1ab74bb21175c93f6e135b74175c2df2c88fc2c5fea",
+    "/var/www/miy-codex/assets/index-CvZamkdD.js": "4a25b5f54ed2b8b8c045a89849d51b63ce02accad0d98e55209a9854120d9ba2"
+  },
+  "source": "3f4a5a2001076168a505972cc514baf1dc9a59dc",
+  "previousRecord": "docs/releases/miy-works-codex-console-ui-2026-11-30.json",
+  "access": "Server ChatGPT subscription, owner admin; enrollment pins MIY subjects; each demo requires a live viewer and sponsoring admin browser session. No personal provider login or API key entry.",
+  "applied": [
+    "Codex browser gateway and runtime, owner socket settings, enrollment directory and static site",
+    "Additive demos and miy_login tables. Prior room, event and sent counts preserved."
+  ],
+  "verified": {
+    "cargo": "cargo fmt for gateway, cargo test --release --locked -p miy-codex-console (browser identity, origin, parallel enrollment, single-use pairing and sponsor logout cascade), cargo clippy --release --locked -p miy-codex-console --all-targets -- -D warnings, cargo build --release --locked -p miy-codex-console: PASS",
+    "python": "python3 -m unittest discover -s ops/codex-console: 16 PASS. Includes foreign workspace rejection, stale operations, wrong-subject MIY approval, concurrent MIY approvals and individual disconnect.",
+    "browser": [
+      "PASS public login and dedicated MIY identity form",
+      "PASS streamed reasoning, running command, markdown answer and turn diff",
+      "PASS approval offers only the decisions the request allows",
+      "PASS workspace navigation, release selection and explicit dev publishing with fixture data",
+      "PASS three-minute MIY approval returns to the populated workspace form"
+    ],
+    "isolatedThreeBrowsers": [
+      "PASS actual gateway, 3 authenticated browser fixtures, enrollment and per-browser demo pairing",
+      "PASS live Codex file edit admin",
+      "PASS live Codex file edit testadmin2",
+      "PASS live Codex file edit testadmin1",
+      "PASS browser cold resume and second turn admin",
+      "PASS browser cold resume and second turn testadmin2",
+      "PASS browser cold resume and second turn testadmin1",
+      "PASS ending demo revokes both browsers"
+    ],
+    "browserFixtureScope": "Three disposable SQLite browser sessions and workspace identities, real gateway and runtime and server subscription. Pairing and continuation through Chromium. Three concurrent file-edit turns through the runtime, followed by cold restart and simultaneous follow-up turns through the browsers.",
+    "productionNative": [
+      "streamed kinds: ['assistant'] stored kinds: ['assistant', 'command', 'turn', 'user']",
+      "PASS server account, project MCP, real shell edit, reply, cold resume and history",
+      "PASS second user workspace and subscription isolation"
+    ],
+    "installedMiyCli": "Two disposable MIY profiles against the live portal each received a different five-minute device request. Retry retained the request. Canceling one left the other pending. Test approvals were not completed by a human.",
+    "deployment": "Both live SQLite integrity checks and schema checks passed; HTTPS HTML, JS and CSS match build; unsigned home, demo enrollment, pairing and MIY login return 401, cross-origin home returns 403. Codex services and platform core/worker active."
+  },
+  "testIterations": [
+    "Existing operation fixtures reported failures when the expected active thread and turn became required; updated callers and checked stale mutations (final PASS).",
+    "An MIY approval/disconnect regression exposed a second revocation for the same profile; cleaned up the completed flow and corrected cancellation ordering (final PASS).",
+    "Three-browser testing exposed initial focus inside a collapsed enrollment form; corrected visible focus targets. Fixed teardown of abandoned long polls and browser routes. Final three-browser run passed."
+  ],
+  "notRun": [
+    "Production interactive login and device approval with the real testadmin1/testadmin2 accounts. The operator will create those accounts in the existing MIY admin screen, enroll their actual UUIDs and approve the two browsers. No production demo subjects seeded."
+  ],
+  "rollback": "Stop miy-codex-web then miy-codex-runtime and miy-codex-owner.socket, restore the corresponding /opt, /etc/systemd/system and /var/www files from evidence/before preserving absolute paths and mode. Run systemctl daemon-reload, start the owner socket, runtime and gateway. If state restoration is needed, restore the verified pre-change backup with the console stopped; it represents state at deployedAt."
+}
