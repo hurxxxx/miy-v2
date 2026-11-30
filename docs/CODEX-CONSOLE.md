@@ -22,6 +22,8 @@
 - 파일 읽기·다운로드·쓰기·MCP 리소스 열기는 로그인 사용자의 작업공간 소유권을 확인한다. 다른 사용자의 파일이나 호스트 절대 경로를 URL로 공개하지 않는다. 원본 바이트나 저장 경로를 제공하지 않는 도구의 원격 파일 ID는 상태로 표시된다. 과거 응답은 네이티브 대화 재개 시 남아 있는 결과를 복원한다.
 - 구현 기준은 설치된 App Server의 `ThreadItem`, `ImageGenerationItem`, `McpResourceReadParams`와 파일 검토·주석·브라우저 기능이다. [공식 파일 검토 안내](https://learn.chatgpt.com/docs/artifacts-viewer) · [공식 브라우저 안내](https://learn.chatgpt.com/docs/browser?surface=app)
 
+운영에서 사용 중인 파일 뷰어와 복구 경로는 [배포·검증 기록](releases/miy-works-codex-artifacts-2026-11-30.json)에 있다.
+
 ## 데모 계정 연결
 
 1. 기존 MIY 관리 화면에서 `testadmin1`, `testadmin2`를 생성하고 각 사용자의 ID(UUID)를 복사한다.

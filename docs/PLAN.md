@@ -7,7 +7,7 @@
 
 ## 전체 작업 현황
 
-miy.works에 허용 사용자용 [웹 Codex 개발 콘솔](CODEX-CONSOLE.md)을 반영했다. 서버 구독 하나로 데모 브라우저 세 개에서 동시에 작업할 수 있고, MIY 개발 권한과 작업 기록은 각 사용자에게 귀속된다. [데모 검증·운영 반영 기록](releases/miy-works-codex-demo-2026-11-30.json)
+miy.works에 허용 사용자용 [웹 Codex 개발 콘솔](CODEX-CONSOLE.md)을 반영했다. 서버 구독 하나로 데모 브라우저 세 개에서 동시에 작업할 수 있고, MIY 개발 권한과 작업 기록은 각 사용자에게 귀속된다. [데모 검증·운영 반영 기록](releases/miy-works-codex-demo-2026-11-30.json) 이제 각 대화에서 생성 파일을 내려받고 HTML·문서 미리보기, 소스 편집, 위치 주석을 사용할 수 있다. [산출물 전달·운영 검증](releases/miy-works-codex-artifacts-2026-11-30.json)
 
 miy.works에 CLI 0.25.0을 배포했다. CLI는 선택한 포털의 게시 버전을 비교해 터미널과 JSON 응답에서 업데이트를 안내한다. [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 

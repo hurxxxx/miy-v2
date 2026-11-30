@@ -1,0 +1,87 @@
+{
+  "origin": "https://codex.miy.works",
+  "source": "7e21f96e95d4a20fc262c501b723abc5153e2d1f",
+  "deployedAt": "20261130T224345Z",
+  "backup": "/srv/miy-backups/codex-console/20261130T224345Z",
+  "evidence": "/srv/miy-prod/evidence/codex-files-20261130T224345Z",
+  "restored": "Verified file contents, ownership, modes, room/event/sent row counts and integrity of browser and console databases",
+  "scope": "Console gateway, runtime modules, preview image, Nginx console vhost and static app. No Core, IdP or provider-account changes.",
+  "previewImage": "sha256:822692e1fef210841a8cfd124e8a443a53cf1a68068503c9cec391081516336b",
+  "beforeSha256": {
+    "/opt/miy-codex/service/runtime.py": "994103a595b99e8067d1fbf520bca7533051efe96d2090a0ecf27ecf0f3b989b",
+    "/opt/miy-codex/service/sandbox.py": "b48d45cb0967cd915bca75750fb5b023a222abdef25d8ad074bd2a4ca337aee9",
+    "/opt/miy-codex/service/native.py": "f564367b3f5d039f39b29c79aed8d2b9cbdf0b400a94240e2ab476130cf29026",
+    "/opt/miy-codex/service/test_console.py": "657612e074880ac6084443f6f950089187bdbfad4b9c8e054eeb1c1ac12f110e",
+    "/opt/miy-codex/service/check-native.py": "aa6421f844ba318402ea7205f131bac4edb7ed951b9b5e8266761b38d0dcd17e",
+    "/opt/miy-codex/service/miy-codex-console": "5330f570b625c69f49a98a49a5d720fa1f6dec8dda3b9695d4d2daf1406befc0",
+    "/etc/nginx/conf.d/miy-codex.conf": "b91c900b74073066d3cdf1c26a4fe70e6c90a2a0387171f3fd81608a3b93bad2",
+    "/var/www/miy-codex/index.html": "593f580eb3ddb981bbb3534b0d672ae899d51c88b7d40033e26c95c153412894"
+  },
+  "installedSha256": {
+    "/opt/miy-codex/service/runtime.py": "71e38919a4a1bff76cd2b7295bcc54f49a1e290a04b6f176c4b087bc3b4241da",
+    "/opt/miy-codex/service/sandbox.py": "b22e8f78df9f6b6ae16dc91e16a8ab3cd872c7f588af48ce1252ebd1f4700f1b",
+    "/opt/miy-codex/service/native.py": "aabc4285c47a47db0f2d3d688f94cbde1b1e537993f85e341ace8cbce272e396",
+    "/opt/miy-codex/service/artifacts.py": "71a8b1e0f50e102882534defac404fc66ecacd71d9844e802cf3a93952af901a",
+    "/opt/miy-codex/service/test_artifacts.py": "b741c1b80000729bb5971ad38f89a610515650b5cc47d1def3a7e96055d9ced8",
+    "/opt/miy-codex/service/test_console.py": "98634a53c5c0799288e07ed1aa11a7c45a81801ba5c0a1507ccbd4af2c8b7834",
+    "/opt/miy-codex/service/check-native.py": "b6c06c144c53bfe0f4514b4187d73e8010435a501afa5ebf90652b6404f464c5",
+    "/opt/miy-codex/service/miy-codex-console": "30ae33f4e9b17a8dad33cbe59c88f4de6fd589398a815dc0fa787b6110e06b45",
+    "/var/www/miy-codex/artifact-preview.html": "c1edc392c5833b4be39d1cf0a955f81da2c7ea9871f89f7960cc022e38c88c9f",
+    "/etc/nginx/conf.d/miy-codex.conf": "d167ab71d7caefd0f4e8d023b4e0b262bb29085e4dab6201b823968c08f0ff13",
+    "/var/www/miy-codex/index.html": "ed0428fafbd7499737db34fdc92dce4a81ab24a9bef06666c5ac1186ef258e13"
+  },
+  "assetManifest": "assets.sha256",
+  "assetsVerified": 206,
+  "rollback": "Stop the two console services. Restore the files listed in beforeSha256 from evidence/before to their original paths. Remove new artifact-preview.html when rolling back its Nginx rule. nginx -t, reload Nginx and start both console services. Prior hashed assets remain installed.",
+  "verified": {
+    "browser": [
+      "PASS public login and dedicated MIY identity form",
+      "PASS streamed reasoning, running command, markdown answer and turn diff",
+      "PASS approval offers only the decisions the request allows",
+      "PASS workspace navigation, release selection and explicit dev publishing with fixture data",
+      "PASS three-minute MIY approval returns to the populated workspace form"
+    ],
+    "fileWorkspace": [
+      "PASS sandbox HTML, local JS and stylesheet",
+      "PASS canvas annotation into current thread draft",
+      "PASS user download, 2 MiB binary transport, code save, stale edit and other-room denial",
+      "PASS real Office to PDF rendering in browser",
+      "PASS reopened conversation and edited source"
+    ],
+    "installedNative": [
+      "PASS native model produced downloadable workspace result",
+      "PASS server account, project MCP, real shell edit, reply, cold resume and history",
+      "PASS second user workspace and subscription isolation"
+    ],
+    "installedOffice": [
+      "PASS installed offline converter and cached preview .docx",
+      "PASS installed offline converter and cached preview .pptx",
+      "PASS installed offline converter and cached preview .xlsx"
+    ],
+    "liveHtmlAndPdf": [
+      "PASS live subscription HTML and PDF produced in one turn and recorded as files",
+      "PASS after runtime restart, browser reopens native report in HTML canvas, renders PDF page and downloads original PDF"
+    ]
+  },
+  "implementation": "Installed Codex App Server schema (0.172.0) and published file review / annotation workflows. Existing server subscription and room ownership govern the outputs.",
+  "otherChecks": [
+    "PASS Rust release build, gateway unit test, Clippy -D warnings",
+    "PASS Python runtime/unit tests (20), Ruff and shell syntax",
+    "PASS Vite production build, checked document links and git diff --check",
+    "PASS restored SQLite databases, public assets incl. PDF worker MIME, sandbox headers, restricted download and live services"
+  ],
+  "acceptanceScope": "Disposable workspaces and authenticated browser fixtures isolated from production user data. Live server subscription created both report.html and report.pdf in one turn. After restarting the disposable runtime the browser rendered the HTML and PDF and downloaded the original PDF using installed service code. The public origin was checked independently.",
+  "reruns": [
+    "The first gateway build rejected the UUID route extractor; switched to runtime UUID validation and rebuilt successfully.",
+    "The early isolated file download failed because the runtime header used a literal separator. Corrected the stream framing. The final binary transport, PDF and browser tests passed."
+  ],
+  "notRun": [
+    "Interactive production sign-in under a human testadmin account for this change. The isolated two-identity and live public-origin checks are recorded separately.",
+    "Live OpenAI image generation / non-MIY third-party MCP provider calls. Image and MCP content handling tested with native-schema fixtures."
+  ],
+  "limits": [
+    "32 MiB normal in-browser previews, 64 MiB Office input, 1 MiB UTF-8 editing. Original downloads stream independently of these preview limits.",
+    "HTML canvas renders local referenced assets and scripts in an opaque offline frame. A dev app requiring a running backend uses MIY dev publishing.",
+    "A provider file ID alone cannot be downloaded without accessible file contents or a supported resource read."
+  ]
+}
