@@ -1,0 +1,75 @@
+{
+ "host": "miy.works",
+ "date": "2026-11-30",
+ "origin": "https://codex.miy.works",
+ "source": "f7a0e6b",
+ "previousInstalled": "bbcd629",
+ "previousRecord": "docs/releases/miy-works-codex-console-2026-11-30.json",
+ "change": "Rebuilt web console UI around streamed turns, reasoning/command/diff/plan items and per-conversation history; runtime long-poll feed and typed events; nginx http2",
+ "scope": {
+  "replaced": [
+   "/opt/miy-codex/service/*.py (runtime.py, check-native.py, test_console.py changed; others byte-identical)",
+   "/var/www/miy-codex/assets (added) and index.html (atomic replace)",
+   "/etc/nginx/conf.d/miy-codex.conf (http2 on)"
+  ],
+  "unchanged": [
+   "gateway binary",
+   "runner image",
+   "tools and native Codex 0.172.0",
+   "Keycloak client",
+   "/etc/miy-codex config and allowlist",
+   "systemd units"
+  ],
+  "method": "Targeted install steps from install.sh for the changed artifacts only; install.sh not rerun because gateway, image, CLI, catalog and client registration were unchanged"
+ },
+ "consoleDb": {
+  "before": {
+   "room": 0,
+   "event": 0,
+   "sent": 0
+  },
+  "migration": "Additive ALTER TABLE: room.created/model/effort/usage, event.thread/turn/at, index event_thread; applied by runtime start",
+  "liveAfter": "integrity ok, new columns and index present"
+ },
+ "backup": {
+  "path": "/srv/miy-backups/codex-console/20261130T054649Z",
+  "contents": "var/lib/miy-codex, var/lib/miy-codex-web, etc/miy-codex copied with cp -a --parents while miy-codex-web and miy-codex-runtime were stopped; root-only SHA256SUMS",
+  "liveEqualsBackup": "PASS (6 files by SHA-256; tree, mode and owner for each directory)",
+  "separateRestore": "PASS (hashes, tree/mode/owner; SQLite integrity_check ok for console.db and browser.db)",
+  "migrationRehearsal": "PASS (new runtime.py opened the restored console.db twice; columns and indexes added, integrity ok, rows unchanged)",
+  "restoreArea": "removed after verification"
+ },
+ "rollback": {
+  "files": "Restore runtime.py, miy-codex.conf and index.html from before/ in this evidence directory (old assets remain in /var/www/miy-codex/assets), nginx -t, reload, restart miy-codex-runtime and miy-codex-web",
+  "state": "Old runtime tolerates the added columns. Events written by the new runtime use JSON object bodies that the old UI does not render; restore the console state backup with services stopped if those conversations need not be kept"
+ },
+ "passed": [
+  "python3 -m unittest discover -s ops/codex-console: 12 tests OK (deployed source)",
+  "Installed runtime.py, nginx conf, index.html, JS and CSS match f7a0e6b source/dist by SHA-256",
+  "nginx -t and reload; miy-codex-runtime, miy-codex-web, miy-codex-owner.socket, nginx, miy-prod-serve, miy-prod-worker active; no runtime/web errors in journal",
+  "Public index 200 over HTTP/2 serving the new assets; old asset still served; unsigned /api/home and /api/events 401; foreign Origin 403; CSP unchanged",
+  "node ops/codex-console/check-browser.mjs: 4 PASS (public login reaches dedicated MIY identity form; fixture streaming reasoning/command/markdown/turn diff; approval offers only allowed decisions; workspace, release selection and dev publish drawer)",
+  "Installed /opt/miy-codex/service/check-native.py as miy-codex with real Codex and server account: PASS (project MCP, real shell edit, reply, live stream sampled, cold resume and history; second user isolation and personal device login initiation). Streamed kinds: assistant; stored kinds: assistant, command, turn, user",
+  "No leftover check containers, volumes or temp directories"
+ ],
+ "notRun": [
+  "cargo build/test for miy-codex-console: Rust source and installed gateway unchanged (hash equals previous record)",
+  "docker build of miy-codex-runner: image unchanged (same image id as previous record)",
+  "Owner browser login on production and interactive use of the new UI with a real session: requires the account owner's credentials",
+  "Real-model reasoning summary streaming: the native check request produced no reasoning items; reasoning rendering verified by unit tests and browser fixtures only"
+ ],
+ "artifactSha256": {
+  "runtime.py": "eb19a9f48b9d32ca053c20d94d41bf8a0c1d192dae69d3b1577a36aaf82353ee",
+  "nginx": "b91c900b74073066d3cdf1c26a4fe70e6c90a2a0387171f3fd81608a3b93bad2",
+  "index.html": "d3969b9d38d5e147e50ea2dc41bbe9b5d6757e8762b50a844060a89783070758",
+  "index-CAgaEIRN.js": "1fab7b4e6282f1ae70690cdc1e0f7154c0a27c2b54ec8befa01bec6e75d2a922",
+  "index-D9Qcm47a.css": "695ca784ee2cbecf37fbbc7d8af7f928fb04b93061e6f50a3f86d0f869103d8c",
+  "gateway": "f7e52ca06782b6eaf2568519a74c570211f1a3b6e102f4d4a6a8470f5b5f70c7"
+ },
+ "beforeSha256": {
+  "runtime.py": "45f15af393193b000bf92254766cd8b148f47ebc18fe1748338137e1642a8745",
+  "nginx": "3d47a85957580c355a48f9d817c17d1c2a6bae927d2be2ffbc72d9c38c02962a",
+  "index.html": "323f36e15210ee5c29a6f4daab75ab83b1c813ba016fec3f7acbf66ec99b6d71"
+ },
+ "runnerImage": "sha256:83612f1a49d9a05beff29e00c9d1da7814782c303aaa71693408aa74dd5b4230"
+}

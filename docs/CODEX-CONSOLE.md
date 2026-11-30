@@ -29,7 +29,8 @@
 - `/etc/miy-codex/allow.json`은 허용할 MIY subject UUID의 JSON 배열이다. 관리 콘솔에서 ID를 확인한다. 변경본을 같은 디렉터리에서 유효성 검사한 후 `root:miy-codex`, `0640`으로 원자 교체한다. 요청마다 다시 확인하고 실행 중 컨트롤러도 10초 주기로 회수한다. 사용자 이름이나 Codex 이메일만으로 MIY 권한을 부여하지 않는다.
 - `/etc/miy-codex/config.json`의 `local_owner`와 `owner_email`이 서버 로그인 소유자 한 명을 지정한다. 재설치 시 이 설치에서 승인한 두 값을 사용한다. 다른 사용자에게는 로컬 계정 선택 기능이 제공되지 않는다.
 - `/var/lib/miy-codex`는 사용자별 프로필·MIY 연결·작업공간·대화 DB, `/var/lib/miy-codex-web`은 브라우저 세션 DB다. 두 디렉터리는 각 서비스 계정 전용이다. 실행기의 dev 위임은 최대 24시간이다. 권한 만료 후 **CLI·MCP 확인**으로 다시 발급한다.
-- 콘솔 상태는 기존 Core 일일 백업의 대상 디렉터리 밖에 있다. 콘솔을 복구용으로 보관하려면 두 서비스가 중지된 상태에서 위의 두 디렉터리와 `/etc/miy-codex`를 소유권·모드를 보존해 root 전용 보관소에 복사한다. 작업 종료 후 서비스를 시작한다. 증거 자료에 계정 파일·대화·SQLite 파일을 포함하지 않는다.
+- 콘솔 상태는 기존 Core 일일 백업의 대상 디렉터리 밖에 있다. 콘솔을 복구용으로 보관하려면 두 서비스가 중지된 상태에서 위의 두 디렉터리와 `/etc/miy-codex`를 root 전용 `/srv/miy-backups/codex-console/<UTC시각>`에 `cp -a --parents`로 복사한다. `/var/lib/miy-codex`와 `/etc/miy-codex`는 마지막 이름이 같으므로 원래 경로를 유지해야 섞이지 않는다. 별도 영역에 복원해 해시·소유권·모드와 SQLite `integrity_check`를 확인한 뒤 서비스를 시작한다. 증거 자료에 계정 파일·대화·SQLite 파일을 포함하지 않는다.
+- 현재 반영본은 `f7a0e6b`다([반영 기록](releases/miy-works-codex-console-ui-2026-11-30.json)). 게이트웨이·실행 이미지·도구가 그대로인 변경은 위 백업과 복원 확인 뒤 `install.sh`의 해당 단계만 실행한다. `ops/codex-console/*.py`를 `/opt/miy-codex/service`에 설치하고, 정적 파일은 `assets` 추가 후 `index.html`을 원자 교체한다. Nginx 설정은 `nginx -t` 후 reload하고 `miy-codex-runtime`·`miy-codex-web`을 재시작한다. 실행기는 시작할 때 `console.db`에 열을 추가하는 migration만 적용한다. 반영 전 파일은 반영 기록의 증거 디렉터리 `before/`에 둔다.
 - 운영 중지 또는 첫 도입 롤백은 허용 목록을 빈 배열로 교체한 뒤 `miy-codex-web`, `miy-codex-runtime`, `miy-codex-owner.socket`을 중지한다. 전용 Nginx 설정을 비활성화하고 `nginx -t` 후 reload한다. 전용 Keycloak 클라이언트를 비활성화한다. 사용자 상태는 복구용으로 보존한다.
 
 ### 빌드와 검증
