@@ -10,6 +10,7 @@
 | 배포 소스 | Core·worker·포털·CLI `28af6d9`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.25.0, SDK 번들 0.17.1, schema 41 |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
+| 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
 | 내부 앱 개발 포털 | `https://dev.miy.works` |
 | 설치별 앱 프레임 | `https://app-<32자리 키>.miy.works` |
 | 서비스·계정 | `miy-prod-serve`, `miy-prod-worker`, OS 사용자 `miy` |

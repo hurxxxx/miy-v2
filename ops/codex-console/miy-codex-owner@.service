@@ -1,0 +1,14 @@
+[Unit]
+Description=Authorized MIY local Codex account adapter
+[Service]
+StandardInput=socket
+StandardOutput=null
+StandardError=null
+Environment=MIY_CODEX_OWNER_SERVICE=1
+ExecStart=/usr/bin/python3 -I /opt/miy-codex/service/runtime-entry.py /etc/miy-codex/config.json
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/root/.codex
+UMask=0077
+RuntimeMaxSec=45

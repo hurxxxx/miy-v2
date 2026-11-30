@@ -1,0 +1,73 @@
+{
+  "host": "miy.works",
+  "date": "2026-11-30",
+  "origin": "https://codex.miy.works",
+  "sourceBase": "69b0293",
+  "reference": "https://github.com/hurxxxx/miy/tree/188a8cefeced849ae0ca507654eee5493a28decd/apps/codex-console-api/src/codex_console",
+  "versions": {
+    "codex": "0.172.0",
+    "miyCli": "0.25.0",
+    "defaultSdk": "0.17.1",
+    "indexedSdkBundles": 8
+  },
+  "initialAccess": {
+    "allowedMiyUsers": 1,
+    "localCodexOwner": "admin",
+    "expectedEmailMatched": true,
+    "others": "personal ChatGPT device approval or personal API key"
+  },
+  "backup": {
+    "before": "/srv/miy-backups/online/20261130T022121Z",
+    "coreRestore": "PASS",
+    "identityDumpIsolatedRestoreAndAdminLookup": "PASS",
+    "consoleState": "Separate private backup procedure in CODEX-CONSOLE.md"
+  },
+  "passed": [
+    "cargo build, fmt, release unit test (browser token separation, allowlist and callback state), Clippy with -D warnings",
+    "pnpm frozen offline install and Vite production build; installed assets matched the build by SHA-256",
+    "python unittest discover -s ops/codex-console (8 tests); Ruff format/check; bash -n install.sh and nginx -t",
+    "Public domain 200, unsigned API request 401, foreign Origin 403, Chromium reached dedicated MIY identity username form with PKCE S256",
+    "Keycloak scope evaluation for the dedicated client returned the configured admin subject; confirmed same active administrator in Core",
+    "Native MIY device login initiation using a temporary profile; wrong MIY user rejected without changing existing operator profile (fixture)",
+    "Real designated ChatGPT login, project miy_app MCP get_cli_help, shell file write/read, native assistant response, cold thread resume and a second real turn",
+    "Isolated second user had no inherited account, other workspace or credential mounts; initiated actual native personal ChatGPT device login",
+    "Synthetic source tar restored with real published CLI and harness for SDK 0.17.1 and 0.15.0; unavailable SDK preserved source outside the executor",
+    "Fixture deployment acknowledgment recovery, explicit browser publish action and dev release/image/current installation comparison",
+    "All three new units active; miy-prod-serve and miy-prod-worker active"
+  ],
+  "investigation": [
+    {
+      "check": "First actual login navigation",
+      "initial": "FAIL: invalid_scope for profile",
+      "resolution": "Use openid on the dedicated client, then verify the real browser form and subject mapping"
+    },
+    {
+      "check": "First real model file edit",
+      "initial": "FAIL: missing native code-mode host, then nested OS sandbox required approval",
+      "resolution": "Install the matching standalone helper binaries; use the isolated project executor as external sandbox. File contents and continuation verified"
+    },
+    {
+      "check": "Unconnected fixture full app check before component sync",
+      "result": "FAIL: component_validation_failed",
+      "scope": "This fixture had no authorized MIY session to sync components; harness-only passed"
+    }
+  ],
+  "notRun": [
+    "Production admin browser callback and MIY device approval by the account owner; no active console operator profile at verification time",
+    "Authorized production get_contract, component sync, full app check, server build, dev publication and live app frame round trip",
+    "Completion of a separate real user ChatGPT device approval, paid API-key workload and long-duration owner token renewal"
+  ],
+  "artifactSha256": {
+    "gateway": "f7e52ca06782b6eaf2568519a74c570211f1a3b6e102f4d4a6a8470f5b5f70c7",
+    "index.html": "323f36e15210ee5c29a6f4daab75ab83b1c813ba016fec3f7acbf66ec99b6d71",
+    "nativeCodex": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+    "globalMiy": "b77253781c2b307242ca9641a65784f5566eb1aa4d1159b7bbcd2985da9aca9d",
+    "runtime.py": "45f15af393193b000bf92254766cd8b148f47ebc18fe1748338137e1642a8745",
+    "delivery.py": "0476b3c89651c16cd675ad9f6bd0ef7f91dbb4bbb14c38815e59d1667d0b22e2",
+    "owner.py": "0326c1cf2f38228d2e9b21cb6bbe4cd888b35bccc487651e1389eb319081e572",
+    "nginx": "3d47a85957580c355a48f9d817c17d1c2a6bae927d2be2ffbc72d9c38c02962a",
+    "index-M59uH8VS.css": "12bad625818497e65b174186106abd40b444879a783fc2b26b491751d1a12eb8",
+    "index-CwKODznO.js": "ac101b8e1bb3a4525f5dc9e9039e067519b4477c0c04ea34f68777cb47aed351"
+  },
+  "runnerImage": "sha256:83612f1a49d9a05beff29e00c9d1da7814782c303aaa71693408aa74dd5b4230"
+}

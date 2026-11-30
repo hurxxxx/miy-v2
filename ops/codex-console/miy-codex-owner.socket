@@ -1,0 +1,10 @@
+[Unit]
+Description=Private local Codex owner connection
+[Socket]
+ListenStream=/run/miy-codex-owner.sock
+SocketUser=miy-codex
+SocketMode=0600
+Accept=yes
+MaxConnections=3
+[Install]
+WantedBy=sockets.target

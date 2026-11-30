@@ -1,0 +1,22 @@
+[Unit]
+Description=MIY Codex isolated workspace controller
+After=docker.service
+Requires=docker.service
+[Service]
+User=miy-codex
+Group=miy-codex
+SupplementaryGroups=docker
+RuntimeDirectory=miy-codex
+RuntimeDirectoryMode=0750
+StateDirectory=miy-codex
+StateDirectoryMode=0700
+UMask=0077
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -I /opt/miy-codex/service/runtime-entry.py /etc/miy-codex/config.json
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+[Install]
+WantedBy=multi-user.target

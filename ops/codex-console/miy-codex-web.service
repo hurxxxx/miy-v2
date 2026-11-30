@@ -1,0 +1,18 @@
+[Unit]
+Description=MIY Codex console browser gateway
+After=miy-codex-runtime.service
+Requires=miy-codex-runtime.service
+[Service]
+User=miy-codex-web
+SupplementaryGroups=miy-codex
+StateDirectory=miy-codex-web
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/opt/miy-codex/service/miy-codex-console /etc/miy-codex/config.json
+Restart=on-failure
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

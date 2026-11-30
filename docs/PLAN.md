@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+miy.works에 허용 사용자용 [웹 Codex 개발 콘솔](CODEX-CONSOLE.md)을 반영했다. 기존 앱 개발 CLI와 프로젝트 MCP를 사용하며, 운영 사용자 승인 이후의 앱 개별 인수 상태는 [검증 기록](releases/miy-works-codex-console-2026-11-30.json)에 기록한다.
+
 miy.works에 CLI 0.25.0을 배포했다. CLI는 선택한 포털의 게시 버전을 비교해 터미널과 JSON 응답에서 업데이트를 안내한다. [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
 플랫폼 0.24.0을 miy.works에 반영했다. PLM 신고 3건에 조치 결과를 게시했고, 이전·현재 CLI 접수 기록에서 제보자용 결과를 조회했다. Rust SDK 0.7.1의 기본 수락 함수와 인라인 감사 콜백을 Axum 라우트에서 확인했다. [운영 검증과 복구 기록](releases/miy-works-report-results-2026-11-27-deployment.json)

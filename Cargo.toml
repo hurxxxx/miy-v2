@@ -1,3 +1,4 @@
 [workspace]
-members = ["crates/miy"]
+members = ["crates/miy", "crates/codex-console"]
+default-members = ["crates/miy"]
 resolver = "2"
