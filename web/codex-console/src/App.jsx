@@ -512,7 +512,8 @@ export function App() {
 
   if (!home) return <Login access={access} />;
 
-  const ready = sourceReady && !!info.thread && status !== "configured" && codex?.connected;
+  const prepared = sourceReady && !!info.thread && !["configured", "registration_pending", "registration_rejected"].includes(status);
+  const ready = prepared && codex?.connected;
   const busyRun = ["running", "starting", "waiting"].includes(status);
   const hasUser = feed.events.some((e) => e.kind === "user");
   const disabledReason = !room
@@ -523,7 +524,7 @@ export function App() {
         ? "작업공간 준비가 끝나면 대화할 수 있습니다"
         : codex && !codex.connected
           ? "Codex 계정을 연결해 주세요"
-          : !info.thread || status === "configured"
+          : !prepared
             ? "프로젝트 CLI·MCP 확인을 먼저 실행해 주세요"
             : "";
   const chat = room && chatsOf(room).find((c) => c.thread === (viewThread || room.thread));
@@ -581,7 +582,7 @@ export function App() {
           setDialog({ type: "new" });
         }}
         onNewChat={newChat}
-        canNewChat={!!room && !busyRun && !!info.thread && status !== "configured" && !progress && !pending}
+        canNewChat={!!room && !busyRun && prepared && !progress && !pending}
         onConnectMiy={() => setDialog({ type: "miy" })}
         onDemo={connectCodex}
         onLogout={() =>
@@ -674,13 +675,13 @@ export function App() {
               align="right"
               value={null}
               items={[
-                { id: "newChat", label: "새 대화", icon: MessageSquarePlus, disabled: busyRun || !info.thread || !!progress },
+                { id: "newChat", label: "새 대화", icon: MessageSquarePlus, disabled: busyRun || !prepared || !!progress },
                 {
                   id: "prepare",
                   label: "CLI·MCP 다시 확인",
                   description: "dev 위임을 다시 발급하고 프로젝트 도구를 확인합니다",
                   icon: Plug,
-                  disabled: busyRun || !sourceReady || !!progress,
+                  disabled: busyRun || !sourceReady || status === "registration_rejected" || !!progress,
                 },
                 ...(status === "setup_failed" || status === "new" ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }] : []),
               ]}
@@ -727,6 +728,7 @@ export function App() {
                     info={info}
                     home={home}
                     codex={codex}
+                    prepared={prepared}
                     onConnectMiy={connectMiy}
                     onConnectCodex={connectCodex}
                     onRetrySetup={() => act("retry", () => run("retrySetup"))}
@@ -813,6 +815,7 @@ export function App() {
           <ArtifactViewer
             key={home.viewer + "/" + roomId}
             room={roomId}
+            appId={room.app}
             viewer={home.viewer}
             target={fileTarget}
             onTarget={setFileTarget}

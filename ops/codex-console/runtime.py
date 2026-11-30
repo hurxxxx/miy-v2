@@ -33,6 +33,12 @@ PHASES = ("commentary", "partial_answer", "final_answer")
 DECISIONS = ("accept", "acceptForSession", "decline", "cancel")
 browser_session = ContextVar("browser_session", default=None)
 BUSY = ("starting", "running", "waiting")
+APP_ID = re.compile(r"[a-z][a-z0-9-]{0,47}")
+REGISTRATION_STATE = {
+    "pending": "registration_pending",
+    "rejected": "registration_rejected",
+    "approved": "configured",
+}
 ERROR_HINTS = {
     "contextWindowExceeded": "대화가 모델의 컨텍스트 한도를 넘었습니다. 새 대화를 시작해 주세요.",
     "usageLimitExceeded": "Codex 사용 한도에 도달했습니다. 한도가 초기화된 뒤 다시 시도해 주세요.",
@@ -1030,17 +1036,18 @@ class Console:
 
     async def setup_project(self, owner, rid):
         row = self.room(owner, rid)
-        baseline = await self.delivery.prepare(
+        baseline, registration = await self.delivery.prepare(
             owner, rid, row["app"], row["name"], row["release"]
         )
+        status = "configured" if row["release"] else REGISTRATION_STATE[registration]
         self.db.execute(
-            "UPDATE room SET baseline=?,status='configured' WHERE id=?", (baseline, rid)
+            "UPDATE room SET baseline=?,status=? WHERE id=?", (baseline, status, rid)
         )
         self.bump(rid)
 
     async def ready(self, owner, rid):
         labels = (
-            "MIY CLI 연결 확인",
+            "MIY CLI 연결과 앱 등록 확인",
             "앱 dev 위임 확인",
             "컴포넌트 동기화",
             "하네스 검사",
@@ -1055,7 +1062,19 @@ class Console:
 
         row = self.room(owner, rid)
         at(0)
-        await self.delivery.verify(owner)
+        if not row["release"] and not row["grant_id"]:
+            # Older workspaces also reached 'configured' while approval was pending.
+            registration = await self.delivery.registration_status(owner, row["app"])
+            state = REGISTRATION_STATE[registration]
+            self.status(rid, state)
+            if registration == "pending":
+                self.note(rid, "앱 등록 승인 대기 중입니다. 관리자가 승인한 후 다시 확인해 주세요.")
+                return
+            if registration == "rejected":
+                self.note(rid, "앱 등록 요청이 거절됐습니다. 관리자에게 문의해 주세요.", "error")
+                return
+        else:
+            await self.delivery.verify(owner)
         at(1)
         valid = False
         if row["grant_id"]:
@@ -1070,7 +1089,7 @@ class Console:
             if row["grant_id"]:
                 with contextlib.suppress(Failure):
                     await self.delivery.operator(
-                        owner, "auth", "delegations", "revoke", row["grant_id"]
+                        owner, "--yes", "auth", "delegations", "revoke", row["grant_id"]
                     )
         for i, args in (
             (2, ("component", "sync")),
@@ -1118,17 +1137,10 @@ class Console:
                 except (Failure, OSError, TimeoutError, ValueError, KeyError) as e:
                     if kind == "setup":
                         self.status(rid, "setup_failed")
-                    self.note(
-                        rid,
-                        str(e)
-                        if isinstance(e, Failure)
-                        else (
-                            "작업공간 준비 실패"
-                            if kind == "setup"
-                            else "CLI·MCP 확인 실패"
-                        ),
-                        "error",
-                    )
+                    reason = str(e) if isinstance(e, Failure) else "작업을 완료하지 못했습니다."
+                    if kind == "prepare" and rid in self.progress:
+                        reason = f"{self.progress[rid]['label']} 단계에서 실패했습니다. {reason}"
+                    self.note(rid, reason, "error")
                 except Exception as e:  # noqa: BLE001 - keep raw native errors out of the browser
                     print(
                         "console task failed:",
@@ -1389,9 +1401,7 @@ class Console:
             return {"apps": source_apps(me, apps), "complete": complete}
         if action == "sources":
             app = data.get("app", "")
-            if not isinstance(app, str) or not re.fullmatch(
-                "[a-z][a-z0-9-]{0,47}", app
-            ):
+            if not isinstance(app, str) or not APP_ID.fullmatch(app):
                 raise Failure("앱 ID를 확인해 주세요.", 400)
             call = await self.delivery.session(owner)
             detail = await call(f"/api/v1/apps/{app}")
@@ -1418,12 +1428,10 @@ class Console:
                 app = data.get("app", "")
                 name = data.get("name", "")
                 name = name.strip() if isinstance(name, str) else ""
-                if (
-                    not isinstance(app, str)
-                    or not re.fullmatch("[a-z][a-z0-9-]{0,47}", app)
-                    or not 0 < len(name.encode()) <= 120
-                ):
-                    raise Failure("앱 ID와 이름을 확인해 주세요.", 400)
+                if not isinstance(app, str) or not APP_ID.fullmatch(app):
+                    raise Failure("앱 ID는 영문 소문자로 시작하고 소문자·숫자·대시(-)만 사용해 48자 이내로 입력해 주세요.", 400)
+                if not 0 < len(name.encode()) <= 120:
+                    raise Failure("작업공간 이름을 확인해 주세요.", 400)
                 release = uid(data["release"]) if data.get("release") else None
                 await self.delivery.verify(owner)
                 rid = str(uuid.uuid4())
@@ -1632,6 +1640,8 @@ class Console:
             if action == "prepare":
                 self.background(owner, rid, "prepare")
                 return {}
+            if row["status"] in ("registration_pending", "registration_rejected"):
+                raise Failure("앱 등록 승인이 필요합니다.")
             if action == "newChat":
                 if not row["thread"]:
                     raise Failure("프로젝트 연결 확인을 먼저 실행해 주세요.")

@@ -716,6 +716,61 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             {"text": "릴리스 소스 복원 실패", "level": "error"},
         )
 
+    async def test_create_rejects_invalid_app_id_before_side_effects(self):
+        self.console.delivery.verify = AsyncMock()
+        for app in ("stock_v2", "a b", "한글", "a/1", "a!", "-a", "1a", "A", "a" * 49, "a\n"):
+            with self.subTest(app=app), self.assertRaises(Failure) as err:
+                await self.console.dispatch(self.a, "create", {"app": app, "name": "테스트"})
+            self.assertEqual(err.exception.status, 400)
+        self.console.delivery.verify.assert_not_awaited()
+
+    async def test_prepare_rechecks_own_registration_before_issuing_grant(self):
+        c, room = self.console, self.ids[0]
+        c.db.execute("UPDATE room SET status='configured' WHERE id=?", (room,))
+        entry = {"appId": "test", "requestedBy": self.a, "status": "pending"}
+        c.delivery.api = AsyncMock(return_value=[
+            {**entry, "requestedBy": self.b, "status": "approved"}, entry
+        ])
+        c.delivery.grant = AsyncMock(return_value="grant")
+        c.delivery.project = AsyncMock(return_value={})
+        rpc = AsyncMock()
+        rpc.call.side_effect = [{"account": {"type": "chatgpt"}}, {"content": [1]}, {"content": [1]}]
+        c.session = AsyncMock(return_value=rpc)
+        c.thread = AsyncMock(return_value=T1)
+        for decision, expected in (("pending", "registration_pending"), ("rejected", "registration_rejected"), ("approved", "idle")):
+            entry["status"] = decision
+            await c.dispatch(self.a, "prepare", {"room": room})
+            await c.tasks[room]
+            self.assertEqual(c.room(self.a, room)["status"], expected)
+            if decision != "approved":
+                c.delivery.grant.assert_not_awaited()
+                c.session.assert_not_awaited()
+        c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations")
+        c.delivery.grant.assert_awaited_once_with(self.a, room, "test")
+        self.assertEqual([call.args[1]["tool"] for call in rpc.call.await_args_list[1:]], ["get_cli_help", "get_contract"])
+
+    async def test_setup_persists_pending_registration_with_prepared_source(self):
+        c, room = self.console, self.ids[0]
+        c.delivery.prepare = AsyncMock(return_value=("commit", "pending"))
+        await c.setup_project(self.a, room)
+        row = c.room(self.a, room)
+        self.assertEqual((row["baseline"], row["status"]), ("commit", "registration_pending"))
+
+    async def test_restored_release_reports_the_failing_cli_step(self):
+        c, room = self.console, self.ids[0]
+        c.db.execute("UPDATE room SET release=?,status='configured' WHERE id=?", (T2, room))
+        c.delivery.verify = AsyncMock()
+        c.delivery.api = AsyncMock()
+        c.delivery.grant = AsyncMock(return_value="grant")
+        c.delivery.project = AsyncMock(side_effect=Failure("component_sync_failed"))
+        await c.dispatch(self.a, "prepare", {"room": room})
+        await c.tasks[room]
+        state = await c.dispatch(self.a, "events", {"room": room})
+        self.assertEqual(state["events"][-1]["body"], {
+            "level": "error", "text": "컴포넌트 동기화 단계에서 실패했습니다. component_sync_failed"
+        })
+        c.delivery.api.assert_not_awaited()
+
 
 if __name__ == "__main__":
     unittest.main()

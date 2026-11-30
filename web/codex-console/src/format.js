@@ -151,6 +151,8 @@ export function langOf(path) {
 export const statusLabel = {
   new: "준비 중",
   configured: "연결 확인 필요",
+  registration_pending: "앱 등록 승인 대기",
+  registration_rejected: "앱 등록 거절",
   idle: "대기",
   starting: "시작 중",
   running: "작업 중",
@@ -162,8 +164,8 @@ export const statusLabel = {
 
 export function tone(status) {
   if (["running", "starting"].includes(status)) return "run";
-  if (status === "waiting") return "warn";
-  if (["failed", "setup_failed"].includes(status)) return "bad";
+  if (["waiting", "registration_pending"].includes(status)) return "warn";
+  if (["failed", "setup_failed", "registration_rejected"].includes(status)) return "bad";
   if (status === "idle") return "ok";
   return "mute";
 }

@@ -26,6 +26,13 @@ try {
       { method, input },
     );
   await p.getByRole("img", { name: "generated-image.png" }).waitFor();
+  await p.getByTitle("작업공간 파일").click();
+  const drawer = p.getByRole("complementary", { name: "파일 작업공간" });
+  await drawer.getByText("test/", { exact: true }).waitFor();
+  await drawer.getByRole("button", { name: "notes.txt", exact: true }).click();
+  await drawer.getByText("test/notes.txt", { exact: true }).waitFor();
+  await drawer.getByRole("button", { name: "닫기" }).click();
+  console.log("PASS workspace file list and file show app-relative paths");
   await p.getByRole("button", { name: "페이지", exact: true }).click();
   const frame = p.frameLocator("iframe[title='HTML 캔버스']");
   await frame.getByText("Count").click();

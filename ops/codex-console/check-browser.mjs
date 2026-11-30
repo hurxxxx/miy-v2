@@ -188,6 +188,24 @@ try {
   console.log(
     "PASS workspace navigation, release selection and explicit dev publishing with fixture data",
   );
+  await page.route("**/api/events", (route) => {
+    if (route.request().postDataJSON().wait) return;
+    return route.fulfill({ json: {
+      events: [], more: false, status: "registration_pending", thread: null, viewing: null,
+      readonly: false, version: "pending:1", live: null, approval: null, progress: null,
+    } });
+  });
+  await page.route("**/api/prepare", (route) => route.fulfill({ json: {} }));
+  await page.reload();
+  const retry = page.getByRole("button", { name: "승인 상태 다시 확인" });
+  await retry.waitFor();
+  assert.equal(await page.getByRole("link", { name: "관리 콘솔의 등록 요청 열기" }).getAttribute("href"),
+    "https://console.miy.works/admin/apps#registration-requests");
+  const [prepare] = await Promise.all([page.waitForRequest(r => r.url().endsWith("/api/prepare")), retry.click()]);
+  assert.equal(prepare.postDataJSON().room, room);
+  await page.unroute("**/api/events");
+  await page.unroute("**/api/prepare");
+  console.log("PASS pending app links to registration and retries the same workspace");
   let approved = false;
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -220,6 +238,17 @@ try {
   assert.equal(await form.locator('[name="name"]').inputValue(),"승인 후 계속");
   assert.equal(await form.locator('[name="app"]').inputValue(),"approval-app");
   console.log("PASS three-minute MIY approval returns to the populated workspace form");
+  const idField = form.locator('[name="app"]');
+  const create = form.getByRole("button", { name: "작업공간 만들기" });
+  for (const invalid of ["stock_v2", "공백 포함", "재고", "a/b", "-abc", "abc!"]) {
+    await idField.fill(invalid);
+    assert.equal(await idField.getAttribute("aria-invalid"), "true");
+    assert.equal(await create.isDisabled(), true);
+    if (invalid.includes("_")) await form.getByText(/밑줄\(_\)은 사용할 수 없습니다/).waitFor();
+  }
+  await idField.fill("stock-v2");
+  assert.equal(await create.isEnabled(), true);
+  console.log("PASS invalid app IDs are blocked with inline guidance");
 } finally {
   await browser.close();
 }

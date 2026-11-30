@@ -200,7 +200,9 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
   const [pending, setPending] = useState("");
   const [hint, setHint] = useState("");
   const restoring = mode === "release";
-  const ready = restoring ? !!(picked && release && name.trim()) : !!(app && name.trim());
+  const validApp = /^[a-z][a-z0-9-]{0,47}$/.test(app);
+  const appRule = "영문 소문자로 시작하고 영문 소문자, 숫자, 대시(-)만 사용하세요. 최대 48자입니다.";
+  const ready = restoring ? !!(picked && release && name.trim()) : validApp && !!name.trim();
   const run = async (label, fn) => {
     setPending(label);
     setHint("");
@@ -291,13 +293,19 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
                 required
                 name="app"
                 value={app}
-                onChange={(e) => setApp(e.target.value.toLowerCase())}
+                onChange={(e) => setApp(e.target.value)}
                 maxLength={48}
                 pattern="[a-z][a-z0-9\-]{0,47}"
+                aria-invalid={!!app && !validApp}
+                aria-describedby="workspace-app-rule"
+                autoCapitalize="none"
                 placeholder="inventory"
                 autoComplete="off"
                 spellCheck={false}
               />
+              <span id="workspace-app-rule" className={app && !validApp ? "small bad" : "small mute"} aria-live="polite">
+                {app.includes("_") ? "밑줄(_)은 사용할 수 없습니다. 대시(-)를 사용해 주세요." : appRule}
+              </span>
             </label>
             <label>
               표시 이름
@@ -319,7 +327,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
         <p className="small mute">
           {restoring
             ? "선택한 릴리스를 서버가 빌드한 그대로의 소스로 받아 새 작업공간을 만듭니다. Git 이력과 앱 데이터는 포함되지 않으며, 게시하면 같은 앱의 dev에 배포됩니다."
-            : "새 앱은 플랫폼에 등록을 신청합니다. 관리 승인 후 서버 빌드와 게시를 할 수 있습니다."}
+            : "새 앱은 플랫폼에 등록을 신청합니다. 관리자가 승인하면 이 작업공간에서 CLI·MCP를 연결하고 개발을 시작할 수 있습니다."}
         </p>
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
@@ -349,11 +357,12 @@ function Check({ done, active, failed, title, children, action }) {
   );
 }
 
-export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCodex, onRetrySetup, onPrepare }) {
+export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onConnectCodex, onRetrySetup, onPrepare }) {
   const status = info.status || room.status;
   const progress = info.progress;
   const sourceReady = !["new", "setup_failed"].includes(status);
-  const prepared = !!info.thread && status !== "configured";
+  const awaitingApproval = status === "registration_pending";
+  const rejected = status === "registration_rejected";
   const preparing = progress && sourceReady;
   return (
     <div className="readiness">
@@ -406,13 +415,15 @@ export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCode
         <Check
           done={prepared && !preparing}
           active={preparing}
+          failed={rejected}
           title="프로젝트 CLI·MCP 확인"
           action={
             sourceReady &&
             !preparing &&
+            !rejected &&
             !prepared && (
-              <button type="button" className="btn primary" onClick={onPrepare} disabled={!codex?.connected}>
-                <Plug size={13} /> 확인 실행
+              <button type="button" className="btn primary" onClick={onPrepare} disabled={!home.miyConnected || !codex?.connected}>
+                <Plug size={13} /> {awaitingApproval ? "승인 상태 다시 확인" : "확인 실행"}
               </button>
             )
           }
@@ -426,6 +437,13 @@ export function Readiness({ room, info, home, codex, onConnectMiy, onConnectCode
               )}{" "}
               {progress.label}…
             </span>
+          ) : awaitingApproval ? (
+            <>
+              <code>{room.app}</code> 앱 등록 승인 대기 중입니다. 관리자가 승인한 후 다시 확인해 주세요.{" "}
+              <a href="https://console.miy.works/admin/apps#registration-requests" target="_blank" rel="noreferrer">관리 콘솔의 등록 요청 열기</a>
+            </>
+          ) : rejected ? (
+            <><code>{room.app}</code> 앱 등록 요청이 거절됐습니다. 관리자에게 문의해 주세요.</>
           ) : (
             "dev 위임, 컴포넌트 동기화, 하네스 검사, 개발 환경 진단과 프로젝트 MCP를 확인합니다."
           )}

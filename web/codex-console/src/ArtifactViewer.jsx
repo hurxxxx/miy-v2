@@ -175,7 +175,15 @@ function Browser({ source, base, room, captured, pickPort, onError }) {
 }
 
 const limit = 32 * 1024 * 1024;
-export default function ArtifactViewer({ room, viewer, target, onTarget, close, thread, writable, annotate }) {
+function workspacePath(appId, path) {
+  if (path.startsWith("artifact:/")) return appId + " · 대화 첨부/" + path.split("/").pop();
+  for (const [root, label] of [["/work/app", appId], ["/mnt/data", appId + " · 생성 파일"]]) {
+    if (path === root || path.startsWith(root + "/")) return label + (path.slice(root.length) || "/");
+  }
+  return path;
+}
+
+export default function ArtifactViewer({ room, appId, viewer, target, onTarget, close, thread, writable, annotate }) {
   const [folder, setFolder] = useState("/work/app");
   const [entries, setEntries] = useState([]),
     [more, setMore] = useState(false);
@@ -400,7 +408,7 @@ export default function ArtifactViewer({ room, viewer, target, onTarget, close, 
                 </button>
               ))}
             </div>
-            <p className="mono">{folder}</p>
+            <p className="mono" title={folder}>{workspacePath(appId, folder)}</p>
             {!["/work/app", "/mnt/data"].includes(folder) && (
               <button className="btn" onClick={() => setFolder(folder.slice(0, folder.lastIndexOf("/")))}>
                 상위 폴더
@@ -426,6 +434,7 @@ export default function ArtifactViewer({ room, viewer, target, onTarget, close, 
         {busy && <p role="status">파일 처리 중…</p>}
         {target && file && (
           <>
+            {target.inline === undefined && <p className="mono" title={file.path}>{workspacePath(appId, file.path)}</p>}
             <div className="artifact-tools">
               {canSource && file.kind !== "text" && (
                 <button onClick={() => setMode(mode === "source" ? "preview" : "source")}>
