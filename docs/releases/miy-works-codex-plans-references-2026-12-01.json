@@ -1,0 +1,24 @@
+{
+  "origin": "https://codex.miy.works",
+  "deployedAt": "2026-12-01T01:15:17Z",
+  "source": "175ff477de60ff5bb02ee74c8f7505c57ab22069",
+  "backup": "/srv/miy-backups/codex-console/20261201T011517Z",
+  "evidence": "/srv/miy-prod/evidence/codex-plans-references-20261201T011517Z/deployment.json",
+  "checks": [
+    "PASS python3 -m unittest discover -s ops/codex-console (29 tests, including duplicate submissions, concurrent turns, owner checks and exact reference restoration)",
+    "PASS cargo build --release --locked -p miy-codex-console and cargo test --release --locked -p miy-codex-console",
+    "PASS pnpm --filter @miy/codex-console build and node ops/codex-console/check-browser.mjs (8 browser checks)",
+    "PASS python3 ops/codex-console/check-file-workspace.py (HTTPS gateway, Korean filename, binary upload and download, file-only submission, historical plan selection, mismatch rejection and original restoration, cross-room and cross-user denial; native send was intercepted in this UI regression suite)",
+    "PASS python3 ops/codex-console/check-planning.py --read-app inventory and python3 /opt/miy-codex/service/check-planning.py --read-app inventory (disposable state, real subscription, scoped read-only MIY CLI and MCP, native question and answer, two plans, cold resume and selected v1 produced the original file byte-for-byte)",
+    "PASS independent restore of predeployment state with SQLite integrity and migration checks; protected state and executable rollback files are on the host",
+    "PASS nginx -t, deployed file hashes and public HTML, JavaScript and CSS; signed-out upload returned 401",
+    "PASS systemctl is-active miy-codex-web miy-codex-runtime nginx; deployed inventory feed returned idle and the new plan and reference fields",
+    "PASS two-tab Chromium test using installed UI, gateway and runtime in a disposable network namespace: uploaded original, answered the native question, saved v1 and v2, reloaded, selected v1 in both tabs and submitted together. HTTP responses were 200 and 409. Downloaded first.txt matched the original bytes; second.txt returned 404.",
+    "NOT_RUN sending a turn in a user's production conversation; authenticated end-to-end tests use disposable workspaces"
+  ],
+  "earlierAttempts": [
+    "FAIL the first native execution assertion used an ambiguous fixture. Repeated with a definite destination and byte-for-byte reference, then reran the final source and installed runtime.",
+    "FAIL MIY could not acquire its normal profile lock on a read-only home. A disposable writable home now contains a copy of the read-only plan grant. CLI and native MCP passed on retest.",
+    "FAIL initial two-tab Chromium attempts on the Docker host observed net::ERR_NETWORK_CHANGED when native containers started; moved the disposable browser and test gateway to a loopback-only network namespace."
+  ]
+}
