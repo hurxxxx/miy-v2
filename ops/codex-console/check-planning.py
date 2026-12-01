@@ -149,6 +149,8 @@ async def check(read_app):
             tid = c.room(owner, room)["thread"]
             first = c.planning.revisions(room, tid)
             assert first and asked, "expected a native plan and question"
+            feed = await c.events(owner, room, {"thread": tid})
+            assert any(e["kind"] == "plan" and e["native_id"] == first[0]["item"] for e in feed["events"])
             v1 = c.planning.revision(room, tid, first[0]["id"])
             assert v1["refs"] == [key] and not (project / "first.txt").exists()
             await send(

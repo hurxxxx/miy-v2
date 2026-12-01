@@ -1276,7 +1276,8 @@ class Console:
                 shown,
                 shown == active,
                 self.db.execute(
-                    f"SELECT id,kind,body,thread,turn,at FROM event WHERE room=? AND id>? AND {where} ORDER BY id LIMIT 400",
+                    f"""SELECT id,kind,body,thread,turn,at,CASE WHEN kind='plan' THEN native_id END AS native_id
+                        FROM event WHERE room=? AND id>? AND {where} ORDER BY id LIMIT 400""",
                     (rid, after, *args),
                 ).fetchall(),
             )
