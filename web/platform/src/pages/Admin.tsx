@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { AppWindow, ClipboardList, LayoutDashboard, LayoutGrid, LifeBuoy, Network, UserRound, UsersRound } from "lucide-react";
+import { AppWindow, ClipboardList, Database, LayoutDashboard, LayoutGrid, LifeBuoy, Network, UserRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useSurface, useUser } from "../data/session";
 import { Panel } from "../ui";
 import { AdminApps } from "./AdminApps";
+import { AdminDatabases } from "./AdminDatabases";
 import { AuditLog } from "./AdminAudit";
 import { OrganizationAdmin, PermissionGroupsAdmin } from "./AdminGroups";
 import { LauncherCategoriesAdmin } from "./AdminLauncher";
@@ -24,6 +25,7 @@ const sections = [
     { id: "launcher", to: "/admin/launcher", icon: LayoutGrid },
   ] },
   { label: "operations", items: [
+    { id: "databases", to: "/admin/databases", icon: Database },
     { id: "audit", to: "/admin/audit", icon: ClipboardList },
     { id: "support", to: "/admin/support", icon: LifeBuoy },
   ] },
@@ -80,6 +82,7 @@ function AdminSection({ section, csrf, selfId }: { section: Section; csrf: strin
     groups: <PermissionGroupsAdmin {...props} />,
     apps: <AdminApps csrf={csrf} />,
     launcher: <LauncherCategoriesAdmin csrf={csrf} />,
+    databases: <AdminDatabases csrf={csrf} />,
     audit: <AuditLog report={report} />,
     support: <SupportReports csrf={csrf} />,
   };

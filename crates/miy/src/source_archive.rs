@@ -29,6 +29,7 @@ pub struct Packed {
     pub archive_hash: String,
     pub size_bytes: u64,
     pub manifest: Manifest,
+    pub bundle_version: String,
     /// Committed files that are not part of a server build's source.
     pub excluded: Vec<String>,
 }
@@ -264,12 +265,13 @@ pub(crate) fn pack_committed(
             validate(&scratch, &m.id)
         })();
         let _ = std::fs::remove_dir_all(&scratch);
-        let manifest = validation?;
+        let (manifest, bundle_version) = validation?;
         Ok(Packed {
             source_commit: commit,
             archive_hash: digest(destination)?,
             size_bytes,
             manifest,
+            bundle_version,
             excluded,
         })
     })();
@@ -355,12 +357,12 @@ fn inventory(root: &Path, prefix: &str, output: &mut BTreeSet<String>) -> Result
 }
 
 /// Pure checks only. Compilers/package scripts execute inside Docker, never here.
-pub fn validate(root: &Path, app: &str) -> Result<Manifest> {
+pub fn validate(root: &Path, app_key: &str) -> Result<(Manifest, String)> {
     let m: Manifest = serde_json::from_slice(&std::fs::read(root.join("manifest.json"))?)?;
     contract::validate(&m).map_err(anyhow::Error::msg)?;
-    ensure!(m.id == app, "source_app_mismatch");
+    ensure!(m.id == app_key, "source_app_mismatch");
     crate::app_harness::verify_api_files(root, &m)?;
-    bundle::verify(root)?;
+    let bundle_version = bundle::verify_for_build(root)?;
     let mut actual = BTreeSet::new();
     inventory(root, "sdk", &mut actual)?;
     let expected: BTreeSet<_> = bundle::protected_hashes()
@@ -407,7 +409,7 @@ pub fn validate(root: &Path, app: &str) -> Result<Manifest> {
     ] {
         ensure!(root.join(path).is_file(), "missing_source_build_input");
     }
-    Ok(m)
+    Ok((m, bundle_version))
 }
 
 #[cfg(test)]

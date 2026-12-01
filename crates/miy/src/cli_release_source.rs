@@ -176,19 +176,23 @@ async fn upload(app: &str, release: Uuid, archive: &Path) -> Result<Outcome> {
 }
 
 pub async fn execute(command: SourceCommand) -> Result<Outcome> {
-    let selected = crate::cli_config::options().app.clone();
     match command {
         SourceCommand::Download { release, out } => {
-            let app = match selected {
-                Some(app) => app,
-                None => app_cli::manifest()?.id,
-            };
+            let app = app_cli::selected_app().await?;
             download(&app, release, &out).await
         }
         SourceCommand::Upload {
             release,
             archive: Some(archive),
-        } => upload(&selected.ok_or_else(missing_app)?, release, &archive).await,
+        } => {
+            anyhow::ensure!(
+                crate::cli_config::options().app.is_some()
+                    || crate::cli_config::options().app_instance.is_some(),
+                missing_app()
+            );
+            let app = app_cli::selected_app().await?;
+            upload(&app, release, &archive).await
+        }
         SourceCommand::Upload {
             release,
             archive: None,
@@ -196,15 +200,9 @@ pub async fn execute(command: SourceCommand) -> Result<Outcome> {
             let temp = tempfile::tempdir_in(crate::cli_config::ensure_root()?)?;
             let archive = temp.path().join("source.tar");
             let source = crate::cli_build::pack_source(Path::new("."), &archive)?;
-            let app = source.manifest.id;
-            ensure!(
-                selected.is_none_or(|selected| selected == app),
-                CliError::new(
-                    Category::Usage,
-                    "app_target_mismatch",
-                    "Select the app declared by the local project manifest."
-                )
-            );
+            let app = crate::cli_app_instance::project(&app_cli::session()?, &source.manifest.id)
+                .await?
+                .app_id;
             match upload(&app, release, &archive).await {
                 Err(err)
                     if Path::new("README.md").is_file()

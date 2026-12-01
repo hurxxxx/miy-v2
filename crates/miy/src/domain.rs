@@ -94,21 +94,15 @@ pub struct NewApp {
 }
 
 /// Serialize a new organization ID with host-managed catalog imports. Reservations
-/// in the shipped catalog also apply before the first catalog import. A pending
-/// organization registration from an older installation can still be retried.
-pub(crate) async fn reserve_organization_id(
-    tx: &mut sqlx::PgConnection,
-    app: &str,
-    registration_retry: bool,
-) -> ApiResult<()> {
+/// in the shipped catalog also apply before the first catalog import.
+async fn reserve_organization_id(tx: &mut sqlx::PgConnection, app: &str) -> ApiResult<()> {
     crate::official_catalog::lock_app(tx, app).await?;
     let reserved: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM official_apps WHERE app_id=$1)
-             OR ($2 AND NOT ($3 AND EXISTS(SELECT 1 FROM app_registrations WHERE app_id=$1)))",
+             OR $2",
     )
     .bind(app)
     .bind(crate::official_catalog::bundled_id(app))
-    .bind(registration_retry)
     .fetch_one(&mut *tx)
     .await?;
     if reserved {
@@ -139,7 +133,7 @@ pub async fn create_app(state: &State, p: &Principal, v: NewApp) -> ApiResult<Va
         return Err(ApiError::bad("invalid_app"));
     }
     let mut tx = crate::policy::Write::begin(&state.pool).await?;
-    reserve_organization_id(&mut tx, &v.id, false).await?;
+    reserve_organization_id(&mut tx, &v.id).await?;
     sqlx::query("INSERT INTO apps(id,name) VALUES($1,$2)")
         .bind(&v.id)
         .bind(&v.name)
@@ -170,7 +164,7 @@ pub async fn create_release(
     let m: Manifest = serde_json::from_slice(&std::fs::read(path.join("manifest.json"))?)
         .map_err(|_| ApiError::bad("invalid_manifest"))?;
     contract::validate(&m).map_err(ApiError::bad_owned)?;
-    if m.id != app
+    if m.id != crate::app_identity::key(&state.pool, app).await?
         || !path.join("ui").join(&m.ui.module_entry).is_file()
         || !path.join("migrations").is_dir()
     {
@@ -271,7 +265,7 @@ async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiRe
 /// One installation for [`installation_view`]; every installation list selects it
 /// over `installations t JOIN releases r JOIN apps a`. The display values are set
 /// from the policy afterwards.
-pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('id',t.id,'appId',t.app_id,'name',a.name,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
+pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'id',t.id,'appId',t.app_id,'name',a.name,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
     COALESCE((SELECT CASE WHEN o.default_install THEN 'default_official' ELSE 'optional_official' END
                 FROM official_apps o WHERE o.app_id=t.app_id AND o.app_id=r.app_id AND r.official_version=r.version), 'organization'),
     'kind',CASE WHEN r.image_id IS NULL THEN 'validation_fixture' ELSE 'docker_app' END,'imageId',r.image_id,'sourceCommit',r.source_commit,'dbStatus',t.db_status,'runtimeStatus',t.runtime_status,'desiredState',t.desired_state,'generation',t.control_generation,'health',jsonb_build_object('status',t.health_status,'consecutiveFailures',t.health_failures,'checkedAt',t.health_checked_at,'errorCode',t.health_error),'ui',jsonb_build_object('entry','/artifacts/'||r.artifact_hash||'/ui/'||(r.manifest->'ui'->>'moduleEntry'),'export',r.manifest->'ui'->>'moduleExport','contractVersion',r.manifest->'ui'->>'contractVersion'),'lastOperation',(SELECT jsonb_build_object('id',j.id,'releaseId',j.release_id,'action',j.action,'status',j.status,'step',j.step,'errorCode',j.error_code,'retryable',j.retryable) FROM runtime_jobs j WHERE j.app_id=t.app_id AND j.environment=t.environment ORDER BY j.created_at DESC,j.id DESC LIMIT 1),'acceptance',(SELECT jsonb_build_object('recordedBy',c.actor,'note',c.note,'checks',c.checks,'structured',jsonb_array_length(c.checks)>0,'checkedAt',c.checked_at) FROM release_checks c WHERE c.release_id=r.id),'appDisabled',EXISTS(SELECT 1 FROM app_controls c WHERE c.app_id=t.app_id AND c.disabled),'canOpen',false,'canManage',false,'canPromote',false,'panels',CASE WHEN jsonb_typeof(r.manifest->'panels')='array' THEN r.manifest->'panels' ELSE '[]'::jsonb END)";
@@ -510,7 +504,7 @@ pub fn catalog() -> Value {
         {"id":"preview_app_update","method":"PATCH","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"preview_app_delete","method":"DELETE","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"rename_app","method":"POST","path":"/api/v1/apps/{app}/name","permission":"admin","description":"Update platform display name explicitly; deployment never renames apps or changes manifest names","input":schemars::schema_for!(crate::registration::DisplayName)},
-        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Register a new app with dev development access for its creator","input":schemars::schema_for!(NewApp)},
+        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Register a personal app key with dev access for its creator. To reuse a retired key confirm its previous UUID.","input":schemars::schema_for!(crate::registration::Registration)},
         {"id":"list_registrations","method":"GET","path":"/api/v1/app-registrations","permission":"requester sees own, admin sees all","description":"List registration requests"},
         {"id":"decide_registration","method":"POST","path":"/api/v1/app-registrations/{id}/decision","permission":"admin","description":"Approve and grant requester develop access in dev, or reject","input":schemars::schema_for!(crate::registration::Decision)},
         {"id":"list_users","method":"GET","path":"/api/v1/users","permission":"admin","description":"List user IDs for permission management"},
@@ -537,6 +531,12 @@ pub fn catalog() -> Value {
     // Personal settings and sessions (kept out of the literal above, which is at
     // the json! macro recursion limit).
     let personal = [
+        json!({"id":"list_database_inventory","method":"GET","path":"/api/v1/admin/databases","permission":"enabled administrator","description":"Reconcile registered resources, physical databases, verified archives and recent single-target jobs."}),
+        json!({"id":"preflight_database_operation","method":"POST","path":"/api/v1/admin/databases/preflight","permission":"enabled administrator","description":"Inspect the named database or app UUID, blockers and exact operation fingerprint.","input":schemars::schema_for!(crate::database_lifecycle::Target)}),
+        json!({"id":"submit_database_operation","method":"POST","path":"/api/v1/admin/databases/jobs","permission":"enabled administrator","description":"Submit a confirmed archive, verification, restore, physical purge or application retirement using its reviewed snapshot.","input":schemars::schema_for!(crate::database_lifecycle::Submit)}),
+        json!({"id":"get_database_operation","method":"GET","path":"/api/v1/admin/databases/jobs/{id}","permission":"enabled administrator","description":"Read the durable operation state, reason for failure or retired app UUID."}),
+        json!({"id":"get_development_context","method":"GET","path":"/api/v1/app-instances/{appInstanceId}/development-context","permission":"dev management read on this app instance","description":"Read instance, owner, effective actions, current development database, installation, and preview lease availability"}),
+        json!({"id":"get_owned_development_context","method":"GET","path":"/api/v1/app-keys/{appKey}/development-context","permission":"owner and dev management read","description":"Resolve a personal project key. For shared apps supply the instance UUID."}),
         json!({
             "id":"integrated_search","method":"GET","path":"/api/v1/search",
             "permission":"portal user (own apps in this environment)","cookieOnly":true,
@@ -637,7 +637,7 @@ mod tests {
     #[test]
     fn portal_installations_preserve_the_sdk_shape_without_operating_details() {
         let row = json!({
-            "id":Uuid::nil(),"appId":"app","name":"App","manifestName":"App","version":"1.0.0",
+            "id":Uuid::nil(),"appId":"app","appInstanceId":Uuid::nil(),"appKey":"app","ownerSubject":null,"name":"App","manifestName":"App","version":"1.0.0",
             "environment":"dev","releaseId":Uuid::nil(),"kind":"docker_app","distribution":"default_official",
             "imageId":"internal-image","sourceCommit":"internal-source",
             "dbStatus":"ready","runtimeStatus":"running","desiredState":"running","generation":3,

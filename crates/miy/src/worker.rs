@@ -35,7 +35,11 @@ pub async fn run(pool: sqlx::PgPool) -> Result<()> {
     // Build recovery can itself take minutes and must not delay control startup.
     supervise(
         async {
-            tokio::try_join!(control_loop(&pool), crate::runtime::monitor_database(&pool))?;
+            tokio::try_join!(
+                control_loop(&pool),
+                crate::runtime::monitor_database(&pool),
+                crate::database_lifecycle::run(&pool)
+            )?;
             Ok(())
         },
         build_loop(&pool),
@@ -394,6 +398,7 @@ pub(crate) async fn ensure_resource(
     installation: Option<Uuid>,
 ) -> Result<DatabaseResource> {
     anyhow::ensure!(matches!(environment, "dev" | "prod"), "invalid_environment");
+    crate::database_lifecycle::require_available(pool, app, environment).await?;
     let id = installation.unwrap_or_else(Uuid::new_v4);
     let suffix = id.simple().to_string();
     sqlx::query("INSERT INTO db_resources(id,installation_id,app_id,environment,database_name,owner_role,migration_role,runtime_role,migration_secret,runtime_secret,status) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'not_prepared') ON CONFLICT(app_id,environment) DO UPDATE SET installation_id=COALESCE(db_resources.installation_id,excluded.installation_id)")

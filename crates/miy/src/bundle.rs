@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-pub const VERSION: &str = "0.17.1";
+pub const VERSION: &str = "0.17.2";
 // The contextual Rust SDK changes independently of the compatible browser/UI
 // component contract. SDK bundle upgrades remain explicit and hash checked.
 pub fn component_compatible(version: &str) -> bool {
@@ -27,6 +27,7 @@ pub fn component_compatible(version: &str) -> bool {
                 | "0.15.0"
                 | "0.16.0"
                 | "0.17.0"
+                | "0.17.1"
         )
 }
 pub const GUIDANCE: &str = include_str!("../../../templates/rust-react/docs/CONTRACT.md");
@@ -65,19 +66,32 @@ pub fn protected_hashes() -> BTreeMap<&'static str, String> {
         .collect()
 }
 pub fn verify(root: &Path) -> Result<()> {
+    ensure!(
+        verify_for_build(root)? == VERSION,
+        "bundle_version_mismatch: update the project with miy app upgrade"
+    );
+    Ok(())
+}
+/// The previous SDK remains a build input while existing projects explicitly upgrade.
+pub fn verify_for_build(root: &Path) -> Result<String> {
+    let file = root.join("miy.bundle.json");
+    crate::platform::reject_reparse(&file)?;
     let lock: Value = serde_json::from_slice(
-        &std::fs::read(root.join("miy.bundle.json"))
-            .context("missing_bundle_lock: regenerate with miy app init")?,
+        &std::fs::read(file).context("missing_bundle_lock: regenerate with miy app init")?,
     )?;
-    ensure!(
-        lock["bundleVersion"] == VERSION,
-        "bundle_version_mismatch: use the CLI shipped with this app"
-    );
-    ensure!(
-        lock["protectedFiles"] == serde_json::to_value(protected_hashes())?,
-        "bundle_lock_modified"
-    );
-    for (path, expected) in protected_hashes() {
+    let version = lock["bundleVersion"]
+        .as_str()
+        .context("bundle_version_mismatch")?;
+    let hashes: Value = match version {
+        VERSION => serde_json::to_value(protected_hashes())?,
+        "0.17.1" => {
+            serde_json::from_str::<Value>(include_str!("../bundles/0.17.1.json"))?["protectedFiles"]
+                .clone()
+        }
+        _ => anyhow::bail!("bundle_version_mismatch: upgrade the project SDK"),
+    };
+    ensure!(lock["protectedFiles"] == hashes, "bundle_lock_modified");
+    for (path, expected) in hashes.as_object().expect("embedded protected file map") {
         let mut actual = root.to_path_buf();
         for part in path.split('/') {
             actual.push(part);
@@ -88,11 +102,11 @@ pub fn verify(root: &Path) -> Result<()> {
             "invalid_bundle_file: {path}"
         );
         ensure!(
-            contract::hash(std::fs::read(actual)?) == expected,
+            Some(contract::hash(std::fs::read(actual)?).as_str()) == expected.as_str(),
             "protected_bundle_modified: {path}"
         );
     }
-    Ok(())
+    Ok(version.to_owned())
 }
 // Lex top-level statement tokens, skipping SQL comments, strings and dollar-quoted
 // procedural bodies. This checks the supported migration contract, not SQL semantics.

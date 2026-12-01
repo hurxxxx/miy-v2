@@ -127,8 +127,8 @@ async fn deployable_build(
     image: &str,
 ) -> sqlx::Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT b.source_commit,b.archive_hash,v.version AS official_version
-         FROM app_builds b LEFT JOIN official_apps o ON o.app_id=b.app_id
+        "SELECT b.source_commit,b.archive_hash,v.version AS official_version,a.app_key,a.app_instance_id
+         FROM app_builds b JOIN apps a ON a.id=b.app_id LEFT JOIN official_apps o ON o.app_id=b.app_id
          LEFT JOIN official_app_versions v ON v.app_id=b.app_id AND v.version=b.version
                AND v.source_commit=b.source_commit AND v.archive_sha256=b.archive_hash
          WHERE b.app_id=$1 AND b.image_id=$2 AND b.status='succeeded'
@@ -253,6 +253,12 @@ pub async fn request(
             .commit()
             .await?;
         return Ok(value);
+    }
+    if !matches!(v.action.as_str(), "stop" | "remove")
+        && let Some(code) =
+            crate::database_lifecycle::blocker(&state.pool, app, &v.environment).await?
+    {
+        return Err(ApiError::conflict(code.as_str()));
     }
     if let Some(expected) = &v.expected_state {
         let locked: bool =
@@ -591,6 +597,9 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
             .execute(pool)
             .await?;
     }
+    if !matches!(action.as_str(), "remove" | "stop") {
+        crate::database_lifecycle::require_available(pool, &app, &env).await?;
+    }
     if action == "promote" {
         let image: String = job.get("image_id");
         let release: Uuid =
@@ -763,7 +772,7 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
     contract::validate(&manifest)
         .map_err(|_| RuntimeFailure::new(FailureCode::InvalidImageContract))?;
     anyhow::ensure!(
-        manifest.id == app
+        manifest.id == receipt.get::<&str, _>("app_key")
             && temporary
                 .join("ui")
                 .join(&manifest.ui.module_entry)
@@ -784,7 +793,12 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         commit.len() == 40
             && commit.bytes().all(|c| c.is_ascii_hexdigit())
             && meta["Config"]["Labels"]["org.opencontainers.image.revision"] == commit
-            && build["appId"] == app
+            && build["appId"] == manifest.id
+            && (build["appInstanceId"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                == Some(receipt.get::<Uuid, _>("app_instance_id"))
+                || (app == manifest.id && build.get("appInstanceId").is_none()))
             && build["version"] == manifest.version,
         RuntimeFailure::new(FailureCode::InvalidImageContract)
     );
@@ -1383,7 +1397,7 @@ pub(crate) async fn app_target(
 ) -> ApiResult<(i32, String)> {
     let preview = parts.extensions.get::<crate::connections::PreviewCall>();
     if let Some(preview) = preview {
-        crate::connections::recheck_preview(state, p, preview).await?;
+        crate::connections::recheck_preview(state, p, preview, id).await?;
     }
     let inst = domain::installation(state, p, id).await?;
     if inst.get::<String, _>("runtime_status") != "running"

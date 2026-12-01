@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import stat
 from pathlib import Path
 
 from native import Failure
@@ -80,7 +81,7 @@ class Linux:
             *mount(self.tools, "/tools"),
         ]
 
-    def worker(self, room, project=None, *, planning=False, initialize_home=False):
+    def worker(self, room, project=None, *, planning=False, initialize_home=False, hosted_run=None, preview_cli=None):
         base = self.root / "rooms" / room
         home = private(base / ("plan-home" if planning else "home"))
         # MIY takes a local credential lock even for authenticated reads. Give each
@@ -97,6 +98,30 @@ class Linux:
             if transient
             else mount(home, "/home/work", writable=True)
         )
+        hosted = []
+        if hosted_run:
+            # Build output stays separate from the server build receipt in dist/.
+            # OCI creates a missing nested mountpoint as root. Create it under the
+            # room UID and reject a symlink before mounting isolated preview output.
+            project_fd = os.open(base / "project", os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                try:
+                    os.mkdir("dist", 0o700, dir_fd=project_fd)
+                except FileExistsError:
+                    if not stat.S_ISDIR(os.stat("dist", dir_fd=project_fd, follow_symlinks=False).st_mode):
+                        raise Failure("작업공간의 dist 디렉터리를 확인해 주세요.", 409)
+            finally:
+                os.close(project_fd)
+            scratch = private(self.root / "preview-builds" / hosted_run)
+            hosted = ["--name", "miy-codex-preview-" + hosted_run,
+                      "--label", "org.miy.codex.preview=" + hosted_run,
+                      "-e", "MIY_HOSTED_RUN_ID=" + hosted_run,
+                      "-e", "MIY_HOSTED_DEV_PORTAL=" + self.cfg.get("dev_origin", "https://dev.miy.works"),
+                      *mount(preview_cli, "/usr/local/bin/miy-preview-harness"),
+                      *mount(scratch, "/work/app/dist", writable=True)]
+        elif not planning and (base / "preview-control" / "control.sock").is_socket():
+            hosted = [*mount(base / "preview-control", "/run/miy-project"),
+                      "-e", "MIY_CODEX_PREVIEW_CONTROL=/run/miy-project/control.sock"]
         return (
             self.docker()
             + (
@@ -111,7 +136,9 @@ class Linux:
                 private(project or base / "project"), "/work/app", writable=not planning
             )
             + mount(private(base / "outputs"), "/mnt/data", writable=not planning)
+            + mount(self.tools / "miy", "/usr/local/bin/miy-platform")
             + home_mount
+            + hosted
             + mount(private(base / "selected-references"), "/mnt/references")
             + [
                 "-e",

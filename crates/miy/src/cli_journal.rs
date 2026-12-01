@@ -23,6 +23,8 @@ pub struct Entry {
     pub origin: String,
     pub user_id: String,
     pub app_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_instance_id: Option<Uuid>,
     pub input_hash: String,
     pub intent: PreflightInput,
     pub payload: Option<Value>,
@@ -102,6 +104,7 @@ pub fn create(session: &Session, intent: PreflightInput, retry: Option<Uuid>) ->
         origin: session.origin.clone(),
         user_id: user.into(),
         app_id: intent.target.app_id.clone(),
+        app_instance_id: None,
         input_hash: operation_hash(session, &intent, retry)?,
         intent,
         payload: None,
@@ -390,13 +393,18 @@ pub async fn operation_lock(hash: &str) -> Result<std::fs::File> {
 }
 
 pub fn recovery(entry: &Entry) -> crate::cli_error::Recovery {
+    let (flag, selector) = entry
+        .app_instance_id
+        .map_or(("--app", entry.app_id.clone()), |uuid| {
+            ("--app-instance", uuid.to_string())
+        });
     crate::cli_error::Recovery {
         executable: "miy".into(),
         args: vec![
             "--context".into(),
             entry.context.clone(),
-            "--app".into(),
-            entry.app_id.clone(),
+            flag.into(),
+            selector,
             "job".into(),
             "resume".into(),
             entry.request_id.to_string(),
@@ -464,6 +472,7 @@ mod tests {
             origin: session.origin.clone(),
             user_id: "alice".into(),
             app_id: "demo".into(),
+            app_instance_id: None,
             input_hash: intent_hash(&session, &intent).unwrap(),
             intent,
             payload_hash: Some(crate::contract::hash(serde_json::to_vec(&payload).unwrap())),
@@ -535,6 +544,8 @@ mod tests {
             user_id: "alice".into(),
             job_id: Uuid::new_v4(),
             app_id: "demo".into(),
+            app_key: None,
+            app_instance_id: None,
             version: "1.0.0".into(),
             bundle_version: crate::bundle::VERSION.into(),
             source_commit: "b".repeat(40),

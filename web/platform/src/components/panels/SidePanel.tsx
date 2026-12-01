@@ -44,7 +44,7 @@ export function SidePanel({
   const navigate = useNavigate();
   const [location, setLocation] = useState(() => locationOf(open.panel.path));
   const pendingPromotion = useRef<string>(undefined);
-  const basePath = environmentPath(environment, open.app.appId);
+  const basePath = environmentPath(environment, open.app);
   const guards = useMemo(() => {
     const created = createNavigationGuards();
     created.register(() => leaveMessage(input.current));

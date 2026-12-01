@@ -147,7 +147,7 @@ pub async fn create(
     let parent = p
         .cli_session_id
         .ok_or_else(|| ApiError::bad("cli_session_required"))?;
-    validate_request(&app, &input)?;
+    validate_request(&crate::app_identity::key(&state.pool, &app).await?, &input)?;
     let input_data = serde_json::to_value(&input)?;
     let input_hash = contract::hash(serde_json::to_vec(&input_data)?);
     let mut tx = policy::Write::begin(&state.pool).await?;
@@ -159,7 +159,7 @@ pub async fn create(
         .execute(&mut *tx)
         .await?;
     if let Some(row)=sqlx::query("SELECT * FROM app_dev_sessions WHERE actor=$1 AND parent_session_id=$2 AND idempotency_key=$3").bind(&p.id).bind(parent).bind(&input.idempotency_key).fetch_optional(&mut *tx).await? {
-        if row.get::<String,_>("input_hash")!=input_hash {return Err(ApiError::conflict("idempotency_conflict"));}
+        if row.get::<String,_>("app_id")!=app || row.get::<String,_>("input_hash")!=input_hash {return Err(ApiError::conflict("idempotency_conflict"));}
         tx.decide(&p, &app, "dev", AppAction::Manage(crate::delegations::Action::DevSession))
             .await?
             .commit()
@@ -173,6 +173,9 @@ pub async fn create(
             .await?;
     if !locked {
         return Err(ApiError::conflict("operation_in_progress"));
+    }
+    if let Some(code) = crate::database_lifecycle::blocker(&state.pool, &app, "dev").await? {
+        return Err(ApiError::conflict(code.as_str()));
     }
     // Mark stale leases before enforcing the unique active-session index. Physical
     // role revocation is worker-owned; tunnel checks close stale connections too.

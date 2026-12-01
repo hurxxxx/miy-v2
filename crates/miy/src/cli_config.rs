@@ -20,6 +20,9 @@ pub struct Options {
     pub context: Option<String>,
     #[arg(long, global = true)]
     pub app: Option<String>,
+    /// Select an immutable app instance, including apps shared by another owner.
+    #[arg(long, global = true)]
+    pub app_instance: Option<uuid::Uuid>,
     #[arg(long, global = true)]
     pub project: Option<PathBuf>,
     #[arg(long, global = true)]

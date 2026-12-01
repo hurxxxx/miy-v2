@@ -59,12 +59,15 @@ export interface AdminUserDirectoryPage {
 }
 
 export interface App {
+  appInstanceId?: string | null;
+  appKey?: string | null;
   /** The company's use switch applies even before the first installation. */
   disabled: boolean;
   /** Product catalog membership, including products without an installed release. */
   distribution: AppDistribution;
   id: string;
   name: string;
+  ownerSubject: string | null;
 }
 
 /** `GET /api/v1/apps/{app}`: the app and the installations this credential may use. */
@@ -319,6 +322,8 @@ export interface Installation {
   /** The company switch stops use of this app (0.7.0 servers: runtime management list only). */
   appDisabled: boolean;
   appId: string;
+  appInstanceId?: string | null;
+  appKey?: string | null;
   /** Runtime management read on this installation. */
   canManage: boolean;
   /** Use: open the app now (0.7.0 servers: runtime management list only). */
@@ -342,6 +347,7 @@ export interface Installation {
   manifestName: string;
   /** The platform display name. */
   name: string;
+  ownerSubject: string | null;
   /** Side-panel screens the release declares (`panels` in its manifest). */
   panels: InstallationPanel[];
   releaseId: string;

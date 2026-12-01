@@ -16,7 +16,7 @@ import { Badge, Button, EmptyState, Field, Loading, Panel } from "../ui";
 import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
 
 type Props = { csrf: string; report: (message: string) => void };
-type Registration = { id: string; appId: string; name: string; requestedBy: string; status: string };
+type Registration = { id: string; appId: string; appKey?: string; name: string; requestedBy: string; status: string };
 type AppPage = { apps: App[]; nextCursor: string | null };
 const tabs = ["access", "installations", "runtime"] as const;
 const catalogPath = "/admin/apps";
@@ -40,7 +40,7 @@ function AdminAppsCatalog({ csrf }: { csrf: string }) {
   );
   const normalized = search.trim().toLocaleLowerCase(i18n.language);
   const filtered = catalog.data?.apps.filter((app) =>
-    `${app.name} ${app.id}`.toLocaleLowerCase(i18n.language).includes(normalized),
+    `${app.name} ${app.appKey ?? app.id} ${app.ownerSubject ?? ""}`.toLocaleLowerCase(i18n.language).includes(normalized),
   );
   function showNewApp() {
     if (cursors.length) setCursors([]);
@@ -72,8 +72,8 @@ function AdminAppsCatalog({ csrf }: { csrf: string }) {
                 {filtered.map((app) => (
                   <tr key={app.id}>
                     <td>
-                      <Link to="/admin/apps/$appId" params={{ appId: app.id }} className="font-semibold">{app.name}</Link>
-                      <div><code>{app.id}</code></div>
+                      <Link to="/admin/apps/$appId" params={{ appId: app.appInstanceId ?? app.id }} className="font-semibold">{app.name}</Link>
+                      <div><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · <span>{app.ownerSubject}</span></>}</div>
                     </td>
                     <td>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</td>
                     <td><Badge tone={app.disabled ? "warning" : "neutral"}>{t(app.disabled ? "admin.companyDisabled" : "apps.allowed")}</Badge></td>
@@ -143,7 +143,7 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
         pending.map((entry) => (
           <div key={entry.id} className="registration-row">
             <div>
-              <p><strong>{entry.name}</strong> · <code>{entry.appId}</code></p>
+              <p><strong>{entry.name}</strong> · <code>{entry.appKey ?? entry.appId}</code></p>
               <p className="text-sm text-app-ink-muted">{t("apps.requestedBy")} <code>{entry.requestedBy}</code></p>
             </div>
             <div className="registration-actions">
@@ -169,10 +169,11 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
 
 function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf: string }) {
   const { t } = useTranslation(["console", "portal"]);
-  const detail = useAdminAppRead<AppDetail>(`/api/v1/apps/${encodeURIComponent(appId)}`, tab === "access" ? undefined : refreshInterval);
-  const app = detail.data?.app.id === appId ? detail.data.app : undefined;
+  const canonical = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(appId);
+  const detail = useAdminAppRead<AppDetail>(`/api/v1/${canonical ? "app-instances" : "apps"}/${encodeURIComponent(appId)}`, tab === "access" ? undefined : refreshInterval);
+  const app = detail.data && (canonical ? detail.data.app.appInstanceId : detail.data.app.id) === appId ? detail.data.app : undefined;
   const installations = detail.data?.installations.filter((installation) =>
-    installation.kind === "docker_app" && installation.appId === appId,
+    installation.kind === "docker_app" && installation.appId === app?.id,
   ) ?? [];
   const missing = isApiError(detail.error) && detail.error.status === 404;
   const failed = detail.error || (detail.data && !app);
@@ -191,7 +192,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
           <div className="page-header">
             <div>
               <h2>{app.name}</h2>
-              <p><code>{app.id}</code> · {t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</p>
+              <p><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</p>
             </div>
             {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
           </div>
@@ -208,7 +209,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
               </Link>
             ))}
           </nav>
-          {tab === "access" && <AppAccessAdmin appId={appId} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
+          {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
           {tab === "installations" && (
             <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
           )}
@@ -257,7 +258,7 @@ function InstallationView({
           ) : (
             <>
               {app.canOpen ? (
-                <NewTabLink href={surfaceUrl(environmentOrigin(surface, app.environment), environmentPath(app.environment, app.appId))}>
+                <NewTabLink href={surfaceUrl(environmentOrigin(surface, app.environment), environmentPath(app.environment, app))}>
                   {t("admin.openInPortal")}
                 </NewTabLink>
               ) : (

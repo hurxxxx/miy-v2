@@ -209,6 +209,19 @@
     },
     "App": {
       "properties": {
+        "appInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "appKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "disabled": {
           "default": false,
           "description": "The company's use switch applies even before the first installation.",
@@ -224,9 +237,17 @@
         },
         "name": {
           "type": "string"
+        },
+        "ownerSubject": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
+        "ownerSubject",
         "id",
         "name",
         "distribution",
@@ -1033,6 +1054,19 @@
         "appId": {
           "type": "string"
         },
+        "appInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "appKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "canManage": {
           "description": "Runtime management read on this installation.",
           "type": "boolean"
@@ -1100,6 +1134,13 @@
           "description": "The platform display name.",
           "type": "string"
         },
+        "ownerSubject": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "panels": {
           "default": [],
           "description": "Side-panel screens the release declares (`panels` in its manifest).",
@@ -1135,6 +1176,7 @@
         }
       },
       "required": [
+        "ownerSubject",
         "id",
         "appId",
         "name",

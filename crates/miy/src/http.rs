@@ -307,6 +307,14 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::read_api::apps).post(create_app),
         )
         .route("/apps/{app}", axum::routing::get(crate::read_api::app))
+        .route(
+            "/apps/{app}/development-context",
+            axum::routing::get(crate::app_identity::context),
+        )
+        .route(
+            "/app-keys/{key}/development-context",
+            axum::routing::get(crate::app_identity::by_key),
+        )
         .route("/apps/{app}/name", axum::routing::post(rename_app))
         .route(
             "/app-registrations",
@@ -349,6 +357,22 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::read_api::grants).put(grant),
         )
         .route("/audit", axum::routing::get(audit_list))
+        .route(
+            "/admin/databases",
+            axum::routing::get(crate::database_lifecycle::list),
+        )
+        .route(
+            "/admin/databases/preflight",
+            axum::routing::post(crate::database_lifecycle::preflight),
+        )
+        .route(
+            "/admin/databases/jobs",
+            axum::routing::post(crate::database_lifecycle::submit),
+        )
+        .route(
+            "/admin/databases/jobs/{id}",
+            axum::routing::get(crate::database_lifecycle::get_job),
+        )
         .route(
             "/admin/overview",
             axum::routing::get(crate::admin_overview::read),
@@ -435,7 +459,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
     let artifacts = Router::new()
         .route("/artifacts/{hash}/ui/{*path}", axum::routing::get(ui_asset))
         .route_layer(middleware::from_fn_with_state(state.clone(), session_guard));
-    Router::new()
+    let app = Router::new()
         .nest("/api/v1", api)
         .route(
             "/api/v1/dev-sessions/{id}/database",
@@ -493,7 +517,13 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .merge(artifacts)
         .layer(middleware::from_fn_with_state(purpose, browser_boundary))
         .layer(axum::Extension(purpose))
-        .with_state(state)
+        .with_state(state.clone());
+    let instances = axum::routing::any_service(app.clone()).layer(middleware::from_fn_with_state(
+        state,
+        crate::app_identity::route,
+    ));
+    app.route("/api/v1/app-instances/{uuid}", instances.clone())
+        .route("/api/v1/app-instances/{uuid}/{*rest}", instances)
 }
 
 /// Static file services mounted with `nest_service` (CLI downloads and installers)
@@ -787,7 +817,13 @@ async fn session_guard(S(state): S<State>, mut request: Request, next: Next) -> 
             let allowed = p.delegation_id.is_none() || delegated_route(route, request.method());
             let audited_read = audited_read_route(route);
             request.extensions_mut().insert(p);
-            let mut response = if allowed {
+            let mut response = if request
+                .extensions()
+                .get::<crate::app_identity::MissingInstance>()
+                .is_some()
+            {
+                ApiError::not_found().into_response()
+            } else if allowed {
                 next.run(request).await
             } else {
                 ApiError::forbidden().into_response()
@@ -856,6 +892,8 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
             | "/components/{name}/{version}"
             | "/apps"
             | "/apps/{app}"
+            | "/apps/{app}/development-context"
+            | "/app-keys/{key}/development-context"
             | "/installations"
             | "/grants"
             | "/installations/{id}/permissions"
@@ -932,6 +970,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "auth.delegations.v1",
         "app.calls.v1",
         "app.builds.v1",
+        "app.instances.v1",
         "app.release-source.v1",
         "apps.distribution.v1",
         "runtime.official-release.v1",
@@ -1058,9 +1097,9 @@ async fn registrations(
 async fn request_registration(
     S(s): S<State>,
     axum::Extension(p): P,
-    Json(v): Json<domain::NewApp>,
-) -> ApiResult<Json<Value>> {
-    Ok(Json(crate::registration::request(&s, &p, v).await?))
+    Json(v): Json<crate::registration::Registration>,
+) -> ApiResult<crate::registration::RegistrationResult> {
+    crate::registration::request(&s, &p, v).await
 }
 async fn decide_registration(
     S(s): S<State>,

@@ -87,7 +87,7 @@ pub async fn connect(
     {
         return Err(ApiError::conflict("release_changed_reload_required"));
     }
-    forward(&s, &p, &target, &inst, &permission, &path, &mut req).await
+    forward(&s, &p, &inst, &permission, &path, &mut req).await
 }
 // Preview uses the browser subject and the current dev installation approvals.
 pub async fn preview_connect(
@@ -116,7 +116,7 @@ pub async fn preview_connect(
         release_id: inst.get("release_id"),
         permission: permission.clone(),
     });
-    forward(&s, &p, &target, &inst, &permission, &path, &mut req).await
+    forward(&s, &p, &inst, &permission, &path, &mut req).await
 }
 pub async fn preview_context(
     S(s): S<State>,
@@ -169,20 +169,19 @@ pub async fn preview_directory(
 async fn forward(
     s: &State,
     p: &Principal,
-    target: &str,
     source: &sqlx::postgres::PgRow,
     permission: &str,
     path: &str,
     req: &mut Request,
 ) -> ApiResult<Response> {
-    let env: &str = source.get("environment");
-    policy::require(s, p, target, env, AppAction::Use).await?;
-    let row = sqlx::query("SELECT * FROM installations WHERE app_id=$1 AND environment=$2")
-        .bind(target)
-        .bind(env)
-        .fetch_optional(&s.pool)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+    let target = crate::permissions::connection_target(
+        &s.pool,
+        source.get("id"),
+        source.get("release_id"),
+        permission,
+    )
+    .await?;
+    let row = domain::installation(s, p, target).await?;
     if req.extensions().get::<PreviewCall>().is_none() {
         let context = crate::app_calls::forward(
             s,
@@ -246,10 +245,23 @@ pub(crate) async fn require_host(s: &State, p: &Principal, app: &str) -> ApiResu
     .await
 }
 
-pub async fn recheck_preview(s: &State, p: &Principal, call: &PreviewCall) -> ApiResult<()> {
+pub async fn recheck_preview(
+    s: &State,
+    p: &Principal,
+    call: &PreviewCall,
+    target: Uuid,
+) -> ApiResult<()> {
     crate::preview_auth::recheck(s, p, &call.app_id).await?;
     let inst = source(s, p, call.installation_id, &call.permission).await?;
-    if inst.get::<Uuid, _>("release_id") != call.release_id
+    if crate::permissions::connection_target(
+        &s.pool,
+        call.installation_id,
+        call.release_id,
+        &call.permission,
+    )
+    .await?
+        != target
+        || inst.get::<Uuid, _>("release_id") != call.release_id
         || inst.get::<String, _>("environment") != "dev"
         || inst.get::<String, _>("app_id") != call.app_id
     {

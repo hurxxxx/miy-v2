@@ -57,7 +57,9 @@ pub fn target(command: &Command) -> Option<Target> {
                 AppCommand::Remote(_)
                 | AppCommand::Source(_)
                 | AppCommand::Build { .. }
-                | AppCommand::Register
+                | AppCommand::Register { .. }
+                | AppCommand::Bind
+                | AppCommand::DevContext
                 | AppCommand::Rename { .. }
                 | AppCommand::Accept { .. }
                 | AppCommand::Dev { .. },

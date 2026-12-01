@@ -35,6 +35,16 @@ pub struct PreviewContext {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Installation {
+    #[serde(
+        default,
+        rename = "appInstanceId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub app_instance_id: Option<Uuid>,
+    #[serde(default, rename = "appKey", skip_serializing_if = "Option::is_none")]
+    pub app_key: Option<String>,
+    #[serde(default, rename = "ownerSubject")]
+    pub owner_subject: Option<String>,
     pub id: Uuid,
     pub app_id: String,
     /// The platform display name.
@@ -181,6 +191,16 @@ pub struct InstallationPage {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct App {
+    #[serde(
+        default,
+        rename = "appInstanceId",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub app_instance_id: Option<Uuid>,
+    #[serde(default, rename = "appKey", skip_serializing_if = "Option::is_none")]
+    pub app_key: Option<String>,
+    #[serde(default, rename = "ownerSubject")]
+    pub owner_subject: Option<String>,
     pub id: String,
     pub name: String,
     /// Product catalog membership, including products without an installed release.

@@ -271,6 +271,26 @@ pub async fn response(response: reqwest::Response) -> anyhow::Result<Value> {
         .and_then(safe_code)
     {
         failure.code = code.into();
+        if code == "app_reregistration_required"
+            && status == reqwest::StatusCode::CONFLICT
+            && let Some(previous) = body
+                .as_ref()
+                .and_then(|v| v["error"]["details"]["previousAppInstanceId"].as_str())
+                .and_then(|v| v.parse::<uuid::Uuid>().ok())
+                .filter(|id| !id.is_nil())
+        {
+            failure.details["previousAppInstanceId"] = json!(previous);
+            failure.message="To create a new app instance with this key, confirm the most recently retired instance UUID.".into();
+            failure = failure.with_recovery(
+                "miy",
+                &[
+                    "app",
+                    "register",
+                    "--previous-app-instance-id",
+                    &previous.to_string(),
+                ],
+            );
+        }
         if code == "official_app_id_reserved" && status == reqwest::StatusCode::CONFLICT {
             failure.message = "This app ID is reserved for an official MIY app. Choose a distinct organization app ID before registering.".into();
         }

@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.26.0",
+      "bundleVersion": "0.17.2",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-01",
+      "ko": {
+        "change": "계정별 앱 키와 고유 앱 UUID를 구분하고 CLI와 프로젝트 MCP에서 개발 권한, DB 및 빌드 상태를 조회합니다.",
+        "action": "포털의 전역 CLI를 갱신하고 기존 프로젝트에서 miy app upgrade를 실행하세요. 공유 앱은 miy --app-instance UUID app bind로 연결하세요."
+      },
+      "en": {
+        "change": "Select shared apps by instance UUID and inspect effective dev access, database and build state through the CLI or project MCP.",
+        "action": "Update the global CLI, then run miy app upgrade in existing projects. Bind a shared project with miy --app-instance UUID app bind."
+      }
+    },
+    {
       "cliVersion": "0.25.0",
       "bundleVersion": "0.17.1",
       "rustSdkVersion": "0.7.1",

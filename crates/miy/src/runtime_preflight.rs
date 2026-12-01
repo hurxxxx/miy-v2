@@ -94,6 +94,13 @@ pub async fn inspect(
                 CheckName::PendingOperation,
                 runtime_contract::FailureCode::ActiveDevelopmentSession,
             )
+        } else if !matches!(
+            input.action,
+            runtime_contract::Operation::Stop | runtime_contract::Operation::Remove
+        ) && let Some(code) =
+            crate::database_lifecycle::blocker(&state.pool, app, environment).await?
+        {
+            PreflightCheck::failed(CheckName::PendingOperation, code)
         } else if busy {
             PreflightCheck::failed(
                 CheckName::PendingOperation,

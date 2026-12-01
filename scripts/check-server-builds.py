@@ -8,6 +8,7 @@ import secrets
 import shutil
 import subprocess
 import time
+import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -41,9 +42,14 @@ def main():
             raise RuntimeError('Isolated PostgreSQL did not become ready')
         published = subprocess.check_output(['docker', 'port', container, '5432/tcp'], text=True).strip()
         port = int(published.rsplit(':', 1)[1])
+        catalog_database = uuid.uuid4()
         sql = (
             "CREATE ROLE miy_build_audit LOGIN PASSWORD '" + core_password + "' NOSUPERUSER NOCREATEDB NOCREATEROLE;\n"
             "CREATE DATABASE miy_build_audit OWNER miy_build_audit;\n"
+            f"CREATE ROLE miy_o_{catalog_database.hex} NOLOGIN;\n"
+            f"CREATE ROLE miy_m_{catalog_database.hex} NOLOGIN;\n"
+            f"CREATE ROLE miy_r_{catalog_database.hex} NOLOGIN;\n"
+            f"CREATE DATABASE miy_app_{catalog_database.hex} OWNER miy_o_{catalog_database.hex};\n"
             "REVOKE CONNECT, TEMPORARY ON DATABASE postgres FROM PUBLIC;\n"
             "REVOKE CONNECT, TEMPORARY ON DATABASE template1 FROM PUBLIC;\n"
             "REVOKE CONNECT, TEMPORARY ON DATABASE miy_build_audit FROM PUBLIC;\n"
@@ -60,6 +66,7 @@ def main():
             'DATABASE_URL': f'postgres://miy_build_audit:{core_password}@127.0.0.1:{port}/miy_build_audit',
             'MIY_ARTIFACTS': str(fixture / 'artifacts'),
             'MIY_SERVER_BUILD_AUDIT': str(fixture),
+            'MIY_CATALOG_TEST_DATABASE_ID': str(catalog_database),
             'MIY_CONFIG_DIR': str(fixture / 'cli-config'),
             'MIY_ENCRYPTION_KEY': secrets.token_hex(32),
             'MIY_WEB_SECRET': secrets.token_hex(24),

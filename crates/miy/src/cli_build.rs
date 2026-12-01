@@ -26,12 +26,30 @@ pub struct ServerBuildReceipt {
     pub user_id: String,
     pub job_id: Uuid,
     pub app_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app_instance_id: Option<Uuid>,
     pub version: String,
     pub bundle_version: String,
     pub source_commit: String,
     pub archive_hash: String,
     pub platform: String,
     pub image_id: String,
+}
+
+impl ServerBuildReceipt {
+    pub(crate) fn matches_target(&self, target: &crate::cli_app_instance::Binding) -> bool {
+        self.app_id == target.app_id
+            && self.app_key.is_some() == self.app_instance_id.is_some()
+            && self
+                .app_instance_id
+                .is_none_or(|id| id == target.app_instance_id)
+            && self
+                .app_key
+                .as_deref()
+                .is_none_or(|key| key == target.app_key)
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -43,6 +61,10 @@ struct Entry {
     origin: String,
     user_id: String,
     app_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    app_instance_id: Option<Uuid>,
     version: String,
     bundle_version: String,
     source_commit: String,
@@ -135,12 +157,17 @@ fn reference(path: &Path) -> Result<Option<Uuid>> {
         .transpose()
 }
 fn input_hash(entry: &Entry) -> Result<String> {
-    Ok(crate::contract::hash(serde_json::to_vec(&json!({
+    let mut input = json!({
         "context":entry.context,"origin":entry.origin,"userId":entry.user_id,
         "appId":entry.app_id,"version":entry.version,"bundleVersion":entry.bundle_version,
         "sourceCommit":entry.source_commit,"archiveHash":entry.archive_hash,
         "sizeBytes":entry.size_bytes,"platform":entry.platform,"projectRoot":entry.project_root,
-    }))?))
+    });
+    if let Some(uuid) = entry.app_instance_id {
+        input["appInstanceId"] = json!(uuid);
+        input["appKey"] = json!(entry.app_key);
+    }
+    Ok(crate::contract::hash(serde_json::to_vec(&input)?))
 }
 fn validate_entry(entry: &Entry, session: &Session) -> Result<()> {
     let (context, user) = crate::cli_journal::actor(session)?;
@@ -156,6 +183,12 @@ fn validate_entry(entry: &Entry, session: &Session) -> Result<()> {
         || entry.request_id.is_nil()
         || entry.job_id.is_some_and(|id| id.is_nil())
         || !crate::contract::valid_id(&entry.app_id)
+        || entry.app_key.is_some() != entry.app_instance_id.is_some()
+        || entry
+            .app_key
+            .as_deref()
+            .is_some_and(|key| !crate::contract::valid_id(key))
+        || entry.app_instance_id.is_some_and(|id| id.is_nil())
         || !hex(&entry.source_commit, 40)
         || !hex(&entry.archive_hash, 64)
         || !(1..=MAX_SOURCE).contains(&entry.size_bytes)
@@ -177,7 +210,10 @@ fn validate_entry(entry: &Entry, session: &Session) -> Result<()> {
     if cli_config::options()
         .app
         .as_deref()
-        .is_some_and(|app| app != entry.app_id)
+        .is_some_and(|app| app != entry.app_id && Some(app) != entry.app_key.as_deref())
+        || cli_config::options()
+            .app_instance
+            .is_some_and(|id| entry.app_instance_id.is_some_and(|bound| bound != id))
     {
         return Err(CliError::new(
             Category::Conflict,
@@ -211,23 +247,26 @@ fn load(session: &Session, id: Uuid) -> Result<Option<Entry>> {
         .transpose()
 }
 fn recovery(entry: &Entry, category: Category, code: &str, message: &str) -> anyhow::Error {
+    let (flag, selector) = entry
+        .app_instance_id
+        .map_or(("--app", entry.app_id.clone()), |uuid| {
+            ("--app-instance", uuid.to_string())
+        });
     CliError::new(category,code,message)
         .with_details(json!({"requestId":entry.request_id,"jobId":entry.job_id,"remoteWorkCancelled":false,"byteRangeResume":false}))
-        .with_recovery("miy",&["--context",&entry.context,"--app",&entry.app_id,"job","resume",&entry.request_id.to_string(),"--environment","dev"]).into()
+        .with_recovery("miy",&["--context",&entry.context,flag,&selector,"job","resume",&entry.request_id.to_string(),"--environment","dev"]).into()
 }
 fn rejected(entry: &Entry, category: Category, code: &str, message: &str) -> anyhow::Error {
+    let (flag, selector) = entry
+        .app_instance_id
+        .map_or(("--app", entry.app_id.clone()), |uuid| {
+            ("--app-instance", uuid.to_string())
+        });
     CliError::new(category, code, message)
         .with_details(json!({"requestId":entry.request_id,"jobId":null}))
         .with_recovery(
             "miy",
-            &[
-                "--context",
-                &entry.context,
-                "--app",
-                &entry.app_id,
-                "app",
-                "build",
-            ],
+            &["--context", &entry.context, flag, &selector, "app", "build"],
         )
         .into()
 }
@@ -272,10 +311,6 @@ fn validate_job(session: &Session, job: &Value, id: Option<Uuid>) -> Result<()> 
             job["status"].as_str(),
             Some("receiving" | "queued" | "running" | "succeeded" | "failed")
         )
-        || cli_config::options()
-            .app
-            .as_deref()
-            .is_some_and(|app| job["appId"] != app)
     {
         return Err(CliError::new(
             Category::Network,
@@ -459,6 +494,8 @@ fn receipt(entry: &Entry, job: &Value) -> Result<ServerBuildReceipt> {
         user_id: entry.user_id.clone(),
         job_id: job_id(job)?,
         app_id: entry.app_id.clone(),
+        app_key: entry.app_key.clone(),
+        app_instance_id: entry.app_instance_id,
         version: entry.version.clone(),
         bundle_version: entry.bundle_version.clone(),
         source_commit: entry.source_commit.clone(),
@@ -487,9 +524,18 @@ fn materialize(entry: &Entry, job: &Value) -> Result<Value> {
     let manifest = std::fs::read(entry.project_root.join("manifest.json"))
         .ok()
         .and_then(|v| serde_json::from_slice::<crate::contract::Manifest>(&v).ok());
-    if !head.status.success()
+    let binding = crate::cli_app_instance::local(&entry.project_root)?;
+    if binding.as_ref().is_some_and(|b| {
+        b.app_id != entry.app_id
+            || b.origin != entry.origin
+            || entry
+                .app_instance_id
+                .is_some_and(|uuid| b.app_instance_id != uuid)
+    }) || !head.status.success()
         || String::from_utf8_lossy(&head.stdout).trim() != entry.source_commit
-        || !manifest.is_some_and(|m| m.id == entry.app_id && m.version == entry.version)
+        || !manifest.is_some_and(|m| {
+            m.id == entry.app_key.as_deref().unwrap_or(&entry.app_id) && m.version == entry.version
+        })
     {
         result["metadataWritten"] = json!(false);
         result["metadataReason"] = json!("project_revision_changed");
@@ -498,9 +544,9 @@ fn materialize(entry: &Entry, job: &Value) -> Result<Value> {
     let dist = entry.project_root.join("dist");
     crate::platform::reject_reparse(&dist)?;
     std::fs::create_dir_all(&dist)?;
-    let build = json!({"bundleVersion":entry.bundle_version,"sourceCommit":entry.source_commit,"appId":entry.app_id,"version":entry.version});
+    let build = json!({"bundleVersion":entry.bundle_version,"sourceCommit":entry.source_commit,"appId":entry.app_key.as_deref().unwrap_or(&entry.app_id),"appInstanceId":entry.app_instance_id,"version":entry.version});
     let image = json!({"bundleVersion":entry.bundle_version,"sourceCommit":entry.source_commit,"appId":entry.app_id,"version":entry.version,
-        "platform":entry.platform,"imageId":receipt.image_id,"serverBuild":receipt});
+        "appKey":entry.app_key,"appInstanceId":entry.app_instance_id,"platform":entry.platform,"imageId":receipt.image_id,"serverBuild":receipt});
     crate::platform::write_private(
         &dist.join("build.json"),
         &serde_json::to_vec_pretty(&build)?,
@@ -511,6 +557,60 @@ fn materialize(entry: &Entry, job: &Value) -> Result<Value> {
     )?;
     result["metadataWritten"] = json!(true);
     Ok(result)
+}
+
+/// The receipt is local evidence. The deploy path independently verifies the issuing server job.
+pub(crate) async fn local_build_status(
+    session: &Session,
+    target: &crate::cli_app_instance::Binding,
+    can_inspect_job: bool,
+) -> Value {
+    let path = Path::new("dist/image.json");
+    if crate::cli_guidance::safe_target(Path::new("."), "dist/image.json").is_err()
+        || std::fs::metadata(path).is_ok_and(|m| m.len() > 128 * 1024)
+    {
+        return json!({"status":"invalid"});
+    }
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return json!({"status":"missing"}),
+        Err(_) => return json!({"status":"invalid"}),
+    };
+    let image: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
+    let Some(receipt) = image
+        .get("serverBuild")
+        .and_then(|v| serde_json::from_value::<ServerBuildReceipt>(v.clone()).ok())
+    else {
+        return json!({"status":"invalid"});
+    };
+    let head = app_cli::output("git", &["rev-parse", "HEAD"]).ok();
+    let clean = app_cli::output("git", &["status", "--porcelain"]).is_ok_and(|v| v.is_empty());
+    let matches = validate_receipt_identity(
+        &receipt,
+        session,
+        &target.app_id,
+        image["imageId"].as_str().unwrap_or_default(),
+    )
+    .is_ok()
+        && receipt.matches_target(target)
+        && clean
+        && head.as_deref() == Some(receipt.source_commit.as_str());
+    if !matches {
+        return json!({"status":"stale"});
+    }
+    let verification = if can_inspect_job {
+        match verify_receipt(session, &receipt).await {
+            Ok(()) => "verified",
+            Err(error) => match crate::cli_error::classify(&error).category {
+                Category::Forbidden | Category::NotFound => "unavailable",
+                Category::Conflict => "mismatch",
+                _ => "unknown",
+            },
+        }
+    } else {
+        "requiresBuildAccess"
+    };
+    json!({"status":"matchesCheckout","serverVerification":verification,"jobId":receipt.job_id,"sourceCommit":receipt.source_commit})
 }
 
 pub fn validate_receipt_identity(
@@ -525,6 +625,8 @@ pub fn validate_receipt_identity(
         || receipt.user_id != user
         || receipt.app_id != app
         || receipt.image_id != image
+        || receipt.app_key.is_some() != receipt.app_instance_id.is_some()
+        || receipt.app_instance_id.is_some_and(|id| id.is_nil())
         || receipt.job_id.is_nil()
         || !hex(&receipt.source_commit, 40)
         || !hex(&receipt.archive_hash, 64)
@@ -591,6 +693,41 @@ pub(crate) fn source_in_local_history(commit: &str) -> Option<bool> {
     )
 }
 
+fn entry_for_source(
+    session: &Session,
+    request_id: Uuid,
+    required: &str,
+    root: PathBuf,
+    target: crate::cli_app_instance::Binding,
+    packed: crate::source_archive::Packed,
+) -> Result<Entry> {
+    let (context, user) = crate::cli_journal::actor(session)?;
+    let mut entry = Entry {
+        schema_version: 1,
+        request_id,
+        context: context.into(),
+        origin: session.origin.clone(),
+        user_id: user.into(),
+        app_id: target.app_id,
+        app_key: Some(packed.manifest.id),
+        app_instance_id: Some(target.app_instance_id),
+        version: packed.manifest.version,
+        bundle_version: packed.bundle_version,
+        source_commit: packed.source_commit,
+        archive_hash: packed.archive_hash,
+        size_bytes: packed.size_bytes,
+        platform: required.into(),
+        project_root: root,
+        input_hash: String::new(),
+        submission_status: "prepared".into(),
+        job_id: None,
+        sequence: 0,
+    };
+    entry.input_hash = input_hash(&entry)?;
+    validate_entry(&entry, session)?;
+    Ok(entry)
+}
+
 pub async fn execute(no_wait: bool, timeout: u64) -> Result<Outcome> {
     let session = app_cli::session()?;
     let capabilities = crate::cli_remote::require_features(&session, &["app.builds.v1"]).await?;
@@ -611,12 +748,9 @@ pub async fn execute(no_wait: bool, timeout: u64) -> Result<Outcome> {
     // Until the journal and its input index are durable, no request can use
     // this new archive for recovery. Drop it on every early exit.
     let mut archive = tempfile::TempPath::try_from_path(archive)?;
-    if let Ok(detail) = app_cli::api(
-        &session,
-        &format!("/api/v1/apps/{}", packed.manifest.id),
-        None,
-    )
-    .await
+    let target = crate::cli_app_instance::project(&session, &packed.manifest.id).await?;
+    if let Ok(detail) =
+        app_cli::api(&session, &format!("/api/v1/apps/{}", target.app_id), None).await
         && let Some(items) = detail["installations"].as_array()
     {
         for item in items {
@@ -650,28 +784,7 @@ pub async fn execute(no_wait: bool, timeout: u64) -> Result<Outcome> {
             }
         );
     }
-    let (context, user) = crate::cli_journal::actor(&session)?;
-    let mut entry = Entry {
-        schema_version: 1,
-        request_id,
-        context: context.into(),
-        origin: session.origin.clone(),
-        user_id: user.into(),
-        app_id: packed.manifest.id,
-        version: packed.manifest.version,
-        bundle_version: crate::bundle::VERSION.into(),
-        source_commit: packed.source_commit,
-        archive_hash: packed.archive_hash,
-        size_bytes: packed.size_bytes,
-        platform: required.into(),
-        project_root: root,
-        input_hash: String::new(),
-        submission_status: "prepared".into(),
-        job_id: None,
-        sequence: 0,
-    };
-    entry.input_hash = input_hash(&entry)?;
-    validate_entry(&entry, &session)?;
+    let mut entry = entry_for_source(&session, request_id, required, root, target, packed)?;
     let lock = crate::cli_journal::operation_lock(&entry.input_hash).await?;
     let head = directory()?.join(format!("head-{}.json", entry.input_hash));
     if let Some(id) = reference(&head)? {
@@ -834,8 +947,61 @@ pub async fn try_get(session: &Session, id: Uuid) -> Result<Option<Value>> {
     } else {
         validate_job(session, &job, Some(id))?;
     }
+    crate::cli_app_instance::require_history_target(
+        session,
+        job["appId"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("invalid_build_target"))?,
+    )
+    .await?;
     Ok(Some(job))
 }
+/// Recover a successful server job after a workstation or room lost its local journal.
+/// Only a byte-identical, authorized checkout may acquire deployable local metadata.
+async fn restore_receipt(session: &Session, mut job: Value) -> Result<Value> {
+    job["metadataWritten"] = json!(false);
+    if !Path::new("manifest.json").is_file() {
+        job["metadataReason"] = json!("project_unavailable");
+        return Ok(job);
+    }
+    let head = app_cli::output("git", &["rev-parse", "HEAD"]).ok();
+    if head.as_deref() != job["sourceCommit"].as_str()
+        || !app_cli::output("git", &["status", "--porcelain"]).is_ok_and(|v| v.is_empty())
+    {
+        job["metadataReason"] = json!("project_revision_changed");
+        return Ok(job);
+    }
+    let root = std::env::current_dir()?.canonicalize()?;
+    let target = crate::cli_app_instance::project(session, &app_cli::manifest()?.id).await?;
+    if job["appId"] != target.app_id {
+        job["metadataReason"] = json!("app_instance_mismatch");
+        return Ok(job);
+    }
+    let temp = tempfile::tempdir_in(cli_config::ensure_root()?)?;
+    let mut packed = pack_source(&root, &temp.path().join("source.tar"))?;
+    if job["archiveHash"] != packed.archive_hash && root.join("README.md").is_file() {
+        packed =
+            crate::source_archive::pack_committed(&root, &temp.path().join("legacy.tar"), false)?;
+    }
+    let id = job_id(&job)?;
+    let request_id = serde_json::from_value(job["requestId"].clone())?;
+    let mut entry = entry_for_source(
+        session,
+        request_id,
+        job["platform"].as_str().context("invalid_build_platform")?,
+        root,
+        target,
+        packed,
+    )?;
+    entry.job_id = Some(id);
+    entry.submission_status = "accepted".into();
+    validate_bound(session, &entry, &job, true)?;
+    let _lock = crate::cli_journal::operation_lock(&entry.input_hash).await?;
+    // A canonical job may have several request aliases. The server job proves the
+    // image receipt, but its canonical request ID cannot recreate a lost client journal.
+    materialize(&entry, &job)
+}
+
 pub async fn try_resume(
     session: &Session,
     id: Uuid,
@@ -851,6 +1017,7 @@ pub async fn try_resume(
             )
             .into());
         }
+        crate::cli_app_instance::require_history_target(session, &entry.app_id).await?;
         crate::cli_remote::require_features(session, &["app.builds.v1"]).await?;
         let lock = crate::cli_journal::operation_lock(&entry.input_hash).await?;
         let mut entry = load(session, entry.request_id)?.ok_or_else(|| {
@@ -876,13 +1043,17 @@ pub async fn try_resume(
             )
             .into());
         }
-        return if no_wait {
-            finish_or_pending(session, None, job).map(Some)
+        let observed = if no_wait {
+            finish_or_pending(session, None, job)?
         } else {
-            observe(session, None, job, 1800, OutputMode::Json, None)
-                .await
-                .map(Some)
+            observe(session, None, job, 1800, OutputMode::Json, None).await?
         };
+        return Ok(Some(match observed {
+            Outcome::Data(job) if job["status"] == "succeeded" => {
+                Outcome::Data(restore_receipt(session, job).await?)
+            }
+            value => value,
+        }));
     }
     Ok(None)
 }
@@ -1105,6 +1276,27 @@ mod tests {
             ca_file: None,
         }
     }
+    #[test]
+    fn a_new_instance_with_the_same_key_cannot_reuse_a_build_receipt() {
+        let a = Uuid::new_v4();
+        let b = Uuid::new_v4();
+        let mut old = receipt();
+        let target = crate::cli_app_instance::Binding {
+            origin: old.origin.clone(),
+            app_id: format!("i-{}", b.simple()),
+            app_key: old.app_id.clone(),
+            app_instance_id: b,
+        };
+        assert!(!old.matches_target(&target));
+        old.app_id = format!("i-{}", a.simple());
+        old.app_key = Some(target.app_key.clone());
+        old.app_instance_id = Some(a);
+        assert!(!old.matches_target(&target));
+        old.app_id = target.app_id.clone();
+        assert!(!old.matches_target(&target));
+        old.app_instance_id = Some(b);
+        assert!(old.matches_target(&target));
+    }
     fn receipt() -> ServerBuildReceipt {
         ServerBuildReceipt {
             context: "fixture".into(),
@@ -1112,6 +1304,8 @@ mod tests {
             user_id: "developer".into(),
             job_id: Uuid::new_v4(),
             app_id: "demo".into(),
+            app_key: None,
+            app_instance_id: None,
             version: "1.0.0".into(),
             bundle_version: crate::bundle::VERSION.into(),
             source_commit: "a".repeat(40),

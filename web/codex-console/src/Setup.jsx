@@ -234,7 +234,8 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
         onSubmit={(e) => {
           e.preventDefault();
           if (!ready) return;
-          run("create", () => onCreate(restoring ? { app: picked.id, name: name.trim(), release } : { app, name: name.trim() }));
+          run("create", () => onCreate(restoring ? { app: picked.appKey || picked.id,
+            appInstanceId: picked.appInstanceId, name: name.trim(), release } : { app, name: name.trim() }));
         }}
       >
         <div className="segmented" role="radiogroup" aria-label="소스">
@@ -404,8 +405,8 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
           action={
             !sourceReady &&
             !progress && (
-              <button type="button" className="btn" onClick={onRetrySetup}>
-                <RotateCcw size={13} /> 다시 시도
+              <button type="button" className="btn" onClick={() => onRetrySetup(info.registrationPrevious)}>
+                <RotateCcw size={13} /> {info.registrationPrevious ? "이 앱 키로 다시 등록" : "다시 시도"}
               </button>
             )
           }

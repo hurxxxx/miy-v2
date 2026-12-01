@@ -397,7 +397,10 @@ impl Harness<'_> {
             .bind(&admin)
             .execute(&self.state.pool)
             .await?;
-        sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by) VALUES($1,$2,1,$3,$4) ON CONFLICT (installation_id,release_id) DO UPDATE SET revision=installation_permissions.revision+1,permissions=EXCLUDED.permissions")
+        sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets)
+            VALUES($1,$2,1,$3,$4,(SELECT coalesce(jsonb_object_agg(p,a.app_instance_id),'{}')
+                FROM jsonb_array_elements_text($3) p JOIN apps a ON a.id=split_part(p,':',2) WHERE p LIKE 'app:%'))
+            ON CONFLICT (installation_id,release_id) DO UPDATE SET revision=installation_permissions.revision+1,permissions=EXCLUDED.permissions,connection_targets=EXCLUDED.connection_targets")
             .bind(app.installation).bind(app.release).bind(json!(permissions)).bind(&admin)
             .execute(&self.state.pool).await?;
         Ok(())

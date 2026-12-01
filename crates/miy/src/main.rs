@@ -22,6 +22,8 @@ mod app_frames;
 mod app_frames_regression;
 mod app_harness;
 mod app_health;
+#[cfg(feature = "server")]
+mod app_identity;
 mod app_response;
 #[cfg(feature = "server")]
 mod audit;
@@ -40,11 +42,13 @@ mod browser_boundary_regression;
 #[cfg(feature = "server")]
 mod browser_sessions;
 mod bundle;
+mod cli_app_instance;
 #[cfg(feature = "server")]
 mod cli_auth;
 mod cli_build;
 mod cli_client;
 mod cli_config;
+mod cli_databases;
 mod cli_discovery;
 mod cli_doctor;
 mod cli_error;
@@ -70,6 +74,8 @@ mod component_registry;
 mod connections;
 mod contract;
 mod credential_store;
+#[cfg(feature = "server")]
+mod database_lifecycle;
 #[cfg(feature = "server")]
 mod db_outcome;
 mod db_tunnel;
@@ -239,6 +245,11 @@ enum Command {
     Job {
         #[command(subcommand)]
         command: cli_remote::JobCommand,
+    },
+    /// Inventory, archive, restore and explicitly remove MIY database resources.
+    Databases {
+        #[command(subcommand)]
+        command: cli_databases::DatabaseCommand,
     },
     Registration {
         #[command(subcommand)]
@@ -420,6 +431,9 @@ async fn main() -> Result<()> {
             .await
             .map(cli_output::Outcome::Data),
         Command::Job { command } => Box::pin(cli_remote::execute_job(command, mode)).await,
+        Command::Databases { command } => Box::pin(cli_databases::execute(command))
+            .await
+            .map(cli_output::Outcome::Data),
         Command::Registration { command } => {
             Box::pin(cli_remote::execute_registration(command)).await
         }

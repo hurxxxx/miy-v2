@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+miy.works 개발 작업본에서 앱 키를 소유자별로 등록하고, 공개 링크와 개발 도구는 등록별 UUID를 사용한다. 기존 앱 링크는 이관 당시 앱을 가리킨다. 개발 컨텍스트는 현재 작업 대상과 권한, 개발 DB, 프리뷰 사용 상태를 제공한다. DB 보관 및 앱 폐기는 UUID로 대상을 지정한다. 이 변경의 운영 반영과 기존 보관본 가져오기는 대기 중이다. [격리 검증과 운영 상태](releases/miy-works-app-instances-2026-12-01-validation.md)
+
 Codex 콘솔에서 모바일과 데스크톱 모두 대화 상단에 현재 작업과 최근 진행 내용이 표시된다. 계획 패널에서 버전을 선택하면 구현 중·입력 대기·완료·중단 상태를 확인할 수 있다. [배포 및 화면 검증](releases/miy-works-codex-plan-progress-2026-12-01.json)
 
 miy.works에 허용 사용자용 [웹 Codex 개발 콘솔](CODEX-CONSOLE.md)을 반영했다. 서버 구독 하나로 데모 브라우저 세 개에서 동시에 작업할 수 있고, MIY 개발 권한과 작업 기록은 각 사용자에게 귀속된다. [데모 검증·운영 반영 기록](releases/miy-works-codex-demo-2026-11-30.json) 이제 각 대화에서 생성 파일을 내려받고 HTML·문서 미리보기, 소스 편집, 위치 주석을 사용할 수 있다. [산출물 전달·운영 검증](releases/miy-works-codex-artifacts-2026-11-30.json)

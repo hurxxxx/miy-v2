@@ -3,8 +3,10 @@ import type { BrowserSurface, LoginOptions } from "../data/session";
 
 export type Environment = "dev" | "prod";
 
-export function environmentPath(environment: string, app?: string) {
-  return `/environments/${environment}` + (app ? `/apps/${app}` : "");
+export function environmentPath(environment: string, app?: string | { appId: string; appInstanceId?: string | null }) {
+  if (app && typeof app !== "string" && app.appInstanceId) return "/a/" + encodeURIComponent(app.appInstanceId);
+  const legacy = typeof app === "string" ? app : app?.appId;
+  return `/environments/${environment}` + (legacy ? `/apps/${encodeURIComponent(legacy)}` : "");
 }
 
 export function appLink(base: string, relative: string | null | undefined) {
@@ -93,13 +95,15 @@ export function isAccountLinkPath(path: string) {
 }
 
 export function isAppPath(path: string) {
-  return /^\/(?:environments\/[^/]+\/)?apps(?:\/|$)/.test(path);
+  return /^\/(?:a|(?:environments\/[^/]+\/)?apps)(?:\/|$)/.test(path);
 }
 
 /** Setting pathname cannot turn app input into an authority, query or fragment. */
-export function surfaceUrl(origin: string, path = "/") {
+export function surfaceUrl(origin: string, path = "/", search = "", hash = "") {
   const url = new URL(origin);
   url.pathname = path;
+  url.search = search;
+  url.hash = hash;
   return url.href;
 }
 

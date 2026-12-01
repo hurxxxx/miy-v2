@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "miy"
-version = "0.25.0"
+version = "0.26.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1362,6 +1362,8 @@ dependencies = [
  "base64 0.22.1",
  "hex",
  "http-body-util",
+ "hyper",
+ "hyper-util",
  "reqwest",
  "serde",
  "serde_json",

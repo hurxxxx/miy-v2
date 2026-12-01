@@ -40,6 +40,26 @@ async function mock(page: Page | BrowserContext, handlers: { me: () => Reply; in
   });
 }
 
+test("a legacy bookmark stays on its original UUID when another owner uses the same app key", async ({ page }) => {
+  await mockSurface(page, "dev_portal");
+  const original = { ...app, appId: "inventory", appKey: "inventory", ownerSubject: "alice",
+    appInstanceId: "d85a5b71-27ba-4807-834c-b8db3e9a7437", runtimeStatus: "stopped" };
+  const peer = { ...original, id: "40000000-0000-4000-8000-000000000002", ownerSubject: "bob",
+    appId: "i-eecbb44cedf34e0299dce2847d6800b2", appInstanceId: "eecbb44c-edf3-4e02-99dc-e2847d6800b2" };
+  let installations = [peer, original];
+  await mock(page, { me: () => ({ status: 200, json: user }), installations: () => ({ status: 200, json: installations }) });
+  const legacy = "/environments/dev/apps/inventory/items?view=grid#today";
+  await page.goto(legacy);
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash)
+    .toBe(`/a/${original.appInstanceId}/items?view=grid#today`);
+  installations = [peer];
+  await page.goto(legacy);
+  await expect(page.getByText("앱에 접근할 수 없습니다")).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/environments/dev/apps/inventory/items");
+  await page.goto(`/a/${peer.appInstanceId}`);
+  await expect(page.getByText("앱이 실행 중이 아닙니다")).toBeVisible();
+});
+
 test("a failed session read is shown as a connection error, not as signed out", async ({ page }) => {
   let me: Reply = { status: 503, json: { error: { code: "unavailable" } } };
   await mock(page, { me: () => me, installations: () => ({ status: 200, json: [app] }) });

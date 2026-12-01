@@ -130,7 +130,7 @@ export function ManagedApps() {
                     <Badge>{app.runtimeStatus === "recovery_required" ? t("managedApps.recoveryRequired") : app.runtimeStatus}</Badge>
                     <Badge>DB {app.dbStatus}</Badge>
                     <Badge>{app.runtimeStatus === "recovery_required" ? `${t("managedApps.lastGood")} ` : ""}v{app.version || "—"}</Badge>
-                    <code>{app.appId}</code>
+                    <code>{app.appKey ?? app.appId}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
                   </div>
                   <RuntimeHealth app={app} />
                   {app.canOpen ? (
@@ -138,7 +138,7 @@ export function ManagedApps() {
                       className="app-card-open"
                       href={surfaceUrl(
                         environment === "invalid" ? surface.portalOrigin : environmentOrigin(surface, environment),
-                        environmentPath(environment, app.appId),
+                        environmentPath(environment, app),
                       )}
                     >
                       {t("managedApps.openInPortal")}
@@ -177,7 +177,7 @@ export function ManagedApps() {
           <ul>
             {catalog.apps.map((app) => (
               <li key={app.id}>
-                {app.name} · <code>{app.id}</code> · {t(distributionLabelKeys[app.distribution ?? "organization"])}
+                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"])}
               </li>
             ))}
           </ul>

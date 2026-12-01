@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, request } from "@miy/sdk";
 
-type Reply = { port: number; state: string; code: string };
+type Reply = { port: number; state: string; code: string; callbackUrl?: string };
 
 export function PreviewLogin({ id, csrf }: { id: string; csrf: string }) {
   const { t } = useTranslation("portal");
@@ -12,9 +12,15 @@ export function PreviewLogin({ id, csrf }: { id: string; csrf: string }) {
     if (started.current) return;
     started.current = true;
     request<Reply>(`/api/v1/preview/browser/${id}/authorize`, csrf, { method: "POST" })
-      .then(({ port, state, code }) => {
+      .then(({ port, state, code, callbackUrl }) => {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("invalid_port");
-        const callback = new URL(`http://127.0.0.1:${port}/__miy/login/callback`);
+        const callback = new URL(callbackUrl ?? `http://127.0.0.1:${port}/__miy/login/callback`);
+        if (callbackUrl && (callback.protocol !== "https:" || callback.port || callback.username || callback.password || callback.search || callback.hash ||
+          callback.pathname !== "/__miy/login/callback" || !window.location.hostname.startsWith("dev.") ||
+          !/^preview-[0-9a-f]{32}$/.test(callback.hostname.split(".")[0]) ||
+          callback.hostname.slice(callback.hostname.indexOf(".") + 1) !== window.location.hostname.slice(4))) {
+          throw new Error("invalid_callback");
+        }
         callback.search = new URLSearchParams({ state, code }).toString();
         window.location.replace(callback.href);
       })

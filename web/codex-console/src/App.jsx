@@ -11,6 +11,7 @@ import {
   Loader2,
   Menu as MenuIcon,
   MoreHorizontal,
+  Monitor,
   Plug,
   Rocket,
   RotateCcw,
@@ -28,7 +29,7 @@ import { api, authErrors, sleep } from "./api.js";
 import { WorkspaceRoom } from "./FileCard.jsx";
 import { Thread, buildBlocks } from "./Thread.jsx";
 import { Composer, Menu } from "./Composer.jsx";
-import { ChangesPanel, PublishPanel } from "./Panels.jsx";
+import { ChangesPanel, PublishPanel, PreviewPanel } from "./Panels.jsx";
 import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
 import { DiffList } from "./Diff.jsx";
@@ -849,6 +850,7 @@ export function App() {
               align="right"
               value={null}
               items={[
+                { id: "preview", label: "개발 프리뷰", icon: Monitor, disabled: !prepared },
                 { id: "newChat", label: "새 대화", icon: MessageSquarePlus, disabled: busyRun || !prepared || !!progress },
                 {
                   id: "prepare",
@@ -862,6 +864,7 @@ export function App() {
                   : []),
               ]}
               onChange={(id) => {
+                if (id === "preview") setPanel("preview");
                 if (id === "newChat") newChat();
                 if (id === "prepare") act("prepare", () => run("prepare"));
                 if (id === "retry") act("retry", () => run("retrySetup"));
@@ -916,7 +919,7 @@ export function App() {
                     prepared={prepared}
                     onConnectMiy={connectMiy}
                     onConnectCodex={connectCodex}
-                    onRetrySetup={() => act("retry", () => run("retrySetup"))}
+                    onRetrySetup={(previous) => act("retry", () => run("retrySetup", previous ? { previousAppInstanceId: previous } : {}))}
                     onPrepare={() => act("prepare", () => run("prepare"))}
                   />
                 )}
@@ -1070,6 +1073,7 @@ export function App() {
         />
       )}
       {panel === "changes" && room && <ChangesPanel key={roomId} run={run} onClose={() => setPanel(null)} onError={fail} />}
+      {panel === "preview" && room && <PreviewPanel key={roomId} run={run} preview={info.preview} onClose={() => setPanel(null)} onError={fail} />}
       {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}
       {dialog?.type === "new" && (
         <NewWorkspaceDialog

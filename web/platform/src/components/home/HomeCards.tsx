@@ -19,7 +19,7 @@ export function HomeCards({ apps }: { apps: Installation[] }) {
   const installations = new Map(apps.map((app) => [app.id, app]));
   const cards = state.cards.flatMap((card) => {
     const app = installations.get(card.installationId);
-    return app ? [{ card, base: environmentPath(app.environment, app.appId) }] : [];
+    return app ? [{ card, base: environmentPath(app.environment, app) }] : [];
   });
   if (state.status !== "error" && cards.length === 0) return null;
   return (

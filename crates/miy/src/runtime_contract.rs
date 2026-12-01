@@ -90,6 +90,7 @@ string_enum!(FailureCode {
     ImagePlatformMismatch => "image_platform_mismatch",
     DatabaseUnavailable => "database_unavailable",
     DatabaseNotReady => "database_not_ready",
+    DatabaseArchived => "database_archived",
     InstallationRecoveryRequired => "installation_recovery_required",
     DatabasePrepareFailed => "database_prepare_failed",
     ContainerOwnershipMismatch => "container_ownership_mismatch",

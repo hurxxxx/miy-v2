@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import signal
+import shutil
 import socket
 import subprocess
 import tarfile
@@ -28,8 +29,13 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('cli_output_contract', Path(__file__).with_name('check-cli-output.py'))
 output_contract = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(output_contract)
-APP = 'remote-build-fixture'
 USER = 'fixture-developer'
+APP_KEY = 'remote-build-fixture'
+INSTANCE = uuid.uuid4()
+APP = f'i-{INSTANCE.hex}'
+TARGET = {'appId': APP, 'appKey': APP_KEY, 'appInstanceId': str(INSTANCE), 'ownerSubject': USER}
+PEER_INSTANCE = uuid.uuid4()
+PEER = {'appId': f'i-{PEER_INSTANCE.hex}', 'appKey': APP_KEY, 'appInstanceId': str(PEER_INSTANCE), 'ownerSubject': 'fixture-peer'}
 ACCESS = 'miy_access_' + 'a' * 48
 REFRESH = 'miy_refresh_' + 'r' * 48
 DEVICE = 'miy_device_' + 'd' * 48
@@ -59,6 +65,38 @@ def component_fixture(project):
     (project / 'platform-components/miy.components.lock.json').write_text(json.dumps({
         'protocol': metadata['protocol'], 'registry': 'http://localhost:18000', 'components': {'ui': entry},
     }), encoding='utf-8', newline='\n')
+
+
+def mcp_development_context(binary, project, env):
+    """Exercise the project-pinned executable over the same stdio transport as a coding agent."""
+    process = subprocess.Popen([str(binary), '--context', 'fixture', 'mcp'], cwd=project, env=env,
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               text=True, encoding='utf-8')
+    with ThreadPoolExecutor(max_workers=1) as reader:
+        def send(message):
+            process.stdin.write(json.dumps({'jsonrpc': '2.0', **message}) + '\n')
+            process.stdin.flush()
+
+        def request(identifier, method, params):
+            send({'id': identifier, 'method': method, 'params': params})
+            response = json.loads(reader.submit(process.stdout.readline).result(timeout=15))
+            require(response.get('id') == identifier and 'result' in response, 'Invalid project MCP response')
+            return response['result']
+
+        try:
+            request(1, 'initialize', {'protocolVersion': '2025-03-26', 'capabilities': {},
+                                      'clientInfo': {'name': 'build-fixture', 'version': '1'}})
+            send({'method': 'notifications/initialized'})
+            catalog = request(2, 'tools/list', {})
+            require(any(tool['name'] == 'get_development_context' for tool in catalog['tools']), 'Missing dev-context MCP tool')
+            tool = request(3, 'tools/call', {'name': 'get_development_context', 'arguments': {}})
+            require(not tool.get('isError'), 'MCP dev-context returned an error')
+            return json.loads(tool['content'][0]['text'])
+        finally:
+            process.stdin.close()
+            process.kill()
+            process.wait(timeout=5)
+            process.stdout.close()
 
 
 def check(cli):
@@ -96,6 +134,7 @@ def check(cli):
         build_observed = threading.Event()
         login_id = str(uuid.uuid4())
         session_id = str(uuid.uuid4())
+        registration_id = str(uuid.uuid4())
         release_id = str(uuid.uuid4())
         release_source = f'/api/v1/apps/{APP}/releases/{release_id}/source'
         state.update(release_archive=None, released_bytes=None, corrupt_download=False)
@@ -156,7 +195,7 @@ def check(cli):
                     self.authenticated()
                 if path == '/api/v1/capabilities':
                     self.reply(200, {'schemaVersion': 1, 'cliContractVersion': 1, 'runtimePlatform': 'linux/amd64',
-                                    'features': ['auth.device.v1', 'auth.sessions.v1', 'app.builds.v1', 'app.release-source.v1',
+                                    'features': ['auth.device.v1', 'auth.sessions.v1', 'app.instances.v1', 'app.builds.v1', 'app.release-source.v1',
                                                  'runtime.preflight.v2', 'runtime.jobs.v1', 'runtime.events.v1']})
                 elif path == release_source:
                     raw = state['released_bytes']
@@ -170,7 +209,25 @@ def check(cli):
                     self.end_headers()
                     self.wfile.write(b'!' + raw[1:] if state['corrupt_download'] else raw)
                 elif path == '/api/v1/me':
-                    self.reply(200, {'id': USER, 'csrf': 'fixture-csrf'})
+                    self.reply(200, {'id': USER, 'csrf': 'fixture-csrf', 'delegation': state.get('scope')})
+                elif path in (f'/api/v1/app-instances/{INSTANCE}/development-context',
+                              f'/api/v1/app-instances/{PEER_INSTANCE}/development-context',
+                              f'/api/v1/app-keys/{APP_KEY}/development-context'):
+                    target = PEER if str(PEER_INSTANCE) in path else TARGET
+                    latest = next(reversed(state['jobs'].values()), None)
+                    self.reply(200, {'target': {**target, 'environment': 'dev'},
+                                     'actions': {'read': True, 'build': True, 'dev_session': True, 'deploy': True},
+                                     'database': None, 'installation': None, 'preview': {'status': 'available'},
+                                     'latestBuild': latest if target == TARGET else None})
+                elif path in (f'/api/v1/app-instances/{INSTANCE}', f'/api/v1/app-instances/{PEER_INSTANCE}'):
+                    target = PEER if str(PEER_INSTANCE) in path else TARGET
+                    self.reply(200, {'app': {**target, 'id': target['appId'], 'name': 'Remote build fixture',
+                                             'disabled': False}, 'installations': []})
+                elif path == '/api/v1/app-registrations':
+                    require(query.get('appId') == [APP], 'Registration results must be scoped to the bound storage ID')
+                    self.reply(200, {'registrations': [{**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER}], 'nextCursor': None})
+                elif path == f'/api/v1/apps/{APP}':
+                    self.reply(200, {'app': {**TARGET, 'id': APP}, 'installations': []})
                 elif path.startswith(f'/api/v1/apps/{APP}/build-requests/'):
                     request = path.rsplit('/', 1)[-1]
                     if state['hide_lookup']:
@@ -235,6 +292,17 @@ def check(cli):
                 require(browser_path == (self.server.surface == 'console'), 'Unexpected fixture surface')
                 if browser_path:
                     require(self.headers.get('Origin') == surfaces.console_origin, 'Missing console Origin')
+                if self.path == '/api/v1/app-registrations':
+                    self.authenticated()
+                    registration = json.loads(raw)
+                    require(registration['id'] == APP_KEY, 'Registration received an internal storage ID as the manifest key')
+                    retired = state.get('retiredInstance')
+                    if retired and registration.get('previousAppInstanceId') != retired:
+                        code = 'stale_app_generation' if 'previousAppInstanceId' in registration else 'app_reregistration_required'
+                        self.reply(409, {'error': {'code': code, 'details': {'previousAppInstanceId': retired, 'secret': SECRET}}})
+                    else:
+                        self.reply(200, {**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER})
+                    return
                 if self.path == f'/api/v1/apps/{APP}/builds':
                     self.authenticated()
                     request = self.headers.get('x-miy-request-id')
@@ -342,7 +410,41 @@ def check(cli):
         with output_contract.surface_servers(Handler, SimpleNamespace()) as (surfaces, origin):
             call(['context', 'add', 'fixture', '--url', origin], cwd=root)
             call(['--context', 'fixture', 'auth', 'login', '--account', 'developer'], cwd=root)
-            call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP, '--name', 'Remote build fixture'], cwd=root)
+            call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP_KEY, '--name', 'Remote build fixture'], cwd=root)
+            registered = call(['--context', 'fixture', 'app', 'register'])['data']
+            repeated = call(['--context', 'fixture', 'app', 'register'])['data']
+            require(repeated == registered, 'Registration retry lost the original registration receipt')
+            require(registered['appInstanceId'] == str(INSTANCE), 'Registered the wrong instance')
+            binding = call(['--context', 'fixture', '--app-instance', str(INSTANCE), 'app', 'bind'])['data']
+            require(binding['appId'] == APP and binding['appKey'] == APP_KEY, 'Binding conflated app key and storage ID')
+            context = call(['--context', 'fixture', 'app', 'dev-context'])['data']
+            require(context['target']['appInstanceId'] == str(INSTANCE) and context['actions']['dev_session']
+                    and context['localBuild']['status'] == 'missing', 'Development state differs from the bound project')
+            tool_context = mcp_development_context(project / '.miy-tools' / cli.name, project, env)
+            require(tool_context == context, 'CLI and project MCP displayed different targets or actions')
+            call(['--context', 'fixture', '--app-instance', str(PEER_INSTANCE), 'app', 'bind'], expected=6)
+            state['scope'] = {**TARGET, 'actions': ['read'], 'environment': 'dev', 'expiresAt': '2030-01-01T00:00:00Z',
+                              'privateCredential': SECRET}
+            status = call(['--context', 'fixture', 'auth', 'status'])['data']
+            require(status['delegation']['actions'] == ['read'] and status['delegation']['appInstanceId'] == str(INSTANCE),
+                    'CLI status lost effective delegation actions or instance')
+            del state['scope']
+            ok('registration, immutable project binding, CLI and project MCP dev context, scoped auth status')
+            retired_checkout = root / 'reused-key'
+            retired_checkout.mkdir()
+            shutil.copy(project / 'manifest.json', retired_checkout / 'manifest.json')
+            retired = str(uuid.uuid4())
+            state['retiredInstance'] = retired
+            rejection = call(['--context', 'fixture', 'app', 'register'], cwd=retired_checkout, expected=6)['error']
+            require(rejection['details']['previousAppInstanceId'] == retired
+                    and rejection['recovery']['args'] == ['app', 'register', '--previous-app-instance-id', retired],
+                    'Retired instance confirmation was lost')
+            call(['--context', 'fixture', 'app', 'register', '--previous-app-instance-id', str(uuid.uuid4())],
+                 cwd=retired_checkout, expected=6)
+            require(not (retired_checkout / '.miy/app-instance.json').exists(), 'Stale registration wrote a binding')
+            call(['--context', 'fixture', *rejection['recovery']['args']], cwd=retired_checkout)
+            del state['retiredInstance']
+            ok('reusing a removed key requires explicit latest-generation acknowledgement')
             component_fixture(project)
             (project / 'README.md').write_text('Fixture endpoint documentation.\n', encoding='utf-8', newline='\n')
             (project / '.env').write_text(SECRET, encoding='utf-8', newline='\n')
@@ -359,7 +461,7 @@ def check(cli):
 
             journal = config / 'build-journal'
             mismatch = call(['--context', 'fixture', '--app', 'other-app', 'app', 'build', '--no-wait'], expected=6)
-            require(mismatch['error']['code'] == 'resume_target_mismatch' and not list(journal.glob('*.tar')),
+            require(mismatch['error']['code'] == 'app_instance_mismatch' and not list(journal.glob('*.tar')),
                     'An unpublished local archive survived a target error')
 
             result = call(['--context', 'fixture', 'app', 'build', '--no-wait'], expected=8)
@@ -393,6 +495,33 @@ def check(cli):
             result = call(['--context', 'fixture', 'job', 'resume', build_id])['data']
             require(result['metadataWritten'] and json.loads((project / 'dist/image.json').read_text(encoding='utf-8'))['serverBuild']['jobId'] == build_id,
                     'Completed server build did not publish local deployment receipt')
+            # Recover a remote job into its exact checkout after losing all local provenance files.
+            receipt_file.unlink()
+            (project / 'dist/build.json').unlink()
+            for file in journal.iterdir():
+                if file.is_file():
+                    file.unlink()
+            missing = call(['--context', 'fixture', 'app', 'dev-context'])['data']['localBuild']
+            require(missing['status'] == 'missing' and missing['recovery']['args'][-1] == build_id,
+                    'Missing actionable build recovery')
+            restored = call(['--context', 'fixture', 'job', 'resume', build_id])['data']
+            require(restored['metadataWritten'] and restored['serverBuild']['appInstanceId'] == str(INSTANCE)
+                    and restored['serverBuild']['appId'] == APP and restored['serverBuild']['appKey'] == APP_KEY,
+                    'Remote receipt recovery lost its app identity')
+            require(json.loads((project / 'dist/build.json').read_text())['appId'] == APP_KEY and len(state['uploads']) == 1,
+                    'Receipt recovery changed the portable build metadata or submitted another build')
+            verified = call(['--context', 'fixture', 'app', 'dev-context'])['data']['localBuild']
+            require(verified['status'] == 'matchesCheckout' and verified['serverVerification'] == 'verified',
+                    'Local metadata was presented without checking the issuing server job')
+            ok('receipt recovery without local journal rechecks the authorized job and exact source archive')
+
+            shared = root / 'different-owner-same-key'
+            subprocess.run(['git', 'clone', '--quiet', str(project), str(shared)], check=True, env=env)
+            call(['--context', 'fixture', '--app-instance', str(PEER_INSTANCE), 'app', 'bind'], cwd=shared)
+            shutil.copytree(project / 'dist', shared / 'dist')
+            call(['--context', 'fixture', 'app', 'deploy', '--dry-run'], cwd=shared, expected=6)
+            require(not state['runtime_posts'] and len(state['uploads']) == 1, 'Another instance reused the receipt')
+            ok('two owners can bind the same manifest key while deploy rejects the other instance receipt')
             logs = call(['--context', 'fixture', 'job', 'logs', build_id])['data']
             require(len(logs['logs']) == 2 and logs['nextSequence'] == 2, 'Build logs lost their sequence')
             lines = call(['--context', 'fixture', 'job', 'watch', build_id, '--after', '0'], output='jsonl')
@@ -401,7 +530,7 @@ def check(cli):
             require(invalid_cursor['error']['code'] == 'invalid_build_log_cursor', 'Invalid log cursor lost its typed usage error')
             ok('canonical build identity, completed receipts, bounded logs and JSONL observation')
 
-            source_args = ['--context', 'fixture', '--app', APP, 'app', 'source']
+            source_args = ['--context', 'fixture', '--app-instance', str(INSTANCE), 'app', 'source']
             destination = root / '복구 소스.tar'
             download = source_args + ['download', '--release', release_id, '--out', str(destination)]
             absent = call(download, expected=5)
@@ -424,7 +553,7 @@ def check(cli):
             require(not state['runtime_posts'], 'Dry-run submitted deployment')
             result = call(['--context', 'fixture', 'app', 'deploy', '--no-wait'], expected=8)
             runtime_request = result['error']['details']['requestId']
-            call(['--context', 'fixture', '--app', APP, 'job', 'resume', runtime_request, '--environment', 'dev', '--no-wait'])
+            call(['--context', 'fixture', '--app-instance', str(INSTANCE), 'job', 'resume', runtime_request, '--environment', 'dev', '--no-wait'])
             require(len(state['runtime_posts']) == 2 and state['runtime_posts'][0] == state['runtime_posts'][1], 'Deployment recovery changed original request')
             require(not tool_log.exists(), 'Remote build or deployment invoked local Docker/language tools/SSH')
             ok('direct server-image deployment and unknown-result recovery without Docker export')

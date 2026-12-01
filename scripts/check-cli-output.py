@@ -217,7 +217,9 @@ def fixture_server():
                 return
             if path=="/api/v1/users":self.send_json(state.status,state.body)
             elif path=="/api/v1/me":self.send_json(200,{"id":state.actor,"csrf":"fixture-csrf","name":"한글 사용자"})
-            elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[state.runtime_preflight,"auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
+            elif path=="/api/v1/app-keys/output-probe/development-context":
+                self.send_json(200,{"target":{"appId":"output-probe","appKey":"output-probe","appInstanceId":"decafbad-4000-4000-8000-000000000001","ownerSubject":state.actor,"environment":"dev"}})
+            elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[state.runtime_preflight,"app.instances.v1","auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
             elif path==f"/api/v1/runtime/jobs/{state.job_id}":
                 self.send_json(200,self.job());state.job_observed.set()
             elif path==f"/api/v1/runtime/jobs/{state.job_id}/events":

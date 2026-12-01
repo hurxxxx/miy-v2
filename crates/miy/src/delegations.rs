@@ -85,6 +85,8 @@ pub struct Scope {
     pub user_id: String,
     pub name: String,
     pub app_id: String,
+    pub app_key: String,
+    pub app_instance_id: Uuid,
     pub environment: String,
     pub actions: Vec<String>,
     pub expires_at: DateTime<Utc>,
@@ -96,7 +98,7 @@ impl Scope {
             && self.actions.iter().any(|v| v == action.as_str())
     }
 }
-pub(crate) const ACTIVE: &str = "SELECT d.* FROM delegations d JOIN users u ON u.id=d.user_id WHERE d.id=$1 AND d.user_id=$2 AND u.enabled AND d.revoked_at IS NULL AND d.expires_at>clock_timestamp() AND EXISTS(SELECT 1 FROM cli_sessions issued WHERE issued.delegation_id=d.id AND issued.revoked_at IS NULL AND issued.expires_at>clock_timestamp()) AND (d.parent_session_id IS NULL OR EXISTS(SELECT 1 FROM cli_sessions c WHERE c.id=d.parent_session_id AND c.user_id=d.user_id AND c.delegation_id IS NULL AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp()))";
+pub(crate) const ACTIVE: &str = "SELECT d.*,a.app_key,a.app_instance_id FROM delegations d JOIN apps a ON a.id=d.app_id JOIN users u ON u.id=d.user_id WHERE d.id=$1 AND d.user_id=$2 AND u.enabled AND d.revoked_at IS NULL AND d.expires_at>clock_timestamp() AND EXISTS(SELECT 1 FROM cli_sessions issued WHERE issued.delegation_id=d.id AND issued.revoked_at IS NULL AND issued.expires_at>clock_timestamp()) AND (d.parent_session_id IS NULL OR EXISTS(SELECT 1 FROM cli_sessions c WHERE c.id=d.parent_session_id AND c.user_id=d.user_id AND c.delegation_id IS NULL AND c.revoked_at IS NULL AND c.expires_at>clock_timestamp()))";
 pub async fn active(pool: &PgPool, user: &str, id: Uuid) -> ApiResult<Scope> {
     active_in(&mut *pool.acquire().await?, user, id, false).await
 }
@@ -126,6 +128,8 @@ pub(crate) async fn active_in(
         user_id: row.get("user_id"),
         name: row.get("name"),
         app_id: row.get("app_id"),
+        app_key: row.get("app_key"),
+        app_instance_id: row.get("app_instance_id"),
         environment: row.get("environment"),
         actions: row.get("actions"),
         expires_at: row.get("expires_at"),
@@ -206,7 +210,7 @@ fn validate(input: &Create) -> ApiResult<()> {
     Ok(())
 }
 fn public(row: &sqlx::postgres::PgRow) -> Value {
-    json!({"id":row.get::<Uuid,_>("id"),"name":row.get::<String,_>("name"),"appId":row.get::<String,_>("app_id"),"environment":row.get::<String,_>("environment"),"actions":row.get::<Vec<String>,_>("actions"),"createdAt":row.get::<DateTime<Utc>,_>("created_at"),"expiresAt":row.get::<DateTime<Utc>,_>("expires_at"),"revokedAt":row.get::<Option<DateTime<Utc>>,_>("revoked_at"),"subjectKind":"delegated_user"})
+    json!({"id":row.get::<Uuid,_>("id"),"name":row.get::<String,_>("name"),"appId":row.get::<String,_>("app_id"),"appKey":row.get::<String,_>("app_key"),"appInstanceId":row.get::<Uuid,_>("app_instance_id"),"environment":row.get::<String,_>("environment"),"actions":row.get::<Vec<String>,_>("actions"),"createdAt":row.get::<DateTime<Utc>,_>("created_at"),"expiresAt":row.get::<DateTime<Utc>,_>("expires_at"),"revokedAt":row.get::<Option<DateTime<Utc>>,_>("revoked_at"),"subjectKind":"delegated_user"})
 }
 pub async fn create(
     S(s): S<State>,
@@ -249,7 +253,7 @@ pub async fn create(
     let id = Uuid::new_v4();
     let session = Uuid::new_v4();
     let actions: Vec<_> = input.actions.iter().map(|a| a.as_str()).collect();
-    let row=sqlx::query("INSERT INTO delegations(id,user_id,parent_session_id,name,app_id,environment,actions,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *")
+    let row=sqlx::query("WITH issued AS (INSERT INTO delegations(id,user_id,parent_session_id,name,app_id,environment,actions,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *) SELECT d.*,a.app_key,a.app_instance_id FROM issued d JOIN apps a ON a.id=d.app_id")
         .bind(id).bind(&p.id).bind(p.cli_session_id).bind(input.name.trim()).bind(&input.app_id).bind(&input.environment).bind(actions).bind(expires).fetch_one(&mut *tx).await?;
     sqlx::query("INSERT INTO cli_sessions(id,user_id,client_id,client_name,expires_at,delegation_id) VALUES($1,$2,$3,$4,$5,$6)").bind(session).bind(&p.id).bind(Uuid::new_v4()).bind(input.name.trim()).bind(expires).bind(id).execute(&mut *tx).await?;
     let credential = crate::auth_sessions::issue(&mut tx, session, &p.id, expires).await?;
@@ -291,7 +295,7 @@ pub async fn list(
     if !(1..=200).contains(&limit) {
         return Err(ApiError::bad("invalid_page_limit"));
     }
-    let mut rows=sqlx::query("SELECT * FROM delegations WHERE user_id=$1 AND ($2::uuid IS NULL OR id>$2) ORDER BY id LIMIT $3").bind(&p.id).bind(q.cursor).bind(limit+1).fetch_all(&s.pool).await?;
+    let mut rows=sqlx::query("SELECT d.*,a.app_key,a.app_instance_id FROM delegations d JOIN apps a ON a.id=d.app_id WHERE d.user_id=$1 AND ($2::uuid IS NULL OR d.id>$2) ORDER BY d.id LIMIT $3").bind(&p.id).bind(q.cursor).bind(limit+1).fetch_all(&s.pool).await?;
     let more = rows.len() > limit as usize;
     rows.truncate(limit as usize);
     let next = if more {
@@ -343,6 +347,8 @@ mod tests {
             user_id: "actor".into(),
             name: "agent".into(),
             app_id: "one".into(),
+            app_key: "one".into(),
+            app_instance_id: Uuid::new_v4(),
             environment: "dev".into(),
             actions: vec!["start".into()],
             expires_at: Utc::now(),

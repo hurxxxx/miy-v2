@@ -30,6 +30,20 @@ use std::{
 use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
+pub(crate) fn hosted_origin(portal: &str, session: Uuid) -> Option<String> {
+    let portal = url::Url::parse(portal).ok()?;
+    let suffix = portal.host_str()?.strip_prefix("dev.")?;
+    (portal.scheme() == "https"
+        && portal.port().is_none()
+        && !suffix.is_empty()
+        && portal.username().is_empty()
+        && portal.password().is_none()
+        && portal.path() == "/"
+        && portal.query().is_none()
+        && portal.fragment().is_none())
+    .then(|| format!("https://preview-{}.{suffix}", session.simple()))
+}
+
 #[derive(
     Clone, Copy, Debug, clap::ValueEnum, serde::Serialize, serde::Deserialize, PartialEq, Eq,
 )]
@@ -115,12 +129,19 @@ fn stop_requested(run: &str) -> bool {
         .is_some_and(|v| v["runId"] == run)
 }
 pub async fn stop() -> Result<()> {
+    if let Some(reply) = hosted_control("stop").await? {
+        eprintln!("{reply}");
+        return Ok(());
+    }
     let lock = lock_file()?;
     let runtime = saved_runtime()?;
     if lock.try_lock().is_err() {
         let v: Value = std::fs::read(".miy/preview-run.json").ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
             .context("legacy_preview_runner: stop app dev with Ctrl-C in its terminal, then use the updated CLI for the next preview; no containers were removed")?;
+        if let Ok(owner) = std::env::var("MIY_HOSTED_RUN_ID") {
+            ensure!(v["hostedRunId"] == owner, "preview_owned_by_another_runner");
+        }
         ensure!(
             v["protocol"] == 1 && v["project"] == prefix()?,
             "invalid_preview_owner"
@@ -155,6 +176,8 @@ pub async fn stop() -> Result<()> {
 struct Preview {
     session: Session,
     manifest: contract::Manifest,
+    app_id: String,
+    app_instance_id: Uuid,
     sessions: Arc<Sessions>,
     installation: Uuid,
     release: Uuid,
@@ -162,9 +185,49 @@ struct Preview {
     secret: String,
 
     origin: String,
+    hosted_session: Option<Uuid>,
     cookie_name: String,
     backend_origin: String,
 }
+
+#[cfg(unix)]
+async fn hosted_control(action: &str) -> Result<Option<Value>> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let Some(path) = std::env::var_os("MIY_CODEX_PREVIEW_CONTROL") else {
+        return Ok(None);
+    };
+    let mut stream = tokio::net::UnixStream::connect(path)
+        .await
+        .context("codex_preview_service_unavailable")?;
+    stream.write_all(action.as_bytes()).await?;
+    stream.shutdown().await?;
+    let mut response = Vec::new();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(60),
+        stream.take(4096).read_to_end(&mut response),
+    )
+    .await??;
+    let result: Value = serde_json::from_slice(&response)?;
+    if let Some(code) = result["error"].as_str() {
+        anyhow::bail!("{code}");
+    }
+    Ok(Some(result))
+}
+
+#[cfg(not(unix))]
+async fn hosted_control(_: &str) -> Result<Option<Value>> {
+    Ok(None)
+}
+impl Preview {
+    fn base_path(&self) -> String {
+        if self.hosted_session.is_some() {
+            format!("/a/{}", self.app_instance_id)
+        } else {
+            format!("/apps/{}", self.manifest.id)
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shutdown {
     Running,
@@ -184,6 +247,16 @@ async fn shutdown_reason(
 }
 
 pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runtime) -> Result<()> {
+    if std::env::var_os("MIY_CODEX_PREVIEW_CONTROL").is_some() {
+        ensure!(
+            database == DatabaseMode::Server && runtime == Runtime::Native,
+            "hosted_preview_requires_server_database"
+        );
+        if let Some(reply) = hosted_control("start").await? {
+            eprintln!("{reply}");
+            return Ok(());
+        }
+    }
     ensure!(
         runtime != Runtime::Native || database == DatabaseMode::Server,
         CliError::new(
@@ -214,7 +287,7 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     let run = Uuid::new_v4().to_string();
     app_cli::save(
         ".miy/preview-run.json",
-        &json!({"protocol":1,"project":prefix()?,"runId":run,"pid":std::process::id(),"runtime":runtime}),
+        &json!({"protocol":1,"project":prefix()?,"runId":run,"pid":std::process::id(),"runtime":runtime,"hostedRunId":std::env::var("MIY_HOSTED_RUN_ID").ok()}),
     )?;
     let (shutdown, rx) = tokio::sync::watch::channel(Shutdown::Running);
     let observed = rx.clone();
@@ -307,6 +380,56 @@ pub(crate) async fn startup_installation(
     Ok(context.installation_id)
 }
 
+// Hosted previews can restore the preceding SDK without altering a tracked project file.
+// Its published CLI checks its own harness, while the current binary checks the bundled hashes.
+fn preview_project(hosted: bool) -> Result<(crate::contract::Manifest, bool)> {
+    if hosted
+        && crate::bundle::verify_for_build(std::path::Path::new("."))? != crate::bundle::VERSION
+    {
+        app_cli::run(
+            "/usr/local/bin/miy-preview-harness",
+            &["--no-input", "app", "check", "--harness-only"],
+        )?;
+        return Ok((app_cli::manifest()?, true));
+    }
+    Ok((app_cli::check_project()?, false))
+}
+
+fn build_browser(previous_sdk: bool) -> Result<()> {
+    if !previous_sdk {
+        return app_cli::run("pnpm", &["build:preview"]);
+    }
+    // Let Vite resolve the updated HTTPS/UUID adapter at its original source path.
+    // All app code, imports, styling, compiler configuration and dependency locks stay project-owned.
+    use std::io::Write;
+    let mut config = tempfile::Builder::new()
+        .prefix("hosted-preview-")
+        .suffix(".mjs")
+        .tempfile_in(".miy")?;
+    let entry = serde_json::to_string(include_str!(
+        "../../../templates/rust-react/sdk/preview/main.tsx"
+    ))?;
+    writeln!(
+        config,
+        r#"import base from "../sdk/preview/vite.config.ts";
+import {{ resolve }} from "node:path";
+const entry = resolve("sdk/preview/main.tsx");
+export default {{ ...base, plugins: [{{name:"miy-hosted-preview",enforce:"pre", load(id) {{
+  if (id === entry) return {entry};
+}} }}, ...base.plugins] }};"#
+    )?;
+    app_cli::run(
+        "pnpm",
+        &[
+            "exec",
+            "vite",
+            "build",
+            "--config",
+            config.path().to_str().context("invalid_preview_path")?,
+        ],
+    )
+}
+
 async fn serve_preview(
     port: u16,
     no_open: bool,
@@ -338,13 +461,14 @@ async fn serve_preview(
         crate::development_client::validate_origin(&session.origin)?;
     }
     let user = app_cli::api(&session, "/api/v1/me", None).await?;
-    let m = app_cli::check_project()?;
+    let (m, previous_sdk) = preview_project(std::env::var_os("MIY_HOSTED_DEV_PORTAL").is_some())?;
+    let target = crate::cli_app_instance::project(&session, &m.id).await?;
     if *shutdown.borrow() != Shutdown::Running {
         return Ok(());
     }
     let installation = startup_installation(
         &session,
-        &m.id,
+        &target.app_id,
         user["id"].as_str().context("missing_preview_subject")?,
     )
     .await?;
@@ -358,7 +482,7 @@ async fn serve_preview(
             "ui_invalid",
         )?;
     }
-    app_cli::run("pnpm", &["build:preview"])?;
+    build_browser(previous_sdk)?;
     app_cli::save(
         "dist/build.json",
         &json!({"appId":m.id,"version":m.version,"sourceCommit":"0000000000000000000000000000000000000000","bundleVersion":crate::bundle::VERSION,"preview":true}),
@@ -398,6 +522,7 @@ async fn serve_preview(
             Remote::start(
                 &session,
                 &m,
+                &target.app_id,
                 &project,
                 || *shutdown.borrow() != Shutdown::Running,
                 runtime,
@@ -470,27 +595,40 @@ async fn serve_preview(
         if *shutdown.borrow() != Shutdown::Running {
             return Ok(());
         }
-        let origin = format!("http://127.0.0.1:{port}");
+        let hosted_session =
+            std::env::var_os("MIY_HOSTED_DEV_PORTAL").and_then(|_| remote.as_ref().map(|r| r.id));
+        let origin = match hosted_session {
+            Some(id) => hosted_origin(&std::env::var("MIY_HOSTED_DEV_PORTAL")?, id)
+                .context("invalid_hosted_preview_origin")?,
+            None => format!("http://127.0.0.1:{port}"),
+        };
         let state = Arc::new(Preview {
             session,
             manifest: m.clone(),
+            app_id: target.app_id.clone(),
+            app_instance_id: target.app_instance_id,
             sessions: Arc::default(),
             installation,
             release,
             port: backend_port,
             secret,
             origin: origin.clone(),
-            cookie_name: format!("miy_preview_{port}"),
+            hosted_session,
+            cookie_name: if hosted_session.is_some() {
+                "__Host-miy_preview".into()
+            } else {
+                format!("miy_preview_{port}")
+            },
             backend_origin,
         });
         let url = format!("{origin}/");
         app_cli::save(
             ".miy/preview.json",
-            &json!({"url":url,"appId":m.id,"port":port,"runtime":runtime,"backendPort":backend_port,"databaseId":remote.as_ref().map(|r|r.database_id)}),
+            &json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"port":port,"runtime":runtime,"backendPort":backend_port,"databaseId":remote.as_ref().map(|r|r.database_id)}),
         )?;
         eprintln!(
             "{}",
-            json!({"url":url,"appId":m.id,"runtime":runtime,"database":if remote.is_some() { "server-dev" } else { "local-only" },"platformEnvironment":"dev","databaseId":remote.as_ref().map(|r|r.database_id),"schemaFingerprint":remote.as_ref().map(|r|r.schema_fingerprint.as_str())})
+            json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"hostedSessionId":hosted_session,"runtime":runtime,"database":if remote.is_some() { "server-dev" } else { "local-only" },"platformEnvironment":"dev","databaseId":remote.as_ref().map(|r|r.database_id),"schemaFingerprint":remote.as_ref().map(|r|r.schema_fingerprint.as_str())})
         );
         let app = browser_router(state.clone(), std::path::Path::new("dist/preview"));
         let backend_app = backend_router(state);
@@ -890,7 +1028,7 @@ async fn context(
     Extension(user): Extension<VerifiedUser>,
 ) -> Json<Value> {
     Json(
-        json!({"appId":s.manifest.id,"installationId":s.installation,"releaseId":s.release,"user":user.0,"csrf":browser.csrf}),
+        json!({"appId":s.app_id,"appKey":s.manifest.id,"appInstanceId":s.app_instance_id,"basePath":s.base_path(),"installationId":s.installation,"releaseId":s.release,"user":user.0,"csrf":browser.csrf}),
     )
 }
 
@@ -928,7 +1066,7 @@ async fn directory(State(s): State<Arc<Preview>>, req: Request) -> ApiResult<Res
         &s,
         &format!(
             "{}/api/v1/preview/apps/{}/platform/directory",
-            s.session.origin, s.manifest.id
+            s.session.origin, s.app_id
         ),
         req,
         None,
@@ -1159,13 +1297,7 @@ async fn platform_files_request(s: &Preview, path: &str, request: Request) -> Ap
     let url = file_url(
         &s.session.origin,
         &[
-            "api",
-            "v1",
-            "preview",
-            "apps",
-            &s.manifest.id,
-            "platform",
-            "files",
+            "api", "v1", "preview", "apps", &s.app_id, "platform", "files",
         ],
         path,
         None,
@@ -1250,7 +1382,7 @@ async fn connection(
         &s,
         &format!(
             "{}/api/v1/preview/apps/{}/connections/{target}/api/{path}",
-            s.session.origin, s.manifest.id
+            s.session.origin, s.app_id
         ),
         req,
         None,
@@ -1318,6 +1450,63 @@ pub(crate) mod tests {
     use super::*;
     use std::future::{pending, ready};
 
+    #[test]
+    #[ignore = "requires the published previous CLI and pnpm"]
+    fn hosted_previous_sdk_build() -> Result<()> {
+        let cli =
+            std::env::var_os("MIY_HOSTED_TEST_PINNED_CLI").context("previous_cli_required")?;
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().join("project");
+        let config = temp.path().join("config");
+        let old_cwd = std::env::current_dir()?;
+        let status = std::process::Command::new(cli)
+            .env("MIY_CONFIG_DIR", config)
+            .args(["--no-input", "app", "init"])
+            .arg(&root)
+            .args([
+                "--id",
+                "preview-test",
+                "--name",
+                "Preview Test",
+                "--url",
+                "https://portal.example.test",
+            ])
+            .status()?;
+        ensure!(status.success(), "previous_project_init_failed");
+        ensure!(crate::bundle::verify_for_build(&root)? == "0.17.1");
+        // Supply the same registry files that room preparation component sync installs.
+        let pins: Value =
+            serde_json::from_slice(&std::fs::read(root.join("miy.components.json"))?)?;
+        let registry = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../registry/components/ui")
+            .join(pins["defaults"]["ui"].as_str().context("missing_ui_pin")?);
+        let component: Value =
+            serde_json::from_slice(&std::fs::read(registry.join("component.json"))?)?;
+        for file in component["files"]
+            .as_array()
+            .context("missing_component_files")?
+        {
+            let file = file.as_str().context("invalid_component_file")?;
+            let target = root.join("platform-components/ui").join(file);
+            std::fs::create_dir_all(target.parent().unwrap())?;
+            std::fs::copy(registry.join(file), target)?;
+        }
+        std::env::set_current_dir(&root)?;
+        let result = (|| {
+            std::fs::create_dir_all(".miy")?;
+            app_cli::run(
+                "pnpm",
+                &["install", "--prefer-offline", "--frozen-lockfile"],
+            )?;
+            build_browser(true)?;
+            ensure!(root.join("dist/preview/index.html").is_file());
+            ensure!(crate::bundle::verify_for_build(&root)? == "0.17.1");
+            Ok(())
+        })();
+        std::env::set_current_dir(old_cwd)?;
+        result
+    }
+
     #[cfg(feature = "server")]
     pub(crate) async fn browser_acceptance(
         core: &crate::State,
@@ -1333,6 +1522,11 @@ pub(crate) mod tests {
         s.session = cli.clone();
         s.installation = installation;
         s.manifest = manifest.clone();
+        s.app_id = manifest.id.clone();
+        s.app_instance_id = sqlx::query_scalar("SELECT app_instance_id FROM apps WHERE id=$1")
+            .bind(&s.app_id)
+            .fetch_one(&core.pool)
+            .await?;
         s.manifest
             .requested_permissions
             .push("platform:directory:read".into());
@@ -1384,9 +1578,11 @@ pub(crate) mod tests {
     fn test_preview() -> Preview {
         Preview {
             session: serde_json::from_value(json!({"origin":"http://127.0.0.1:1"})).unwrap(),
+            app_id: "test-app".into(),
+            app_instance_id: Uuid::new_v4(),
             manifest: serde_json::from_value(json!({"contractVersion":contract::VERSION,"id":"test-app","name":"test","version":"1.0.0","runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},"resources":{"database":"postgresql"},"migrations":{"directory":"migrations"}})).unwrap(),
             sessions:Arc::default(), installation:Uuid::new_v4(), release:Uuid::new_v4(), port:1,
-            secret:"unused".into(),origin:"http://127.0.0.1:2".into(),cookie_name:"preview-test".into(),
+            secret:"unused".into(),origin:"http://127.0.0.1:2".into(),cookie_name:"preview-test".into(),hosted_session:None,
             backend_origin:"http://127.0.0.1:3".into(),
         }
     }

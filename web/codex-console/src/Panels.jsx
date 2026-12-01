@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ExternalLink, FilePlus2, GitCommitHorizontal, Loader2, RefreshCw, Rocket, ShieldCheck, X, CheckCircle2, AlertTriangle, CircleDashed } from "lucide-react";
+import { ExternalLink, Monitor, FilePlus2, GitCommitHorizontal, Loader2, RefreshCw, Rocket, ShieldCheck, X, CheckCircle2, AlertTriangle, CircleDashed } from "lucide-react";
 import { DiffList, DiffStat } from "./Diff.jsx";
 import { CopyButton } from "./Thread.jsx";
 import { diffStats, parseDiff } from "./format.js";
@@ -233,4 +233,47 @@ function jobLabel(job) {
       rejected: "거절됨",
     }[job.status] || job.status
   );
+}
+
+const previewLabels = { starting: "프리뷰를 준비하고 있습니다.", ready: "프리뷰가 실행 중입니다.", stopping: "프리뷰를 중지하고 있습니다." };
+const previewErrors = {
+  active_dev_session: "이 앱의 개발 데이터베이스를 사용하는 세션이 있습니다. 해당 세션을 중지한 뒤 다시 시작해 주세요.",
+  delegation_scope_denied: "프로젝트 CLI·MCP 연결을 다시 확인해 주세요.",
+  official_schema_requires_release: "이 공식 앱의 데이터베이스 스키마는 릴리스를 통해 변경할 수 있습니다.",
+};
+export function PreviewPanel({ run, preview, onError, onClose }) {
+  const [pending, setPending] = useState(false);
+  const status = preview?.status || "stopped";
+  async function act(action) {
+    if (pending) return;
+    const tab = action === "previewOpen" ? window.open("about:blank", "_blank") : null;
+    if (action === "previewOpen" && !tab) {
+      onError(new Error("프리뷰를 열려면 이 사이트의 팝업을 허용해 주세요."));
+      return;
+    }
+    if (tab) tab.opener = null;
+    setPending(true);
+    try {
+      const result = await run(action);
+      if (tab) tab.location.replace(result.url);
+    } catch (e) {
+      tab?.close();
+      onError(e);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <Drawer title="개발 프리뷰" icon={Monitor} onClose={onClose}>
+    <p>현재 작업공간의 코드로 앱을 실행합니다. 변경한 데이터는 이 앱의 원격 개발 데이터베이스에 저장됩니다.</p>
+    {previewLabels[status] && <p role="status">{previewLabels[status]}</p>}
+    {preview?.error && <p className="small bad" role="alert">{previewErrors[preview.error] || preview.error}</p>}
+    <div className="row-actions">
+      {["stopped", "failed"].includes(status) &&
+        <button type="button" className="btn primary" disabled={pending} onClick={() => act("previewStart")}>프리뷰 시작</button>}
+      {status === "ready" &&
+        <button type="button" className="btn primary" disabled={pending} onClick={() => act("previewOpen")}>새 탭에서 열기 <ExternalLink size={14}/></button>}
+      {["starting", "ready"].includes(status) &&
+        <button type="button" className="btn" disabled={pending} onClick={() => act("previewStop")}>프리뷰 중지</button>}
+    </div>
+  </Drawer>;
 }

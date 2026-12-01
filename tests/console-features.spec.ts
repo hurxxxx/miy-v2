@@ -31,7 +31,12 @@ const installation = {
   ui: { entry: "/unused-manifest.json", export: "./AppRoot", contractVersion: "miy.ui/v1alpha1" },
 };
 
-async function open(page: Page, options: { stewards?: boolean; locale?: string; conflict?: boolean; inherited?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
+const connectionApps = [
+  { appKey: "inventory", name: "재고", ownerName: "앨리스", ownerSubject: "alice", appInstanceId: "4fc1ca18-c3d3-438c-b155-4b34d10df750" },
+  { appKey: "inventory", name: "재고", ownerName: "민수", ownerSubject: "minsu", appInstanceId: "41b5a74e-a096-4407-8df2-77de5a99aa19" },
+];
+
+async function open(page: Page, options: { connection?: boolean; stewards?: boolean; locale?: string; conflict?: boolean; inherited?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
   await mockSurface(page, "console");
   const puts: unknown[] = [];
   const switches: { user: string; body: unknown; csrf: string | null }[] = [];
@@ -49,9 +54,12 @@ async function open(page: Page, options: { stewards?: boolean; locale?: string; 
     unreviewedPermissions: options.inherited ? ["platform:files:read"] : ["platform:directory:read", "platform:files:read"],
     revision: options.inherited ? 1 : 0,
     approvedAt: null as string | null,
+    connectionTargets: {} as Record<string, string>,
+    connectionCandidates: options.connection ? connectionApps : [],
   };
   const nominations: unknown[] = [];
   let assignment: { id: string; subjectName: string; subjectId: string; status: string; enabled: boolean; reason: string | null } | null = null;
+  if (options.connection) approval.requestedPermissions.push("app:inventory:read");
   if (options.stewards) {
     approval.requestedPermissions.push("platform:stewards:claim");
     approval.approvedPermissions.push("platform:stewards:claim");
@@ -78,10 +86,10 @@ async function open(page: Page, options: { stewards?: boolean; locale?: string; 
     }
     if (path === `/api/v1/installations/${installation.id}/permissions`) {
       if (request.method() === "PUT") {
-        const body = request.postDataJSON() as { permissions: string[]; expectedRevision: number };
+        const body = request.postDataJSON() as { permissions: string[]; expectedRevision: number; connectionTargets?: Record<string, string> };
         puts.push({ body, csrf: request.headers()["x-miy-csrf"] });
         if (options.conflict) return route.fulfill({ status: 409, json: { error: { code: "permission_revision_changed" } } });
-        approval = { ...approval, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
+        approval = { ...approval, connectionTargets: body.connectionTargets ?? {}, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
       }
       return route.fulfill({ json: approval });
     }
@@ -236,6 +244,20 @@ test("a new release lists only added permissions as awaiting review", async ({ p
   await expect(page.getByText("승인 대기 1개")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /사용자·그룹 디렉터리 읽기/ })).toBeChecked();
   await expect(page.getByRole("button", { name: "선택한 대로 저장" })).toBeEnabled();
+});
+
+test("a connection approval pins the selected owner's instance for a duplicate app key", async ({ page }) => {
+  const { puts } = await open(page, { path: "/admin/apps/ledger/installations", connection: true });
+  const approval = page.getByRole("group").filter({ has: page.getByLabel("연결할 앱") });
+  const all = approval.getByRole("button", { name: "모두 승인" });
+  await expect(all).toBeDisabled();
+  const select = approval.getByLabel("연결할 앱");
+  await expect(select.getByRole("option", { name: /재고 · 민수/ })).toHaveCount(1);
+  await select.selectOption(connectionApps[1].appInstanceId);
+  await all.click();
+  await expect.poll(() => puts).toContainEqual(expect.objectContaining({ body: expect.objectContaining({
+    connectionTargets: { "app:inventory:read": connectionApps[1].appInstanceId },
+  }) }));
 });
 
 test("an administrator approves a release's requested platform permissions in place", async ({ page }) => {

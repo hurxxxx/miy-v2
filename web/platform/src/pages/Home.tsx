@@ -22,6 +22,11 @@ export function Home() {
   const refresh = () => void installations.refresh();
   const apps = installationsIn(installations.items, environment);
   const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
+  const names = new Set<string>(), duplicates = new Set<string>();
+  for (const app of apps) {
+    if (names.has(app.name)) duplicates.add(app.name);
+    names.add(app.name);
+  }
   return (
     <>
       <div className="page-header">
@@ -53,7 +58,7 @@ export function Home() {
                   <h2 className="page-section-title" id={`apps-${distribution}`}>{t(labelKey)}</h2>
                   <div className="card-grid">
                     {group.map((app) => (
-                      <AppCard key={app.id} app={app} mark={marks.get(app.id) ?? "?"} environment={environment} />
+                      <AppCard key={app.id} app={app} showIdentity={duplicates.has(app.name)} mark={marks.get(app.id) ?? "?"} environment={environment} />
                     ))}
                   </div>
                 </section>
@@ -69,14 +74,16 @@ export function Home() {
 function AppCard({
   app: a,
   mark,
+  showIdentity,
   environment,
 }: {
   app: Installation;
   mark: string;
+  showIdentity: boolean;
   environment: string;
 }) {
   const { t } = useTranslation("portal");
-  const href = useTabPath(environment, a.appId);
+  const href = useTabPath(environment, a);
   const openable = a.kind !== "docker_app" || a.runtimeStatus === "running";
   return (
     <Panel
@@ -88,6 +95,7 @@ function AppCard({
         </span>
       }
     >
+      {showIdentity && <p><code>{a.appKey ?? a.appId}</code>{a.ownerSubject && <> · {a.ownerSubject}</>}</p>}
       {openable && (
         <Link className="app-card-open" to={href as "/"}>
           {t("home.open")}

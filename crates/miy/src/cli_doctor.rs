@@ -502,7 +502,7 @@ async fn probe_mcp(root: &Path) -> std::result::Result<(), ProbeFailure> {
         input.write_all(b"{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n").await.map_err(|_| ProbeFailure::Failed)?;
         let listed = mcp_reply(&mut output, 2).await?;
         let tools = listed["result"]["tools"].as_array().ok_or(ProbeFailure::Failed)?;
-        for name in ["get_contract", "get_cli_help", "search_api", "get_api"] {
+        for name in ["get_contract", "get_cli_help", "search_api", "get_api", "get_development_context"] {
             if !tools.iter().any(|tool| tool["name"] == name) { return Err(ProbeFailure::Failed); }
         }
         drop(input);

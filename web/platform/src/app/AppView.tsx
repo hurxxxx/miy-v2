@@ -26,8 +26,13 @@ export function AppView({ environment, paths, onPanelOpened }: {
   const installs = useInstallations();
   const parts = location.pathname.split("/");
   const appId = isAppPath(location.pathname) ? (parts[1] === "environments" ? parts[4] : parts[2]) : undefined;
-  const base = appId ? environmentPath(environment, appId) : "";
-  const requested = appId ? installs.items?.find(a => a.appId === appId && a.environment === environment) : undefined;
+  const instanceRoute = parts[1] === "a";
+  const requested = appId ? installs.items?.find(a => a.environment === environment && (instanceRoute
+    ? ("appInstanceId" in a && a.appInstanceId === appId)
+    : a.appId === appId && (!("appKey" in a) || a.appKey === a.appId))) : undefined;
+  const routeBase = parts[1] === "environments" ? parts.slice(0, 5).join("/") : parts.slice(0, 3).join("/");
+  const base = requested ? environmentPath(environment, requested) : "";
+  const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
   const available = requested && (requested.kind !== "docker_app" || requested.runtimeStatus === "running") && requested.ui.contractVersion === UI_CONTRACT;
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [limit, setLimit] = useState(false);
@@ -39,6 +44,9 @@ export function AppView({ environment, paths, onPanelOpened }: {
   const href = location.pathname + location.searchStr + (location.hash ? "#" + location.hash : "");
   const locationRef = useRef(href);
   locationRef.current = href;
+  useLayoutEffect(() => {
+    if (canonicalize) router.history.replace(base + href.slice(routeBase.length), location.state);
+  }, [canonicalize, base, href, routeBase, router, location.state]);
   useLayoutEffect(() => {
     if (!appId) {
       lastPage.current = href;
@@ -58,16 +66,16 @@ export function AppView({ environment, paths, onPanelOpened }: {
         const current = installs.items!.find(a => a.id === tab.app.id);
         const keep = current && (current.kind !== "docker_app" || current.runtimeStatus === "running") &&
           (tab.admitted || current.id === requested?.id);
-        if (!keep) paths.delete(environmentPath(environment, tab.app.appId));
+        if (!keep) paths.delete(environmentPath(environment, tab.app));
         return keep;
       });
-      if (available && !next.some(tab => tab.app.id === requested.id)) {
+      if (available && !canonicalize && !next.some(tab => tab.app.id === requested.id)) {
         const basePath = location.pathname.startsWith("/apps/") ? "/apps/" + requested.appId : base;
         next.push({ app: requested, basePath, input: { current: { state: "clean" } }, admitted: false });
       }
       return old.length === next.length && old.every((t,i) => t === next[i]) ? old : next;
     });
-  }, [installs.items, requested, available, base, location.pathname, environment, paths]);
+  }, [installs.items, requested, available, canonicalize, base, location.pathname, environment, paths]);
 
   const close = (tab: Tab) => {
     const message = leaveMessage(tab.input.current);
@@ -75,11 +83,11 @@ export function AppView({ environment, paths, onPanelOpened }: {
     const remaining = tabs.filter(t => t !== tab);
     const fallback = remaining.filter(t => t.admitted).at(-1);
     if (selected === tab || previous === tab.app.id) {
-      const next = fallback && paths.get(environmentPath(environment, fallback.app.appId));
+      const next = fallback && paths.get(environmentPath(environment, fallback.app));
       router.history.replace(next ?? environmentPath(environment));
       setPrevious(fallback?.app.id);
     }
-    paths.delete(environmentPath(environment, tab.app.appId));
+    paths.delete(environmentPath(environment, tab.app));
     setTabs(remaining);
     setLimit(false);
   };
@@ -87,7 +95,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
     {tabs.some(t => t.admitted) && <nav className="open-app-tabs" aria-label={t("appFrame.tabs")}>
       {tabs.filter(t => t.admitted).map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
         <button type="button" aria-current={tab.app.id === active ? "page" : undefined} onClick={() => {
-          const key = environmentPath(environment, tab.app.appId);
+          const key = environmentPath(environment, tab.app);
           router.history.push(paths.get(key) ?? key);
         }}>{tab.app.name}{tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}</button>
         <button type="button" aria-label={t("appFrame.closeTab", { name: tab.app.name })} onClick={() => close(tab)}>×</button>
@@ -102,7 +110,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
     {tabs.map(tab => {
       const current = installs.items?.find(a => a.id === tab.app.id);
       if (!current || (current.kind === "docker_app" && current.runtimeStatus !== "running")) return null;
-      const canonical = environmentPath(environment, tab.app.appId);
+      const canonical = environmentPath(environment, tab.app);
       const shown = active === current.id || (!active && selected === tab);
       const saved = paths.get(canonical) ?? tab.basePath;
       const url = new URL(selected === tab ? href : saved, window.location.origin);

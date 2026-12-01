@@ -48,6 +48,8 @@ manifest의 `requestedPermissions`는 요구 사항이다. 지원하는 권한�
 
 앱 프레임의 업무 API는 프레임 토큰으로 발신 설치를 증명한다. 프레임은 자기 설치의 API만 직접 부르고, 다른 앱은 A의 설치 승인을 거친 연결(`callers=[A]`)로만 호출한다. 포털 쿠키는 업무 API에 쓰이지 않는다. 2026-11-12 운영 반영 전의 같은 페이지 MF에서는 발신 앱을 증명하지 못했다. 이 한계와 사내 승인 앱 신뢰는 APP-BOUNDARIES를 따르며 backend 연결 검증의 PASS를 브라우저 발신 앱 격리로 확대하지 않는다.
 
+앱 간 호출의 manifest에는 `app:inventory:read`처럼 개발자가 정한 앱 키를 기록한다. 관리자는 승인 화면에서 대상의 이름·소유자·UUID를 확인한다. 승인은 발신 설치와 대상 앱 UUID에 묶이고, 게이트웨이는 같은 환경의 대상 설치와 현재 사용 권한을 확인한다. 서로 다른 사람이 등록한 `inventory`와 삭제 후 같은 키로 등록한 앱은 각각 별개다. 승인된 대상 UUID는 릴리스 전환과 승인 이력에도 보존된다.
+
 관리자가 승인하는 단위는 설치다. 같은 앱도 dev와 prod는 따로 승인한다. 릴리스가 활성화되는 트랜잭션에서 직전 활성 릴리스의 승인·제외 결정을 새 manifest에 계속 있는 권한에만 적용한다. 신규 권한과 한 번 요청 목록에서 빠졌다가 다시 추가된 권한은 검토 대상으로 표시한다. 예전 릴리스로 되돌려도 철회된 권한은 복구되지 않는다. 승인하지 않은 기능은 403 `installation_permission_denied`로 차단한다. 유효한 앱 호출 체인의 현재 권한에 필요한 기능 승인이 없을 때도 저장소·디렉터리·앱 연결·알림은 같은 코드를 쓴다. 앱의 설치·배포 자체는 부분 승인 또는 승인 없음으로도 가능하다. 자체 DB의 준비·migration·연결은 기존 앱/환경 개발·배포 권한과 격리 정책을 따른다. `database`를 이 외부 호출 승인 목록에 추가해 다른 앱의 DB에 접근할 수는 없다.
 
 schema 38은 현재 설치에 적용된 승인 상태를 출발점으로 삼는다. 운영 중인 설치가 미승인이면 과거 릴리스의 결정을 소급하지 않는다. 릴리스별 스냅샷과 이력을 보관하며 자동 승계 기록에는 `inheritedFromReleaseId`를, 관리자 결정에는 `actor`를 기록한다.
@@ -65,7 +67,8 @@ PUT /api/v1/installations/{id}/permissions
 {
   "releaseId": "검토한 릴리스 UUID",
   "expectedRevision": 0,
-  "permissions": ["platform:directory:read", "app:inventory:read"]
+  "permissions": ["platform:directory:read", "app:inventory:read"],
+  "connectionTargets": {"app:inventory:read": "ca2fed7d-bcb3-4376-9a77-da7034c0e62b"}
 }
 ```
 

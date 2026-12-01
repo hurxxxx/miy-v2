@@ -488,11 +488,15 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
     }
     let check_archive = archive.clone();
     let check_context = context.clone();
-    let check_app = app.clone();
+    let (check_app, app_instance_id): (String, Uuid) =
+        sqlx::query_as("SELECT app_key,app_instance_id FROM apps WHERE id=$1")
+            .bind(&app)
+            .fetch_one(pool)
+            .await?;
     let expected_hash: String = row.get("archive_hash");
     let expected_size: i64 = row.get("size_bytes");
     let check_scratch = Arc::clone(&scratch);
-    let manifest = tokio::task::spawn_blocking(move || {
+    let (manifest, bundle_version) = tokio::task::spawn_blocking(move || {
         let _scratch_guard = check_scratch;
         ensure!(
             std::fs::metadata(&check_archive)?.len() == expected_size as u64
@@ -523,8 +527,8 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
         .await
         .context("migration_history_validation_failed")?;
     sqlx::query("UPDATE app_builds SET version=$2,bundle_version=$3,updated_at=now() WHERE id=$1 AND status='running'")
-        .bind(id).bind(&manifest.version).bind(bundle::VERSION).execute(pool).await?;
-    let build = json!({"bundleVersion":bundle::VERSION,"sourceCommit":row.get::<String,_>("source_commit"),"sourceArchiveHash":row.get::<String,_>("archive_hash"),"appId":app,"version":manifest.version});
+        .bind(id).bind(&manifest.version).bind(&bundle_version).execute(pool).await?;
+    let build = json!({"bundleVersion":bundle_version,"sourceCommit":row.get::<String,_>("source_commit"),"sourceArchiveHash":row.get::<String,_>("archive_hash"),"appId":manifest.id,"appInstanceId":app_instance_id,"version":manifest.version});
     let iid = control.join("image.iid");
     let unique_tag = tag(id);
     let image = if recovering && !storage_retry {
@@ -789,8 +793,8 @@ async fn finish(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<()
     let succeeded = result.is_ok();
     match result {
         Ok((image, version)) => {
-            ensure!(sqlx::query("UPDATE app_builds SET status='succeeded',step='ready',image_id=$2,version=$3,bundle_version=$4,error_code=NULL,finished_at=now(),updated_at=now() WHERE id=$1 AND status='running'")
-                .bind(id).bind(image).bind(version).bind(bundle::VERSION).execute(pool).await?.rows_affected() == 1,"build_ownership_lost");
+            ensure!(sqlx::query("UPDATE app_builds SET status='succeeded',step='ready',image_id=$2,version=$3,error_code=NULL,finished_at=now(),updated_at=now() WHERE id=$1 AND status='running'")
+                .bind(id).bind(image).bind(version).execute(pool).await?.rows_affected() == 1,"build_ownership_lost");
             server_build::append_log(pool,id,"Build succeeded; the immutable image is ready for a separate development deployment.\n").await?;
         }
         Err(error) => {

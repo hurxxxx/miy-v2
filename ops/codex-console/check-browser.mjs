@@ -2,6 +2,10 @@
 import { chromium } from "@playwright/test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const dist = process.env.MIY_CODEX_WEB_DIST || fileURLToPath(new URL("../../web/codex-console/dist", import.meta.url));
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || "/opt/google/chrome/chrome",
@@ -9,19 +13,22 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  await page.goto("https://codex.miy.works");
-  await page.getByRole("link", { name: "MIY 계정으로 로그인" }).click();
-  await page.locator("input[name=username]").waitFor();
-  const login = new URL(page.url());
-  assert.equal(login.origin, "https://console.miy.works");
-  assert.equal(login.searchParams.get("client_id"), "miy-codex-web");
-  assert.equal(login.searchParams.get("code_challenge_method"), "S256");
-  console.log("PASS public login and dedicated MIY identity form");
+  if (!process.argv.includes("--fixtures-only")) {
+    await page.goto("https://codex.miy.works");
+    await page.getByRole("link", { name: "MIY 계정으로 로그인" }).click();
+    await page.locator("input[name=username]").waitFor();
+    const login = new URL(page.url());
+    assert.equal(login.origin, "https://console.miy.works");
+    assert.equal(login.searchParams.get("client_id"), "miy-codex-web");
+    assert.equal(login.searchParams.get("code_challenge_method"), "S256");
+    console.log("PASS public login and dedicated MIY identity form");
+  }
 
   const room = "11111111-1111-4111-8111-111111111111";
   const release = "22222222-2222-4222-8222-222222222222";
   const promoted = "33333333-3333-4333-8333-333333333333";
   const pasted = "44444444-4444-4444-8444-444444444444";
+  const instance = "55555555-5555-4555-8555-555555555555";
   const created = [];
   const thread = "019a0000-0000-7000-8000-000000000001";
   const errors = [];
@@ -58,7 +65,7 @@ try {
       const asset = path === "/" ? "/index.html" : path;
       return route.fulfill({
         body: await readFile(
-          new URL("../../web/codex-console/dist" + asset, import.meta.url),
+          resolve(dist, "." + asset),
         ),
         contentType: path.endsWith("js")
           ? "text/javascript"
@@ -102,7 +109,7 @@ try {
       sourceApps: {
         complete: true,
         apps: [
-          { id: "stock", name: "재고 관리", disabled: false, official: false, canDevelop: true },
+          { id: "stock", appKey: "stock", appInstanceId: instance, name: "재고 관리", disabled: false, official: false, canDevelop: true },
           { id: "sample", name: "개발 샘플", disabled: false, official: false, canDevelop: true },
           { id: "hr", name: "인사", disabled: true, official: true, canDevelop: false },
         ],
@@ -190,7 +197,7 @@ try {
   await page.getByLabel("작업공간 이름").fill("재고 개선");
   await page.getByRole("button", { name: "작업공간 만들기" }).click();
   await page.getByRole("dialog", { name: "새 작업공간" }).waitFor({ state: "detached" });
-  assert.deepEqual(created, [{ app: "stock", name: "재고 개선", release: pasted }]);
+  assert.deepEqual(created, [{ app: "stock", appInstanceId: instance, name: "재고 개선", release: pasted }]);
   assert.deepEqual(errors, []);
   console.log(
     "PASS workspace navigation, release selection and explicit dev publishing with fixture data",
@@ -385,7 +392,7 @@ try {
     const path = new URL(route.request().url()).pathname;
     if (!path.startsWith("/api/")) {
       const asset = path === "/" ? "/index.html" : path;
-      return route.fulfill({body: await readFile(new URL("../../web/codex-console/dist"+asset, import.meta.url)),
+      return route.fulfill({body: await readFile(resolve(dist, "." + asset)),
         contentType:path.endsWith(".js")?"text/javascript":path.endsWith(".css")?"text/css":"text/html"});
     }
     const actions = {

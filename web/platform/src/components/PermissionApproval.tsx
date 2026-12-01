@@ -9,6 +9,8 @@ type Approval = {
   installationId: string;
   releaseId: string;
   requestedPermissions: string[];
+  connectionTargets?: Record<string, string>;
+  connectionCandidates?: { appKey: string; appInstanceId: string; ownerSubject: string | null; ownerName?: string | null; name: string }[];
   approvedPermissions: string[];
   unreviewedPermissions?: string[];
   revision: number;
@@ -74,11 +76,13 @@ export function PermissionApproval({
   const { t } = useTranslation("console");
   const [approval, setApproval] = useState<Approval | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const [targets, setTargets] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const adopt = useCallback(
     (next: Approval) => {
       setApproval(next);
+      setTargets(next.connectionTargets ?? {});
       setSelected(next.approvedPermissions.filter(external));
       onChange?.(pendingPermissions(next).length);
     },
@@ -112,10 +116,22 @@ export function PermissionApproval({
   const unreviewed = unreviewedCount > 0;
   const changed =
     selected.length !== approval.approvedPermissions.filter(external).length ||
-    selected.some((permission) => !approval.approvedPermissions.includes(permission));
+    selected.some((permission) =>
+      !approval.approvedPermissions.includes(permission) || targets[permission] !== approval.connectionTargets?.[permission],
+    );
+  const candidatesFor = (permission: string) =>
+    approval.connectionCandidates?.filter((app) => app.appKey === permission.split(":")[1]) ?? [];
+  const missingTarget = (permissions: string[]) =>
+    permissions.some((permission) => permission.startsWith("app:") &&
+      !candidatesFor(permission).some((app) => app.appInstanceId === targets[permission]),
+    );
 
   async function save(permissions: string[]) {
     if (!approval) return;
+    const connectionTargets = Object.fromEntries(
+      permissions.filter((permission) => permission.startsWith("app:"))
+        .map((permission) => [permission, targets[permission]]),
+    );
     setSaving(true);
     try {
       adopt(
@@ -123,7 +139,7 @@ export function PermissionApproval({
           await request<unknown>(`/api/v1/installations/${installationId}/permissions`, csrf, {
             method: "PUT",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ releaseId, expectedRevision: approval.revision, permissions }),
+            body: JSON.stringify({ releaseId, expectedRevision: approval.revision, permissions, ...(Object.keys(connectionTargets).length ? { connectionTargets } : {}) }),
           }),
         ),
       );
@@ -132,11 +148,13 @@ export function PermissionApproval({
       setError(
         caught instanceof ApiError && caught.code === "permission_revision_changed"
           ? t("permissionApproval.changedElsewhere")
+          : caught instanceof ApiError && caught.code === "connection_target_required"
+          ? t("permissionApproval.targetChanged")
           : caught instanceof ApiError && caught.code === "installation_release_changed"
           ? t("permissionApproval.releaseChanged")
           : t("permissionApproval.saveFailed"),
       );
-      if (caught instanceof ApiError && caught.code === "permission_revision_changed") void load(true);
+      if (caught instanceof ApiError && ["permission_revision_changed", "connection_target_required"].includes(caught.code)) void load(true);
     } finally {
       setSaving(false);
     }
@@ -157,22 +175,37 @@ export function PermissionApproval({
       </legend>
       <p className="app-card-meta">{t("permissionApproval.scope")}</p>
       {requested.map((permission) => (
-        <label key={permission} className="permission-approval-row">
-          <input
-            type="checkbox"
-            checked={selected.includes(permission)}
-            disabled={saving}
-            onChange={(event) =>
-              setSelected((current) =>
-                event.target.checked ? [...current, permission] : current.filter((value) => value !== permission),
-              )
-            }
-          />
-          <span>
-            {LABELS[permission] ? t(`permissionApproval.labels.${LABELS[permission]}`) : permission}
-            <code>{permission}</code>
-          </span>
-        </label>
+        <div key={permission}>
+          <label className="permission-approval-row">
+            <input
+              type="checkbox"
+              checked={selected.includes(permission)}
+              disabled={saving}
+              onChange={(event) =>
+                setSelected((current) =>
+                  event.target.checked ? [...current, permission] : current.filter((value) => value !== permission),
+                )
+              }
+            />
+            <span>
+              {LABELS[permission] ? t(`permissionApproval.labels.${LABELS[permission]}`) : permission}
+              <code>{permission}</code>
+            </span>
+          </label>
+          {permission.startsWith("app:") && (
+            <label className="permission-approval-row">
+              {t("permissionApproval.target")}
+              <select disabled={saving} value={targets[permission] ?? ""} onChange={(e) => setTargets({ ...targets, [permission]: e.target.value })}>
+                <option value="">{t("permissionApproval.chooseTarget")}</option>
+                {candidatesFor(permission).map((app) => (
+                  <option key={app.appInstanceId} value={app.appInstanceId}>
+                    {app.name} · {app.ownerName ?? app.ownerSubject ?? t("permissionApproval.platformOwner")} · {app.appInstanceId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       ))}
       {error && (
         <p role="alert" className="ui-empty-inline">
@@ -181,11 +214,11 @@ export function PermissionApproval({
       )}
       <div className="permission-approval-actions">
         {pending.length > 0 && (
-          <Button size="sm" variant="primary" disabled={saving} onClick={() => void save(requested)}>
+          <Button size="sm" variant="primary" disabled={saving || missingTarget(requested)} onClick={() => void save(requested)}>
             {t("permissionApproval.approveAll")}
           </Button>
         )}
-        <Button size="sm" disabled={saving || (!unreviewed && !changed)} onClick={() => void save(selected)}>
+        <Button size="sm" disabled={saving || missingTarget(selected) || (!unreviewed && !changed)} onClick={() => void save(selected)}>
           {t("permissionApproval.save")}
         </Button>
       </div>

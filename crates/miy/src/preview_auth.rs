@@ -25,6 +25,8 @@ pub struct Start {
     port: std::num::NonZeroU16,
     state: String,
     challenge: String,
+    #[serde(default)]
+    hosted_session_id: Option<Uuid>,
 }
 
 pub async fn start(
@@ -37,12 +39,21 @@ pub async fn start(
     if !crate::preview::valid_nonce(&v.state) || !crate::preview::valid_nonce(&v.challenge) {
         return Err(ApiError::bad("invalid_preview_challenge"));
     }
+    if let Some(session) = v.hosted_session_id {
+        crate::preview::hosted_origin(&s.auth.dev_portal_origin, session)
+            .ok_or_else(|| ApiError::bad("hosted_preview_unavailable"))?;
+        let owned: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM app_dev_sessions WHERE id=$1 AND app_id=$2 AND actor=$3 AND parent_session_id=$4 AND status='ready')")
+            .bind(session).bind(&app).bind(&p.id).bind(p.cli_session_id).fetch_one(&s.pool).await?;
+        if !owned || !crate::development::session_valid(&s.pool, session).await? {
+            return Err(ApiError::forbidden());
+        }
+    }
     sqlx::query("DELETE FROM preview_browser_logins WHERE expires_at<=now()")
         .execute(&s.pool)
         .await?;
-    let id: Uuid = sqlx::query_scalar("INSERT INTO preview_browser_logins(app_id,instance_id,host_user,cli_session,delegation,port,state,challenge) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id")
+    let id: Uuid = sqlx::query_scalar("INSERT INTO preview_browser_logins(app_id,instance_id,host_user,cli_session,delegation,port,state,challenge,hosted_session_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id")
         .bind(app).bind(v.instance).bind(p.id).bind(p.cli_session_id).bind(p.delegation_id)
-        .bind(i32::from(v.port.get())).bind(v.state).bind(v.challenge).fetch_one(&s.pool).await?;
+        .bind(i32::from(v.port.get())).bind(v.state).bind(v.challenge).bind(v.hosted_session_id).fetch_one(&s.pool).await?;
     Ok(Json(
         json!({"authorizationUrl":format!("{}/preview/login/{id}",s.auth.dev_portal_origin)}),
     ))
@@ -63,6 +74,12 @@ fn host(row: &PgRow) -> Principal {
 
 async fn check_access(s: &State, row: &PgRow, viewer: &Principal) -> ApiResult<()> {
     let app: &str = row.get("app_id");
+    if let Some(session) = row.get::<Option<Uuid>, _>("hosted_session_id")
+        && (row.get::<&str, _>("host_user") != viewer.id
+            || !crate::development::session_valid(&s.pool, session).await?)
+    {
+        return Err(ApiError::forbidden());
+    }
     crate::connections::require_host(s, &host(row), app).await?;
     policy::require(s, viewer, app, "dev", AppAction::Use).await?;
     // Before deployment only developers (including platform admins) may open this scope.
@@ -102,9 +119,16 @@ pub async fn authorize(
     if changed.rows_affected() != 1 {
         return Err(ApiError::unauthorized());
     }
-    Ok(Json(
-        json!({"port":row.get::<i32,_>("port"),"state":row.get::<String,_>("state"),"code":code}),
-    ))
+    let mut reply =
+        json!({"port":row.get::<i32,_>("port"),"state":row.get::<String,_>("state"),"code":code});
+    if let Some(session) = row.get::<Option<Uuid>, _>("hosted_session_id") {
+        reply["callbackUrl"] = json!(format!(
+            "{}/__miy/login/callback",
+            crate::preview::hosted_origin(&s.auth.dev_portal_origin, session)
+                .ok_or_else(|| ApiError::bad("hosted_preview_unavailable"))?
+        ));
+    }
+    Ok(Json(reply))
 }
 
 #[derive(Deserialize)]

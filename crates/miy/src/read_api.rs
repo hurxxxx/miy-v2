@@ -21,7 +21,7 @@ use sqlx::Row;
 
 const APP_SOURCE: &str =
     "apps t LEFT JOIN official_apps o ON o.app_id=t.id LEFT JOIN app_controls c ON c.app_id=t.id";
-const APP_ROW: &str = "jsonb_build_object('id',t.id,'name',t.name,'disabled',COALESCE(c.disabled,false),'distribution',CASE o.default_install WHEN true THEN 'default_official' WHEN false THEN 'optional_official' ELSE 'organization' END)";
+const APP_ROW: &str = "jsonb_build_object('appInstanceId',t.app_instance_id,'appKey',t.app_key,'ownerSubject',t.owner_subject,'id',t.id,'name',t.name,'disabled',COALESCE(c.disabled,false),'distribution',CASE o.default_install WHEN true THEN 'default_official' WHEN false THEN 'optional_official' ELSE 'organization' END)";
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -332,7 +332,7 @@ async fn page_for(
         "registrations" => (
             "app_registrations t",
             "t.id::text",
-            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'createdAt',t.created_at)",
+            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'appKey',t.app_key,'ownerSubject',t.actor,'appInstanceId',t.app_instance_id,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'createdAt',t.created_at)",
             "($2 OR t.actor=$1)",
             "t.app_id",
             "NULL::text",

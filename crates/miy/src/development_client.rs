@@ -153,6 +153,7 @@ impl Remote {
     pub async fn start(
         session: &Session,
         manifest: &contract::Manifest,
+        app_id: &str,
         project: &str,
         cancelled: impl Fn() -> bool,
         runtime: crate::preview::Runtime,
@@ -199,7 +200,7 @@ impl Remote {
             let saved: Saved = serde_json::from_slice(&std::fs::read(STATE)?)?;
             same_owner(&saved, session)?;
             ensure!(
-                saved.payload_hash == payload_hash,
+                saved.app_id == app_id && saved.payload_hash == payload_hash,
                 CliError::new(
                     Category::Conflict,
                     "development_recovery_required",
@@ -209,7 +210,7 @@ impl Remote {
             saved
         } else {
             Saved {
-                app_id: manifest.id.clone(),
+                app_id: app_id.to_owned(),
                 request_id: Uuid::new_v4(),
                 payload_hash,
                 origin: session.origin.clone(),
@@ -223,7 +224,7 @@ impl Remote {
         payload["idempotencyKey"] = json!(saved.request_id.to_string());
         let created = app_cli::api(
             session,
-            &format!("/api/v1/apps/{}/dev-sessions", manifest.id),
+            &format!("/api/v1/apps/{app_id}/dev-sessions"),
             Some(payload),
         )
         .await?;

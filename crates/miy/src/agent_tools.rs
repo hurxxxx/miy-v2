@@ -267,6 +267,13 @@ struct ComponentId {
 #[tool_router]
 impl Tools {
     #[tool(
+        description = "Read this project's app instance, effective dev actions, server development database, preview ownership and local server-build receipt status.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_development_context(&self) -> Result<CallToolResult, McpError> {
+        result(crate::cli_app_instance::context().await)
+    }
+    #[tool(
         description = "Search live platform component releases, compatibility and versions. New components appear without updating this CLI.",
         annotations(read_only_hint = true)
     )]
@@ -412,7 +419,7 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         let mut c = ServerConfig::default();
         c.capabilities = ServerCapabilities::builder().enable_tools().build();
-        c.with_instructions("Read get_contract for SDK rules. Use get_cli_help with topic=api for app contracts or topic=updates for CLI updates. Both topics work without login. After a global CLI update, run miy app setup in compatible projects and restart the coding agent. Keep credentials and protected SDK files private and intact. This MCP provides guidance and cannot deploy apps.")
+        c.with_instructions("Read get_development_context for this app instance, effective actions, database, preview and build state. Read get_contract for SDK rules. Use get_cli_help with topic=api for app contracts or topic=updates for CLI updates. Both topics work without login. After a global CLI update, run miy app setup in compatible projects and restart the coding agent. Keep credentials and protected SDK files private and intact. This MCP provides guidance and cannot deploy apps.")
     }
 }
 pub async fn serve() -> Result<()> {

@@ -74,8 +74,16 @@ pub enum AppCommand {
         #[arg(long, default_value = "1800", value_parser=clap::value_parser!(u64).range(1..=86400))]
         timeout: u64,
     },
-    /// Request administrator approval for this project's application.
-    Register,
+    /// Read authorized dev actions, installation, database and build state.
+    DevContext,
+    /// Bind this checkout to a registered app by immutable --app-instance UUID.
+    Bind,
+    /// Register this project in your development namespace and bind its app instance.
+    Register {
+        /// Acknowledge the most recently retired instance before reusing its key.
+        #[arg(long)]
+        previous_app_instance_id: Option<uuid::Uuid>,
+    },
     /// Change only the platform display name (administrator).
     Rename {
         #[arg(long)]
@@ -288,21 +296,8 @@ pub(crate) fn check() -> Result<Manifest> {
 fn removed(args: &[&str]) -> Result<Outcome> {
     Err(CliError::new(Category::Usage,"removed_command","This command was removed. Use the replacement shown in recovery; launch Codex or Claude directly after app setup.").with_recovery("miy",args).into())
 }
-pub(crate) fn selected_app() -> Result<String> {
-    let app = if let Some(app) = &crate::cli_config::options().app {
-        app.clone()
-    } else {
-        manifest()?.id
-    };
-    anyhow::ensure!(
-        contract::valid_id(&app),
-        CliError::new(
-            Category::Usage,
-            "invalid_app_id",
-            "Use a valid app identifier."
-        )
-    );
-    Ok(app)
+pub(crate) async fn selected_app() -> Result<String> {
+    Ok(crate::cli_app_instance::selected(&session()?).await?.app_id)
 }
 async fn accept(
     dry_run: bool,
@@ -350,7 +345,7 @@ async fn accept(
         )
         .into());
     }
-    let app = selected_app()?;
+    let app = selected_app().await?;
     let s = session()?;
     let (release_id, target) = if dry_run {
         let detail: crate::api_contract::AppDetail =
@@ -445,8 +440,21 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             let temp = tempfile::tempdir_in(crate::cli_config::ensure_root()?)?;
             let source =
                 crate::cli_build::pack_source(Path::new("."), &temp.path().join("source.tar"))?;
+            let binding = crate::cli_app_instance::local(Path::new("."))?;
+            anyhow::ensure!(
+                binding
+                    .as_ref()
+                    .is_none_or(|b| b.app_key == source.manifest.id)
+                    && crate::cli_config::options()
+                        .app_instance
+                        .is_none_or(|uuid| binding
+                            .as_ref()
+                            .is_some_and(|b| b.app_instance_id == uuid)),
+                "source_pin_app_instance_mismatch"
+            );
             return Ok(Outcome::Data(json!({
-                "appId": source.manifest.id, "version": source.manifest.version,
+                "appKey": source.manifest.id, "appId": binding.as_ref().map(|b| &b.app_id).unwrap_or(&source.manifest.id),
+                "appInstanceId": binding.as_ref().map(|b| b.app_instance_id), "version": source.manifest.version,
                 "sourceCommit": source.source_commit, "archiveSha256": source.archive_hash,
             })));
         }
@@ -459,7 +467,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             )?));
         }
         AppCommand::Rename { name } => {
-            let app = selected_app()?;
+            let app = selected_app().await?;
             return Ok(Outcome::Data(
                 api(
                     &session()?,
@@ -626,15 +634,15 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
         AppCommand::Build { no_wait, timeout } => {
             return crate::cli_build::execute(no_wait, timeout).await;
         }
-        AppCommand::Register => {
-            let m = manifest()?;
+        AppCommand::DevContext => {
+            return Ok(Outcome::Data(crate::cli_app_instance::context().await?));
+        }
+        AppCommand::Bind => return Ok(Outcome::Data(crate::cli_app_instance::bind().await?)),
+        AppCommand::Register {
+            previous_app_instance_id,
+        } => {
             return Ok(Outcome::Data(
-                api(
-                    &session()?,
-                    "/api/v1/app-registrations",
-                    Some(json!({"id":m.id,"name":m.name})),
-                )
-                .await?,
+                crate::cli_app_instance::register(previous_app_instance_id).await?,
             ));
         }
     }

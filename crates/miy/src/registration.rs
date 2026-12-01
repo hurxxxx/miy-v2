@@ -11,7 +11,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 fn view(row: &sqlx::postgres::PgRow) -> Value {
-    json!({"id":row.get::<Uuid,_>("id"),"appId":row.get::<String,_>("app_id"),"name":row.get::<String,_>("name"),"requestedBy":row.get::<String,_>("actor"),"status":row.get::<String,_>("status"),"decidedBy":row.get::<Option<String>,_>("decided_by")})
+    json!({"id":row.get::<Uuid,_>("id"),"appId":row.get::<String,_>("app_id"),"appKey":row.get::<String,_>("app_key"),"appInstanceId":row.get::<Uuid,_>("app_instance_id"),"ownerSubject":row.get::<String,_>("actor"),"name":row.get::<String,_>("name"),"requestedBy":row.get::<String,_>("actor"),"status":row.get::<String,_>("status"),"decidedBy":row.get::<Option<String>,_>("decided_by")})
 }
 async fn create_for_requester(
     tx: &mut sqlx::PgConnection,
@@ -20,11 +20,16 @@ async fn create_for_requester(
 ) -> ApiResult<()> {
     let app: &str = row.get("app_id");
     let requester: &str = row.get("actor");
-    sqlx::query("INSERT INTO apps(id,name) VALUES($1,$2)")
-        .bind(app)
-        .bind(row.get::<&str, _>("name"))
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "INSERT INTO apps(id,name,app_instance_id,app_key,owner_subject) VALUES($1,$2,$3,$4,$5)",
+    )
+    .bind(app)
+    .bind(row.get::<&str, _>("name"))
+    .bind(row.get::<Uuid, _>("app_instance_id"))
+    .bind(row.get::<&str, _>("app_key"))
+    .bind(requester)
+    .execute(&mut *tx)
+    .await?;
     let added = sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop') ON CONFLICT DO NOTHING")
         .bind(requester).bind(app).execute(&mut *tx).await?.rows_affected();
     if added == 1 {
@@ -34,7 +39,34 @@ async fn create_for_requester(
     Ok(())
 }
 
-pub async fn request(s: &State, p: &Principal, v: domain::NewApp) -> ApiResult<Value> {
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Registration {
+    pub id: String,
+    pub name: String,
+    pub previous_app_instance_id: Option<Uuid>,
+}
+
+pub enum RegistrationResult {
+    Registered(Value),
+    Retired(Uuid),
+}
+
+impl axum::response::IntoResponse for RegistrationResult {
+    fn into_response(self) -> axum::response::Response {
+        match self {
+            Self::Registered(value) => axum::Json(value).into_response(),
+            Self::Retired(instance) => {
+                let request = Uuid::new_v4().to_string();
+                (axum::http::StatusCode::CONFLICT, [("x-request-id", request.clone())],
+                 axum::Json(json!({"error":{"code":"app_reregistration_required","requestId":request,
+                     "details":{"previousAppInstanceId":instance},"message":"Confirm the retired app instance to register this key again."}}))).into_response()
+            }
+        }
+    }
+}
+
+pub async fn request(s: &State, p: &Principal, v: Registration) -> ApiResult<RegistrationResult> {
     if !contract::valid_id(&v.id) || v.name.trim().is_empty() || v.name.len() > 120 {
         return Err(ApiError::bad("invalid_app"));
     }
@@ -42,41 +74,34 @@ pub async fn request(s: &State, p: &Principal, v: domain::NewApp) -> ApiResult<V
         .await?
         .decide_platform(p, crate::policy::PlatformAction::RequestApp)
         .await?;
-    domain::reserve_organization_id(&mut tx, &v.id, true).await?;
-    // The unique app ID serializes competing requests without giving the loser access.
-    sqlx::query("INSERT INTO app_registrations(id,app_id,name,actor) VALUES($1,$2,$3,$4) ON CONFLICT(app_id) DO NOTHING").bind(Uuid::new_v4()).bind(&v.id).bind(&v.name).bind(&p.id).execute(&mut *tx).await?;
-    let row = sqlx::query("SELECT * FROM app_registrations WHERE app_id=$1 FOR UPDATE")
-        .bind(&v.id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if row.get::<String, _>("actor") != p.id || row.get::<String, _>("name") != v.name {
+    let retired: Option<(Uuid,bool)> = sqlx::query_as(
+        "SELECT id,storage_cleanup <> '{}'::jsonb FROM retired_app_instances WHERE owner_subject=$1 AND app_key=$2 ORDER BY deleted_at DESC,id DESC LIMIT 1",
+    ).bind(&p.id).bind(&v.id).fetch_optional(&mut *tx).await?;
+    if retired.is_some_and(|(_, pending)| pending) {
+        return Err(ApiError::conflict("deletion_in_progress"));
+    }
+    let retired = retired.map(|(id, _)| id);
+    if retired != v.previous_app_instance_id {
+        return match (retired, v.previous_app_instance_id) {
+            (Some(previous), None) => Ok(RegistrationResult::Retired(previous)),
+            _ => Err(ApiError::conflict("stale_app_generation")),
+        };
+    }
+    let instance = Uuid::new_v4();
+    let internal = format!("i-{}", instance.simple());
+    sqlx::query("INSERT INTO app_registrations(id,app_id,app_key,app_instance_id,name,actor) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(actor,app_key) DO NOTHING")
+        .bind(Uuid::new_v4()).bind(internal).bind(&v.id).bind(instance).bind(&v.name).bind(&p.id)
+        .execute(&mut *tx).await?;
+    let row =
+        sqlx::query("SELECT * FROM app_registrations WHERE actor=$1 AND app_key=$2 FOR UPDATE")
+            .bind(&p.id)
+            .bind(&v.id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if row.get::<String, _>("name") != v.name {
         return Err(ApiError::conflict("registration_conflict"));
     }
-    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM apps WHERE id=$1)")
-        .bind(&v.id)
-        .fetch_one(&mut *tx)
-        .await?;
-    if exists && row.get::<String, _>("status") != "approved" {
-        return Err(ApiError::conflict("app_already_registered"));
-    }
     let row = if row.get::<&str, _>("status") == "pending" {
-        // Catalog and pre-registration grants share the per-app lock above.
-        // An unclaimed name with preassigned permissions belongs to its designated developer.
-        if crate::official_catalog::bundled_id(&v.id) {
-            return Err(ApiError::conflict("official_app_id_reserved"));
-        }
-        let reserved: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM grants WHERE app_id=$1)
-             AND NOT EXISTS(SELECT 1 FROM grants WHERE app_id=$1 AND user_id=$2
-                            AND environment='dev' AND permission='develop')",
-        )
-        .bind(&v.id)
-        .bind(&p.id)
-        .fetch_one(&mut *tx)
-        .await?;
-        if reserved {
-            return Err(ApiError::conflict("app_id_preassigned"));
-        }
         create_for_requester(&mut tx, &row, &p.id).await?;
         sqlx::query("UPDATE app_registrations SET status='approved', updated_at=now() WHERE id=$1 RETURNING *")
             .bind(row.get::<Uuid, _>("id")).fetch_one(&mut *tx).await?
@@ -86,7 +111,7 @@ pub async fn request(s: &State, p: &Principal, v: domain::NewApp) -> ApiResult<V
     };
     let result = view(&row);
     tx.commit().await?;
-    Ok(result)
+    Ok(RegistrationResult::Registered(result))
 }
 pub async fn list(s: &State, p: &Principal) -> ApiResult<Value> {
     crate::delegations::unrestricted(p)?;

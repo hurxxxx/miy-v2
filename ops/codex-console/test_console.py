@@ -40,8 +40,8 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         for own in (self.a, self.b):
             room = str(uuid.uuid4())
             self.console.db.execute(
-                "INSERT INTO room(id,owner,app,name,status) VALUES(?,?, 'test','test','idle')",
-                (room, own),
+                "INSERT INTO room(id,owner,app,app_key,app_instance,app_owner,name,status) VALUES(?,?, 'test','test',?,?,'test','idle')",
+                (room, own, str(uuid.uuid4()), own),
             )
             self.ids.append(room)
             self.console.event(room, "user", {"text": own})
@@ -780,9 +780,12 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
 
     async def test_prepare_rechecks_own_registration_before_issuing_grant(self):
         c, room = self.console, self.ids[0]
-        c.db.execute("UPDATE room SET status='configured' WHERE id=?", (room,))
-        entry = {"appId": "test", "requestedBy": self.a, "status": "pending"}
-        c.delivery.api = AsyncMock(return_value=entry)
+        c.db.execute("UPDATE room SET status='registration_pending' WHERE id=?", (room,))
+        instance = c.room(self.a, room)["app_instance"]
+        entry = {"appId":"test", "appKey":"test", "appInstanceId":instance, "requestedBy":self.a, "ownerSubject":self.a, "status":"pending"}
+        c.delivery.verify = AsyncMock()
+        c.delivery.api = AsyncMock(return_value={"registrations":[entry]})
+        c.delivery.register = AsyncMock(return_value=entry)
         c.delivery.grant = AsyncMock(return_value="grant")
         c.delivery.project = AsyncMock(return_value={})
         rpc = AsyncMock()
@@ -797,13 +800,17 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             if decision != "approved":
                 c.delivery.grant.assert_not_awaited()
                 c.session.assert_not_awaited()
-        c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations", {"id": "test", "name": "test"})
-        c.delivery.grant.assert_awaited_once_with(self.a, room, "test")
+        c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations?limit=2&appId=test")
+        c.delivery.grant.assert_awaited_once_with(self.a, room, "test", instance=instance)
         self.assertEqual([call.args[1]["tool"] for call in rpc.call.await_args_list[1:]], ["get_cli_help", "get_contract"])
 
     async def test_setup_persists_pending_registration_with_prepared_source(self):
         c, room = self.console, self.ids[0]
-        c.delivery.prepare = AsyncMock(return_value=("commit", "pending"))
+        instance = str(uuid.uuid4())
+        c.db.execute("UPDATE room SET app_instance=NULL WHERE id=?", (room,))
+        c.delivery.register = AsyncMock(return_value={"appInstanceId":instance, "appId":"test", "appKey":"test",
+                                                     "ownerSubject":self.a, "requestedBy":self.a, "status":"pending"})
+        c.delivery.prepare = AsyncMock(return_value="commit")
         await c.setup_project(self.a, room)
         row = c.room(self.a, room)
         self.assertEqual((row["baseline"], row["status"]), ("commit", "registration_pending"))

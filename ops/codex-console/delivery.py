@@ -1,4 +1,4 @@
-"""MIY authority stays in this broker. Project code gets only read/build delegation."""
+"""MIY web review stays in the broker. Workers use app-specific dev grants."""
 
 import asyncio
 import hashlib
@@ -32,6 +32,12 @@ async def cli(args, **kw):
         err = doc.get("error") or {}
         raise Failure(str(err.get("code", "miy_cli_error"))[:100])
     return doc.get("data")
+
+
+class RetiredApp(Failure):
+    def __init__(self, previous):
+        super().__init__(f"이전에 폐기한 앱 키입니다. 이전 앱 {previous}을 확인하고 이 키로 다시 등록할 수 있습니다.", 409)
+        self.previous = previous
 
 
 class Delivery:
@@ -251,7 +257,11 @@ class Delivery:
                     return json.loads(r.read(2 << 20))
             except urllib.error.HTTPError as e:
                 try:
-                    reason = json.load(e)["error"]["code"]
+                    entry = json.load(e)["error"]
+                    reason = entry["code"]
+                    if reason == "app_reregistration_required":
+                        previous = str(uuid.UUID(entry["details"]["previousAppInstanceId"]))
+                        raise RetiredApp(previous)
                 except (KeyError, ValueError, TypeError):
                     reason = "miy_http_error"
                 raise Failure(str(reason)[:100], e.code) from None
@@ -267,7 +277,18 @@ class Delivery:
             + ["/tools/miy", "--output", "json", "--no-input", *args]
         )
 
-    def select_cli(self, base, bundle):
+    async def project_identity(self, room):
+        return await cli(self.linux.worker(room) + [
+            "/usr/local/bin/miy-platform", "--output", "json", "--no-input", "auth", "status",
+        ])
+
+    async def project_context(self, room, instance):
+        return await cli(self.linux.worker(room) + [
+            "/usr/local/bin/miy-platform", "--no-input", "--output", "json",
+            "--app-instance", instance, "app", "dev-context",
+        ])
+
+    def published_cli(self, bundle):
         archives = self.linux.tools.parent / "archives"
         catalog = json.loads((archives / "index.json").read_bytes())
         entry = catalog.get(bundle)
@@ -276,7 +297,7 @@ class Delivery:
         current = self.linux.tools / "miy"
         with current.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() == entry["binary"]:
-                return
+                return current
         cache = private(self.linux.root / "cli-cache")
         binary = cache / entry["binary"]
         if not binary.exists():
@@ -298,6 +319,12 @@ class Delivery:
                     os.link(new, binary)
                 except FileExistsError:
                     pass
+        return binary
+
+    def select_cli(self, base, bundle):
+        binary = self.published_cli(bundle)
+        if binary == self.linux.tools / "miy":
+            return
         target = base / "pinned-cli"
         if target.exists():
             if not target.samefile(binary):
@@ -305,7 +332,7 @@ class Delivery:
         else:
             os.link(binary, target)
 
-    async def prepare(self, owner, room, app, name, release):
+    async def prepare(self, owner, room, app, name, release, app_key=None, instance=None):
         await self.verify(owner)
         base = private(self.linux.root / "rooms" / room)
         project = base / "project"
@@ -318,7 +345,7 @@ class Delivery:
                 await cli(global_cli + ["context", "init", "--url", self.portal])
                 if not release:
                     await cli(
-                        global_cli + ["app", "init", ".", "--id", app, "--name", name]
+                        global_cli + ["app", "init", ".", "--id", app_key or app, "--name", name]
                     )
                 else:
                     tar = base / "verified-release.tar"
@@ -326,8 +353,7 @@ class Delivery:
                         download = Path(temp) / "release.tar"
                         await self.operator(
                             owner,
-                            "--app",
-                            app,
+                            *(["--app-instance", instance] if instance else ["--app", app]),
                             "app",
                             "source",
                             "download",
@@ -369,26 +395,25 @@ class Delivery:
                 stage.rename(project)
         if release:
             (base / "verified-release.tar").unlink(missing_ok=True)
-        registration = None if release else await self.register(owner, app, name)
         worker = self.linux.worker(room)
         code, commit = await capture(worker + ["git", "rev-parse", "HEAD"])
         if code:
             raise Failure("작업공간 기준 커밋 확인 실패")
-        return commit.decode().strip(), registration
+        return commit.decode().strip()
 
-    async def register(self, owner, app, name):
+    async def register(self, owner, app, name, previous=None):
         registration = await self.api(
-            owner, "/api/v1/app-registrations", {"id": app, "name": name}
+            owner, "/api/v1/app-registrations", {"id": app, "name": name, **({"previousAppInstanceId": previous} if previous else {})}
         )
-        if registration["appId"] != app or registration["requestedBy"] != owner:
+        if (registration.get("appKey") != app or registration.get("requestedBy") != owner
+                or registration.get("ownerSubject") != owner):
             raise Failure("앱 등록 계정을 확인해 주세요.")
-        return registration["status"]
+        return registration
 
-    async def find_submission(self, owner, app, key, image):
+    async def find_submission(self, owner, app, key, image, instance=None):
         page = await self.operator(
             owner,
-            "--app",
-            app,
+            *(["--app-instance", instance] if instance else ["--app", app]),
             "job",
             "list",
             "--environment",
@@ -428,7 +453,7 @@ class Delivery:
             for i in detail["installations"]
         )
 
-    async def grant(self, owner, room, app, *, planning=False):
+    async def grant(self, owner, room, app, *, planning=False, instance=None):
         await self.verify(owner)
         with tempfile.TemporaryDirectory(dir=self.folder(owner)) as tmp:
             export = Path(tmp) / "delegation.json"
@@ -437,13 +462,12 @@ class Delivery:
                 "auth",
                 "delegations",
                 "create",
-                "--app",
-                app,
+                *(["--app-instance", instance] if instance else ["--app", app]),
                 "--environment",
                 "dev",
                 "--action",
                 "read",
-                *([] if planning else ["--action", "build"]),
+                *([] if planning else ["--action", "build", "--action", "dev_session"]),
                 "--name",
                 "codex-" + room[:8],
                 "--expires-in",
@@ -454,12 +478,20 @@ class Delivery:
             grant_id = str(uuid.UUID(result["delegation"]["id"]))
             worker = self.linux.worker(room, planning=planning, initialize_home=planning)
             try:
+                scope = result["delegation"]
+                expected = {"read"} if planning else {"read", "build", "dev_session"}
+                if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
+                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != expected):
+                    raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
                 if planning:
                     await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
                 await cli(
                     worker + ["python3", "/tools/import_grant.py"],
                     stdin=export.read_bytes(),
                 )
+                if instance and not planning:
+                    await cli(worker + ["/usr/local/bin/miy-platform", "--no-input", "--output", "json",
+                                        "--app-instance", instance, "app", "bind"])
             except BaseException:
                 await self.operator(owner, "--yes", "auth", "delegations", "revoke", grant_id)
                 raise

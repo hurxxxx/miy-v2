@@ -39,6 +39,8 @@ pub struct PermissionInput {
     pub release_id: Uuid,
     pub expected_revision: u64,
     pub permissions: Vec<String>,
+    #[serde(default)]
+    pub connection_targets: std::collections::BTreeMap<String, Uuid>,
 }
 pub async fn execute(command: PermissionCommand) -> Result<Value> {
     let session = app_cli::session()?;
@@ -51,7 +53,7 @@ pub async fn execute(command: PermissionCommand) -> Result<Value> {
             let installation = if let Some(id) = installation {
                 id
             } else {
-                let app = app_cli::selected_app()?;
+                let app = app_cli::selected_app().await?;
                 let detail: crate::api_contract::AppDetail = serde_json::from_value(
                     app_cli::api(&session, &format!("/api/v1/apps/{app}"), None).await?,
                 )?;
@@ -92,7 +94,7 @@ pub async fn execute(command: PermissionCommand) -> Result<Value> {
             {
                 return Err(CliError::new(Category::Usage,"invalid_installation_permissions","Use the observed revision and an explicit subset of requested external permissions; an empty list revokes all.").into());
             }
-            app_cli::api_method(&session,&format!("/api/v1/installations/{installation}/permissions"),reqwest::Method::PUT,Some(json!({"releaseId":input.release_id,"expectedRevision":input.expected_revision,"permissions":input.permissions}))).await
+            app_cli::api_method(&session,&format!("/api/v1/installations/{installation}/permissions"),reqwest::Method::PUT,Some(json!({"releaseId":input.release_id,"expectedRevision":input.expected_revision,"permissions":input.permissions,"connectionTargets":input.connection_targets}))).await
         }
     }
 }

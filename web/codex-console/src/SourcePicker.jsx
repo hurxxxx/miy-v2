@@ -87,7 +87,7 @@ function AppList({ apps, error, onRetry, onPick }) {
   const [q, setQ] = useState("");
   const ref = useRef(null);
   useEffect(() => ref.current?.focus(), []);
-  const shown = useMemo(() => (apps || []).filter((a) => matches(q, a.name, a.id)), [apps, q]);
+  const shown = useMemo(() => (apps || []).filter((a) => matches(q, a.name, a.appKey || a.id, a.ownerSubject)), [apps, q]);
   const usable = shown.filter((a) => a.canDevelop);
   return (
     <div className="picker">
@@ -131,7 +131,7 @@ function AppList({ apps, error, onRetry, onPick }) {
                   <Mark text={a.name} q={q} />
                 </b>
                 <code>
-                  <Mark text={a.id} q={q} />
+                  <Mark text={a.appKey || a.id} q={q} />{a.ownerSubject && <> · <Mark text={a.ownerSubject} q={q} /></>}
                 </code>
               </span>
               <span className="pick-tags">
@@ -248,7 +248,7 @@ function ReleaseList({ app, lookup, release, onRelease, onBack, onName }) {
         <Glyph name={app.name} />
         <span className="pick-main">
           <b>{app.name}</b>
-          <code>{app.id}</code>
+          <code>{app.appKey || app.id}{app.ownerSubject && <> · {app.ownerSubject}</>}</code>
         </span>
         {data && <span className="pick-count">릴리스 {rows.length}개</span>}
       </div>

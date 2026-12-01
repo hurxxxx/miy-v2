@@ -63,8 +63,6 @@ pub enum AuthCommand {
 pub enum DelegationCommand {
     /// Create a fixed, revocable app/environment grant; secrets go only to a private file.
     Create {
-        #[arg(long)]
-        app: String,
         #[arg(long, value_parser=["dev","prod"])]
         environment: String,
         #[arg(long="action", required=true, value_parser=["read","app_read","app_write","directory_read","build","dev_session","prepare_database","accept","deploy","promote","start","stop","restart","remove","logs"])]
@@ -516,7 +514,7 @@ async fn authenticated(
     .await
 }
 
-async fn verify_identity(context: &cli_config::Context, credential: &Credential) -> Result<()> {
+async fn verify_identity(context: &cli_config::Context, credential: &Credential) -> Result<Value> {
     let me = authenticated(
         context,
         &credential.access_token,
@@ -531,7 +529,30 @@ async fn verify_identity(context: &cli_config::Context, credential: &Credential)
         )
         .into());
     }
-    Ok(())
+    Ok(me)
+}
+
+fn public_delegation(value: &Value) -> Value {
+    let Some(scope) = value.as_object() else {
+        return Value::Null;
+    };
+    let fields = [
+        "id",
+        "name",
+        "userId",
+        "appId",
+        "appKey",
+        "appInstanceId",
+        "environment",
+        "actions",
+        "expiresAt",
+    ];
+    Value::Object(
+        fields
+            .into_iter()
+            .filter_map(|key| scope.get(key).map(|v| (key.into(), v.clone())))
+            .collect(),
+    )
 }
 
 fn credential_from_reply(value: Value, origin: &str) -> Result<Credential> {
@@ -1098,10 +1119,11 @@ pub async fn execute(command: AuthCommand) -> Result<Value> {
             // `refreshed` above judged the mark under the lock; this second read is
             // unlocked and may see another process's refresh in flight.
             unexpired(&credential)?;
-            verify_identity(&context, &credential).await?;
+            let me = verify_identity(&context, &credential).await?;
             Ok(
                 json!({"authenticated":true,"context":name,"userId":credential.user_id,"sessionId":credential.session_id,
-                "expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at}),
+                "expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at,
+                "delegation":public_delegation(&me["delegation"])}),
             )
         }
         AuthCommand::Delegations { command } => delegation_command(command).await,
@@ -1225,13 +1247,21 @@ async fn delegation_command(command: DelegationCommand) -> Result<Value> {
         .ok_or_else(|| auth_error("login_required", "Sign in before managing delegations."))?;
     match command {
         DelegationCommand::Create {
-            app,
             environment,
             actions,
             name,
             expires_in,
             credential_file,
         } => {
+            anyhow::ensure!(
+                cli_config::options().app.is_some() || cli_config::options().app_instance.is_some(),
+                CliError::new(
+                    Category::Usage,
+                    "app_required",
+                    "Select the app with --app-instance UUID or --app KEY."
+                )
+            );
+            let app = crate::cli_app_instance::selected(&session).await?.app_id;
             if std::fs::symlink_metadata(&credential_file).is_ok() {
                 return Err(CliError::new(
                     Category::Conflict,
@@ -1358,6 +1388,15 @@ mod tests {
         }
     }
 
+    #[test]
+    fn status_reports_server_granted_actions_without_credentials() {
+        let delegated = public_delegation(
+            &json!({"appKey":"inventory","appInstanceId":Uuid::nil(),"actions":["read"],"environment":"dev","expiresAt":"date","accessToken":"private"}),
+        );
+        assert_eq!(delegated["actions"], json!(["read"]));
+        assert!(delegated.get("accessToken").is_none());
+        assert!(public_delegation(&Value::Null).is_null());
+    }
     #[test]
     fn credentials_are_bound_to_origin_and_subject_and_uncertain_rotation_fails_closed() {
         let mut credential = credential();

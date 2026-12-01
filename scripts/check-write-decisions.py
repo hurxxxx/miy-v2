@@ -52,6 +52,7 @@ TRANSACTIONS = {
     ("auth_sessions.rs", "start"): "identity",
     ("cli_auth.rs", "revoke_legacy"): "own",
     ("delegations.rs", "revoke"): "own",
+    ("database_lifecycle.rs", "delete_app"): "worker",
     ("development.rs", "close"): "own",
     ("app_frames.rs", "close"): "own",
     ("job_api.rs", "events"): "snapshot",

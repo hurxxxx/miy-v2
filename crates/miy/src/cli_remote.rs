@@ -222,23 +222,6 @@ pub(crate) async fn require_features(session: &Session, features: &[&str]) -> Re
     Ok(value)
 }
 
-fn selected_app() -> Result<String> {
-    let app = if let Some(app) = &cli_config::options().app {
-        app.clone()
-    } else {
-        app_cli::manifest()?.id
-    };
-    if !crate::contract::valid_id(&app) {
-        return Err(CliError::new(
-            Category::Usage,
-            "invalid_app_id",
-            "Use a valid app identifier.",
-        )
-        .into());
-    }
-    Ok(app)
-}
-
 fn query(path: &str, filters: &[(&str, Option<String>)]) -> String {
     let options = cli_config::options();
     let mut query = url::form_urlencoded::Serializer::new(String::new());
@@ -302,7 +285,12 @@ pub async fn execute_grant(command: GrantCommand) -> Result<Outcome> {
                 &session,
                 &query(
                     "/api/v1/grants",
-                    &[("appId", cli_config::options().app.clone())],
+                    &[(
+                        "appId",
+                        crate::cli_app_instance::requested(&session)
+                            .await?
+                            .map(|target| target.app_id),
+                    )],
                 ),
                 None,
             )
@@ -342,7 +330,9 @@ pub async fn execute_grant(command: GrantCommand) -> Result<Outcome> {
             },
         }
     };
-    if input.app_id.is_some() && cli_config::options().app.is_some() {
+    if input.app_id.is_some()
+        && (cli_config::options().app.is_some() || cli_config::options().app_instance.is_some())
+    {
         return Err(CliError::new(
             Category::Usage,
             "duplicate_input_field",
@@ -352,7 +342,7 @@ pub async fn execute_grant(command: GrantCommand) -> Result<Outcome> {
     }
     let app = match input.app_id {
         Some(app) => app,
-        None => selected_app()?,
+        None => app_cli::selected_app().await?,
     };
     if !crate::contract::valid_id(&app)
         || input.user_id.is_empty()
@@ -400,7 +390,7 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
             data(app_cli::api(&session, &query("/api/v1/apps", &[]), None).await?)
         }
         RemoteAppCommand::Show | RemoteAppCommand::Status { .. } => {
-            let app = selected_app()?;
+            let app = app_cli::selected_app().await?;
             let session = app_cli::session()?;
             require_features(&session, &["lists.pagination.v1"]).await?;
             let mut value = app_cli::api(&session, &format!("/api/v1/apps/{app}"), None).await?;
@@ -414,7 +404,9 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
                     )
                 },
             )?;
-            let local = app_cli::manifest().ok().filter(|m| m.id == app);
+            let local = app_cli::manifest()
+                .ok()
+                .filter(|m| value["app"]["appKey"] == m.id);
             let build = if local.is_some() {
                 std::fs::read("dist/image.json")
                     .ok()
@@ -480,9 +472,9 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
             if_current,
         } => {
             let (app, receipt) = if release.is_some() {
-                (selected_app()?, None)
+                (app_cli::selected_app().await?, None)
             } else {
-                let (app, receipt) = server_build()?;
+                let (app, receipt) = server_build().await?;
                 (app, Some(receipt))
             };
             mutate(
@@ -551,20 +543,8 @@ async fn lifecycle(action: Operation, args: OperationArgs) -> Result<Outcome> {
 }
 
 /// The committed project's server build: the only image a deployment may name.
-fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)> {
+async fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)> {
     let manifest = app_cli::manifest()?;
-    if cli_config::options()
-        .app
-        .as_deref()
-        .is_some_and(|app| app != manifest.id)
-    {
-        return Err(CliError::new(
-            Category::Usage,
-            "build_app_mismatch",
-            "--app must match the local project's immutable build.",
-        )
-        .into());
-    }
     let image: Value = serde_json::from_slice(&std::fs::read("dist/image.json").map_err(|_| {
         CliError::new(
             Category::Environment,
@@ -622,14 +602,22 @@ fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)> {
                 "The build must identify an immutable Docker image.",
             )
         })?;
-    if image["appId"] != manifest.id
+    let bundle_version = crate::bundle::verify_for_build(std::path::Path::new("."))?;
+    let target = crate::cli_app_instance::project(&app_cli::session()?, &manifest.id).await?;
+    if image["appId"] != target.app_id
         || image["version"] != manifest.version
         || image["sourceCommit"].as_str() != Some(git(&["rev-parse", "HEAD"])?.trim())
         || !git(&["status", "--porcelain"])?.is_empty()
         || build["sourceCommit"] != image["sourceCommit"]
         || build["appId"] != manifest.id
-        || image["bundleVersion"] != crate::bundle::VERSION
-        || build["bundleVersion"] != crate::bundle::VERSION
+        || image["appInstanceId"]
+            .as_str()
+            .is_some_and(|id| id != target.app_instance_id.to_string())
+        || build["appInstanceId"]
+            .as_str()
+            .is_some_and(|id| id != target.app_instance_id.to_string())
+        || image["bundleVersion"] != bundle_version
+        || build["bundleVersion"] != bundle_version
     {
         return Err(CliError::new(
             Category::Conflict,
@@ -656,10 +644,13 @@ fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)> {
                 "The saved server build receipt is invalid.",
             )
         })?;
-    if receipt.app_id != manifest.id
+    if !receipt.matches_target(&target)
+        || receipt.app_instance_id.is_some_and(|uuid| {
+            image["appInstanceId"] != json!(uuid) || build["appInstanceId"] != json!(uuid)
+        })
         || receipt.version != manifest.version
         || receipt.source_commit != image["sourceCommit"]
-        || receipt.bundle_version != crate::bundle::VERSION
+        || receipt.bundle_version != bundle_version
         || receipt.image_id != image_id
         || receipt.platform != image["platform"]
     {
@@ -670,7 +661,7 @@ fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)> {
         )
         .into());
     }
-    Ok((manifest.id, receipt))
+    Ok((target.app_id, receipt))
 }
 
 fn environment(action: Operation, value: Option<&str>) -> Result<Environment> {
@@ -693,13 +684,14 @@ fn explicit_target(
     action: Operation,
     environment: Environment,
     environment_supplied: bool,
-    app: &str,
 ) -> Result<()> {
     if action.requires_confirmation(environment) {
         let options = cli_config::options();
-        if options.context.is_none() || options.app.as_deref() != Some(app) || !environment_supplied
+        if options.context.is_none()
+            || (options.app.is_none() && options.app_instance.is_none())
+            || !environment_supplied
         {
-            return Err(CliError::new(Category::Usage,"explicit_target_required","Prod operations and app removal require explicit --context, --app and --environment, including dry-run and retry.").into());
+            return Err(CliError::new(Category::Usage,"explicit_target_required","Supply --context, --environment and either --app-instance UUID or --app KEY for production and removal operations, including dry-run and retry.").into());
         }
     }
     Ok(())
@@ -749,9 +741,12 @@ async fn mutate(
     server_build: Option<crate::cli_build::ServerBuildReceipt>,
     if_current: Option<String>,
 ) -> Result<Outcome> {
-    let app = app.map(Ok).unwrap_or_else(selected_app)?;
+    let app = match app {
+        Some(app) => app,
+        None => app_cli::selected_app().await?,
+    };
     let environment = environment(action, environment_flag.as_deref())?;
-    explicit_target(action, environment, environment_flag.is_some(), &app)?;
+    explicit_target(action, environment, environment_flag.is_some())?;
     let input = PreflightInput {
         target: RuntimeTarget {
             app_id: app.clone(),
@@ -914,6 +909,15 @@ async fn mutate(
         ))?;
     }
     let mut entry = cli_journal::create(&session, input, retry)?;
+    entry.app_instance_id = server_build
+        .as_ref()
+        .and_then(|receipt| receipt.app_instance_id)
+        .or(cli_config::options().app_instance);
+    if entry.app_instance_id.is_none() {
+        // A retry outside any project still needs a UUID in its recovery arguments.
+        let target = crate::cli_app_instance::from_storage(&session, &entry.app_id).await?;
+        entry.app_instance_id = Some(target.app_instance_id);
+    }
     entry.retry_of = retry;
     entry.server_build = server_build;
     let payload = if let Some(id) = retry {
@@ -1062,6 +1066,7 @@ async fn get_job(session: &Session, id: Uuid) -> Result<Value> {
         )
         .into());
     }
+    crate::cli_app_instance::require_history_target(session, &job.app_id).await?;
     Ok(value)
 }
 
@@ -1138,7 +1143,12 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
                 &query(
                     "/api/v1/runtime/jobs",
                     &[
-                        ("appId", cli_config::options().app.clone()),
+                        (
+                            "appId",
+                            crate::cli_app_instance::requested(&session)
+                                .await?
+                                .map(|target| target.app_id),
+                        ),
                         ("environment", environment),
                         ("requestId", request_id.map(|id| id.to_string())),
                     ],
@@ -1213,13 +1223,10 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
                     )
                 })?
                 .to_owned();
-            if cli_config::options()
-                .app
+            crate::cli_app_instance::require_history_target(&session, &app).await?;
+            if environment
                 .as_deref()
-                .is_some_and(|selected| selected != app)
-                || environment
-                    .as_deref()
-                    .is_some_and(|selected| Some(selected) != job["environment"].as_str())
+                .is_some_and(|selected| Some(selected) != job["environment"].as_str())
             {
                 return Err(CliError::new(
                     Category::Conflict,
@@ -1245,7 +1252,7 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
                     "The original job has an invalid environment.",
                 )
             })?;
-            explicit_target(action, env, environment.is_some(), &app)?;
+            explicit_target(action, env, environment.is_some())?;
             let image = if action == Operation::Deploy {
                 job["imageId"].as_str().map(str::to_owned)
             } else {
@@ -1294,13 +1301,10 @@ async fn resume(
     };
     let lock = cli_journal::operation_lock(&entry.input_hash).await?;
     entry = cli_journal::load(session, entry.request_id)?;
-    if cli_config::options()
-        .app
-        .as_ref()
-        .is_some_and(|app| app != &entry.app_id)
-        || environment
-            .as_deref()
-            .is_some_and(|value| value != entry.intent.target.environment.as_str())
+    crate::cli_app_instance::require_history_target(session, &entry.app_id).await?;
+    if environment
+        .as_deref()
+        .is_some_and(|value| value != entry.intent.target.environment.as_str())
     {
         return Err(CliError::new(
             Category::Conflict,
@@ -1377,7 +1381,6 @@ async fn resume(
                 entry.intent.action,
                 entry.intent.target.environment,
                 environment.is_some(),
-                &entry.app_id,
             )?;
             if environment.as_deref() != Some(entry.intent.target.environment.as_str()) {
                 return Err(CliError::new(
@@ -1566,7 +1569,7 @@ async fn logs(
 ) -> Result<Outcome> {
     let session = app_cli::session()?;
     require_features(&session, &["runtime.logs.v1"]).await?;
-    let app = selected_app()?;
+    let app = app_cli::selected_app().await?;
     let id = if let Some(id) = existing {
         id
     } else {

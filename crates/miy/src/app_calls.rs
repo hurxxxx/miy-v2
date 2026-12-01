@@ -281,7 +281,25 @@ async fn current(s: &State, p: &Principal, c: &Context) -> ApiResult<Vec<String>
         let mut conn = s.pool.acquire().await?;
         current_origin(&mut conn, s.auth.development_login, p, c).await?;
     }
-    for (caller, permission) in c.callers.iter().zip(&c.permissions_used) {
+    for (hop, permission) in c.permissions_used.iter().enumerate() {
+        let target = c
+            .callers
+            .get(hop + 1)
+            .map_or(c.installation_id, |v| v.installation_id);
+        for source in &c.callers[..=hop] {
+            if permissions::connection_target(
+                &s.pool,
+                source.installation_id,
+                source.release_id,
+                permission,
+            )
+            .await?
+                != target
+            {
+                return Err(permissions::denied());
+            }
+        }
+        let caller = &c.callers[hop];
         permissions::require(
             &s.pool,
             caller.installation_id,
@@ -359,6 +377,19 @@ pub async fn forward(
         Some(c) => current(s, p, c).await?,
         None => permissions::effective(&s.pool, source_id, source_release).await?,
     };
+    for actor in &callers {
+        if permissions::connection_target(
+            &s.pool,
+            actor.installation_id,
+            actor.release_id,
+            permission,
+        )
+        .await?
+            != target_id
+        {
+            return Err(permissions::denied());
+        }
+    }
     callers.push(Caller {
         app_id: source.get("app_id"),
         installation_id: source_id,

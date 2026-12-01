@@ -102,7 +102,7 @@ export function Search() {
         <EmptyState title={t("search.emptyTitle", { query: page.query })}>{t("search.emptyHint")}</EmptyState>
       )}
       {found.map((group) => {
-        const base = environmentPath(environment, group.appId);
+        const base = environmentPath(environment, installations?.find(a => a.id === group.installationId) ?? group.appId);
         return (
           <Panel key={group.installationId} className="search-group" title={group.appName}>
             {group.status !== "ok" ? (

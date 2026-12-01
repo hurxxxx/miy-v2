@@ -29,7 +29,7 @@ install -m 0755 "$codex_pkg/codex-resources/bwrap" "$package/codex-resources/"
 install -m 0755 "$codex_pkg/codex-path/rg" "$package/codex-path/"
 ln -sfn codex-native/bin/codex /opt/miy-codex/tools/codex
 ln -sfn codex-native/codex-path/rg /opt/miy-codex/tools/rg
-install -m 0644 "$op"/{relay,restore,import_grant}.py /opt/miy-codex/tools/
+install -m 0644 "$op"/{relay,restore,import_grant,preview_bridge}.py /opt/miy-codex/tools/
 install -m 0644 "$repo/templates/rust-react/.gitignore" /opt/miy-codex/tools/project.gitignore
 printf '#!/bin/sh\nexec /tools/node/bin/node /tools/pnpm-package/bin/pnpm.cjs "$@"\n' > /opt/miy-codex/tools/pnpm
 chmod 0755 /opt/miy-codex/tools/pnpm

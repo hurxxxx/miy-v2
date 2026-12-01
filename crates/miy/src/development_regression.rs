@@ -316,6 +316,76 @@ async fn fixture_auth() -> Result<(
     Ok((Arc::new(auth::Auth::new().await?), task))
 }
 
+async fn hosted_browser_owner(
+    s: &State,
+    parent: Uuid,
+    other_parent: Uuid,
+    lease: Uuid,
+) -> Result<()> {
+    // The fixture uses loopback HTTP for its OIDC/browser. A dedicated hosted
+    // verifier selects an HTTPS namespace without contacting an external host.
+    let mut auth = auth::Auth::new().await?;
+    auth.dev_portal_origin = "https://dev.example.test".into();
+    auth.development_login = true;
+    let state = State {
+        auth: Arc::new(auth),
+        ..s.clone()
+    };
+    let app = "shared-dev-test";
+    let start = |session| {
+        let payload = serde_json::from_value(json!({"instance":Uuid::new_v4(),"state":auth::random(),
+            "challenge":crate::preview::challenge(&auth::random()),"port":443,"hostedSessionId":lease})).unwrap();
+        crate::preview_auth::start(
+            S(state.clone()),
+            Extension(principal(session)),
+            axum::extract::Path(app.into()),
+            Json(payload),
+        )
+    };
+    anyhow::ensure!(start(other_parent).await.is_err());
+    let started = api(start(parent).await)?.0;
+    let id: Uuid = started["authorizationUrl"]
+        .as_str()
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .parse()?;
+    let approve = |name: &str| {
+        let mut viewer = principal(parent);
+        viewer.id = name.to_owned();
+        viewer.browser_purpose = Some(auth::BrowserPurpose::DevPortal);
+        viewer.cli_session_id = None;
+        viewer.csrf = Some(auth::random());
+        let mut headers = axum::http::HeaderMap::new();
+        let cookie = state
+            .auth
+            .cookie_name(auth::BrowserPurpose::DevPortal, "development");
+        headers.insert(
+            "cookie",
+            format!("{cookie}={}", auth::random()).parse().unwrap(),
+        );
+        crate::preview_auth::authorize(
+            S(state.clone()),
+            Extension(viewer),
+            axum::extract::Path(id),
+            headers,
+        )
+    };
+    anyhow::ensure!(approve("other").await.is_err());
+    let approved = api(approve("developer").await)?.0;
+    anyhow::ensure!(
+        approved["callbackUrl"]
+            == format!(
+                "https://preview-{}.example.test/__miy/login/callback",
+                lease.simple()
+            )
+    );
+    anyhow::ensure!(approve("developer").await.is_err());
+    passed("hosted callback bound to ready lease, owning CLI session and same MIY browser user");
+    Ok(())
+}
+
 async fn backfill(pool: &sqlx::PgPool) -> Result<()> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/core");
     let previous = tempfile::tempdir()?;
@@ -563,6 +633,7 @@ async fn shared_development_database() -> Result<()> {
     anyhow::ensure!(tick(&pool).await?);
     let ready = state(&s, parent, id).await?;
     anyhow::ensure!(ready["status"] == "ready" && ready.get("connection").is_none());
+    hosted_browser_owner(&s, parent, new_parent, id).await?;
     let db = first["connection"]["database"].as_str().unwrap();
     let uninstalled: bool =
         sqlx::query_scalar("SELECT installation_id IS NULL FROM db_resources WHERE id=$1")

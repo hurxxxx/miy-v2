@@ -18,7 +18,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from artifacts import Files, native_files
-from delivery import Delivery
+from delivery import Delivery, RetiredApp, cli
+from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
 from planning import Planning
@@ -399,6 +400,7 @@ def source_apps(me, apps):
     out = [
         {
             "id": a["id"],
+            **{key: a[key] for key in ("appKey", "appInstanceId", "ownerSubject") if key in a},
             "name": clip(a.get("name") or a["id"], 120),
             "disabled": a.get("disabled") is True,
             "official": a.get("distribution") not in (None, "organization"),
@@ -491,6 +493,11 @@ class Console:
             ("room", "effort", "TEXT"),
             ("room", "plan_grant_until", "INTEGER"),
             ("room", "usage", "TEXT"),
+            ("room", "app_instance", "TEXT"),
+            ("room", "app_key", "TEXT"),
+            ("room", "app_owner", "TEXT"),
+            ("room", "retired_instance", "TEXT"),
+            ("room", "confirmed_instance", "TEXT"),
             ("event", "native_id", "TEXT"),
             ("event", "thread", "TEXT"),
             ("event", "turn", "TEXT"),
@@ -513,6 +520,7 @@ class Console:
         )
         self.db.execute("UPDATE room SET effort=NULL WHERE effort='ultra'")
         self.planning = Planning(self.db, self.linux.root)
+        self.previews = HostedPreviews(self)
         self.questions = defaultdict(dict)
         self.live = {}
         self.used = {}
@@ -875,6 +883,11 @@ class Console:
             raise Failure("이 브라우저에서 데모 구독 연결이 필요합니다.", 403)
         self.used[rid] = time.monotonic()
         current = self.room(owner, rid)
+        if planning is False and current["grant_id"] and current["status"] not in BUSY:
+            await self.execution_grant(owner, rid)
+            current = self.room(owner, rid)
+        if current["app_instance"] and planning is not True:
+            await self.previews.control(owner, rid)
         renew_plan_grant = planning and current["grant_id"] and (current["plan_grant_until"] or 0) < time.time()
         if (
             not renew_plan_grant and rid in self.live
@@ -895,7 +908,7 @@ class Console:
             and row["grant_id"]
             and (row["plan_grant_until"] or 0) < time.time()
         ):
-            await self.delivery.grant(owner, rid, row["app"], planning=True)
+            await self.delivery.grant(owner, rid, row["app"], planning=True, instance=row["app_instance"])
             self.db.execute(
                 "UPDATE room SET plan_grant_until=? WHERE id=?",
                 (int(time.time()) + 23 * 3600, rid),
@@ -1031,6 +1044,11 @@ class Console:
             "developerInstructions": (
                 "Use the assigned MIY app, its project CLI, miy_app MCP and referenced skills. "
                 "This installation grants the creator dev access upon app registration. "
+                "Use the bound app instance. Read get_development_context for this project before preview, build, or web review. "
+                "Plan mode has read access. Execution has read, build and dev_session. Use app dev --runtime native --database server or app dev-stop to control the hosted preview. "
+                "For a previous SDK use the trusted /usr/local/bin/miy-platform app dev-context, app dev, and app build commands with the bound --app-instance UUID. Use the pinned project CLI for source and harness checks. "
+                "Device credentials are issued by an authorized operator. When a build completes use job resume if a receipt is missing, "
+                "then ask the user to review the build in the console. "
                 "Place downloadable deliverables in /mnt/data and link them in the final answer as [name](sandbox:/mnt/data/name). "
                 "Use /work/app for project source and relative links for project files. "
                 "Publish through the user's web review. Apply nested AGENTS.md files in their directories."
@@ -1108,16 +1126,77 @@ class Console:
             rpc.models = listed
         return rpc.models
 
+    def bind_room(self, row, application):
+        instance = uid(application.get("appInstanceId"))
+        internal = application.get("appId") or application.get("id")
+        key = application.get("appKey")
+        if not isinstance(internal, str) or not APP_ID.fullmatch(internal) or not isinstance(key, str) or not APP_ID.fullmatch(key):
+            raise Failure("앱 등록 정보를 확인해 주세요.", 409)
+        if row["app_instance"] and (row["app_instance"] != instance or row["app"] != internal):
+            raise Failure("작업공간에 연결된 앱이 다릅니다.", 409)
+        if not row["app_instance"] and (row["app_key"] or row["app"]) != key:
+            raise Failure("작업공간의 앱 키가 다릅니다.", 409)
+        self.db.execute("UPDATE room SET app_instance=?,app=?,app_key=?,app_owner=? WHERE id=?",
+                        (instance, internal, key, application.get("ownerSubject"), row["id"]))
+
     async def setup_project(self, owner, rid):
         row = self.room(owner, rid)
-        baseline, registration = await self.delivery.prepare(
-            owner, rid, row["app"], row["name"], row["release"]
-        )
-        status = "configured" if row["release"] else REGISTRATION_STATE[registration]
+        status = "configured"
+        if not row["app_instance"]:
+            if not row["app_key"] or row["release"] or row["baseline"]:
+                # A previously created room can resolve only its original internal identity.
+                app = (await self.delivery.api(owner, f"/api/v1/apps/{row['app']}"))["app"]
+                if app["id"] != row["app"]:
+                    raise Failure("기존 작업공간의 앱을 확인할 수 없습니다.", 409)
+            else:
+                try:
+                    app = await self.delivery.register(owner, row["app"], row["name"], row["confirmed_instance"])
+                except RetiredApp as error:
+                    self.db.execute("UPDATE room SET retired_instance=?,confirmed_instance=NULL WHERE id=? AND app_instance IS NULL", (error.previous, rid))
+                    raise
+                status = REGISTRATION_STATE[app["status"]]
+            self.bind_room(row, app)
+            row = self.room(owner, rid)
+        baseline = await self.delivery.prepare(owner, rid, row["app"], row["name"], row["release"], row["app_key"], row["app_instance"])
         self.db.execute(
             "UPDATE room SET baseline=?,status=? WHERE id=?", (baseline, status, rid)
         )
         self.bump(rid)
+
+    async def execution_grant(self, owner, rid):
+        async with self.locks[("grant", rid)]:
+            row = self.room(owner, rid)
+            if not row["app_instance"]:
+                if not row["baseline"] and not row["release"]:
+                    raise Failure("작업공간 준비를 먼저 완료해 주세요.", 409)
+                detail = await self.delivery.api(owner, f"/api/v1/apps/{row['app']}")
+                application = detail["app"]
+                # Pre-UUID rooms can only resolve their original global internal ID.
+                if application.get("id") != row["app"] or application.get("appKey") != row["app"]:
+                    raise Failure("기존 작업공간의 앱을 확인할 수 없습니다.", 409)
+                self.bind_room(row, application)
+                row = self.room(owner, rid)
+            if row["grant_id"]:
+                try:
+                    me = await self.delivery.project_identity(rid)
+                    scope = me.get("delegation") or {}
+                    if (me.get("authenticated") is True and me.get("userId") == owner
+                            and scope.get("id") == row["grant_id"] and scope.get("appId") == row["app"]
+                            and scope.get("appInstanceId") == row["app_instance"]
+                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == {"read","build","dev_session"}
+                            and (epoch_ms(scope.get("expiresAt")) or 0) > now_ms() + 300_000):
+                        return
+                except Failure:
+                    pass
+            if row["status"] in BUSY:
+                raise Failure("현재 대화 실행이 끝난 뒤 개발 권한을 다시 확인해 주세요.", 409)
+            if self.previews.status(rid)["status"] in ("starting", "ready", "stopping"):
+                raise Failure("개발 권한을 갱신하려면 실행 중인 프리뷰를 먼저 중지해 주세요.", 409)
+            grant = await self.delivery.grant(owner, rid, row["app"], instance=row["app_instance"])
+            self.db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, rid))
+            if row["grant_id"]:
+                with contextlib.suppress(Failure):
+                    await self.delivery.operator(owner, "--yes", "auth", "delegations", "revoke", row["grant_id"])
 
     async def ready(self, owner, rid):
         labels = (
@@ -1134,37 +1213,27 @@ class Console:
         def at(i):
             self.step(rid, labels[i], i + 1, len(labels))
 
-        row = self.room(owner, rid)
         at(0)
-        if not row["release"] and not row["grant_id"]:
-            # Older workspaces also reached 'configured' while approval was pending.
-            registration = await self.delivery.register(owner, row["app"], row["name"])
-            state = REGISTRATION_STATE[registration]
-            self.status(rid, state)
-            if registration == "pending":
-                self.note(rid, "앱 등록을 완료하려면 등록을 다시 시도해 주세요.")
+        row = self.room(owner, rid)
+        if row["status"] in ("registration_pending", "registration_rejected"):
+            records = (await self.delivery.api(owner, f"/api/v1/app-registrations?limit=2&appId={row['app']}")).get("registrations", [])
+            registered = next((r for r in records if r.get("requestedBy") == owner
+                               and r.get("appId") == row["app"]
+                               and (not row["app_instance"] or r.get("appInstanceId") == row["app_instance"])), None)
+            if not registered:
+                raise Failure("기존 작업공간의 앱 등록을 찾을 수 없습니다.", 409)
+            self.bind_room(row, registered)
+            if registered["status"] == "pending":
+                registered = await self.delivery.register(owner, registered["appKey"], row["name"])
+                self.bind_room(self.room(owner, rid), registered)
+            status = registered["status"]
+            if status != "approved":
+                self.status(rid, REGISTRATION_STATE[status])
+                self.note(rid, "앱 등록 상태를 확인해 주세요." if status == "pending" else "앱 등록 요청이 거절됐습니다.", "error")
                 return
-            if registration == "rejected":
-                self.note(rid, "앱 등록 요청이 거절됐습니다. 관리자에게 문의해 주세요.", "error")
-                return
-        else:
-            await self.delivery.verify(owner)
+        await self.delivery.verify(owner)
         at(1)
-        valid = False
-        if row["grant_id"]:
-            try:
-                me = await self.delivery.project(rid, "auth", "status")
-                valid = me.get("authenticated") is True and me.get("userId") == owner
-            except Failure:
-                pass
-        if not valid:
-            grant = await self.delivery.grant(owner, rid, row["app"])
-            self.db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, rid))
-            if row["grant_id"]:
-                with contextlib.suppress(Failure):
-                    await self.delivery.operator(
-                        owner, "--yes", "auth", "delegations", "revoke", row["grant_id"]
-                    )
+        await self.execution_grant(owner, rid)
         for i, args in (
             (2, ("component", "sync")),
             (3, ("app", "check", "--harness-only")),
@@ -1315,6 +1384,8 @@ class Console:
         return {
             "events": events,
             "setupError": setup_error,
+            "registrationPrevious": row["retired_instance"] if not row["app_instance"] else None,
+            "preview": self.previews.status(rid) if active else None,
             "questions": list(self.questions.get(rid, {}).values()) if active else [],
             "mode": "plan"
             if rid in self.live
@@ -1394,6 +1465,13 @@ class Console:
                 await asyncio.gather(task, return_exceptions=True)
             if flow:
                 await self.cleanup_flow(owner, flow)
+            rooms = self.db.execute(
+                "SELECT r.id FROM room r JOIN workspace_preview p ON r.id=p.room "
+                "WHERE r.owner=? AND p.state IN ('starting','ready','stopping')",
+                (owner,),
+            ).fetchall()
+            for room in rooms:
+                await self.previews.stop(room["id"])
             await self.delivery.disconnect(owner)
             self.db.execute("DELETE FROM miy_login WHERE owner=?", (owner,))
             return {"connected": False}
@@ -1444,7 +1522,7 @@ class Console:
             raise Failure("invalid_request", 400)
         if action == "home":
             rows = self.db.execute(
-                """SELECT * FROM (SELECT r.id,r.app,r.name,r.status,r.thread,r.created,r.rowid AS position,
+                """SELECT * FROM (SELECT r.id,COALESCE(r.app_key,r.app) AS app,r.app_instance,r.name,r.status,r.thread,r.created,r.rowid AS position,
                      (SELECT MAX(at) FROM event e WHERE e.room=r.id) AS updated
                    FROM room r WHERE r.owner=?)
                    ORDER BY COALESCE(updated, created, 0) DESC, position DESC""",
@@ -1480,6 +1558,7 @@ class Console:
                             )
                         },
                         "busy": self.busy(r["id"]),
+                        "appInstanceId": r["app_instance"],
                         "chats": chats.get(r["id"], []),
                     }
                     for r in rows
@@ -1528,15 +1607,37 @@ class Console:
                     raise Failure("작업공간 이름을 확인해 주세요.", 400)
                 release = uid(data["release"]) if data.get("release") else None
                 await self.delivery.verify(owner)
+                chosen = None
+                if release:
+                    instance = uid(data.get("appInstanceId"))
+                    chosen = (await self.delivery.api(owner, f"/api/v1/app-instances/{instance}"))["app"]
+                    if chosen.get("appKey") != app or uid(chosen.get("appInstanceId")) != instance:
+                        raise Failure("선택한 앱과 릴리스가 일치하지 않습니다.", 409)
                 rid = str(uuid.uuid4())
                 self.db.execute(
-                    "INSERT INTO room(id,owner,app,name,release,status,created) VALUES(?,?,?,?,?,'new',?)",
-                    (rid, owner, app, name, release, now_ms()),
+                    "INSERT INTO room(id,owner,app,app_key,name,release,status,created) VALUES(?,?,?,?,?,?,'new',?)",
+                    (rid, owner, app, app, name, release, now_ms()),
                 )
+                if chosen:
+                    self.bind_room(self.room(owner, rid), chosen)
                 self.background(owner, rid, "setup")
                 return {"id": rid}
         rid = uid(data.get("room"))
         self.room(owner, rid)
+        if action in ("previewStart", "previewOpen", "previewStop"):
+            if not await self.subscription(owner):
+                raise Failure("콘솔 세션을 다시 확인해 주세요.", 403)
+            if action == "previewStart":
+                await self.execution_grant(owner, rid)
+                await self.previews.start(owner, rid, browser_session.get())
+            elif action == "previewStop":
+                await self.previews.stop(rid)
+            else:
+                preview = self.previews.row(rid)
+                if not preview or preview["state"] != "ready":
+                    raise Failure("프리뷰가 준비되지 않았습니다.", 409)
+                return {"lease":preview["lease"], "origin":self.previews.url(preview["lease"])}
+            return self.previews.status(rid)
         if action == "planRevision":
             return self.planning.revision(rid, uid(data.get("thread")), data.get("id"))
         if action == "events":
@@ -1624,6 +1725,11 @@ class Console:
                     data.get("path"), data.get("version"), data.get("text")
                 )
             if action == "retrySetup" and row["status"] in ("new", "setup_failed"):
+                if data.get("previousAppInstanceId"):
+                    previous = uid(data["previousAppInstanceId"])
+                    if self.busy(rid) or row["app_instance"] or previous != row["retired_instance"]:
+                        raise Failure("이전 앱 인스턴스를 다시 확인해 주세요.", 409)
+                    self.db.execute("UPDATE room SET confirmed_instance=? WHERE id=?", (previous, rid))
                 self.background(owner, rid, "setup")
                 return {}
             if action == "resume":
@@ -1977,7 +2083,7 @@ class Console:
                 if row["publishing"] and row["publishing"] == row["request"]:
                     previous = json.loads(row["review"])
                     existing = await self.delivery.find_submission(
-                        owner, row["app"], row["request"], previous["image"]
+                        owner, row["app"], row["request"], previous["image"], row["app_instance"]
                     )
                     if existing:
                         self.db.execute(
@@ -2016,7 +2122,7 @@ class Console:
                 review = json.loads(row["review"])
                 # Reconcile an acknowledgement lost after submission before rechecking preflight.
                 job = await self.delivery.find_submission(
-                    owner, row["app"], row["request"], review["image"]
+                    owner, row["app"], row["request"], review["image"], row["app_instance"]
                 )
                 if job is None:
                     if review != await self.delivery.review(owner, rid, row["app"]):
@@ -2058,8 +2164,8 @@ class Console:
                     "releaseId": job.get("releaseId"),
                     "error": job.get("errorCode"),
                     "url": self.cfg.get("dev_origin", "https://dev.miy.works")
-                    + "/apps/"
-                    + row["app"]
+                    + "/a/"
+                    + uid(row["app_instance"])
                     if installed
                     else None,
                 }
@@ -2240,6 +2346,7 @@ class Console:
 async def main(cfg):
     os.umask(0o077)
     app = Console(cfg)
+    await app.previews.recover()
     for record in app.db.execute(
         "SELECT owner, flow FROM miy_login WHERE state='pending'"
     ):
@@ -2252,6 +2359,7 @@ async def main(cfg):
     async def revoked():
         while True:
             await asyncio.sleep(10)
+            await app.previews.expire()
             for rid in list(app.live):
                 owner = app.db.execute(
                     "SELECT owner FROM room WHERE id=?", (rid,)
@@ -2281,6 +2389,8 @@ async def main(cfg):
             await server.serve_forever()
     finally:
         watcher.cancel()
+        for rid in list(app.previews.jobs):
+            await app.previews.stop(rid)
         for rid in list(app.live):
             await app.close(rid)
 

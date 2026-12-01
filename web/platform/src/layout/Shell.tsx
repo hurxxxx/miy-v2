@@ -76,7 +76,7 @@ export function Shell() {
   if (options && ownEnvironment && requested && requested !== ownEnvironment)
     return (
       <SurfaceRedirect
-        href={surfaceUrl(environmentOrigin(options, requested), location.pathname)}
+        href={surfaceUrl(environmentOrigin(options, requested), location.pathname, location.searchStr, location.hash)}
         label={t(requested === "dev" ? "surfaces.dev_portal" : "surfaces.portal")}
       />
     );
@@ -216,16 +216,17 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const [openedPromotion, setOpenedPromotion] = useState<string>();
   const paths = useMemo(() => new Map<string, string>(), []);
   const appHref = useCallback((id: string) => {
-    const base = environmentPath(environment, id);
+    const installed = installations.items?.find(a => a.environment === environment && a.appId === id);
+    const base = environmentPath(environment, installed ?? id);
     return paths.get(base) ?? base;
-  }, [paths, environment]);
+  }, [paths, environment, installations.items]);
   const toggle = useRef<HTMLButtonElement>(null);
   const navigation = useRef<HTMLElement>(null);
   const pathname = location.pathname;
   const parts = pathname.split("/");
   const activeAppId = parts[1] === "environments" && parts[3] === "apps"
     ? parts[4]
-    : parts[1] === "apps" ? parts[2] : undefined;
+    : parts[1] === "apps" ? parts[2] : parts[1] === "a" ? installations.items?.find(a => "appInstanceId" in a && a.appInstanceId === parts[2] && a.environment === environment)?.appId : undefined;
   useEffect(() => setMenuOpen(false), [pathname]);
   const apps = useMemo(() => installationsIn(installations.items, environment), [installations.items, environment]);
   const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
@@ -274,7 +275,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   };
   const showPanel = (open: OpenPanel) => {
     if (!window.matchMedia(PANEL_MEDIA).matches) {
-      void navigate({ to: `${environmentPath(environment, open.app.appId)}${open.panel.path}` as "/" });
+      void navigate({ to: `${environmentPath(environment, open.app)}${open.panel.path}` as "/" });
       return;
     }
     const same = openPanel && panelKey(openPanel) === panelKey(open);
@@ -479,7 +480,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             <NotificationBell
               csrf={user.csrf}
               enabled={!isConsole}
-              environmentPath={(appId) => environmentPath(environment, appId)}
+              environmentPath={(appId) => environmentPath(environment, apps.find(a => a.appId === appId) ?? appId)}
             />
             <Link
               to="/settings"

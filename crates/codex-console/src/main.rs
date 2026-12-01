@@ -1,4 +1,6 @@
 //! Same-origin browser gateway. Only this process assigns the MIY subject to a request.
+mod hosted;
+
 use anyhow::{Context, Result};
 use axum::{
     Json, Router,
@@ -369,6 +371,9 @@ async fn api(
     subject(&s, &h).await?;
     let status =
         StatusCode::from_u16(r["status"].as_u64().unwrap_or(503) as u16).map_err(internal)?;
+    if action == "previewOpen" && status.is_success() {
+        return hosted::issue(&s, &browser, &r["body"]).await;
+    }
     Ok((status, Json(r["body"].clone())).into_response())
 }
 #[derive(Deserialize)]
@@ -544,6 +549,7 @@ async fn main() -> Result<()> {
     .await?;
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,subject TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS flows(browser TEXT PRIMARY KEY,state TEXT,verifier TEXT,expires INTEGER);").execute(&db).await?;
     sqlx::query(DEMO_SCHEMA).execute(&db).await?;
+    sqlx::raw_sql(hosted::SCHEMA).execute(&db).await?;
     let app = Arc::new(App {
         cfg,
         db,
@@ -557,6 +563,7 @@ async fn main() -> Result<()> {
         .route("/auth/login", get(login))
         .route("/auth/callback", get(callback))
         .route("/auth/logout", post(logout))
+        .route("/auth/preview", get(hosted::confirm))
         .route("/api/{action}", post(api))
         .layer(DefaultBodyLimit::max(48 * 1024))
         .route(
@@ -570,6 +577,10 @@ async fn main() -> Result<()> {
                 .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
             r
         }))
+        .layer(middleware::from_fn_with_state(
+            app.clone(),
+            hosted::dispatch,
+        ))
         .with_state(app);
     axum::serve(tokio::net::TcpListener::bind(addr).await?, router).await?;
     Ok(())

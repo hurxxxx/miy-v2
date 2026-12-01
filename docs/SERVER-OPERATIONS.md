@@ -410,3 +410,24 @@ DB·데이터를 변경하는 반영 전에는 변경 범위의 백업·별도 �
 이미 앱 코드를 실행했던 포털의 브라우저별 개발자 도구에서 해당 origin의 Service Worker 등록을 해제하고 cache/storage를 정리한 뒤 새 로그인으로 확인한다. 콘솔은 앱 코드가 실행되지 않았던 새 origin을 쓴다. 일회성 서버 정리가 필요하면 **해당 origin에만** `Clear-Site-Data: "cache", "storage"`를 사용한다. `"cookies"`/`"*"`는 등록 도메인과 다른 포트 서비스에 영향을 주므로 금지한다. 알려진 구 `miy_session`·`miy_development`(/)·`miy_login`(/auth)만 만료시키고 새 목적별 쿠키나 IdP 쿠키를 일괄 지우지 않는다. 중복 쿠키/431이 남은 기기는 해당 호스트의 사이트 데이터 정리를 사용자에게 안내한다. 미접속 기기 정리 완료를 주장하지 않는다.
 
 인증서를 교체할 때에는 새 인증서·키를 별도 파일에 두고 `check-server-tls.py`로 체인·IP SAN·만료·키 일치를 검사한다. 새 CA라면 단말/CLI 신뢰를 먼저 등록하고 원본 경로를 보존한 뒤 proxy의 설정 검사·재적재 절차를 따른다. 이후 같은 검사에 `--connect`를 붙여 세 HTTPS health를 확인한다. 실패하면 보존한 인증서·키·proxy 설정으로 되돌린다. 자동 CA 설치/갱신과 실제 Windows 검증은 이번 구현 범위 밖이다.
+
+### miy.works 앱 데이터베이스 보관과 삭제
+
+관리 콘솔의 **데이터베이스** 메뉴와 `miy databases list`는 코어 리소스 UUID, PostgreSQL의 실제 DB, 독립 보관 원장을 대조한다. 설치 전 개발 DB, 런타임 제거 후 보존된 DB, 보관 상태, 소유 미확인 실물을 구분한다. 리소스 UUID는 앱 UUID와 별도다. 같은 앱 키를 쓰는 사용자도 서로 다른 앱 UUID·리소스 UUID를 가진다. 이름이나 빈 설치 ID만으로 삭제 대상을 정하지 않는다.
+
+- **보관**은 개발 세션과 실행 작업을 종료한 뒤 실행한다. worker가 앱 DB 로그인을 잠그고 데이터·스키마·객체 권한을 덤프한 뒤 같은 PostgreSQL 이미지의 격리 컨테이너에서 실제 복원한다. 복구본은 `MIY_STATE_DIR/database-archives/<sha256>.dump`에 비공개로 보관한다.
+- **복원 검증**은 현재 복구본의 SHA-256을 다시 계산하고 일회용 DB에 복원한다. **실물 DB 삭제**는 현재 물리 OID와 유휴 상태를 확인하고 최종 덤프를 복원 검증한 뒤 단건 DB를 삭제한다. 자동 일괄 삭제는 없다. 그 DB의 복구본과 이력은 유지한다.
+- **복원**은 기존 격리 DB를 확인하거나 복구본을 임시 DB에 복원한 다음 원래 리소스 이름으로 전환한다. 현행 앱 UUID·환경과 코어 등록이 일치하면 기존 앱 접속을 재개한다. 보관 도중 덤프에 실패한 경우에도 원래 실물 OID·소유자를 증명하면 복원 작업으로 보관 전 로그인 설정을 되돌릴 수 있다. 삭제한 앱 또는 과거 보관분은 로그인이 차단된 DB로 복구된다.
+- **앱 완전 삭제**에는 제거된 런타임과 모든 앱 DB의 검증된 실물 삭제가 필요하다. 이 작업은 등록·권한·세션과 앱 전용 파일·소스 저장본을 정리한다. SQL 복구본으로 파일 첨부나 코어 등록을 복원할 수는 없다. 해당 자료까지 복구해야 하면 삭제 전에 기존 변경 전 전체 백업·복원 확인 절차를 따른다. 감사와 DB 복구 원장은 원래 UUID로 남는다. 이전 앱 UUID와 같은 소유자의 명시적 재등록으로 새 앱 UUID를 발급한다. 공식 앱은 이 경로에서 보호한다.
+- 제출 전 서버가 권한, 대상 상태와 fingerprint를 확인한다. 전송 결과가 유실되면 동일한 `--request-id`, `--snapshot`, `--reason`을 재사용한다. `miy --context <운영-context> databases preflight <archive|verify|restore|purge|delete-app> <UUID>`로 검토한 뒤 `databases submit`에 같은 연산·UUID·검토 fingerprint를 전달한다. `miy databases job <작업-UUID>`로 결과를 확인한다. 원장 불일치·출처 미확인·유효한 복구본 없음은 수동 조사 대상이다.
+
+**과거 보관 명세 가져오기.** 코어 schema 43 이상과 해당 서버/worker를 반영한 뒤 운영자가 아래 도구를 실행한다. `--files-only`는 기존 보관 디렉터리의 명세별 설치 UUID·실물 이름·덤프 바이트만 대조한다. 옵션 없는 검사는 현행 등록·원장·격리 역할·실물 상태까지 읽는다. `--apply`는 복사본을 격리 복원할 수 있는 건만 원장에 등록한다. 권한이 제한된 과거 보관본을 읽을 수 있는 호스트 운영 계정에서 실행한다.
+
+```sh
+export MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1
+python3 ops/miy-works/import-retired-databases.py --files-only
+python3 ops/miy-works/import-retired-databases.py
+python3 ops/miy-works/import-retired-databases.py --apply
+```
+
+2026-12-01 읽기 전용 대조에서 `/srv/miy-backups/retired-apps`의 두 명세에 9개 덤프가 있었다. 과거 앱 키는 표시용으로만 저장하고 현재 등록에 연결하지 않는다. 실물이 없는 보관본도 검증 후 원장에 등록되며 복원할 수 있다. 명세 충돌·변경된 해시·실행 중인 DB는 운영자가 확인한다. 원래 manifest·dump와 일일 1개·변경 전 1개로 회전하는 플랫폼 무중단 백업은 계속 보존한다.

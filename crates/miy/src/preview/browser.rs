@@ -91,7 +91,7 @@ impl Browser {
         let client = crate::cli_client::client(s.session.ca_file.as_deref(), 20)?;
         let url = format!(
             "{}/api/v1/preview/apps/{}/browser/viewer",
-            s.session.origin, s.manifest.id
+            s.session.origin, s.app_id
         );
         let response = self
             .authenticate(s, client.get(url))
@@ -126,9 +126,12 @@ fn redirect(location: &str) -> Response {
     r
 }
 fn cookie(response: &mut Response, name: &str, value: &str, path: &str, ttl: u32) {
+    let hosted = name.starts_with("__Host-");
+    let secure = if hosted { "; Secure" } else { "" };
+    let path = if hosted { "/" } else { path };
     response.headers_mut().append(
         header::SET_COOKIE,
-        format!("{name}={value}; HttpOnly; SameSite=Lax; Path={path}; Max-Age={ttl}")
+        format!("{name}={value}; HttpOnly; SameSite=Lax; Path={path}; Max-Age={ttl}{secure}")
             .parse()
             .unwrap(),
     );
@@ -140,12 +143,20 @@ async fn login(s: &Preview) -> ApiResult<Response> {
         state: auth::random(),
         verifier: auth::random(),
     };
-    let port = s
-        .origin
-        .rsplit_once(':')
-        .and_then(|(_, v)| v.parse::<u16>().ok())
+    let port = url::Url::parse(&s.origin)?
+        .port_or_known_default()
         .ok_or_else(ApiError::unauthorized)?;
-    let value=app_cli::api(&s.session,&format!("/api/v1/preview/apps/{}/browser/start",s.manifest.id),Some(json!({"instance":s.release,"port":port,"state":flow.state,"challenge":challenge(&flow.verifier)}))).await.map_err(|_|ApiError::unavailable("preview_login_start_failed"))?;
+    let mut request = json!({"instance":s.release,"port":port,"state":flow.state,"challenge":challenge(&flow.verifier)});
+    if let Some(id) = s.hosted_session {
+        request["hostedSessionId"] = json!(id);
+    }
+    let value = app_cli::api(
+        &s.session,
+        &format!("/api/v1/preview/apps/{}/browser/start", s.app_id),
+        Some(request),
+    )
+    .await
+    .map_err(|_| ApiError::unavailable("preview_login_start_failed"))?;
     let location = value["authorizationUrl"]
         .as_str()
         .ok_or_else(|| ApiError::unavailable("invalid_preview_login_url"))?;
@@ -186,7 +197,7 @@ async fn callback_parts(
     s.sessions.pending.remove(&key);
     let value = app_cli::api(
         &s.session,
-        &format!("/api/v1/preview/apps/{}/browser/exchange", s.manifest.id),
+        &format!("/api/v1/preview/apps/{}/browser/exchange", s.app_id),
         Some(json!({"instance":s.release,"code":code,"verifier":flow.verifier})),
     )
     .await
@@ -201,7 +212,7 @@ async fn callback_parts(
     };
     browser.user(s).await?;
     let key = s.sessions.browsers.insert(browser, 28800)?;
-    let mut response = redirect(&format!("/apps/{}", s.manifest.id));
+    let mut response = redirect(&s.base_path());
     cookie(&mut response, &name, "", CALLBACK, 0);
     cookie(&mut response, &s.cookie_name, &key, "/", 28800);
     Ok(response)
@@ -215,7 +226,9 @@ fn navigation(headers: &HeaderMap) -> bool {
 
 pub(super) async fn handle(s: Arc<Preview>, mut req: Request, next: Next) -> ApiResult<Response> {
     let headers = req.headers();
-    if headers.get("host").and_then(|v| v.to_str().ok()) != s.origin.strip_prefix("http://") {
+    if headers.get("host").and_then(|v| v.to_str().ok())
+        != s.origin.split_once("://").map(|(_, host)| host)
+    {
         return Err(ApiError::forbidden());
     }
     let path = req.uri().path().to_owned();
@@ -226,7 +239,7 @@ pub(super) async fn handle(s: Arc<Preview>, mut req: Request, next: Next) -> Api
     }
     let page = req.method() == Method::GET
         && navigation(headers)
-        && (path == "/" || path.starts_with("/apps/"));
+        && (path == "/" || path.starts_with("/apps/") || path.starts_with("/a/"));
     let key = auth::cookie(headers, &s.cookie_name);
     let Some(browser) = key.as_ref().and_then(|k| s.sessions.browsers.get(k)) else {
         return if page {
@@ -259,7 +272,7 @@ pub(super) async fn handle(s: Arc<Preview>, mut req: Request, next: Next) -> Api
         }
     }
     if req.uri().path() == "/" {
-        return Ok(redirect(&format!("/apps/{}", s.manifest.id)));
+        return Ok(redirect(&s.base_path()));
     }
     req.extensions_mut().insert(browser);
     let mut response = next.run(req).await;

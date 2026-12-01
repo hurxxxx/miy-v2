@@ -196,20 +196,24 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
         .execute(pool)
         .await?;
     let reserved = json!({"id":"planner","name":"Calendar"});
-    for (actor, path) in [
-        (employee, "/api/v1/app-registrations"),
-        (&admin, "/api/v1/apps"),
-    ] {
-        error(
-            h.request(actor, Method::POST, path)
-                .json(&reserved)
-                .send()
-                .await?,
-            409,
-            "official_app_id_reserved",
-        )
-        .await?;
-    }
+    let personal = response(
+        h.request(employee, Method::POST, "/api/v1/app-registrations")
+            .json(&reserved)
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(personal["appId"] != "planner" && personal["appKey"] == "planner");
+    error(
+        h.request(&admin, Method::POST, "/api/v1/apps")
+            .json(&reserved)
+            .send()
+            .await?,
+        409,
+        "official_app_id_reserved",
+    )
+    .await?;
 
     let payload = b"catalog publication fixture";
     let commit = "a".repeat(40);
@@ -320,6 +324,7 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
     ensure!(!crate::runtime::server_built(pool, APP, &image).await?);
     catalog_promotion(h, PRODUCT, &admin, employee, &image, &commit, &archive).await?;
     catalog_registration_race(h, employee).await?;
+    connection_instances(h, employee, &admin).await?;
     passed("reserved IDs, explicit access, fixture restrictions and official build pins");
     Ok(())
 }
@@ -337,7 +342,7 @@ async fn catalog_promotion(
     // real HTTP preflight and admission, without dev read access or a Docker job.
     let pool = &h.state.pool;
     let release = Uuid::new_v4();
-    let installation = Uuid::new_v4();
+    let installation = Uuid::parse_str(&std::env::var("MIY_CATALOG_TEST_DATABASE_ID")?)?;
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version)
                  VALUES($1,$2,'1.0.0',$3,'{}',$4,$5,'1.0.0')")
         .bind(release).bind(app).bind(archive).bind(image).bind(commit).execute(pool).await?;
@@ -351,7 +356,9 @@ async fn catalog_promotion(
     .await?;
     sqlx::query("INSERT INTO db_resources(id,installation_id,app_id,environment,database_name,owner_role,
                  migration_role,runtime_role,migration_secret,runtime_secret,schema_fingerprint)
-                 VALUES($1,$1,$2,'dev','catalog_test','catalog_owner','catalog_migrate','catalog_run','','',$3)")
+                 VALUES($1,$1,$2,'dev','miy_app_' || replace($1::uuid::text,'-',''),
+                 'miy_o_' || replace($1::uuid::text,'-',''),'miy_m_' || replace($1::uuid::text,'-',''),
+                 'miy_r_' || replace($1::uuid::text,'-',''),'','',$3)")
         .bind(installation).bind(app).bind(hash("fixture schema")).execute(pool).await?;
     sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,release_id,idempotency_key,input_hash,status)
                  VALUES($1,$2,'dev',$3,'deploy',$4,'catalog-dev','fixture','succeeded')")
@@ -397,7 +404,11 @@ async fn catalog_promotion(
             == 403
     );
     let existing = response(redeploy_plan(developer, release).send().await?, 200).await?;
-    ensure!(existing["canSubmit"] == true && existing["input"]["releaseId"] == json!(release));
+    ensure!(
+        existing["canSubmit"] == true && existing["input"]["releaseId"] == json!(release),
+        "unexpected catalog preflight checks: {}",
+        existing["checks"]
+    );
     let missing = response(redeploy_plan(developer, Uuid::new_v4()).send().await?, 200).await?;
     ensure!(
         missing["canSubmit"] == false
@@ -519,6 +530,67 @@ async fn catalog_promotion(
     Ok(())
 }
 
+async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value) -> Result<Value> {
+    let delegate = |actions: Vec<&str>| {
+        h.request(actor,Method::POST,"/api/v1/delegations")
+        .json(&json!({"appId":registration["appId"],"environment":"dev","name":"workspace","actions":actions,"expiresIn":180}))
+    };
+    let execute = response(
+        delegate(vec!["read", "build", "dev_session"])
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    let plan = response(delegate(vec!["read"]).send().await?, 200).await?;
+    let token = |issued: &Value| -> Result<String> {
+        Ok(issued["credential"]["accessToken"]
+            .as_str()
+            .context("fixture lease credential")?
+            .to_owned())
+    };
+    let instance = registration["appInstanceId"]
+        .as_str()
+        .context("fixture UUID")?;
+    let route = format!("{}/api/v1/app-instances/{instance}", h.origin);
+    let input = json!({"idempotencyKey":"workspace-trial","manifest":{"contractVersion":"miy.app/v1alpha1",
+        "id":registration["appKey"],"name":"Member app","version":"0.1.0","runtime":{"profile":"rust-web-v1"},
+        "ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
+        "migrations":{"directory":"migrations"},"resources":{"database":"postgresql"},"requestedPermissions":["database"]},
+        "migrations":[{"name":"0001_inventory.sql","sql":"CREATE TABLE quantities (quantity integer NOT NULL);"}]});
+    let create = |bearer: String| {
+        h.client
+            .post(format!("{route}/dev-sessions"))
+            .bearer_auth(bearer)
+            .json(&input)
+    };
+    let context = |bearer: String| {
+        h.client
+            .get(format!("{route}/development-context"))
+            .bearer_auth(bearer)
+    };
+    ensure!(
+        response(context(token(&plan)?).send().await?, 200).await?["actions"]["dev_session"]
+            == false
+    );
+    ensure!(create(token(&plan)?).send().await?.status() == 403);
+    let opened = response(create(token(&execute)?).send().await?, 200).await?;
+    ensure!(opened["status"] == "queued");
+    let owner = response(context(token(&execute)?).send().await?, 200).await?;
+    ensure!(
+        owner["preview"]["status"] == "owned"
+            && owner["preview"]["sessionId"] == opened["id"]
+            && owner["database"]["databaseId"] == opened["databaseId"]
+    );
+    let other_context = response(context(token(&plan)?).send().await?, 200).await?;
+    ensure!(
+        other_context["preview"]["status"] == "busy"
+            && other_context["preview"].get("sessionId").is_none()
+    );
+    ensure!(response(create(token(&execute)?).send().await?, 200).await?["id"] == opened["id"]);
+    Ok(opened["databaseId"].clone())
+}
+
 async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
     let member = h.actor("use").await?;
     let pool = &h.state.pool;
@@ -540,43 +612,70 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             && receipt["decidedBy"].is_null()
     );
     ensure!(response(second?, 200).await? == receipt);
-    error(
-        register(other, app).send().await?,
-        409,
-        "registration_conflict",
-    )
-    .await?;
+    let peer = response(register(other, app).send().await?, 200).await?;
+    let internal = receipt["appId"].as_str().context("internal app ID")?;
+    let instance = receipt["appInstanceId"]
+        .as_str()
+        .context("public app UUID")?;
+    ensure!(
+        peer["appKey"] == app && peer["appInstanceId"] != instance && peer["appId"] != internal
+    );
+    let context = format!("/api/v1/app-instances/{instance}/development-context");
+    let own_context = format!("/api/v1/app-keys/{app}/development-context");
+    for path in [&context, &own_context] {
+        let result = response(h.request(&member, Method::GET, path).send().await?, 200).await?;
+        ensure!(
+            result["target"]["appInstanceId"] == instance
+                && result["target"]["appKey"] == app
+                && result["actions"]["build"] == true
+        );
+    }
+    ensure!(
+        h.request(other, Method::GET, &context)
+            .send()
+            .await?
+            .status()
+            .is_client_error()
+    );
+    ensure!(
+        response(
+            h.request(other, Method::GET, &own_context).send().await?,
+            200
+        )
+        .await?["target"]["appInstanceId"]
+            == peer["appInstanceId"]
+    );
+    let (first_database, second_database) = tokio::try_join!(
+        lease_for_registration(h, &member, &receipt),
+        lease_for_registration(h, other, &peer)
+    )?;
+    ensure!(first_database != second_database);
+    passed(
+        "concurrent same-key workspaces have separate database IDs and leases, and planning grants are read-only",
+    );
     let grants: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT user_id,environment,permission FROM effective_grants WHERE app_id=$1",
     )
-    .bind(app)
+    .bind(internal)
     .fetch_all(pool)
     .await?;
     ensure!(grants == vec![(member.id.clone(), "dev".into(), "develop".into())]);
     let delegate = |actor: &Actor, env: &str| {
         h.request(actor, Method::POST, "/api/v1/delegations")
-        .json(&json!({"appId":app,"environment":env,"actions":["read","build"],"expiresIn":120,"name":"test"}))
+        .json(&json!({"appId":internal,"environment":env,"actions":["read","build"],"expiresIn":120,"name":"test"}))
     };
     response(delegate(&member, "dev").send().await?, 200).await?;
     error(delegate(&member, "prod").send().await?, 403, "forbidden").await?;
     error(delegate(other, "dev").send().await?, 403, "forbidden").await?;
     sqlx::query("DELETE FROM grants WHERE app_id=$1")
-        .bind(app)
+        .bind(internal)
         .execute(pool)
         .await?;
     response(register(&member, app).send().await?, 200).await?;
     error(delegate(&member, "dev").send().await?, 403, "forbidden").await?;
     sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,'reserved-for-peer','dev','develop')").bind(&other.id).execute(pool).await?;
-    error(
-        register(&member, "reserved-for-peer").send().await?,
-        409,
-        "app_id_preassigned",
-    )
-    .await?;
-    ensure!(
-        response(register(other, "reserved-for-peer").send().await?, 200).await?["status"]
-            == "approved"
-    );
+    let separate = response(register(&member, "reserved-for-peer").send().await?, 200).await?;
+    ensure!(separate["appId"] != "reserved-for-peer");
     for (id, previous, expected) in [
         ("legacy-member", "pending", "approved"),
         ("rejected-member", "rejected", "rejected"),
@@ -585,9 +684,175 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             .bind(Uuid::new_v4()).bind(id).bind(&member.id).bind(previous).execute(pool).await?;
         ensure!(response(register(&member, id).send().await?, 200).await?["status"] == expected);
     }
+    // Emulate the worker's committed tombstone; the worker has its own DB tests.
+    let retired = Uuid::new_v4();
+    let job = Uuid::new_v4();
+    sqlx::query("INSERT INTO database_lifecycle_jobs(id,actor,request_id,operation,target,snapshot,reason,state) VALUES($1,$2,$3,'delete_app',$4,'fixture','fixture','succeeded')")
+        .bind(job).bind(&member.id).bind(Uuid::new_v4()).bind(retired).execute(pool).await?;
+    sqlx::query("INSERT INTO retired_app_instances(id,app_key,owner_subject,job_id,storage_cleanup) VALUES($1,'retired-demo',$2,$3,'{}')")
+        .bind(retired).bind(&member.id).bind(job).execute(pool).await?;
+    let key = "retired-demo";
+    let refused = response(register(&member, key).send().await?, 409).await?;
+    ensure!(
+        refused["error"]["code"] == "app_reregistration_required"
+            && refused["error"]["details"]["previousAppInstanceId"] == retired.to_string()
+    );
+    let recreate = |previous: Uuid| {
+        h.request(&member, Method::POST, "/api/v1/app-registrations")
+            .json(&json!({"id":key,"name":"Member app","previousAppInstanceId":previous}))
+    };
+    error(
+        recreate(Uuid::new_v4()).send().await?,
+        409,
+        "stale_app_generation",
+    )
+    .await?;
+    let created = response(recreate(retired).send().await?, 200).await?;
+    ensure!(
+        created["appInstanceId"] != retired.to_string()
+            && response(recreate(retired).send().await?, 200).await? == created
+    );
+    ensure!(
+        response(register(other, key).send().await?, 200).await?["appInstanceId"]
+            != created["appInstanceId"]
+    );
+    error(
+        register(&member, key).send().await?,
+        409,
+        "app_reregistration_required",
+    )
+    .await?;
     passed(
         "member self-registration, dev-only delegation, concurrent retries, preassigned IDs and legacy decisions",
     );
+    Ok(())
+}
+
+/// Approvals address a particular target even when a second owner chooses the same key.
+async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Result<()> {
+    let pool = &h.state.pool;
+    let key = "peer-db";
+    let permission = "app:peer-db:read";
+    let mut targets = Vec::new();
+    for actor in [member, admin] {
+        let registration = response(
+            h.request(actor, Method::POST, "/api/v1/app-registrations")
+                .json(&json!({"id":key,"name":"Peer"}))
+                .send()
+                .await?,
+            200,
+        )
+        .await?;
+        let installation = Uuid::new_v4();
+        let release = Uuid::new_v4();
+        let internal = registration["appId"].as_str().context("storage ID")?;
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,$2,'1.0.0',$3,'{}')")
+            .bind(release).bind(internal).bind(hash(internal)).execute(pool).await?;
+        sqlx::query(
+            "INSERT INTO installations(id,app_id,environment,release_id) VALUES($1,$2,'dev',$3)",
+        )
+        .bind(installation)
+        .bind(internal)
+        .bind(release)
+        .execute(pool)
+        .await?;
+        targets.push((registration["appInstanceId"].clone(), installation));
+    }
+    let source = "connection-regression";
+    let installation = Uuid::new_v4();
+    sqlx::query("INSERT INTO apps(id,name) VALUES($1,'Consent source')")
+        .bind(source)
+        .execute(pool)
+        .await?;
+    let mut releases = Vec::new();
+    for version in ["1.0.0", "2.0.0"] {
+        let release = Uuid::new_v4();
+        let manifest = json!({"contractVersion":"miy.app/v1alpha1","id":source,"name":"Consent source","version":version,
+            "runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
+            "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":[permission]});
+        sqlx::query(
+            "INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,$2,$3,$4,$5)",
+        )
+        .bind(release)
+        .bind(source)
+        .bind(version)
+        .bind(hash(version))
+        .bind(manifest)
+        .execute(pool)
+        .await?;
+        releases.push(release);
+    }
+    let release = releases[0];
+    sqlx::query(
+        "INSERT INTO installations(id,app_id,environment,release_id) VALUES($1,$2,'dev',$3)",
+    )
+    .bind(installation)
+    .bind(source)
+    .bind(release)
+    .execute(pool)
+    .await?;
+    let path = format!("/api/v1/installations/{installation}/permissions");
+    let approve = |revision, release: Uuid, binding: Value| {
+        h.request(admin,Method::PUT,&path)
+        .json(&json!({"releaseId":release,"expectedRevision":revision,"permissions":[permission],"connectionTargets":binding}))
+    };
+    error(
+        approve(0, release, json!({})).send().await?,
+        400,
+        "connection_target_required",
+    )
+    .await?;
+    let chosen = &targets[0];
+    response(
+        approve(0, release, json!({(permission):chosen.0}))
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        crate::permissions::connection_target(pool, installation, release, permission)
+            .await
+            .map_err(|e| anyhow::anyhow!(e.code))?
+            == chosen.1
+    );
+    sqlx::query("UPDATE installations SET release_id=$1 WHERE id=$2")
+        .bind(releases[1])
+        .bind(installation)
+        .execute(pool)
+        .await?;
+    ensure!(
+        crate::permissions::connection_target(pool, installation, releases[1], permission)
+            .await
+            .map_err(|e| anyhow::anyhow!(e.code))?
+            == chosen.1
+    );
+    let current = response(h.request(admin, Method::GET, &path).send().await?, 200).await?;
+    ensure!(
+        current["connectionTargets"][permission] == chosen.0
+            && current["connectionCandidates"]
+                .as_array()
+                .is_some_and(|a| a.len() == 2)
+    );
+    let peer = &targets[1];
+    response(
+        approve(
+            current["revision"].as_i64().context("revision")?,
+            releases[1],
+            json!({(permission):peer.0}),
+        )
+        .send()
+        .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        crate::permissions::connection_target(pool, installation, releases[1], permission)
+            .await
+            .map_err(|e| anyhow::anyhow!(e.code))?
+            == peer.1
+    );
+    passed("same-key connection targets, explicit consent, carry across release and rebinding");
     Ok(())
 }
 
@@ -603,20 +868,14 @@ async fn catalog_registration_race(h: &Harness, employee: &Actor) -> Result<()> 
         request.send(),
         crate::official_catalog::sync_file(&h.state.pool, file.path()),
     );
-    if let Err(conflict) = import {
-        ensure!(conflict.to_string().starts_with("catalog_app_id_conflict"));
-        ensure!(response(register?, 200).await?["status"] == "approved");
-    } else {
-        error(register?, 409, "official_app_id_reserved").await?;
-    }
-    let (local, official): (bool, bool) = sqlx::query_as(
-        "SELECT EXISTS(SELECT 1 FROM app_registrations WHERE app_id=$1),
-                EXISTS(SELECT 1 FROM official_apps WHERE app_id=$1)",
-    )
-    .bind(app)
-    .fetch_one(&h.state.pool)
-    .await?;
-    ensure!(local != official, "one app ID must have exactly one owner");
+    import?;
+    let personal = response(register?, 200).await?;
+    ensure!(personal["appKey"] == app && personal["appId"] != app);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM apps WHERE app_key=$1")
+        .bind(app)
+        .fetch_one(&h.state.pool)
+        .await?;
+    ensure!(count == 2);
     Ok(())
 }
 async fn interrupted(h: &Harness, actor: &Actor) -> Result<()> {
@@ -1175,10 +1434,21 @@ async fn durable_server_build_api() -> Result<()> {
     sqlx::query("INSERT INTO apps(id,name) VALUES('build-preserved','Preserved app')")
         .execute(&pool)
         .await?;
+    sqlx::raw_sql("INSERT INTO users(id,name) VALUES('original-owner','Original');
+          INSERT INTO app_registrations(id,app_id,name,actor,status) VALUES(gen_random_uuid(),'build-preserved','Preserved app','original-owner','approved')")
+        .execute(&pool).await?;
     sqlx::migrate::Migrator::new(migrations.as_path())
         .await?
         .run(&pool)
         .await?;
+    let migrated:bool=sqlx::query_scalar("SELECT a.owner_subject='original-owner' AND r.app_instance_id=a.app_instance_id
+           AND legacy.app_instance_id=a.app_instance_id AND a.app_key=a.id
+           FROM apps a JOIN app_registrations r ON r.app_id=a.id JOIN legacy_app_aliases legacy ON legacy.app_key=a.id WHERE a.id='build-preserved'")
+        .fetch_one(&pool).await?;
+    ensure!(
+        migrated,
+        "existing registration and bookmark must preserve the original app"
+    );
     crate::official_catalog::regression(&pool)
         .await
         .context("catalog import and release constraints")?;
@@ -1228,7 +1498,10 @@ async fn durable_server_build_api() -> Result<()> {
         auth: Arc::new(auth::Auth::new().await?),
         artifacts: root.join("artifacts"),
     };
-    let router = crate::http::router(state.clone());
+    // Portal hosts can mount an SPA fallback after obtaining the API router.
+    // Both legacy and UUID routes must still reach their protected handlers.
+    let router =
+        crate::http::router(state.clone()).fallback(|| async { axum::http::StatusCode::NOT_FOUND });
     let server = tokio::spawn(async move { axum::serve(api, router).await });
     let h = Harness {
         state,

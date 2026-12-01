@@ -558,7 +558,13 @@ fn data_schema(command: &str) -> Value {
             json!({"type":"object","required":["status","context"],"properties":{"status":{"enum":["pending","authenticated"]},"context":{"type":"string"}},"additionalProperties":true})
         }
         "auth status" => {
-            json!({"type":"object","required":["authenticated","context","userId","sessionId","expiresAt","refreshExpiresAt"],"properties":{"authenticated":{"const":true},"context":{"type":"string"},"userId":{"type":"string"},"sessionId":{"type":"string","format":"uuid"},"expiresAt":{"type":"integer"},"refreshExpiresAt":{"type":"integer"}},"additionalProperties":true})
+            json!({"type":"object","required":["authenticated","context","userId","sessionId","expiresAt","refreshExpiresAt"],"properties":{"authenticated":{"const":true},"context":{"type":"string"},"userId":{"type":"string"},"sessionId":{"type":"string","format":"uuid"},"expiresAt":{"type":"integer"},"refreshExpiresAt":{"type":"integer"},"delegation":{"type":["object","null"],"description":"Server-confirmed app, environment, actions and expiry for a delegated credential"}},"additionalProperties":true})
+        }
+        "app dev-context" => {
+            json!({"type":"object","required":["target","actions","database","installation","preview","localBuild"],"description":"Authenticated dev snapshot for one app instance, plus local build receipt status."})
+        }
+        "app bind" => {
+            json!({"type":"object","required":["origin","appId","appKey","appInstanceId"]})
         }
         "app logs" => {
             json!({"type":"object","required":["id","status","appId","environment","text","truncated","rotationMayOmit"],"properties":{
@@ -867,6 +873,20 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.remote_effects =
                 &["Reads server capabilities and verifies the authenticated identity."];
         }
+        "databases list" | "databases preflight" | "databases job" => {
+            policy.source = "crates/miy/src/cli_databases.rs";
+            policy.permissions = "Enabled platform administrator in the selected context.";
+            policy.remote_effects =
+                &["Reads database inventory, a single operation review or an existing job."];
+        }
+        "databases submit" => {
+            policy.source = "crates/miy/src/cli_databases.rs";
+            policy.permissions =
+                "Enabled platform administrator, explicit --context and confirmation or --yes.";
+            policy.remote_effects = &[
+                "Queues a reviewed database lifecycle or complete app-deletion job. Purge removes the physical database after a verified recovery backup.",
+            ];
+        }
         "context init" => {
             policy.source = "crates/miy/src/cli_config.rs";
             policy.local_effects = &[
@@ -1040,6 +1060,17 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.permissions =
                 "The session's authenticated owner; explicit confirmation or --yes.";
             policy.remote_effects = &["Revokes the selected owned CLI session on the server."];
+        }
+        "app dev-context" => {
+            policy.permissions = "Read access to the selected dev app instance.";
+            policy.remote_effects = &["Reads effective actions and development resources."];
+        }
+        "app bind" => {
+            policy.permissions =
+                "Read access to the selected app instance and matching project manifest.";
+            policy.remote_effects = &["Validates the app instance and development context."];
+            policy.local_effects =
+                &["Saves the instance binding under the project .miy directory."];
         }
         "app register" => {
             policy.permissions = "Enabled user with an undelegated miy.dev credential.";

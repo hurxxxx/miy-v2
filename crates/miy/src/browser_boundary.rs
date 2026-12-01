@@ -5,6 +5,8 @@ use axum::http::Method;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Access {
+    /// Resolved before dispatch. Only the resolved app route can grant access.
+    ResolveApp,
     Public,
     Shared,
     Portal,
@@ -24,6 +26,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
     let read = matches!(*method, Method::GET | Method::HEAD);
     let route = route.strip_prefix("/api/v1").unwrap_or(route);
     Some(match route {
+        "/app-instances/{uuid}" | "/app-instances/{uuid}/{*rest}" => Access::ResolveApp,
         "/cli/agent-setup" | "/cli/release-notes" if read => Access::Public,
         "/support/reports" | "/support/reports/result" if *method == Method::POST => Access::Public,
         "/support/reports" | "/support/reports/{id}" => Access::Console,
@@ -135,6 +138,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/apps/{app}/build-requests/{request}"
         | "/apps"
         | "/apps/{app}"
+        | "/apps/{app}/development-context"
+        | "/app-keys/{key}/development-context"
         | "/apps/{app}/name"
         | "/app-registrations"
         | "/app-registrations/{id}/decision"
@@ -148,6 +153,10 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/grants"
         | "/audit"
         | "/admin/overview"
+        | "/admin/databases"
+        | "/admin/databases/preflight"
+        | "/admin/databases/jobs"
+        | "/admin/databases/jobs/{id}"
         | "/groups"
         | "/groups/{id}"
         | "/groups/{id}/parent"
@@ -198,6 +207,7 @@ pub fn allowed(
         return !bearer && matches!(access, Access::Public | Access::Shared | Access::Portal);
     }
     match access {
+        Access::ResolveApp => false,
         Access::Public | Access::Shared => true,
         // The console never serves application-controlled active responses,
         // even when a client sends a bearer instead of browser credentials.

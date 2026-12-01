@@ -66,6 +66,8 @@ struct PermissionSet {
     release_id: Uuid,
     expected_revision: u64,
     permissions: Vec<String>,
+    #[serde(default)]
+    connection_targets: std::collections::BTreeMap<String, Uuid>,
 }
 #[tool_router]
 impl Mcp {
@@ -121,6 +123,7 @@ impl Mcp {
                     release_id: v.release_id,
                     expected_revision: v.expected_revision,
                     permissions: v.permissions,
+                    connection_targets: v.connection_targets,
                 },
             )
             .await,

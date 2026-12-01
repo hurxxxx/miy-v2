@@ -201,7 +201,7 @@ impl Facts {
              (SELECT COALESCE(jsonb_agg(jsonb_build_array(g.app_id,g.environment,g.permission)), '[]'::jsonb) \
               FROM effective_grants g WHERE g.user_id=$2 AND ($3::text IS NULL OR g.app_id=$3)) AS grants, \
              ARRAY(SELECT c.app_id FROM app_controls c WHERE c.disabled AND ($3::text IS NULL OR c.app_id=$3)) AS disabled, \
-             d.id AS delegation_id,d.user_id,d.name,d.app_id,d.environment,d.actions,d.expires_at \
+             d.id AS delegation_id,d.user_id,d.name,d.app_id,d.app_key,d.app_instance_id,d.environment,d.actions,d.expires_at \
              FROM users u LEFT JOIN active_delegation d ON true WHERE u.id=$2",
             delegations::ACTIVE
         );
@@ -251,6 +251,8 @@ impl Facts {
                 user_id: row.try_get("user_id")?,
                 name: row.try_get("name")?,
                 app_id: row.try_get("app_id")?,
+                app_key: row.try_get("app_key")?,
+                app_instance_id: row.try_get("app_instance_id")?,
                 environment: row.try_get("environment")?,
                 actions: row.try_get("actions")?,
                 expires_at: row.try_get("expires_at")?,
@@ -1000,6 +1002,8 @@ mod tests {
             user_id: "u".into(),
             name: "d".into(),
             app_id: "app".into(),
+            app_key: "app".into(),
+            app_instance_id: Uuid::new_v4(),
             environment: env.into(),
             actions: actions.iter().map(|a| a.as_str().to_owned()).collect(),
             expires_at: Utc::now(),
