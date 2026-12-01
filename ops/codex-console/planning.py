@@ -228,13 +228,45 @@ class Planning:
         return self.turn_refs(room, thread, row[0]) if row else []
 
     def revisions(self, room, thread):
-        return [
+        plans = [
             dict(r)
             for r in self.db.execute(
                 "SELECT id,version,turn,item FROM plan_revision WHERE room=? AND thread=? ORDER BY version DESC",
                 (room, thread),
             )
         ]
+        if not plans:
+            return plans
+        by_id = {p["id"]: p for p in plans}
+        # The submitted input identifies the revision. Its nonce identifies the
+        # native turn, including in conversations created before this view existed.
+        runs = self.db.execute(
+            """SELECT CAST(json_extract(i.body,'$.planRevisionId') AS INTEGER) AS revision,
+                      s.turn,
+                      CASE WHEN finished.id IS NOT NULL THEN json_extract(finished.body,'$.status')
+                           WHEN r.thread=s.thread AND s.state='starting' AND r.status='starting'
+                               AND s.rowid=(SELECT max(last.rowid) FROM console_submission last
+                                            WHERE last.room=s.room AND last.thread=s.thread)
+                               THEN 'starting'
+                           WHEN r.thread=s.thread AND r.turn=s.turn
+                               AND r.status IN ('starting','running','waiting','interrupted','failed')
+                               THEN r.status
+                           ELSE 'unknown' END AS status
+               FROM console_submission s
+               JOIN event i ON i.room=s.room AND i.thread=s.thread AND i.native_id='input:'||s.nonce
+               JOIN room r ON r.id=s.room
+               LEFT JOIN event finished ON finished.room=s.room AND finished.thread=s.thread
+                    AND finished.native_id='turn:'||s.turn AND finished.kind='turn'
+               WHERE s.room=? AND s.thread=? AND s.mode='execute' AND i.kind='user'
+                 AND json_extract(i.body,'$.planRevisionId') IS NOT NULL
+               ORDER BY s.rowid DESC""",
+            (room, thread),
+        )
+        for run in runs:
+            plan = by_id.get(run["revision"])
+            if plan and "execution" not in plan:
+                plan["execution"] = {"turn": run["turn"], "status": run["status"]}
+        return plans
 
     def revision(self, room, thread, key):
         r = self.db.execute(

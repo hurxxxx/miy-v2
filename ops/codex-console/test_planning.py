@@ -131,6 +131,7 @@ class PlanWorkflow(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(Failure):
             await self.c.dispatch(self.a, "send", data)
         self.rpc.call.assert_not_awaited()
+        self.assertTrue(all("execution" not in p for p in self.store.revisions(self.room, self.thread)))
         await self.upload(id, b"source")
         results = await asyncio.gather(
             *(
@@ -150,6 +151,23 @@ class PlanWorkflow(unittest.IsolatedAsyncioTestCase):
             await self.c.dispatch(
                 self.a, "send", {**data, "planRevisionId": versions[0]["id"]}
             )
+        turn = self.rpc.call.return_value["turn"]["id"]
+        current, previous = self.store.revisions(self.room, self.thread)
+        self.assertNotIn("execution", current)
+        self.assertEqual(previous["execution"], {"turn": turn, "status": "running"})
+        self.c.status(self.room, "waiting")
+        self.assertEqual(self.store.revisions(self.room, self.thread)[-1]["execution"]["status"], "waiting")
+        self.c.event(self.room, "turn", {"status": "interrupted"}, "turn:" + turn, turn, self.thread)
+        self.c.status(self.room, "interrupted")
+        self.assertEqual(self.store.revisions(self.room, self.thread)[-1]["execution"]["status"], "interrupted")
+        self.rpc.call.return_value = {"turn": {"id": "retry"}}
+        await self.c.dispatch(self.a, "send", {**data, "nonce": key()})
+        self.c.event(self.room, "turn", {"status": "completed"}, "turn:retry", "retry", self.thread)
+        self.c.db.execute("UPDATE room SET thread=?,turn='unrelated',status='running' WHERE id=?", (key(), self.room))
+        past = await self.c.dispatch(self.a, "events", {"room": self.room, "thread": self.thread})
+        self.assertTrue(past["readonly"])
+        self.assertEqual(past["plans"][-1]["execution"], {"turn": "retry", "status": "completed"})
+        self.assertNotIn("execution", past["plans"][0])
 
     async def test_expired_and_foreign_question(self):
         q = {"id": "q", "question": "Choose", "options": [{"label": "one"}]}
@@ -209,6 +227,7 @@ class PlanWorkflow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(method, "turn/start")
         self.assertEqual(params["collaborationMode"]["mode"], "plan")
         self.assertEqual(params["additionalContext"], {"plan_to_revise": {"kind": "application", "value": "원본 계획"}})
+        self.assertTrue(all("execution" not in p for p in self.store.revisions(self.room, self.thread)))
 
     def test_recover_only_paired_answers_in_the_owners_thread(self):
         self.c.event(self.room, "assistant", {"text": "hello"}, turn="T", thread=self.thread)

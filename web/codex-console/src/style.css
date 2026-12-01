@@ -631,6 +631,29 @@ button.conn:hover {
   text-overflow: ellipsis;
   max-width: 34ch;
 }
+.workspace-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  flex: none;
+  min-width: 0;
+  padding: 5px clamp(10px, 2vw, 24px);
+  border-bottom: 1px solid var(--line);
+}
+.progress-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 24px;
+  color: var(--text-2);
+  font-size: .82rem;
+  text-align: start;
+}
+.progress-summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.progress-summary svg { flex: none; }
+.progress-summary[aria-expanded=true] span { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18vh; overflow-y: auto; }
+.progress-summary[aria-expanded=true] svg { transform: rotate(180deg); }
 .status-pill {
   display: inline-flex;
   align-items: center;
@@ -1991,6 +2014,7 @@ tr.meta td {
   background: var(--text);
 }
 .ctx-meter {
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -2731,8 +2755,7 @@ tr.meta td {
   .column {
     padding: 0 16px;
   }
-  .acct,
-  .status-pill {
+  .acct {
     display: none;
   }
   .suggestions,
@@ -2791,7 +2814,10 @@ tr.meta td {
 
 .plan-body, .plan-question { display: flex; flex-direction: column; gap: 14px; }
 .plan-body { overflow: auto; padding: 16px; }
-.plan-body select, .plan-question input { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.plan-version, .plan-actions { flex: none; padding: 10px 16px; }
+.plan-version { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid var(--line); }
+.plan-actions { border-top: 1px solid var(--line); padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+.plan-version select, .plan-question input { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
 .reference-row, .ref-chips { display: flex; align-items: center; gap: 8px; }
 .reference-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .reference-row small { display: block; color: var(--text-3); }

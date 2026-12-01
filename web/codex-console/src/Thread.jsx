@@ -420,7 +420,7 @@ function errorText(err) {
   return err?.hint || err?.message || "작업이 실패했습니다.";
 }
 
-const Turn = memo(function Turn({ block, status, revisions, openPlan }) {
+const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPlan }) {
   const running = !!block.live && !block.done;
   const finished = !!block.done || !running;
   const fi = finalIndex(block.items, finished);
@@ -442,7 +442,7 @@ const Turn = memo(function Turn({ block, status, revisions, openPlan }) {
           <button type="button" className="worklog-head" onClick={() => setManual(!open)} aria-expanded={open}>
             {running ? <span className="pulse-dot" /> : <ChevronRight size={14} className="chev" />}
             <span className={`worklog-title ${running ? "shimmer" : ""}`}>
-              {waiting ? "승인을 기다리는 중" : running ? currentActivity(block.items) : ms != null ? `${duration(ms)} 동안 작업` : "작업 내역"}
+              {waiting ? waitingLabel : running ? currentActivity(block.items) : ms != null ? `${duration(ms)} 동안 작업` : "작업 내역"}
             </span>
             {running && block.live.startedAt && (
               <span className="worklog-meta">
@@ -595,7 +595,7 @@ function UserMessage({ event }) {
 
 const NO_REVISIONS = [];
 
-export function Thread({ blocks, status, plans, openPlan }) {
+export function Thread({ blocks, status, waitingLabel, plans, openPlan }) {
   const plansByTurn = useMemo(() => {
     const byTurn = new Map();
     for (const plan of (plans || []).toReversed()) {
@@ -610,7 +610,7 @@ export function Thread({ blocks, status, plans, openPlan }) {
         b.type === "user" ? (
           <UserMessage key={b.key} event={b.event} />
         ) : (
-          <Turn key={b.key} block={b} status={status} revisions={plansByTurn.get(b.turn) || NO_REVISIONS} openPlan={openPlan} />
+          <Turn key={b.key} block={b} status={status} waitingLabel={waitingLabel} revisions={plansByTurn.get(b.turn) || NO_REVISIONS} openPlan={openPlan} />
         ),
       )}
     </div>

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from "r
 import { Download, Paperclip, Trash2, Upload, X } from "lucide-react";
 import { api } from "./api.js";
 import { Markdown } from "./Markdown.jsx";
+import { planExecutionLabel, tone } from "./format.js";
 
 export const ReferenceContext = createContext({ room: "", files: [] });
 
@@ -116,10 +117,13 @@ export function ReferencePanel({ room, files, selected, select, upload, remove, 
   );
 }
 
-export function PlansPanel({ room, thread, plans, selected, select, files, execute, revise, disabled, close, manage }) {
+export function PlansPanel({ room, thread, plans, selected, select, files, execute, revise, disabled, waitingLabel, close, manage }) {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
-  const id = plans.some((p) => p.id === selected) ? selected : plans[0]?.id;
+  const revision = plans.find((p) => p.id === selected) || plans[0];
+  const id = revision?.id;
+  const state = revision?.execution?.status;
+  const retry = state === "failed" || state === "interrupted";
   useEffect(() => {
     if (!id) return;
     const ac = new AbortController();
@@ -143,9 +147,8 @@ export function PlansPanel({ room, thread, plans, selected, select, files, execu
           <X size={16} />
         </button>
       </header>
-      <div className="drawer-body plan-body">
-        {!id && <p className="mute">계획 모드에서 작성한 최종 계획이 여기에 표시됩니다.</p>}
-        {id && (
+      {id && (
+        <div className="plan-version">
           <label>
             검토할 버전{" "}
             <select value={id} onChange={(e) => select(Number(e.target.value))}>
@@ -156,7 +159,15 @@ export function PlansPanel({ room, thread, plans, selected, select, files, execu
               ))}
             </select>
           </label>
-        )}
+          {revision.execution && (
+            <span className={`status-pill ${tone(state)}`} role="status">
+              <span className="dot" />{planExecutionLabel(revision, waitingLabel)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="drawer-body plan-body">
+        {!id && <p className="mute">계획 모드에서 작성한 최종 계획이 여기에 표시됩니다.</p>}
         {error && <p role="alert">{error}</p>}
         {plan && plan.id === id && (
           <>
@@ -169,16 +180,22 @@ export function PlansPanel({ room, thread, plans, selected, select, files, execu
                 삭제된 참조 파일 복구
               </button>
             )}
-            <fieldset className="plan-decision">
-              <legend>이 계획을 구현할까요, 계속 수정할까요?</legend>
-              <button className="btn primary" disabled={disabled || missing} onClick={() => execute(plan)}>
-                이 계획으로 실행 · v{plan.version}
-              </button>
-              <button className="btn" disabled={disabled} onClick={() => revise(plan)}>계획 계속 수정</button>
-            </fieldset>
           </>
         )}
       </div>
+      {plan && plan.id === id && (!revision.execution || retry || state === "completed" || state === "unknown") && (
+        <footer className="plan-actions">
+          <fieldset className="plan-decision">
+            {!revision.execution && <legend>이 계획을 구현할까요, 계속 수정할까요?</legend>}
+            {(!revision.execution || retry) && (
+              <button className="btn primary" disabled={disabled || missing} onClick={() => execute(plan)}>
+                {retry ? "구현 다시 시도" : "이 계획으로 실행"} · v{plan.version}
+              </button>
+            )}
+            <button className="btn" disabled={disabled} onClick={() => revise(plan)}>계획 계속 수정</button>
+          </fieldset>
+        </footer>
+      )}
     </aside>
   );
 }

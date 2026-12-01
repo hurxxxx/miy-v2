@@ -162,10 +162,18 @@ export const statusLabel = {
   setup_failed: "준비 실패",
 };
 
+export function planExecutionLabel(plan, waitingLabel = "입력 대기") {
+  const phase = {
+    starting: "구현 시작 중", running: "구현 중", waiting: "구현 중 · " + waitingLabel,
+    completed: "구현 작업 완료", interrupted: "구현 중단", failed: "구현 실패",
+  }[plan.execution.status] || "구현 상태 확인 필요";
+  return `계획 v${plan.version} ${phase}`;
+}
+
 export function tone(status) {
   if (["running", "starting"].includes(status)) return "run";
   if (["waiting", "registration_pending"].includes(status)) return "warn";
   if (["failed", "setup_failed", "registration_rejected"].includes(status)) return "bad";
-  if (status === "idle") return "ok";
+  if (status === "idle" || status === "completed") return "ok";
   return "mute";
 }

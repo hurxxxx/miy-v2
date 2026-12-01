@@ -32,9 +32,49 @@ import { ChangesPanel, PublishPanel } from "./Panels.jsx";
 import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
 import { DiffList } from "./Diff.jsx";
-import { changeDiff, statusLabel, tone } from "./format.js";
+import { changeDiff, planExecutionLabel, statusLabel, tone } from "./format.js";
 
 const ArtifactViewer = React.lazy(() => import("./ArtifactViewer.jsx"));
+
+function WorkspaceStatus({ status, info, block, waitingLabel }) {
+  const [expanded, setExpanded] = useState(false);
+  const busy = ["starting", "running", "waiting"].includes(status);
+  const turn = busy ? info.activeTurn : !info.more && block?.turn;
+  const plan = info.plans?.find((p) => p.execution && (
+    turn ? p.execution.turn === turn && (busy || (status === "idle" && block.done) || p.execution.status === status)
+      : status === "starting" && p.execution.status === "starting"
+  ));
+  let label = statusLabel[status] || status;
+  if (info.progress) label = "준비 중";
+  else if (plan) label = planExecutionLabel(plan, waitingLabel);
+  else if (status === "waiting") label = waitingLabel;
+  else if (busy && info.mode === "plan") label = "계획 작성 중";
+
+  let summary = info.progress?.label;
+  if (status === "waiting") {
+    summary = info.questions?.find((q) => q.blocking)?.questions?.[0]?.question || info.approval?.reason;
+  } else if (busy && turn && block?.turn === turn) {
+    const step = block.live?.plan?.steps?.find((s) => s.status === "inProgress");
+    const update = block.items.findLast((i) => i.kind === "assistant" && i.body.phase === "commentary" && i.body.text?.trim());
+    const activity = block.items.findLast((i) => i.liveItem && (!i.body.status || i.body.status === "inProgress")
+      && ["command", "fileChange", "tool", "webSearch"].includes(i.kind));
+    const activityLabel = { command: "명령 실행 중", fileChange: "파일 수정 중", tool: "도구 호출 중", webSearch: "웹 검색 중" };
+    summary = step?.step || update?.body.text || activityLabel[activity?.kind] || summary;
+  }
+  return (
+    <div className="workspace-status" aria-label="작업공간 상태">
+      <span className={`status-pill ${info.progress ? "run" : tone(status)}`} role="status">
+        <span className="dot" />{label}
+      </span>
+      {summary && (
+        <button type="button" className="progress-summary" aria-expanded={expanded}
+          aria-label={`최근 진행 내용: ${summary}`} onClick={() => setExpanded(!expanded)}>
+          <span>{summary}</span><ChevronDown size={13} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 const store = {
   get(key, fallback = "") {
@@ -370,6 +410,7 @@ export function App() {
   const info = feed.info;
   const status = info.status || room?.status;
   const readonly = !!info.readonly;
+  const waitingLabel = info.questions?.some((q) => q.blocking) ? "답변 대기" : "승인 대기";
   const blocks = useMemo(() => buildBlocks(feed.events, readonly ? null : feed.live), [feed.events, feed.live, readonly]);
   const lastBlock = blocks.at(-1);
   const latestPlan = info.plans?.[0];
@@ -750,12 +791,6 @@ export function App() {
               <h1>Codex 개발 콘솔</h1>
             </div>
           )}
-          {room && (
-            <span className={`status-pill ${tone(status)} ${progress ? "run" : ""}`}>
-              <span className="dot" />
-              {progress ? "준비 중" : statusLabel[status] || status}
-            </span>
-          )}
           <span className="spacer" />
           {room && sourceReady && (
             <AccountChip
@@ -834,6 +869,8 @@ export function App() {
             />
           )}
         </header>
+        {room && viewingActive && <WorkspaceStatus key={roomId + "/" + info.viewing + "/" + (info.activeTurn || "")}
+          status={status} info={info} block={lastBlock} waitingLabel={waitingLabel} />}
         {feed.offline && (
           <div className="banner warn">
             <WifiOff size={14} /> 서버와 연결이 불안정합니다. 다시 연결하는 중…
@@ -903,7 +940,7 @@ export function App() {
                 )}
                 <WorkspaceRoom.Provider value={room.id}>
                   <ReferenceContext.Provider value={{ room: roomId, files: references }}>
-                    <Thread blocks={blocks} status={status} plans={info.plans} openPlan={openPlan} />
+                    <Thread blocks={blocks} status={status} waitingLabel={waitingLabel} plans={info.plans} openPlan={openPlan} />
                   </ReferenceContext.Provider>
                 </WorkspaceRoom.Provider>
               </>
@@ -1026,6 +1063,7 @@ export function App() {
           files={references}
           execute={send}
           revise={revisePlan}
+          waitingLabel={readonly ? undefined : waitingLabel}
           disabled={busyRun || !!pending || readonly || !ready || !!progress}
           manage={() => setPanel("references")}
           close={() => setPanel(null)}

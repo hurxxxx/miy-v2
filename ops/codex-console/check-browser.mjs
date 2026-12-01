@@ -305,6 +305,81 @@ try {
   assert.equal(planSends[1].mode, "execute");
   assert.equal(planSends[1].planRevisionId, 22);
   console.log("PASS answered questions survive reload; completed plan opens once, stays visible and supports explicit versioned revision or implementation");
+  const implementationTurn = "turn-3";
+  const update = "선택한 버전의 변경 파일을 확인하고 있습니다. ".repeat(8).trim();
+  const implementation = [
+    {id: 12, kind: "user", thread, body: {text: "계획 구현", planRevisionId: 11}},
+    {id: 13, kind: "assistant", thread, turn: implementationTurn, body: {phase: "commentary", text: update}},
+  ];
+  const terminal = {id: 14, kind: "turn", thread, turn: implementationTurn, body: {status: "completed"}};
+  let finishImplementation, implementationDone = false;
+  const implementationEnd = new Promise(resolve => { finishImplementation = resolve; });
+  await page.route("**/api/events", async route => {
+    const {wait, after} = route.request().postDataJSON();
+    if (wait && after >= terminal.id) return;
+    if (wait) await implementationEnd;
+    const events = [...stored, ...final, ...implementation, ...(implementationDone ? [terminal] : [])];
+    const state = implementationDone ? "completed" : "running";
+    return route.fulfill({json: {
+      events: events.filter(e => e.id > after), more: false, thread, viewing: thread, readonly: false,
+      status: implementationDone ? "idle" : "running", activeTurn: implementationDone ? null : implementationTurn,
+      plans: [revisions[0], {...revisions[1], execution: {turn: implementationTurn, status: state}}],
+      version: state, live: null, usage: {window: 100, last: {totalTokens: 10}},
+    }});
+  });
+  await page.reload();
+  const strip = page.locator(".workspace-status");
+  const progressButton = strip.getByRole("button", {name: /최근 진행 내용/});
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({width, height: 800});
+    await strip.getByText("계획 v1 구현 중", {exact: true}).waitFor();
+    await page.getByText("컨텍스트 90% 남음", {exact: true}).waitFor();
+    assert.equal(await progressButton.innerText(), update);
+    await progressButton.click();
+    assert.equal(await progressButton.getAttribute("aria-expanded"), "true");
+    await progressButton.click();
+    const statusTop = (await strip.boundingBox()).y;
+    await page.locator(".scroller").evaluate(el => el.scrollTo(0, el.scrollHeight));
+    assert.equal((await strip.boundingBox()).y, statusTop);
+    assert.equal(await strip.evaluate(el => el.scrollWidth <= el.clientWidth), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  await page.getByTitle("대화 계획").click();
+  await plans.getByRole("combobox").selectOption({label: "v1"});
+  await plans.getByText("계획 v1 구현 중", {exact:true}).waitFor();
+  await plans.getByText("첫 번째 계획", {exact: true}).waitFor();
+  assert.equal(await plans.getByRole("button", {name: /이 계획으로 실행|계획 계속 수정/}).count(), 0);
+  implementationDone = true;
+  finishImplementation();
+  await plans.getByText("계획 v1 구현 작업 완료", {exact:true}).waitFor();
+  await plans.getByRole("button", {name: "계획 계속 수정"}).waitFor();
+  assert.equal(await plans.getByRole("button", {name: /이 계획으로 실행/}).count(), 0);
+  await plans.getByRole("combobox").selectOption({label: "v2"});
+  const decision = plans.getByRole("button", {name: "이 계획으로 실행 · v2"});
+  await decision.waitFor();
+  const bounds = await decision.boundingBox();
+  assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 800);
+  await plans.getByLabel("닫기").click();
+  await page.reload();
+  await strip.getByText("계획 v1 구현 작업 완료", {exact: true}).waitFor();
+  assert.equal(await progressButton.count(), 0);
+  await page.route("**/api/events", route => {
+    if (route.request().postDataJSON().wait) return;
+    return route.fulfill({json: {
+      events: [...stored, ...final, ...implementation, terminal], thread, viewing: thread, readonly: false,
+      activeTurn: "next-turn", status: "waiting", version: "next", more: false,
+      plans: [{...revisions[1], execution: {turn: implementationTurn, status: "completed"}}],
+      questions: [{key: "sample-question", blocking: true, questions: [{id: "a", question: "어떤 형식으로 정리할까요?"}]}],
+    }});
+  });
+  await page.reload();
+  await strip.getByText("답변 대기", {exact: true}).waitFor();
+  assert.equal(await progressButton.innerText(), "어떤 형식으로 정리할까요?");
+  assert.equal(await strip.getByText(/계획 v1/).count(), 0);
+  assert.equal(planSends.length, 2);
+  assert.deepEqual(errors, []);
+  await page.setViewportSize({width: 1280, height: 720});
+  console.log("PASS 320/390/1280px progress, context label, fixed summary, live version-specific completion, pending decision and reload");
   let approved = false;
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;

@@ -76,7 +76,7 @@ function ContextMeter({ usage }) {
         <circle cx="9" cy="9" r={r} className="ctx-track" />
         <circle cx="9" cy="9" r={r} className="ctx-fill" strokeDasharray={`${(pct / 100) * c} ${c}`} transform="rotate(-90 9 9)" />
       </svg>
-      <span>{100 - pct}% 남음</span>
+      <span>컨텍스트 {100 - pct}% 남음</span>
     </span>
   );
 }
