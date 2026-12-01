@@ -1,0 +1,25 @@
+{
+  "deployedAt": "20261201T043026Z",
+  "origin": "https://codex.miy.works",
+  "source": "9605e1feebc42dd0c9ca5c111245e7dccfbeea3c",
+  "evidence": "/srv/miy-prod/evidence/codex-console-progress-20261201T043026Z/deployment.json",
+  "rollbackFiles": "/srv/miy-prod/evidence/codex-console-progress-20261201T043026Z/before",
+  "preflight": "No busy or publishing sessions before or after gateway drain",
+  "publicSha256": {
+    "/": "ba357cf7c39c87e69f3885eacb1cc2232046616eae82bb4e598dcade6502b132",
+    "/assets/index-8blHJc67.js": "3649cf00561d30eb5bb2f0778b0d81d02b59218c648bddd658aa3a6e99ba50fc",
+    "/assets/index-BPWzlAgN.css": "e7571a88a8c2d7068b6ef79910daab17324b4b41e9e3c5b639a89e274f016f57"
+  },
+  "runtimeModuleSha256": "bf7f3bd2da0ebe7f50e9c0ce67d7874ddea3988d5d4ced39f6a871f6102894f6",
+  "scope": "Codex console runtime read model and web UI",
+  "checks": [
+    "PASS installed and source runtime suites, 31 tests each. Version-specific execution, waiting, interruption, retry, history after switching threads and owner scoping verified using temporary databases.",
+    "PASS pnpm --filter @miy/codex-console build.",
+    "PASS node ops/codex-console/check-browser.mjs before and after rollout. Public sign-in and isolated browser scenarios at 320, 390 and 1280 pixels, current-turn updates, version-specific live completion, correct actions after reload and a subsequent unrelated turn waiting for an answer.",
+    "PASS disposable network namespace and miy account running check-file-workspace.py. Gateway, workspace file tools, version choice, attachments and restore verified.",
+    "PASS public entry HTML, JavaScript and CSS matched local output. Installed Python module matched the source. Gateway, runtime and nginx active and signed-out POST /api/home returned 401."
+  ],
+  "notRun": [
+    "NOT_RUN starting a Codex turn in an existing production workspace. Session writes were tested on isolated fixtures."
+  ]
+}

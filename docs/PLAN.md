@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+Codex 콘솔에서 모바일과 데스크톱 모두 대화 상단에 현재 작업과 최근 진행 내용이 표시된다. 계획 패널에서 버전을 선택하면 구현 중·입력 대기·완료·중단 상태를 확인할 수 있다. [배포 및 화면 검증](releases/miy-works-codex-plan-progress-2026-12-01.json)
+
 miy.works에 허용 사용자용 [웹 Codex 개발 콘솔](CODEX-CONSOLE.md)을 반영했다. 서버 구독 하나로 데모 브라우저 세 개에서 동시에 작업할 수 있고, MIY 개발 권한과 작업 기록은 각 사용자에게 귀속된다. [데모 검증·운영 반영 기록](releases/miy-works-codex-demo-2026-11-30.json) 이제 각 대화에서 생성 파일을 내려받고 HTML·문서 미리보기, 소스 편집, 위치 주석을 사용할 수 있다. [산출물 전달·운영 검증](releases/miy-works-codex-artifacts-2026-11-30.json)
 
 Codex 콘솔에서 대화별 계획 버전을 저장하고 선택한 버전을 실행할 수 있다. 개인 작업공간에 업로드한 참조 파일은 같은 작업공간의 다른 대화에서도 선택할 수 있다. [계획·참조 파일 운영 검증](releases/miy-works-codex-plans-references-2026-12-01.json) 대화에는 확인 질문과 내 답변이 남으며, 계획 완료 시 선택한 버전을 구현하거나 계속 수정할 수 있다. [질문 기록·계획 검토 검증](releases/miy-works-codex-answers-plan-review-2026-12-01.json)
