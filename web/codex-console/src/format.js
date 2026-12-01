@@ -151,7 +151,7 @@ export function langOf(path) {
 export const statusLabel = {
   new: "준비 중",
   configured: "연결 확인 필요",
-  registration_pending: "앱 등록 승인 대기",
+  registration_pending: "앱 등록 계속",
   registration_rejected: "앱 등록 거절",
   idle: "대기",
   starting: "시작 중",

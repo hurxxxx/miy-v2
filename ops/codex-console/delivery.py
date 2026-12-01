@@ -369,23 +369,20 @@ class Delivery:
                 stage.rename(project)
         if release:
             (base / "verified-release.tar").unlink(missing_ok=True)
-        registration = None
-        if not release:
-            registration = await self.api(
-                owner, "/api/v1/app-registrations", {"id": app, "name": name}
-            )
+        registration = None if release else await self.register(owner, app, name)
         worker = self.linux.worker(room)
         code, commit = await capture(worker + ["git", "rev-parse", "HEAD"])
         if code:
             raise Failure("작업공간 기준 커밋 확인 실패")
-        return commit.decode().strip(), registration["status"] if registration else None
+        return commit.decode().strip(), registration
 
-    async def registration_status(self, owner, app):
-        registrations = await self.api(owner, "/api/v1/app-registrations")
-        for registration in registrations:
-            if registration["appId"] == app and registration["requestedBy"] == owner:
-                return registration["status"]
-        raise Failure("이 계정의 앱 등록 요청을 찾을 수 없습니다.")
+    async def register(self, owner, app, name):
+        registration = await self.api(
+            owner, "/api/v1/app-registrations", {"id": app, "name": name}
+        )
+        if registration["appId"] != app or registration["requestedBy"] != owner:
+            raise Failure("앱 등록 계정을 확인해 주세요.")
+        return registration["status"]
 
     async def find_submission(self, owner, app, key, image):
         page = await self.operator(

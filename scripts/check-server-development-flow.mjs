@@ -523,8 +523,8 @@ async function run(settings, credentials) {
     state.registrationId = registration.id;
     await cli("developer", ["registration", "approve", registration.id], { expected: 4 });
     passed("ordinary_developer_cannot_approve_registration");
-    await cli("admin", ["registration", "approve", registration.id]);
-    passed("admin_approved_unique_developer_app", { appId: state.appId, registrationId: registration.id });
+    requireThat(registration.status === "approved" && registration.decidedBy === null, "self_registration_failed");
+    passed("developer_registered_own_dev_app", { appId: state.appId, registrationId: registration.id });
     state.stage = "registered"; save();
   }
   if (options.phase === "auth") {

@@ -569,7 +569,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 "miy auth login",
                 "miy component sync",
                 "miy doctor --for develop",
-                "miy app register (administrator approval required before app dev)",
+                "miy app register (creates the app and grants you dev access)",
                 "codex or claude (approve project trust/MCP when prompted)",
                 ".miy-tools/miy app check",
             ]);

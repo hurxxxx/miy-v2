@@ -55,8 +55,7 @@ pub enum AppAction {
 pub enum PlatformAction {
     /// Administrator changes: an undelegated, enabled administrator.
     Administer,
-    /// Ask for a new app: an undelegated, enabled administrator or developer
-    /// (`can_develop`) with `miy.dev`.
+    /// Register an app: an undelegated, enabled user with the development scope.
     RequestApp,
     /// Change one's own personal settings: an undelegated, enabled user, on any
     /// browser surface including the business portals.
@@ -519,7 +518,7 @@ impl Write {
             return Err(ApiError::forbidden());
         }
         delegations::unrestricted(p)?;
-        let user = sqlx::query("SELECT enabled,admin,can_develop FROM users WHERE id=$1 FOR SHARE")
+        let user = sqlx::query("SELECT enabled,admin FROM users WHERE id=$1 FOR SHARE")
             .bind(&p.id)
             .fetch_optional(&mut *self.0)
             .await?;
@@ -527,10 +526,7 @@ impl Write {
             row.get::<bool, _>("enabled")
                 && match action {
                     PlatformAction::Administer => row.get("admin"),
-                    PlatformAction::RequestApp => {
-                        (row.get::<bool, _>("admin") || row.get::<bool, _>("can_develop"))
-                            && p.scopes.iter().any(|scope| scope == "miy.dev")
-                    }
+                    PlatformAction::RequestApp => p.scopes.iter().any(|scope| scope == "miy.dev"),
                     PlatformAction::Personal => true,
                 }
         });

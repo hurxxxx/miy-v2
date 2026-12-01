@@ -197,15 +197,13 @@ try {
   });
   await page.route("**/api/prepare", (route) => route.fulfill({ json: {} }));
   await page.reload();
-  const retry = page.getByRole("button", { name: "승인 상태 다시 확인" });
+  const retry = page.getByRole("button", { name: "등록하고 계속" });
   await retry.waitFor();
-  assert.equal(await page.getByRole("link", { name: "관리 콘솔의 등록 요청 열기" }).getAttribute("href"),
-    "https://console.miy.works/admin/apps#registration-requests");
   const [prepare] = await Promise.all([page.waitForRequest(r => r.url().endsWith("/api/prepare")), retry.click()]);
   assert.equal(prepare.postDataJSON().room, room);
   await page.unroute("**/api/events");
   await page.unroute("**/api/prepare");
-  console.log("PASS pending app links to registration and retries the same workspace");
+  console.log("PASS pending app completes its registration from the same workspace");
   let approved = false;
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;

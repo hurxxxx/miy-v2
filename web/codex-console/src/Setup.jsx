@@ -242,7 +242,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
             <Sparkles size={15} />
             <span>
               <b>새 업무 앱</b>
-              <small>템플릿으로 시작 · 등록 승인 필요</small>
+              <small>템플릿으로 시작</small>
             </span>
           </button>
           <button type="button" role="radio" aria-checked={restoring} className={restoring ? "on" : ""} onClick={() => setMode("release")}>
@@ -327,7 +327,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
         <p className="small mute">
           {restoring
             ? "선택한 릴리스를 서버가 빌드한 그대로의 소스로 받아 새 작업공간을 만듭니다. Git 이력과 앱 데이터는 포함되지 않으며, 게시하면 같은 앱의 dev에 배포됩니다."
-            : "새 앱은 플랫폼에 등록을 신청합니다. 관리자가 승인하면 이 작업공간에서 CLI·MCP를 연결하고 개발을 시작할 수 있습니다."}
+            : "새 앱을 등록하면 내 계정에 이 앱의 dev 개발 권한이 생깁니다. 이 작업공간에서 바로 개발하고 테스트할 수 있습니다."}
         </p>
         <div className="form-actions">
           <button type="button" className="btn ghost" onClick={onClose}>
@@ -361,7 +361,7 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
   const status = info.status || room.status;
   const progress = info.progress;
   const sourceReady = !["new", "setup_failed"].includes(status);
-  const awaitingApproval = status === "registration_pending";
+  const registrationPending = status === "registration_pending";
   const rejected = status === "registration_rejected";
   const preparing = progress && sourceReady;
   return (
@@ -423,7 +423,7 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
             !rejected &&
             !prepared && (
               <button type="button" className="btn primary" onClick={onPrepare} disabled={!home.miyConnected || !codex?.connected}>
-                <Plug size={13} /> {awaitingApproval ? "승인 상태 다시 확인" : "확인 실행"}
+                <Plug size={13} /> {registrationPending ? "등록하고 계속" : "확인 실행"}
               </button>
             )
           }
@@ -437,11 +437,8 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
               )}{" "}
               {progress.label}…
             </span>
-          ) : awaitingApproval ? (
-            <>
-              <code>{room.app}</code> 앱 등록 승인 대기 중입니다. 관리자가 승인한 후 다시 확인해 주세요.{" "}
-              <a href="https://console.miy.works/admin/apps#registration-requests" target="_blank" rel="noreferrer">관리 콘솔의 등록 요청 열기</a>
-            </>
+          ) : registrationPending ? (
+            <><code>{room.app}</code>의 이전 등록 신청을 이 작업공간에서 완료할 수 있습니다.</>
           ) : rejected ? (
             <><code>{room.app}</code> 앱 등록 요청이 거절됐습니다. 관리자에게 문의해 주세요.</>
           ) : (

@@ -602,7 +602,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
               <Field label={t("users.name")} hint={t("users.nameHint")}>
                 <input name="name" required maxLength={120} autoComplete="off" />
               </Field>
-              <Field label={t("users.appRequests")}>
+              <Field label={t("users.developerRole")}>
                 <select name="canDevelop" defaultValue="false">
                   <option value="false">{t("users.notAllowed")}</option>
                   <option value="true">{t("users.allowed")}</option>
@@ -687,7 +687,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           <Field label={t("users.displayName")}>
             <input name="name" required maxLength={120} autoComplete="off" />
           </Field>
-          <Field label={t("users.appRequests")}>
+          <Field label={t("users.developerRole")}>
             <select name="canDevelop" defaultValue="false">
               <option value="false">{t("users.notAllowed")}</option>
               <option value="true">{t("users.allowed")}</option>

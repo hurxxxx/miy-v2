@@ -519,6 +519,78 @@ async fn catalog_promotion(
     Ok(())
 }
 
+async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
+    let member = h.actor("use").await?;
+    let pool = &h.state.pool;
+    sqlx::query("UPDATE users SET can_develop=false WHERE id=$1")
+        .bind(&member.id)
+        .execute(pool)
+        .await?;
+    let register = |actor: &Actor, app: &str| {
+        h.request(actor, Method::POST, "/api/v1/app-registrations")
+            .json(&json!({"id": app, "name": "Member app"}))
+    };
+    let app = "member-self-service";
+    let (first, second) =
+        tokio::join!(register(&member, app).send(), register(&member, app).send());
+    let receipt = response(first?, 200).await?;
+    ensure!(
+        receipt["status"] == "approved"
+            && receipt["requestedBy"] == member.id
+            && receipt["decidedBy"].is_null()
+    );
+    ensure!(response(second?, 200).await? == receipt);
+    error(
+        register(other, app).send().await?,
+        409,
+        "registration_conflict",
+    )
+    .await?;
+    let grants: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT user_id,environment,permission FROM effective_grants WHERE app_id=$1",
+    )
+    .bind(app)
+    .fetch_all(pool)
+    .await?;
+    ensure!(grants == vec![(member.id.clone(), "dev".into(), "develop".into())]);
+    let delegate = |actor: &Actor, env: &str| {
+        h.request(actor, Method::POST, "/api/v1/delegations")
+        .json(&json!({"appId":app,"environment":env,"actions":["read","build"],"expiresIn":120,"name":"test"}))
+    };
+    response(delegate(&member, "dev").send().await?, 200).await?;
+    error(delegate(&member, "prod").send().await?, 403, "forbidden").await?;
+    error(delegate(other, "dev").send().await?, 403, "forbidden").await?;
+    sqlx::query("DELETE FROM grants WHERE app_id=$1")
+        .bind(app)
+        .execute(pool)
+        .await?;
+    response(register(&member, app).send().await?, 200).await?;
+    error(delegate(&member, "dev").send().await?, 403, "forbidden").await?;
+    sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,'reserved-for-peer','dev','develop')").bind(&other.id).execute(pool).await?;
+    error(
+        register(&member, "reserved-for-peer").send().await?,
+        409,
+        "app_id_preassigned",
+    )
+    .await?;
+    ensure!(
+        response(register(other, "reserved-for-peer").send().await?, 200).await?["status"]
+            == "approved"
+    );
+    for (id, previous, expected) in [
+        ("legacy-member", "pending", "approved"),
+        ("rejected-member", "rejected", "rejected"),
+    ] {
+        sqlx::query("INSERT INTO app_registrations(id,app_id,name,actor,status) VALUES($1,$2,'Member app',$3,$4)")
+            .bind(Uuid::new_v4()).bind(id).bind(&member.id).bind(previous).execute(pool).await?;
+        ensure!(response(register(&member, id).send().await?, 200).await?["status"] == expected);
+    }
+    passed(
+        "member self-registration, dev-only delegation, concurrent retries, preassigned IDs and legacy decisions",
+    );
+    Ok(())
+}
+
 async fn catalog_registration_race(h: &Harness, employee: &Actor) -> Result<()> {
     let app = "contested-catalog-id";
     let input = json!({"schemaVersion":1,"apps":[{"appId":app,"name":"Product","defaultInstall":false,"releases":[]}]});
@@ -533,7 +605,7 @@ async fn catalog_registration_race(h: &Harness, employee: &Actor) -> Result<()> 
     );
     if let Err(conflict) = import {
         ensure!(conflict.to_string().starts_with("catalog_app_id_conflict"));
-        ensure!(response(register?, 200).await?["status"] == "pending");
+        ensure!(response(register?, 200).await?["status"] == "approved");
     } else {
         error(register?, 409, "official_app_id_reserved").await?;
     }
@@ -1200,6 +1272,7 @@ async fn durable_server_build_api() -> Result<()> {
         untouched == (0, 0),
         "build admission mutated runtime lifecycle state"
     );
+    personal_registration(&h, &actor).await?;
     catalog_admission(&h, &actor)
         .await
         .context("official app build admission")?;

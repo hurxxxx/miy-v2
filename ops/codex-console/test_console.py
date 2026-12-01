@@ -728,9 +728,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         c, room = self.console, self.ids[0]
         c.db.execute("UPDATE room SET status='configured' WHERE id=?", (room,))
         entry = {"appId": "test", "requestedBy": self.a, "status": "pending"}
-        c.delivery.api = AsyncMock(return_value=[
-            {**entry, "requestedBy": self.b, "status": "approved"}, entry
-        ])
+        c.delivery.api = AsyncMock(return_value=entry)
         c.delivery.grant = AsyncMock(return_value="grant")
         c.delivery.project = AsyncMock(return_value={})
         rpc = AsyncMock()
@@ -745,7 +743,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             if decision != "approved":
                 c.delivery.grant.assert_not_awaited()
                 c.session.assert_not_awaited()
-        c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations")
+        c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations", {"id": "test", "name": "test"})
         c.delivery.grant.assert_awaited_once_with(self.a, room, "test")
         self.assertEqual([call.args[1]["tool"] for call in rpc.call.await_args_list[1:]], ["get_cli_help", "get_contract"])
 
