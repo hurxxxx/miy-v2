@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker `ee5e826`, 포털 `b100403`, 게시 CLI `28af6d9`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.25.0, SDK 번들 0.17.1, schema 41 |
+| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 앱 UUID·포털 소스 `88af5e8`, 개인 CLI 호환 및 콘솔 격리 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a` |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -26,6 +26,8 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-12-01에 앱 UUID, 웹 프리뷰 및 DB 보관 원장을 운영에 반영했다. 웹 컨트롤러와 개인 CLI의 인증·배포 경로는 [운영 배포 및 격리 검증](releases/miy-works-codex-isolation-2026-12-01.md)에 기록했다.
 
 2026-12-01 KST부터 활성 사용자는 새 앱을 등록해 본인 앱의 dev 개발 권한을 바로 받는다. 기존 CLI와 Codex 콘솔에 같은 등록 정책을 적용한다. [운영 반영 및 검증 기록](releases/miy-works-self-service-dev-registration-2026-12-01.json)
 
@@ -430,4 +432,4 @@ python3 ops/miy-works/import-retired-databases.py
 python3 ops/miy-works/import-retired-databases.py --apply
 ```
 
-2026-12-01 읽기 전용 대조에서 `/srv/miy-backups/retired-apps`의 두 명세에 9개 덤프가 있었다. 과거 앱 키는 표시용으로만 저장하고 현재 등록에 연결하지 않는다. 실물이 없는 보관본도 검증 후 원장에 등록되며 복원할 수 있다. 명세 충돌·변경된 해시·실행 중인 DB는 운영자가 확인한다. 원래 manifest·dump와 일일 1개·변경 전 1개로 회전하는 플랫폼 무중단 백업은 계속 보존한다.
+2026-12-01에 `/srv/miy-backups/retired-apps`의 두 명세에서 덤프 9개를 각각 격리 복원하고 운영 원장에 등록했다. 재검사에서 추가 대상은 0개였다. 과거 앱 키는 표시용으로만 저장하고 현재 등록에 연결하지 않는다. 실물이 없는 보관본도 검증 후 원장에 등록되며 복원할 수 있다. 명세 충돌·변경된 해시·실행 중인 DB는 운영자가 확인한다. 원래 manifest·dump와 일일 1개·변경 전 1개로 회전하는 플랫폼 무중단 백업은 계속 보존한다.
