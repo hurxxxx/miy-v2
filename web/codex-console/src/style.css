@@ -2801,4 +2801,17 @@ tr.meta td {
 .plan-question fieldset { border: 0; margin: 0; padding: 0; }
 .plan-question input { width: 100%; }
 .plan-question [aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+.question-reply {
+  align-self: flex-end;
+  max-width: min(92%, 640px);
+  padding: 10px 15px;
+  border-radius: 14px 14px 5px 14px;
+  background: var(--bubble);
+}
+.question-reply dl { margin: 0; }
+.question-reply dt, .question-reply dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.question-reply dt { margin-top: 8px; color: var(--text-2); font-size: 0.86rem; }
+.question-reply dd { margin: 2px 0 0; }
+.plan-decision { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-decision legend { font-weight: 600; margin-bottom: 8px; }
 .composer-bar { flex-wrap: wrap; }

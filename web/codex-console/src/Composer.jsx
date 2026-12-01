@@ -97,6 +97,7 @@ export function Composer({
   sending,
   textareaRef,
   mode,
+  revisionVersion,
   onMode,
   selected,
   onRemove,
@@ -115,7 +116,7 @@ export function Composer({
   }, [value, ref]);
   const efforts = current?.efforts || [];
   const blocked = !!disabledReason;
-  const hasText = value.trim().length > 0 || selected.length > 0;
+  const hasText = value.trim().length > 0 || (!revisionVersion && selected.length > 0);
   const submit = () => {
     if (blocked || sending || !hasText) return;
     if (running && !canSteer) return;
@@ -143,6 +144,7 @@ export function Composer({
           <CornerDownRight size={12} /> 진행 중인 작업에 바로 지시를 추가합니다
         </div>
       )}
+      {revisionVersion && <div className="composer-hint">계획 v{revisionVersion} 수정</div>}
       {selected.length > 0 && (
         <div className="ref-chips">
           {selected.map((f) => (
@@ -163,7 +165,7 @@ export function Composer({
               ? canSteer
                 ? "작업 중에 추가로 지시하기…"
                 : "승인 응답 후 계속됩니다"
-              : "무엇을 만들거나 고칠까요?  Enter 전송 · Shift+Enter 줄바꿈"
+              : revisionVersion ? "이 계획에서 바꾸고 싶은 내용을 입력하세요" : "무엇을 만들거나 고칠까요?  Enter 전송 · Shift+Enter 줄바꿈"
         }
         value={value}
         disabled={blocked}

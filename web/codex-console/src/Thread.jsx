@@ -31,9 +31,11 @@ const WORK = new Set(["reasoning", "command", "fileChange", "tool", "webSearch",
 /** Group conversation events and live items into user messages and Codex turns. */
 export function buildBlocks(events, live) {
   const blocks = [];
+  const turns = new Map();
   let group = null;
   const open = (turn) => {
-    group = { type: "turn", key: "turn-" + (turn || blocks.length), turn, items: [], done: null };
+    group = { type: "turn", key: "turn-" + (turn || blocks.length), turn, items: [], answers: [], done: null };
+    if (turn) turns.set(turn, group);
     blocks.push(group);
     return group;
   };
@@ -44,14 +46,21 @@ export function buildBlocks(events, live) {
     if (e.kind === "user" && !body.steer) {
       group = null;
       blocks.push({ type: "user", key: "e" + e.id, event: entry });
+    } else if (e.kind === "questionAnswer") {
+      const g = turns.get(e.turn) || open(e.turn);
+      g.answers.push(entry);
     } else if (e.kind === "turn") {
       const g = group && (!group.turn || group.turn === e.turn) ? group : open(e.turn);
       g.turn = e.turn;
+      turns.set(e.turn, g);
       g.done = entry;
       group = null;
     } else {
       const g = group && (!e.turn || !group.turn || group.turn === e.turn) ? group : open(e.turn);
-      if (e.turn) g.turn = e.turn;
+      if (e.turn) {
+        g.turn = e.turn;
+        turns.set(e.turn, g);
+      }
       g.items.push(entry);
     }
   }
@@ -411,11 +420,12 @@ function errorText(err) {
   return err?.hint || err?.message || "작업이 실패했습니다.";
 }
 
-const Turn = memo(function Turn({ block, status }) {
+const Turn = memo(function Turn({ block, status, revisions, openPlan }) {
   const running = !!block.live && !block.done;
   const finished = !!block.done || !running;
   const fi = finalIndex(block.items, finished);
-  const work = block.items.filter((it, i) => i !== fi && (WORK.has(it.kind) || it.kind === "assistant" || it.kind === "user"));
+  const completedPlans = block.done?.body.status === "completed" ? revisions : [];
+  const work = block.items.filter((it, i) => i !== fi && !(it.kind === "plan" && completedPlans.some((p) => p.item === it.native_id)) && (WORK.has(it.kind) || it.kind === "assistant" || it.kind === "user"));
   const answer = fi >= 0 ? block.items[fi] : null;
   const [manual, setManual] = useState(null);
   const open = manual ?? running;
@@ -470,6 +480,29 @@ const Turn = memo(function Turn({ block, status }) {
           )}
         </div>
       )}
+      {block.answers.map((event) => (
+        <section key={event.id} className="question-reply" aria-label="Codex 질문과 내 답변">
+          <div className="label">내 답변</div>
+          <dl>
+            {event.body.replies.map((reply, i) => (
+              <React.Fragment key={i}>
+                <dt>{reply.question}</dt>
+                <dd>{reply.answer ?? "비공개 답변을 보냈습니다."}</dd>
+              </React.Fragment>
+            ))}
+          </dl>
+        </section>
+      ))}
+      {completedPlans.map((p) => {
+        const item = block.items.find((it) => it.kind === "plan" && it.native_id === p.item);
+        return (
+          <section className="plan-card" key={p.id} aria-label={`계획 v${p.version} 작성 완료`}>
+            <div className="label"><CheckCircle2 size={15} />계획 v{p.version} 작성 완료</div>
+            {item && <Markdown text={item.body.text} />}
+            <button type="button" className="btn" onClick={() => openPlan(p.id)}>계획 v{p.version} 검토</button>
+          </section>
+        );
+      })}
       {answer && (
         <div className="answer">
           <Markdown text={answer.body.text} files={answer.body.files} streaming={answer.liveItem && running} />
@@ -560,14 +593,24 @@ function UserMessage({ event }) {
   );
 }
 
-export function Thread({ blocks, status }) {
+const NO_REVISIONS = [];
+
+export function Thread({ blocks, status, plans, openPlan }) {
+  const plansByTurn = useMemo(() => {
+    const byTurn = new Map();
+    for (const plan of (plans || []).toReversed()) {
+      if (!byTurn.has(plan.turn)) byTurn.set(plan.turn, []);
+      byTurn.get(plan.turn).push(plan);
+    }
+    return byTurn;
+  }, [plans]);
   return (
     <div className="thread">
       {blocks.map((b) =>
         b.type === "user" ? (
           <UserMessage key={b.key} event={b.event} />
         ) : (
-          <Turn key={b.key} block={b} status={status} />
+          <Turn key={b.key} block={b} status={status} revisions={plansByTurn.get(b.turn) || NO_REVISIONS} openPlan={openPlan} />
         ),
       )}
     </div>

@@ -68,6 +68,16 @@ def clip(value, limit):
     return value if len(value) <= limit else value[:limit] + "\n…"
 
 
+def question_replies(questions, native):
+    return [
+        {
+            "question": q["question"],
+            "answer": None if q.get("isSecret") or q.get("is_secret") else "\n".join(native[q["id"]]["answers"]),
+        }
+        for q in questions
+    ]
+
+
 def tail(value, limit):
     value = value or ""
     return value if len(value) <= limit else "…" + value[-limit:]
@@ -910,6 +920,7 @@ class Console:
             ):
                 self.questions[rid][msg["id"]] = {
                     "key": str(uuid.uuid4()),
+                    "itemId": p.get("itemId"),
                     "questions": p["questions"],
                     "blocking": p.get("isBlocking", True),
                 }
@@ -1717,9 +1728,19 @@ class Console:
                     await self.live[rid][0].send(
                         {"id": req_id, "result": {"answers": native}}
                     )
+                    self.event(
+                        rid,
+                        "questionAnswer",
+                        {"replies": question_replies(question["questions"], native)},
+                        f"question-answer:{row['thread']}:{question.get('itemId') or question['key']}",
+                        row["turn"],
+                        row["thread"],
+                    )
                     pending.pop(req_id, None)
-                    if not self.approvals.get(rid) and not any(
-                        q["blocking"] for q in pending.values()
+                    if (
+                        self.room(owner, rid)["status"] == "waiting"
+                        and not self.approvals.get(rid)
+                        and not any(q["blocking"] for q in pending.values())
                     ):
                         self.status(rid, "running")
                     self.bump(rid)
@@ -1828,14 +1849,17 @@ class Console:
                 ids = data.get("attachmentIds", [])
                 revision = None
                 if data.get("planRevisionId") is not None:
-                    if mode != "execute":
-                        raise Failure("계획 실행 모드를 확인해 주세요.", 400)
                     revision = self.planning.revision(
                         rid, row["thread"], data["planRevisionId"]
                     )
-                    ids = list(dict.fromkeys(revision["refs"] + ids))
-                    text = text or f"계획 v{revision['version']}을 구현해 주세요."
-                if mode == "plan" and "attachmentIds" not in data:
+                    if mode == "execute":
+                        ids = list(dict.fromkeys(revision["refs"] + ids))
+                        text = text or f"계획 v{revision['version']}을 구현해 주세요."
+                    else:
+                        ids = data.get("attachmentIds", revision["refs"])
+                        if not text:
+                            raise Failure("계획에서 수정할 내용을 입력해 주세요.", 400)
+                elif mode == "plan" and "attachmentIds" not in data:
                     ids = self.planning.last_plan_refs(rid, row["thread"])
                 rpc = await self.session(owner, rid, planning=mode=="plan")
                 overrides = {}
@@ -1875,7 +1899,7 @@ class Console:
                     }
                 if revision:
                     overrides["additionalContext"] = {
-                        "approved_plan": {
+                        ("approved_plan" if mode == "execute" else "plan_to_revise"): {
                             "kind": "application",
                             "value": revision["body"],
                         }

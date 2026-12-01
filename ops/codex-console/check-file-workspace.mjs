@@ -146,7 +146,7 @@ try {
   [sent] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/send")), plans.getByRole("button", { name: /이 계획으로 실행/ }).click()]);
   assert.equal(sent.postDataJSON().planRevisionId, version);
   assert.equal((await request("planRevision", { room: rooms[1], thread: process.env.TEST_THREAD, id: version }))[0], 404);
-  await plans.getByLabel("닫기").click();
+  await plans.waitFor({ state: "detached" });
   await p.getByLabel("파일 첨부", { exact: true }).click();
   p.once("dialog", (d) => d.accept());
   await refs.getByRole("button", { name: original.name + " 삭제" }).click();

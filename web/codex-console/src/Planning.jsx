@@ -116,14 +116,12 @@ export function ReferencePanel({ room, files, selected, select, upload, remove, 
   );
 }
 
-export function PlansPanel({ room, thread, plans, files, execute, disabled, close, manage }) {
-  const [selected, setSelected] = useState(null);
+export function PlansPanel({ room, thread, plans, selected, select, files, execute, revise, disabled, close, manage }) {
   const [plan, setPlan] = useState(null);
   const [error, setError] = useState("");
-  const id = selected || plans[0]?.id;
+  const id = plans.some((p) => p.id === selected) ? selected : plans[0]?.id;
   useEffect(() => {
     if (!id) return;
-    setSelected(id);
     const ac = new AbortController();
     setError("");
     api("planRevision", { room, thread, id }, ac.signal)
@@ -150,7 +148,7 @@ export function PlansPanel({ room, thread, plans, files, execute, disabled, clos
         {id && (
           <label>
             검토할 버전{" "}
-            <select value={id} onChange={(e) => setSelected(Number(e.target.value))}>
+            <select value={id} onChange={(e) => select(Number(e.target.value))}>
               {plans.map((p) => (
                 <option key={p.id} value={p.id}>
                   v{p.version}
@@ -171,9 +169,13 @@ export function PlansPanel({ room, thread, plans, files, execute, disabled, clos
                 삭제된 참조 파일 복구
               </button>
             )}
-            <button className="btn primary" disabled={disabled || missing} onClick={() => execute(plan)}>
-              이 계획으로 실행 · v{plan.version}
-            </button>
+            <fieldset className="plan-decision">
+              <legend>이 계획을 구현할까요, 계속 수정할까요?</legend>
+              <button className="btn primary" disabled={disabled || missing} onClick={() => execute(plan)}>
+                이 계획으로 실행 · v{plan.version}
+              </button>
+              <button className="btn" disabled={disabled} onClick={() => revise(plan)}>계획 계속 수정</button>
+            </fieldset>
           </>
         )}
       </div>

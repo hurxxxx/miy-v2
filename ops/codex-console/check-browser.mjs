@@ -246,6 +246,65 @@ try {
   ]);
   assert.equal(sent.postDataJSON().effort, "medium");
   console.log("PASS setup error clears live, conversation stays visible and the composer sends its displayed effort");
+  const revisions = [
+    {id: 22, version: 2, turn: "turn-2", item: "item-2", body: "수정된 계획", refs: []},
+    {id: 11, version: 1, turn: "turn-1", item: "item-1", body: "첫 번째 계획", refs: []},
+  ];
+  const answered = {id: 9, kind: "questionAnswer", thread, turn: "turn-1", body: {replies: [
+    {question: "어떤 창고인가요?", answer: "서울 창고"},
+    {question: "비고는?", answer: "나중에 추가"},
+    {question: "비공개 값은?", answer: null},
+  ]}};
+  const final = [
+    {id: 10, kind: "plan", native_id: "item-2", thread, turn: "turn-2", body: {text: revisions[0].body}},
+    {id: 11, kind: "turn", thread, turn: "turn-2", body: {status: "completed"}},
+  ];
+  let finishPlan, finished = false, planSends = [];
+  const finish = new Promise(resolve => { finishPlan = resolve; });
+  await page.route("**/api/events", async route => {
+    const {wait, after} = route.request().postDataJSON();
+    if (wait && after >= 11) return;
+    if (wait) await finish;
+    const events = [...stored, answered, ...(finished ? final : [])].filter(e => e.id > after);
+    return route.fulfill({json: {events, status: finished ? "idle" : "running", thread, viewing: thread, more: false,
+      readonly: false, plans: finished ? revisions : revisions.slice(1), live: finished ? null : live, version: finished ? "p2" : "p1"}});
+  });
+  await page.route("**/api/planRevision", route => route.fulfill({json: revisions.find(p => p.id === route.request().postDataJSON().id)}));
+  await page.route("**/api/send", route => {planSends.push(route.request().postDataJSON()); return route.fulfill({json: {}});});
+  await page.reload();
+  const replies = page.locator('[data-turn="turn-1"]').getByRole("region", {name: "Codex 질문과 내 답변"});
+  await replies.getByText("서울 창고").waitFor();
+  await replies.getByText("나중에 추가").waitFor();
+  await replies.getByText("비공개 답변을 보냈습니다.").waitFor();
+  const plans = page.getByRole("complementary", {name: "계획"});
+  assert.equal(await plans.count(), 0);
+  finished = true;
+  finishPlan();
+  await plans.getByText("수정된 계획", {exact: true}).waitFor();
+  await plans.getByText("이 계획을 구현할까요, 계속 수정할까요?").waitFor();
+  await plans.getByLabel("닫기").click();
+  const card = page.getByRole("region", {name: "계획 v2 작성 완료"});
+  await card.getByText("수정된 계획", {exact: true}).waitFor();
+  await page.reload();
+  await card.waitFor();
+  await replies.getByText("서울 창고").waitFor();
+  assert.equal(await plans.count(), 0);
+  await card.getByRole("button", {name: "계획 v2 검토"}).click();
+  await plans.getByRole("combobox").selectOption({label: "v1"});
+  await plans.getByRole("button", {name: "계획 계속 수정"}).click();
+  const edit = page.getByPlaceholder("이 계획에서 바꾸고 싶은 내용을 입력하세요");
+  assert.equal(await edit.evaluate(el => document.activeElement === el), true);
+  assert.equal(planSends.length, 0);
+  await edit.fill("입고 기준을 수정해 주세요");
+  await Promise.all([page.waitForResponse(r => r.url().endsWith("/api/send")), edit.press("Enter")]);
+  assert.equal(planSends[0].mode, "plan");
+  assert.equal(planSends[0].planRevisionId, 11);
+  await card.getByRole("button").click();
+  await plans.getByRole("button", {name: "이 계획으로 실행 · v2"}).click();
+  await plans.waitFor({state: "detached"});
+  assert.equal(planSends[1].mode, "execute");
+  assert.equal(planSends[1].planRevisionId, 22);
+  console.log("PASS answered questions survive reload; completed plan opens once, stays visible and supports explicit versioned revision or implementation");
   let approved = false;
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;

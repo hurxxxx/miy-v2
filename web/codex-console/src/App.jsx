@@ -125,6 +125,7 @@ function useFeed(room, thread, onAuth) {
           immediate = d.more;
           const { events, ...info } = d;
           setFeed((s) => ({
+            room,
             events: events.length ? [...s.events, ...events] : s.events,
             live,
             info,
@@ -296,6 +297,11 @@ export function App() {
   const [accountRetry, setAccountRetry] = useState(0);
   const [models, setModels] = useState({ list: [], model: null, effort: null });
   const [panel, setPanel] = useState(null);
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const openPlan = useCallback((id) => {
+    setSelectedPlan(id);
+    setPanel("plans");
+  }, []);
   const [fileTarget, setFileTarget] = useState(null);
   const [device, setDevice] = useState(null);
   const [dialog, setDialog] = useState(null);
@@ -365,6 +371,25 @@ export function App() {
   const status = info.status || room?.status;
   const readonly = !!info.readonly;
   const blocks = useMemo(() => buildBlocks(feed.events, readonly ? null : feed.live), [feed.events, feed.live, readonly]);
+  const lastBlock = blocks.at(-1);
+  const latestPlan = info.plans?.[0];
+  const viewingActive = home?.viewer && feed.room === roomId && !readonly && (!viewThread || viewThread === info.viewing);
+  const completedPlan =
+    viewingActive && feed.loaded && !info.more && status === "idle" && lastBlock?.done?.body.status === "completed" && latestPlan?.turn === lastBlock.turn
+      ? latestPlan?.id
+      : null;
+  const openedPlans = useRef(new Set());
+  useEffect(() => {
+    if (!completedPlan) return;
+    const key = ["miy-plan-reviewed", home.viewer, roomId, info.viewing, completedPlan].join("/");
+    if (openedPlans.current.has(key)) return;
+    openedPlans.current.add(key);
+    try {
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, "1");
+    } catch {}
+    openPlan(completedPlan);
+  }, [completedPlan, home?.viewer, roomId, info.viewing, openPlan]);
 
   // Room-scoped state resets.
   useEffect(() => {
@@ -511,7 +536,8 @@ export function App() {
   const currentEffort = currentModel?.efforts.some((e) => e.id === models.effort) ? models.effort : currentModel?.defaultEffort;
   const runningTurn = ["running", "waiting", "starting"].includes(status);
   const effectiveMode = runningTurn ? info.mode || "execute" : options.mode;
-  const inheritedIds = !runningTurn && effectiveMode === "plan" ? info.planRefs || [] : [];
+  const revisionBase = options.mode === "plan" && info.plans?.find((p) => p.id === options.baseId);
+  const inheritedIds = !runningTurn && effectiveMode === "plan" && !revisionBase ? info.planRefs || [] : [];
   const selectedIds = [...new Set([...inheritedIds, ...options.ids])].filter((id) => !options.excluded?.includes(id));
   const selectReference = (id) => {
     if (selectedIds.includes(id)) {
@@ -559,6 +585,7 @@ export function App() {
       if (!value && !selectedIds.length && !revision) return;
       const payload = { text: value, mode: revision ? "execute" : effectiveMode, attachmentIds: revision ? [] : selectedIds };
       if (revision) payload.planRevisionId = revision.id;
+      else if (revisionBase) payload.planRevisionId = revisionBase.id;
       if (currentModel) {
         payload.model = currentModel.id;
         if (currentEffort) payload.effort = currentEffort;
@@ -582,11 +609,18 @@ export function App() {
       } catch {}
       if (currentDraft.current === draftKey) {
         submission.current = null;
-        if (!revision) setText("");
-        updateOptions((o) => ({ ids: revision ? o.ids : [], mode: payload.mode }));
+        if (revision) setPanel(null);
+        else setText("");
+        updateOptions((o) => ({ ids: revision ? o.ids : [], mode: payload.mode, baseId: null, excluded: [] }));
         setAtBottom(true);
       }
     });
+
+  const revisePlan = (plan) => {
+    updateOptions(() => ({ mode: "plan", baseId: plan.id, ids: plan.refs, excluded: [] }));
+    setPanel(null);
+    textarea.current?.focus();
+  };
 
   const newChat = () =>
     act("newChat", async () => {
@@ -747,7 +781,7 @@ export function App() {
                 type="button"
                 className={`tool-btn ${panel === "plans" ? "on" : ""}`}
                 title="대화 계획"
-                onClick={() => setPanel(panel === "plans" ? null : "plans")}
+                onClick={() => panel === "plans" ? setPanel(null) : openPlan(null)}
               >
                 <ListChecks size={15} />
                 <span>계획</span>
@@ -869,7 +903,7 @@ export function App() {
                 )}
                 <WorkspaceRoom.Provider value={room.id}>
                   <ReferenceContext.Provider value={{ room: roomId, files: references }}>
-                    <Thread blocks={blocks} status={status} />
+                    <Thread blocks={blocks} status={status} plans={info.plans} openPlan={openPlan} />
                   </ReferenceContext.Provider>
                 </WorkspaceRoom.Provider>
               </>
@@ -919,14 +953,15 @@ export function App() {
                   onChange={setText}
                   onSubmit={() => send()}
                   mode={effectiveMode}
-                  onMode={(mode) => updateOptions(() => ({ mode }))}
+                  revisionVersion={revisionBase?.version}
+                  onMode={(mode) => updateOptions(() => ({ mode, baseId: null }))}
                   selected={selectedIds.map((id) => ({ id, name: references.find((f) => f.id === id)?.name || "참조 파일" }))}
                   onRemove={selectReference}
                   onAttach={() => setPanel("attach")}
                   onDropFiles={(files) => upload(files, true)}
                   onInterrupt={() => act("interrupt", () => run("interrupt"))}
                   status={status}
-                  disabledReason={disabledReason}
+                  disabledReason={revisionBase && runningTurn ? "현재 작업이 끝나면 계획을 수정할 수 있습니다" : disabledReason}
                   models={models.list}
                   current={currentModel}
                   effort={currentEffort}
@@ -986,8 +1021,11 @@ export function App() {
           room={roomId}
           thread={info.viewing}
           plans={info.plans || []}
+          selected={selectedPlan}
+          select={setSelectedPlan}
           files={references}
           execute={send}
+          revise={revisePlan}
           disabled={busyRun || !!pending || readonly || !ready || !!progress}
           manage={() => setPanel("references")}
           close={() => setPanel(null)}

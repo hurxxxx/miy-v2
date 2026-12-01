@@ -128,6 +128,12 @@ async def check(read_app):
                                     "answers": answers,
                                 },
                             )
+                            history = await c.events(owner, room, {"thread": row["thread"]})
+                            recorded = [e for e in history["events"] if e["kind"] == "questionAnswer" and e["turn"] == row["turn"]]
+                            assert recorded[-1]["body"]["replies"] == [
+                                {"question": p["question"], "answer": None if p.get("isSecret") else answers[p["id"]]}
+                                for p in q["questions"]
+                            ]
                             asked = True
                         await asyncio.sleep(0.25)
                 assert c.room(owner, room)["status"] == "idle", (
@@ -148,6 +154,7 @@ async def check(read_app):
             await send(
                 "Revise the proposed plan: use second.txt instead of first.txt. Return a complete final proposed plan.",
                 "plan",
+                planRevisionId=v1["id"],
             )
             assert len(c.planning.revisions(room, tid)) >= 2
             await c.close(room)

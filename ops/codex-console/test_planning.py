@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 from native import Failure
 from planning import FILE_LIMIT
+from recover_answers import recover
 from runtime import Console
 
 
@@ -154,7 +155,7 @@ class PlanWorkflow(unittest.IsolatedAsyncioTestCase):
         q = {"id": "q", "question": "Choose", "options": [{"label": "one"}]}
         self.c.questions[self.room][10] = {
             "key": "k",
-            "questions": [q],
+            "questions": [q, {"id": "message", "question": "Details?"}, {"id": "password", "question": "Private?", "isSecret": True}],
             "blocking": True,
         }
         self.c.db.execute(
@@ -166,13 +167,68 @@ class PlanWorkflow(unittest.IsolatedAsyncioTestCase):
             "expectedThread": self.thread,
             "expectedTurn": "t",
             "key": "k",
-            "answers": {"q": "one"},
+            "answers": {"q": "one", "message": "직접 쓴 답변", "password": "sample-private-value"},
         }
         with self.assertRaises(Failure):
             await self.c.dispatch(self.b, "answerQuestion", data)
+        self.rpc.send.side_effect = BrokenPipeError
+        with self.assertRaises(BrokenPipeError):
+            await self.c.dispatch(self.a, "answerQuestion", data)
+        self.assertEqual(self.c.db.execute("SELECT COUNT(*) FROM event").fetchone()[0], 0)
+        self.rpc.send.side_effect = None
         await self.c.dispatch(self.a, "answerQuestion", data)
-        self.rpc.send.assert_awaited_once_with(
-            {"id": 10, "result": {"answers": {"q": {"answers": ["one"]}}}}
-        )
+        self.assertEqual(self.rpc.send.await_args.args[0]["result"]["answers"], {
+            k: {"answers": [v]} for k, v in data["answers"].items()
+        })
         with self.assertRaises(Failure):
             await self.c.dispatch(self.a, "answerQuestion", data)
+        feed = await self.c.dispatch(self.a, "events", {"room": self.room, "thread": self.thread})
+        self.assertEqual(len(feed["events"]), 1)
+        event = feed["events"][0]
+        self.assertEqual((event["kind"], event["thread"], event["turn"]), ("questionAnswer", self.thread, "t"))
+        self.assertEqual(event["body"]["replies"], [
+            {"question": "Choose", "answer": "one"},
+            {"question": "Details?", "answer": "직접 쓴 답변"},
+            {"question": "Private?", "answer": None},
+        ])
+        self.assertNotIn("sample-private-value", json.dumps(feed))
+
+    async def test_revising_old_version_uses_that_text_in_read_only_plan_mode(self):
+        for turn, body in [("first", "원본 계획"), ("second", "다른 계획")]:
+            self.store.save_plan(self.room, self.thread, turn, {"id": turn, "text": body})
+        older = self.store.revisions(self.room, self.thread)[-1]
+        data = {
+            "room": self.room, "mode": "plan", "planRevisionId": older["id"],
+            "expectedThread": self.thread, "expectedTurn": None, "nonce": key(),
+        }
+        with self.assertRaises(Failure):
+            await self.c.dispatch(self.a, "send", data)
+        await self.c.dispatch(self.a, "send", {**data, "text": "수량 추가"})
+        self.c.session.assert_awaited_once_with(self.a, self.room, planning=True)
+        method, params = self.rpc.call.await_args.args
+        self.assertEqual(method, "turn/start")
+        self.assertEqual(params["collaborationMode"]["mode"], "plan")
+        self.assertEqual(params["additionalContext"], {"plan_to_revise": {"kind": "application", "value": "원본 계획"}})
+
+    def test_recover_only_paired_answers_in_the_owners_thread(self):
+        self.c.event(self.room, "assistant", {"text": "hello"}, turn="T", thread=self.thread)
+        state = self.c.linux.root
+        entries = [
+            ("session_meta", {"id": self.thread}),
+            ("turn_context", {"turn_id": "T"}),
+            ("response_item", {"type": "function_call", "name": "request_user_input", "call_id": "c",
+                               "arguments": json.dumps({"questions": [{"id": "q", "question": "Which?"}]})}),
+            ("response_item", {"type": "function_call_output", "call_id": "c",
+                               "output": json.dumps({"answers": {"q": {"answers": ["A"]}}})}),
+        ]
+        for owner in [self.b, self.a]:
+            folder = state / "accounts" / owner / ".codex/sessions/2026/12/01"
+            folder.mkdir(parents=True)
+            path = folder / f"rollout-test-{self.thread}.jsonl"
+            path.write_text("".join(json.dumps({"type": t, "payload": b, "timestamp": "2026-12-01T00:00:00Z"}) + "\n" for t, b in entries))
+        self.assertEqual(recover(self.c.db, state, 0), 0)
+        self.assertEqual(recover(self.c.db, state, 2_000_000_000_000), 1)
+        self.assertEqual(recover(self.c.db, state, 2_000_000_000_000), 0)
+        row = self.c.db.execute("SELECT room,body FROM event WHERE kind='questionAnswer'").fetchone()
+        self.assertEqual(row["room"], self.room)
+        self.assertEqual(json.loads(row["body"])["replies"], [{"question": "Which?", "answer": "A"}])

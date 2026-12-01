@@ -231,7 +231,7 @@ class Planning:
         return [
             dict(r)
             for r in self.db.execute(
-                "SELECT id,version FROM plan_revision WHERE room=? AND thread=? ORDER BY version DESC",
+                "SELECT id,version,turn,item FROM plan_revision WHERE room=? AND thread=? ORDER BY version DESC",
                 (room, thread),
             )
         ]
