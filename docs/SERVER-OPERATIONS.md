@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker·포털·CLI `28af6d9`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.25.0, SDK 번들 0.17.1, schema 41 |
+| 배포 소스 | Core·worker `ee5e826`, 포털 `b100403`, 게시 CLI `28af6d9`, 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a`. Core/CLI 0.25.0, SDK 번들 0.17.1, schema 41 |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -26,6 +26,8 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-12-01 KST부터 활성 사용자는 새 앱을 등록해 본인 앱의 dev 개발 권한을 바로 받는다. 기존 CLI와 Codex 콘솔에 같은 등록 정책을 적용한다. [운영 반영 및 검증 기록](releases/miy-works-self-service-dev-registration-2026-12-01.json)
 
 2026-11-27 KST에 공유 코어·워커와 CLI를 0.25.0으로 올렸다. 버전 확인은 각 포털의 공개 설치 목록을 사용한다. [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 

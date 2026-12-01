@@ -1,0 +1,41 @@
+{
+  "host": "miy.works",
+  "deployedAt": "20261201T000445Z",
+  "source": "ee5e8269db0354bba9ba361187ceb16ce160b97a",
+  "databaseBackup": "/srv/miy-backups/online/20261130T235930Z",
+  "consoleBackup": "/srv/miy-backups/codex-console/20261201T000445Z",
+  "evidence": "/srv/miy-prod/evidence/app-self-registration-20261201",
+  "beforeSha256": {
+    "server": "3883f5d76feba34903b2e4f2ac19b51470c137e942301d8d730b7317efe2447c",
+    "platform-index": "cf425df2fc28b93363bb5b39ce75d8f384e6c6227ea449bf2173e6201431dd72",
+    "console-index": "fb8d8a1c4ecfad3979feb742c0a861f9e0e915efead29c7cfe4ea2cb0f373fa1",
+    "runtime.py": "782e8acbdea533291db50741e2ea1fc997f8f89f08e44dfbf6e909e5f4daea7b",
+    "delivery.py": "fe061a60462290bb203b4394029b557f26feab2b4dc8093c7c50d319805985cb",
+    "test_console.py": "3c614c6c95b9a262907d5fac4a86d1665be45629dcd43ae8e403e0853fdee4ad"
+  },
+  "installedSha256": {
+    "server": "14278a7a837179e3aee7a2e6c0b5e874a0fc0fd067449536b5b35e30eb712335",
+    "platform-index": "60b292bdc193d7268e5b4da87bebec9ac2a52d67306ca2f96a22133a8e1c2ded",
+    "console-index": "ee86da80d3e6eab80b6c8af4e5410392982bcbf6b3b19fb266fd76f242e7142f",
+    "runtime.py": "a14983f05a607782c2d0fde99db1507ac11cda240dcfd6fed40ada5bc64bd048",
+    "delivery.py": "7649241fade3b03b05886b127276774d208fd76f02e5d0584441a18d8c819654",
+    "test_console.py": "6aec78989a040c380aa72cb027004cc97d11a1572ed6983e7bd5069ee60a76d7"
+  },
+  "installationsPreserved": true,
+  "runtime": "Core, worker, three portal indexes and guidance, Codex runtime and static index verified",
+  "rollback": "Stop the Core and Codex services, atomically restore the binary, Python modules and indexes from before, then start both service pairs. Previously registered apps and their grants remain valid. Private backups contain pre-change state.",
+  "platformWebSource": "b10040394972f9c6d9acde05a337b4fe4771743a",
+  "schema": 41,
+  "verification": {
+    "isolatedPostgres": "An active member with admin=false and can_develop=false registered an app twice concurrently; one app, one effective dev/develop grant. Own dev delegation succeeded, own prod and peer dev delegations were denied. Confirmed preassigned IDs, legacy pending/rejected receipts and revocation on retry.",
+    "rust": "267 default tests passed with an isolated CLI config, 7 opt-in tests skipped by the default suite. Also ran the opt-in durable_server_build_api regression against disposable PostgreSQL.",
+    "codex": "24 runtime tests passed. Chromium verified login, workspace flows, registration continuation and app ID validation.",
+    "adminPortal": "2 Playwright tests passed for account roles and invitations. Public portals serve the new registration guidance and developer role text.",
+    "inventory": "Retried the existing workspace as its original owner using the console prepare action. Registration approved with no administrative decision, one dev/develop grant, no grants for peers or prod, and no prod installation. The actual project passed component sync, harness checks, doctor, account/thread and project MCP get_cli_help/get_contract. The existing room is idle and ready.",
+    "initialTestResults": [
+      "The first Rust unit run inherited the host CLI context, causing one output assertion to fail. Rerun with an empty config passed.",
+      "Two admin UI tests still expected the previous Korean badge title. Updated the assertions to match the deployed role label and both passed."
+    ]
+  },
+  "clientDistribution": "The existing published CLI continues to use the same registration API. No new CLI or SDK package was published; historical help bundled with an existing project may describe administrator approval."
+}

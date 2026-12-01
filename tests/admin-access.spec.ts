@@ -872,7 +872,7 @@ test("an administrator registers a person, sets roles and suspends the account",
   const list = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 계정", exact: true }) });
   const row = list.getByRole("listitem").filter({ hasText: "새 직원" });
   await expect(row).toContainText(subject);
-  await expect(row.getByText("앱 개발", { exact: true })).toBeVisible();
+  await expect(row.getByText("개발자 역할", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "이름 변경" }).click();
   const renameDialog = page.getByRole("dialog", { name: "사용자 이름 변경" });
   await renameDialog.getByPlaceholder("표시 이름").fill("갱신한 직원");
@@ -956,7 +956,7 @@ test("an administrator issues an invitation and a reset link, sees each address 
   await expect(panel.getByLabel("이름")).toHaveValue("");
   const row = panel.getByRole("listitem").filter({ hasText: "새 팀원" });
   await expect(row.getByText("사용 전", { exact: true })).toBeVisible();
-  await expect(row.getByText("앱 개발", { exact: true })).toBeVisible();
+  await expect(row.getByText("개발자 역할", { exact: true })).toBeVisible();
   // The list never carries a link address.
   await expect(row).not.toContainText("/join#");
   await issued.getByRole("button", { name: "닫기" }).click();
