@@ -80,8 +80,23 @@ class Linux:
             *mount(self.tools, "/tools"),
         ]
 
-    def worker(self, room, project=None):
+    def worker(self, room, project=None, *, planning=False, initialize_home=False):
         base = self.root / "rooms" / room
+        home = private(base / ("plan-home" if planning else "home"))
+        # MIY takes a local credential lock even for authenticated reads. Give each
+        # planner a disposable copy of its read-only grant, never the build profile.
+        transient = planning and not initialize_home
+        home_mount = (
+            (
+                mount(home, "/plan-profile")
+                + [
+                    "--tmpfs",
+                    f"/home/work:rw,nosuid,nodev,size=32m,uid={os.getuid()},gid={os.getgid()},mode=0700",
+                ]
+            )
+            if transient
+            else mount(home, "/home/work", writable=True)
+        )
         return (
             self.docker()
             + (
@@ -92,9 +107,12 @@ class Linux:
             + mount(self.cfg["toolchain"], "/tools/rust")
             + mount(self.cfg["node"], "/tools/node")
             + mount(self.cfg["pnpm"], "/tools/pnpm-package")
-            + mount(private(project or base / "project"), "/work/app", writable=True)
-            + mount(private(base / "outputs"), "/mnt/data", writable=True)
-            + mount(private(base / "home"), "/home/work", writable=True)
+            + mount(
+                private(project or base / "project"), "/work/app", writable=not planning
+            )
+            + mount(private(base / "outputs"), "/mnt/data", writable=not planning)
+            + home_mount
+            + mount(private(base / "selected-references"), "/mnt/references")
             + [
                 "-e",
                 "GIT_CONFIG_NOSYSTEM=1",
@@ -108,6 +126,16 @@ class Linux:
                 "GIT_COMMITTER_EMAIL=developer@miy.works",
                 IMAGE,
             ]
+            + (
+                [
+                    "/bin/sh",
+                    "-ec",
+                    'umask 077; cp -R /plan-profile/. /home/work/; exec "$@"',
+                    "planner",
+                ]
+                if transient
+                else []
+            )
         )
 
     def controller(self, owner, links, auth_file=None):
@@ -143,10 +171,10 @@ class Linux:
             ]
         )
 
-    async def bridge(self, room, reader, writer):
+    async def bridge(self, room, reader, writer, planning=False):
         cmd = ["/tools/codex", "exec-server", "--listen", "stdio"]
         p = await asyncio.create_subprocess_exec(
-            *self.worker(room),
+            *self.worker(room, planning=planning),
             *cmd,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
@@ -179,7 +207,7 @@ class Linux:
                 p.kill()
                 await p.wait()
 
-    async def links(self, room, directory):
+    async def links(self, room, directory, planning=False):
         private(directory)
         (directory / "environments.toml").write_text(
             'default = "project"\ninclude_local = false\n\n[[environments]]\nid = "project"\nprogram = "/usr/bin/python3"\nargs = ["/tools/relay.py", "executor"]\n'
@@ -188,6 +216,6 @@ class Linux:
         path.unlink(missing_ok=True)
 
         async def accept(r, w):
-            await self.bridge(room, r, w)
+            await self.bridge(room, r, w, planning)
 
         return [await asyncio.start_unix_server(accept, path)]

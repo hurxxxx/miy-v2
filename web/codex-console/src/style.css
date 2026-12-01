@@ -2788,3 +2788,17 @@ tr.meta td {
 .artifact-card:has(img) {flex-direction:column;align-items:flex-start}
 .artifact-card img {display:block;max-height:12rem;max-width:min(100%,18rem);object-fit:contain;border-radius:4px}
 .md button[data-inline-image] img {display:block;max-height:18rem;max-width:100%;object-fit:contain}
+
+.plan-body, .plan-question { display: flex; flex-direction: column; gap: 14px; }
+.plan-body { overflow: auto; padding: 16px; }
+.plan-body select, .plan-question input { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.reference-row, .ref-chips { display: flex; align-items: center; gap: 8px; }
+.reference-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.reference-row small { display: block; color: var(--text-3); }
+.ref-chips { flex-wrap: wrap; }
+.ref-chips a, .ref-chips > span, .ref-chips > button { display: inline-flex; align-items: center; gap: 4px; font-size: .82rem; overflow-wrap: anywhere; }
+.plan-question { padding: 12px; max-height: 45vh; overflow: auto; background: var(--bg); }
+.plan-question fieldset { border: 0; margin: 0; padding: 0; }
+.plan-question input { width: 100%; }
+.plan-question [aria-pressed=true] { font-weight: bold; text-decoration: underline; }
+.composer-bar { flex-wrap: wrap; }

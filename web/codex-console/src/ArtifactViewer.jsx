@@ -183,7 +183,7 @@ function workspacePath(appId, path) {
   return path;
 }
 
-export default function ArtifactViewer({ room, appId, viewer, target, onTarget, close, thread, writable, annotate }) {
+export default function ArtifactViewer({ onReferences, room, appId, viewer, target, onTarget, close, thread, writable, annotate }) {
   const [folder, setFolder] = useState("/work/app");
   const [entries, setEntries] = useState([]),
     [more, setMore] = useState(false);
@@ -399,6 +399,7 @@ export default function ArtifactViewer({ room, appId, viewer, target, onTarget, 
         {!target && (
           <>
             <div className="artifact-tools">
+              <button onClick={onReferences}>참조 파일</button>
               {[
                 ["/work/app", "프로젝트"],
                 ["/mnt/data", "생성 파일"],

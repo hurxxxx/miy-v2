@@ -114,6 +114,52 @@ try {
   assert.equal((await request("fileSave", duplicate))[0], 409);
   assert.equal(await (await getFile(rooms[0], "/mnt/data/canvas.html")).text(), duplicate.text);
   console.log("PASS reopened conversation and edited source");
+  await drawer.getByRole("button", { name: "닫기" }).click();
+  await p.getByLabel("파일 첨부", { exact: true }).click();
+  const refs = p.getByRole("complementary", { name: "참조 파일" });
+  const original = { name: "재고 원본.xlsx", mimeType: "application/octet-stream", buffer: Buffer.alloc(100000, 37) };
+  const upload = (f) =>
+    Promise.all([
+      p.waitForResponse((r) => r.request().method() === "PUT" && r.url().includes("/api/references/")),
+      refs.locator('input[type="file"]').setInputFiles(f),
+    ]).then(([r]) => r);
+  const uploaded = await upload(original);
+  assert.equal(uploaded.status(), 200);
+  const { id } = await uploaded.json();
+  const downloadPath = "reference:" + id;
+  assert.deepEqual(await (await getFile(rooms[0], downloadPath)).body(), original.buffer);
+  assert.equal((await getFile(rooms[1], downloadPath)).status(), 404);
+  await refs.getByRole("checkbox").waitFor();
+  assert.equal(await refs.getByRole("checkbox").isChecked(), true);
+  await refs.getByText("선택 완료").click();
+  await p.locator('textarea[aria-label="Codex에게 보낼 메시지"]').fill("");
+  await p.route("**/api/send", (r) => r.fulfill({ json: {} }));
+  let [sent] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/send")), p.getByRole("button", { name: "보내기", exact: true }).click()]);
+  assert.deepEqual(sent.postDataJSON().attachmentIds, [id]);
+  assert.equal(sent.postDataJSON().text, "");
+  await p.getByTitle("대화 계획").click();
+  const plans = p.getByRole("complementary", { name: "계획" });
+  await plans.getByText("재고 계획 둘째 버전").waitFor();
+  await plans.getByRole("combobox").selectOption({ label: "v1" });
+  await plans.getByText("재고 계획 첫 버전").waitFor();
+  const version = Number(await plans.getByRole("combobox").inputValue());
+  [sent] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/send")), plans.getByRole("button", { name: /이 계획으로 실행/ }).click()]);
+  assert.equal(sent.postDataJSON().planRevisionId, version);
+  assert.equal((await request("planRevision", { room: rooms[1], thread: process.env.TEST_THREAD, id: version }))[0], 404);
+  await plans.getByLabel("닫기").click();
+  await p.getByLabel("파일 첨부", { exact: true }).click();
+  p.once("dialog", (d) => d.accept());
+  await refs.getByRole("button", { name: original.name + " 삭제" }).click();
+  const recover = refs.getByRole("button", { name: "원본 복구" });
+  await recover.waitFor();
+  assert.equal((await getFile(rooms[0], downloadPath)).status(), 404);
+  // Arm the restore picker and select an incorrect original, then the matching one.
+  await recover.click();
+  assert.equal((await upload({ ...original, buffer: Buffer.from("wrong") })).status(), 409);
+  await recover.click();
+  assert.equal((await upload(original)).status(), 200);
+  assert.deepEqual(await (await getFile(rooms[0], downloadPath)).body(), original.buffer);
+  console.log("PASS streamed Korean filename upload, attachment-only prompt, old plan selection, owner checks and hash-bound restore");
 } finally {
   await browser.close();
 }

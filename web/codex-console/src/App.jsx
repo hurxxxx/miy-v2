@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronDown,
   GitCompare,
+  ListChecks,
   FolderOpen,
   History,
   Loader2,
@@ -22,6 +23,7 @@ import {
   MessageSquarePlus,
   KeyRound,
 } from "lucide-react";
+import { PlansPanel, QuestionCard, ReferenceContext, ReferencePanel, uploadFile } from "./Planning.jsx";
 import { api, authErrors, sleep } from "./api.js";
 import { WorkspaceRoom } from "./FileCard.jsx";
 import { Thread, buildBlocks } from "./Thread.jsx";
@@ -306,6 +308,11 @@ export function App() {
   const scroller = useRef(null);
   const textarea = useRef(null);
   const submission = useRef(null);
+  const [composeOptions, setComposeOptions] = useState({ key: "", mode: "execute", ids: [] });
+  const [uploading, setUploading] = useState(false);
+  const uploadLock = useRef(false);
+  const uploadIds = useRef(new Map());
+  const currentDraft = useRef("");
   const resumed = useRef(new Set());
 
   const notify = useCallback((text, tone = "bad") => {
@@ -371,6 +378,20 @@ export function App() {
     setSideOpen(false);
   }, [roomId]);
   const draftKey = home?.viewer && room && info.viewing ? ["miy-draft", home.viewer, room.id, info.viewing].join("/") : "";
+  currentDraft.current = draftKey;
+  const options = composeOptions.key === draftKey ? composeOptions : { key: draftKey, mode: "execute", ids: [] };
+  const references = info.references || [];
+  const updateOptions = (change) =>
+    setComposeOptions((prior) => {
+      const base = prior.key === draftKey ? prior : { key: draftKey, mode: "execute", ids: [] };
+      const next = { ...base, ...change(base) };
+      if (draftKey) {
+        try {
+          sessionStorage.setItem(draftKey + "/options", JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
   const text = draft.key === draftKey ? draft.text : "";
   useEffect(() => {
     let value = "";
@@ -385,6 +406,11 @@ export function App() {
     } catch {
       /* Browser storage may be disabled. */
     }
+    let restored;
+    try {
+      restored = JSON.parse(sessionStorage.getItem(draftKey + "/options"));
+    } catch {}
+    setComposeOptions(restored?.key === draftKey && Array.isArray(restored.ids) ? restored : { key: draftKey, mode: info.mode || "execute", ids: [] });
     setDraft({ key: draftKey, text: value });
     submission.current = null;
   }, [draftKey]);
@@ -456,7 +482,9 @@ export function App() {
 
   const run = useCallback(
     (action, input = {}) => {
-      const target = ["send", "interrupt", "approve"].includes(action) ? { expectedThread: info.viewing || info.thread, expectedTurn: info.activeTurn || null } : {};
+      const target = ["send", "interrupt", "approve", "answerQuestion"].includes(action)
+        ? { expectedThread: info.viewing || info.thread, expectedTurn: info.activeTurn || null }
+        : {};
       return api(action, { room: roomId, ...target, ...input });
     },
     [roomId, info.viewing, info.thread, info.activeTurn],
@@ -481,20 +509,83 @@ export function App() {
   const connectCodex = () => setDialog({ type: "demo" });
   const currentModel = models.list.find((m) => m.id === models.model) || models.list.find((m) => m.default) || models.list[0];
   const currentEffort = currentModel?.efforts.some((e) => e.id === models.effort) ? models.effort : currentModel?.defaultEffort;
-  const send = () =>
-    act("send", async () => {
-      const value = text.trim();
-      if (!value) return;
-      if (submission.current?.text !== value) submission.current = { text: value, nonce: crypto.randomUUID() };
-      const extra = {};
-      if (currentModel) {
-        extra.model = currentModel.id;
-        if (currentEffort) extra.effort = currentEffort;
+  const runningTurn = ["running", "waiting", "starting"].includes(status);
+  const effectiveMode = runningTurn ? info.mode || "execute" : options.mode;
+  const inheritedIds = !runningTurn && effectiveMode === "plan" ? info.planRefs || [] : [];
+  const selectedIds = [...new Set([...inheritedIds, ...options.ids])].filter((id) => !options.excluded?.includes(id));
+  const selectReference = (id) => {
+    if (selectedIds.includes(id)) {
+      updateOptions((o) => ({ ids: o.ids.filter((k) => k !== id), excluded: [...new Set([...(o.excluded || []), id])] }));
+    } else if (selectedIds.length < 20) {
+      updateOptions((o) => ({ ids: [...new Set([...o.ids, id])], excluded: (o.excluded || []).filter((k) => k !== id) }));
+    } else fail(new Error("메시지당 참조 파일은 20개까지입니다."));
+  };
+  const upload = async (files, attach, restoreId = null) => {
+    if (uploadLock.current) return;
+    uploadLock.current = true;
+    setUploading(true);
+    try {
+      if (attach && files.length + selectedIds.length > 20) throw new Error("메시지당 참조 파일은 20개까지입니다.");
+      for (const file of files) {
+        const retryKey = "miy-draft/" + home.viewer + "/" + roomId + "/upload/" + JSON.stringify([file.name, file.size, file.lastModified, restoreId]);
+        let retryId = uploadIds.current.get(retryKey);
+        try {
+          retryId ||= sessionStorage.getItem(retryKey);
+        } catch {}
+        const id = restoreId || retryId || crypto.randomUUID();
+        try {
+          sessionStorage.setItem(retryKey, id);
+        } catch {}
+        uploadIds.current.set(retryKey, id);
+        await uploadFile(roomId, file, id);
+        uploadIds.current.delete(retryKey);
+        try {
+          sessionStorage.removeItem(retryKey);
+        } catch {}
+        if (currentDraft.current !== draftKey) break;
+        if (attach) updateOptions((o) => ({ ids: [...new Set([...o.ids, id])] }));
       }
-      await run("send", { ...submission.current, ...extra });
-      submission.current = null;
-      setText("");
-      setAtBottom(true);
+    } catch (e) {
+      fail(e);
+    } finally {
+      uploadLock.current = false;
+      setUploading(false);
+    }
+  };
+
+  const send = (revision = null) =>
+    act("send", async () => {
+      const value = revision ? "" : text.trim();
+      if (!value && !selectedIds.length && !revision) return;
+      const payload = { text: value, mode: revision ? "execute" : effectiveMode, attachmentIds: revision ? [] : selectedIds };
+      if (revision) payload.planRevisionId = revision.id;
+      if (currentModel) {
+        payload.model = currentModel.id;
+        if (currentEffort) payload.effort = currentEffort;
+      }
+      const signature = JSON.stringify([info.viewing, payload]);
+      const pendingKey = draftKey + "/submission";
+      if (!submission.current) {
+        try {
+          submission.current = JSON.parse(sessionStorage.getItem(pendingKey));
+        } catch {}
+      }
+      if (submission.current?.signature !== signature) {
+        submission.current = { signature, nonce: crypto.randomUUID(), expectedTurn: info.activeTurn || null };
+        try {
+          sessionStorage.setItem(pendingKey, JSON.stringify(submission.current));
+        } catch {}
+      }
+      await run("send", { ...payload, nonce: submission.current.nonce, expectedTurn: submission.current.expectedTurn });
+      try {
+        sessionStorage.removeItem(pendingKey);
+      } catch {}
+      if (currentDraft.current === draftKey) {
+        submission.current = null;
+        if (!revision) setText("");
+        updateOptions((o) => ({ ids: revision ? o.ids : [], mode: payload.mode }));
+        setAtBottom(true);
+      }
     });
 
   const newChat = () =>
@@ -633,7 +724,11 @@ export function App() {
           )}
           <span className="spacer" />
           {room && sourceReady && (
-            <AccountChip codex={codex} subscriptionActive={home.subscriptionActive} onConnect={home.subscriptionActive ? () => setAccountRetry((n) => n + 1) : connectCodex} />
+            <AccountChip
+              codex={codex}
+              subscriptionActive={home.subscriptionActive}
+              onConnect={home.subscriptionActive ? () => setAccountRetry((n) => n + 1) : connectCodex}
+            />
           )}
           {room && sourceReady && (
             <>
@@ -647,6 +742,15 @@ export function App() {
               >
                 <FolderOpen size={15} />
                 <span>파일</span>
+              </button>
+              <button
+                type="button"
+                className={`tool-btn ${panel === "plans" ? "on" : ""}`}
+                title="대화 계획"
+                onClick={() => setPanel(panel === "plans" ? null : "plans")}
+              >
+                <ListChecks size={15} />
+                <span>계획</span>
               </button>
               <button
                 type="button"
@@ -684,7 +788,9 @@ export function App() {
                   icon: Plug,
                   disabled: busyRun || !sourceReady || status === "registration_rejected" || !!progress,
                 },
-                ...(status === "setup_failed" || status === "new" ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }] : []),
+                ...(status === "setup_failed" || status === "new"
+                  ? [{ id: "retry", label: "작업공간 준비 다시 시도", icon: RotateCcw, disabled: !!progress }]
+                  : []),
               ]}
               onChange={(id) => {
                 if (id === "newChat") newChat();
@@ -720,7 +826,9 @@ export function App() {
                       <Logo />
                     </div>
                     <h2>{ready ? `${room.name}에서 무엇을 만들까요?` : `${room.name} 작업공간`}</h2>
-                    <p className="mute">Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.</p>
+                    <p className="mute">
+                      Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.
+                    </p>
                   </div>
                 )}
                 {!readonly && !progress && info.setupError && (
@@ -760,7 +868,9 @@ export function App() {
                   </div>
                 )}
                 <WorkspaceRoom.Provider value={room.id}>
-                  <Thread blocks={blocks} status={status} />
+                  <ReferenceContext.Provider value={{ room: roomId, files: references }}>
+                    <Thread blocks={blocks} status={status} />
+                  </ReferenceContext.Provider>
                 </WorkspaceRoom.Provider>
               </>
             )}
@@ -774,6 +884,15 @@ export function App() {
                   <ArrowDown size={15} />
                 </button>
               )}
+              {!readonly &&
+                info.questions?.map((q) => (
+                  <QuestionCard
+                    key={q.key}
+                    request={q}
+                    pending={!!pending}
+                    reply={(answers) => act("answerQuestion", () => run("answerQuestion", { key: q.key, answers }))}
+                  />
+                ))}
               {!readonly && info.approval && (
                 <ApprovalCard
                   approval={info.approval}
@@ -798,7 +917,13 @@ export function App() {
                 <Composer
                   value={text}
                   onChange={setText}
-                  onSubmit={send}
+                  onSubmit={() => send()}
+                  mode={effectiveMode}
+                  onMode={(mode) => updateOptions(() => ({ mode }))}
+                  selected={selectedIds.map((id) => ({ id, name: references.find((f) => f.id === id)?.name || "참조 파일" }))}
+                  onRemove={selectReference}
+                  onAttach={() => setPanel("attach")}
+                  onDropFiles={(files) => upload(files, true)}
                   onInterrupt={() => act("interrupt", () => run("interrupt"))}
                   status={status}
                   disabledReason={disabledReason}
@@ -808,7 +933,7 @@ export function App() {
                   onModel={selectModel}
                   onEffort={(effort) => setModels({ ...models, effort })}
                   usage={info.usage}
-                  sending={pending === "send"}
+                  sending={pending === "send" || uploading}
                   textareaRef={textarea}
                 />
               )}
@@ -821,6 +946,7 @@ export function App() {
           <ArtifactViewer
             key={home.viewer + "/" + roomId}
             room={roomId}
+            onReferences={() => setPanel("references")}
             appId={room.app}
             viewer={home.viewer}
             target={fileTarget}
@@ -834,6 +960,38 @@ export function App() {
             }}
           />
         </React.Suspense>
+      )}
+      {["references", "attach"].includes(panel) && room && (
+        <ReferencePanel
+          room={roomId}
+          files={references}
+          selected={selectedIds}
+          select={selectReference}
+          choose={panel === "attach" && !readonly}
+          upload={upload}
+          uploading={uploading}
+          busy={busyRun || !!pending}
+          remove={(id) =>
+            act("removeReference", async () => {
+              await run("removeReference", { id });
+              updateOptions((o) => ({ ids: o.ids.filter((k) => k !== id) }));
+            })
+          }
+          close={() => setPanel(null)}
+        />
+      )}
+      {panel === "plans" && room && (
+        <PlansPanel
+          key={roomId + "/" + info.viewing}
+          room={roomId}
+          thread={info.viewing}
+          plans={info.plans || []}
+          files={references}
+          execute={send}
+          disabled={busyRun || !!pending || readonly || !ready || !!progress}
+          manage={() => setPanel("references")}
+          close={() => setPanel(null)}
+        />
       )}
       {panel === "changes" && room && <ChangesPanel key={roomId} run={run} onClose={() => setPanel(null)} onError={fail} />}
       {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}

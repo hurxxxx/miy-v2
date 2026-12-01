@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, ChevronDown, Cpu, Gauge, Square, CornerDownRight } from "lucide-react";
+import { ListChecks, Paperclip, ArrowUp, Check, ChevronDown, Cpu, Gauge, Square, CornerDownRight } from "lucide-react";
 import { tokens } from "./format.js";
 
 export function Menu({ label, icon: Icon, items, value, onChange, disabled, title, align = "left" }) {
@@ -68,7 +68,10 @@ function ContextMeter({ usage }) {
   const r = 7,
     c = 2 * Math.PI * r;
   return (
-    <span className={`ctx-meter ${pct > 85 ? "hot" : pct > 65 ? "warm" : ""}`} title={`컨텍스트 ${tokens(used)} / ${tokens(window)} 사용 (${pct}%)\n누적 ${tokens(usage.total?.totalTokens)} 토큰`}>
+    <span
+      className={`ctx-meter ${pct > 85 ? "hot" : pct > 65 ? "warm" : ""}`}
+      title={`컨텍스트 ${tokens(used)} / ${tokens(window)} 사용 (${pct}%)\n누적 ${tokens(usage.total?.totalTokens)} 토큰`}
+    >
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <circle cx="9" cy="9" r={r} className="ctx-track" />
         <circle cx="9" cy="9" r={r} className="ctx-fill" strokeDasharray={`${(pct / 100) * c} ${c}`} transform="rotate(-90 9 9)" />
@@ -93,6 +96,12 @@ export function Composer({
   usage,
   sending,
   textareaRef,
+  mode,
+  onMode,
+  selected,
+  onRemove,
+  onAttach,
+  onDropFiles,
 }) {
   const running = ["running", "starting", "waiting"].includes(status);
   const canSteer = status === "running";
@@ -106,7 +115,7 @@ export function Composer({
   }, [value, ref]);
   const efforts = current?.efforts || [];
   const blocked = !!disabledReason;
-  const hasText = value.trim().length > 0;
+  const hasText = value.trim().length > 0 || selected.length > 0;
   const submit = () => {
     if (blocked || sending || !hasText) return;
     if (running && !canSteer) return;
@@ -115,6 +124,15 @@ export function Composer({
   return (
     <form
       className={`composer ${running ? "is-running" : ""} ${blocked ? "is-blocked" : ""}`}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer.files.length) {
+          e.preventDefault();
+          if (!blocked && !sending) onDropFiles(Array.from(e.dataTransfer.files));
+        }
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
@@ -123,6 +141,15 @@ export function Composer({
       {running && canSteer && hasText && (
         <div className="composer-hint">
           <CornerDownRight size={12} /> 진행 중인 작업에 바로 지시를 추가합니다
+        </div>
+      )}
+      {selected.length > 0 && (
+        <div className="ref-chips">
+          {selected.map((f) => (
+            <button type="button" key={f.id} title="첨부 해제" onClick={() => onRemove(f.id)}>
+              {f.name} ×
+            </button>
+          ))}
         </div>
       )}
       <textarea
@@ -152,6 +179,21 @@ export function Composer({
         }}
       />
       <div className="composer-bar">
+        <button type="button" className="icon-btn" aria-label="파일 첨부" disabled={blocked || sending} onClick={onAttach}>
+          <Paperclip size={15} />
+        </button>
+        <Menu
+          title="작업 모드"
+          icon={ListChecks}
+          label={mode === "plan" ? "계획" : "실행"}
+          value={mode}
+          disabled={running || sending}
+          items={[
+            { id: "execute", label: "실행" },
+            { id: "plan", label: "계획" },
+          ]}
+          onChange={onMode}
+        />
         {models.length > 0 && (
           <Menu
             icon={Cpu}
@@ -181,7 +223,13 @@ export function Composer({
             <Square size={13} fill="currentColor" />
           </button>
         ) : (
-          <button type="submit" className="send" disabled={blocked || sending || !hasText} title={running ? "지시 추가" : "보내기 (Enter)"} aria-label={running ? "지시 추가" : "보내기"}>
+          <button
+            type="submit"
+            className="send"
+            disabled={blocked || sending || !hasText}
+            title={running ? "지시 추가" : "보내기 (Enter)"}
+            aria-label={running ? "지시 추가" : "보내기"}
+          >
             <ArrowUp size={17} />
           </button>
         )}

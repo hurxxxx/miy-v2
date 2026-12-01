@@ -428,7 +428,7 @@ class Delivery:
             for i in detail["installations"]
         )
 
-    async def grant(self, owner, room, app):
+    async def grant(self, owner, room, app, *, planning=False):
         await self.verify(owner)
         with tempfile.TemporaryDirectory(dir=self.folder(owner)) as tmp:
             export = Path(tmp) / "delegation.json"
@@ -443,8 +443,7 @@ class Delivery:
                 "dev",
                 "--action",
                 "read",
-                "--action",
-                "build",
+                *([] if planning else ["--action", "build"]),
                 "--name",
                 "codex-" + room[:8],
                 "--expires-in",
@@ -453,8 +452,10 @@ class Delivery:
                 str(export),
             )
             grant_id = str(uuid.UUID(result["delegation"]["id"]))
-            worker = self.linux.worker(room)
+            worker = self.linux.worker(room, planning=planning, initialize_home=planning)
             try:
+                if planning:
+                    await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
                 await cli(
                     worker + ["python3", "/tools/import_grant.py"],
                     stdin=export.read_bytes(),

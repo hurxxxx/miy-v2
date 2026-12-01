@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     middleware,
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::Deserialize;
@@ -371,6 +371,85 @@ async fn api(
         StatusCode::from_u16(r["status"].as_u64().unwrap_or(503) as u16).map_err(internal)?;
     Ok((status, Json(r["body"].clone())).into_response())
 }
+#[derive(Deserialize)]
+struct UploadName {
+    name: String,
+}
+
+async fn upload(
+    State(s): State<Shared>,
+    h: HeaderMap,
+    Path((room, id)): Path<(String, String)>,
+    Query(query): Query<UploadName>,
+    mut body: axum::body::Body,
+) -> Result<Response, ErrCode> {
+    use http_body_util::BodyExt;
+    same_origin(&s, &h)?;
+    let owner = subject(&s, &h).await?;
+    let size: usize = h
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok()?.parse().ok())
+        .ok_or((StatusCode::LENGTH_REQUIRED, "content_length_required"))?;
+    if size > 50 * 1024 * 1024 {
+        return Err((StatusCode::PAYLOAD_TOO_LARGE, "file_too_large"));
+    }
+    let mut socket = UnixStream::connect(&s.cfg.runtime_socket)
+        .await
+        .map_err(internal)?;
+    let mut meta = vec![b'R'];
+    serde_json::to_writer(
+        &mut meta,
+        &json!({"owner":owner,"room":room.to_string(),
+        "id":id.to_string(),"name":query.name,"size":size}),
+    )
+    .map_err(internal)?;
+    meta.push(b'\n');
+    socket.write_all(&meta).await.map_err(internal)?;
+    // Authenticate workspace ownership before accepting a potentially large body.
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let mut admission = String::new();
+    tokio::time::timeout(
+        Duration::from_secs(10),
+        BufReader::new(&mut socket).read_line(&mut admission),
+    )
+    .await
+    .map_err(internal)?
+    .map_err(internal)?;
+    if admission != "OK\n" {
+        let denied: Value = serde_json::from_str(&admission).map_err(internal)?;
+        let status = StatusCode::from_u16(denied["status"].as_u64().unwrap_or(503) as u16)
+            .map_err(internal)?;
+        return Ok((status, Json(denied["body"].clone())).into_response());
+    }
+    let mut received = 0;
+    while let Some(frame) = body.frame().await {
+        if let Ok(bytes) = frame.map_err(internal)?.into_data() {
+            received += bytes.len();
+            if received > size {
+                return Err((StatusCode::BAD_REQUEST, "invalid_size"));
+            }
+            socket.write_all(&bytes).await.map_err(internal)?;
+        }
+    }
+    if received != size {
+        return Err((StatusCode::BAD_REQUEST, "invalid_size"));
+    }
+    subject(&s, &h).await?;
+    socket.write_all(b"!").await.map_err(internal)?;
+    socket.shutdown().await.map_err(internal)?;
+    let mut reply = Vec::new();
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        socket.take(8192).read_to_end(&mut reply),
+    )
+    .await
+    .map_err(internal)?
+    .map_err(internal)?;
+    let reply: Value = serde_json::from_slice(&reply).map_err(internal)?;
+    let status =
+        StatusCode::from_u16(reply["status"].as_u64().unwrap_or(503) as u16).map_err(internal)?;
+    Ok((status, Json(reply["body"].clone())).into_response())
+}
 async fn save_file(
     state: State<Shared>,
     h: HeaderMap,
@@ -418,7 +497,9 @@ async fn download(
     }
     let size = meta["size"].as_u64().ok_or_else(|| internal("size"))?;
     subject(&s, &h).await?;
-    let name = q.path.rsplit('/').next().unwrap_or("download");
+    let name = meta["name"]
+        .as_str()
+        .unwrap_or_else(|| q.path.rsplit('/').next().unwrap_or("download"));
     let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes())
         .collect::<String>()
         .replace('+', "%20");
@@ -482,6 +563,7 @@ async fn main() -> Result<()> {
             "/api/fileSave",
             post(save_file).layer(DefaultBodyLimit::max(3 * 1024 * 1024)),
         )
+        .route("/api/references/{room}/{id}", put(upload))
         .route("/files/{room}", get(download))
         .layer(middleware::map_response(|mut r: Response| async move {
             r.headers_mut()

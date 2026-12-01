@@ -20,6 +20,7 @@ import {
   Circle,
   CornerDownRight,
 } from "lucide-react";
+import { ReferenceLinks } from "./Planning.jsx";
 import { FileCard } from "./FileCard.jsx";
 import { Markdown } from "./Markdown.jsx";
 import { DiffList, DiffStat } from "./Diff.jsx";
@@ -312,6 +313,7 @@ function WorkItem({ item, running }) {
         <div className="steer">
           <CornerDownRight size={14} />
           <span>{b.text}</span>
+          <ReferenceLinks ids={b.refs} />
         </div>
       );
     default:
@@ -548,7 +550,8 @@ const Turn = memo(function Turn({ block, status }) {
 function UserMessage({ event }) {
   return (
     <div className="user-msg">
-      <div className="bubble">{event.body.text}</div>
+      {event.body.text && <div className="bubble">{event.body.text}</div>}
+      <ReferenceLinks ids={event.body.refs} />
       <div className="user-foot">
         <CopyButton text={event.body.text} />
         <time>{clock(event.at)}</time>

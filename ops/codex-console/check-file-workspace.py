@@ -116,6 +116,10 @@ with tempfile.TemporaryDirectory(prefix="miy-files-") as t, ExitStack() as end:
             "T",
             thread,
         )
+        c.planning.save_plan(
+            rid, thread, "T", {"id": "plan-v1", "text": "재고 계획 첫 버전"}
+        )
+        c.planning.save_plan(rid,thread,"T2",{"id":"plan-v2","text":"재고 계획 둘째 버전"})
         c.event(rid, "turn", {"status": "completed"}, turn="T", thread=thread)
     c.db.close()
 

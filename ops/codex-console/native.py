@@ -10,6 +10,10 @@ class Failure(Exception):
         self.status = status
 
 
+class RpcRejected(Failure):
+    """The native server explicitly rejected this RPC."""
+
+
 class Rpc:
     def __init__(self, process, on_event, on_request):
         self.process = process
@@ -72,7 +76,7 @@ class Rpc:
                     if "error" in msg:
                         # Native errors can contain command output or account information.
                         future.set_exception(
-                            Failure(f"Codex 요청 실패 ({msg['error'].get('code')})")
+                            RpcRejected(f"Codex 요청 실패 ({msg['error'].get('code')})")
                         )
                     else:
                         future.set_result(msg["result"])

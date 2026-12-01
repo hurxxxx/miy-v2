@@ -1361,6 +1361,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "hex",
+ "http-body-util",
  "reqwest",
  "serde",
  "serde_json",
