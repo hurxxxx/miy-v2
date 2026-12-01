@@ -86,7 +86,7 @@ export function Composer({
   status,
   disabledReason,
   models,
-  model,
+  current,
   effort,
   onModel,
   onEffort,
@@ -104,9 +104,7 @@ export function Composer({
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, window.innerHeight * 0.4) + "px";
   }, [value, ref]);
-  const current = models.find((m) => m.id === model) || models.find((m) => m.default) || models[0];
   const efforts = current?.efforts || [];
-  const effortValue = effort || current?.defaultEffort;
   const blocked = !!disabledReason;
   const hasText = value.trim().length > 0;
   const submit = () => {
@@ -168,9 +166,9 @@ export function Composer({
         {efforts.length > 0 && (
           <Menu
             icon={Gauge}
-            label={effortNames[effortValue] || effortValue || "추론"}
+            label={effortNames[effort] || effort || "추론"}
             title="추론 강도"
-            value={effortValue}
+            value={effort}
             disabled={running}
             items={efforts.map((e) => ({ id: e.id, label: effortNames[e.id] || e.id, description: e.description }))}
             onChange={onEffort}

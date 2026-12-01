@@ -465,6 +465,7 @@ class Console:
           CREATE INDEX IF NOT EXISTS room_owner ON room(owner);
           CREATE TABLE IF NOT EXISTS event(id INTEGER PRIMARY KEY,room TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL);
           CREATE INDEX IF NOT EXISTS event_room ON event(room,id);
+          CREATE INDEX IF NOT EXISTS event_room_status ON event(room,id) WHERE kind='status';
           CREATE TABLE IF NOT EXISTS sent(room TEXT,nonce TEXT,PRIMARY KEY(room,nonce));
         """)
         self.db.execute(
@@ -497,6 +498,7 @@ class Console:
         self.db.execute(
             "CREATE INDEX IF NOT EXISTS event_thread ON event(room,thread,id)"
         )
+        self.db.execute("UPDATE room SET effort=NULL WHERE effort='ultra'")
         self.live = {}
         self.used = {}
         self.locks = defaultdict(asyncio.Lock)
@@ -1012,21 +1014,27 @@ class Console:
                 for m in result.get("data") or []:
                     if m.get("hidden"):
                         continue
+                    efforts = [
+                        {
+                            "id": clip(e["reasoningEffort"], 40),
+                            "description": clip(e.get("description"), 200),
+                        }
+                        for e in m.get("supportedReasoningEfforts") or []
+                        if isinstance(e, dict) and e.get("reasoningEffort")
+                        and e["reasoningEffort"] != "ultra"
+                    ]
+                    default_effort = m.get("defaultReasoningEffort")
+                    if default_effort == "ultra":
+                        ids = [e["id"] for e in efforts]
+                        default_effort = "medium" if "medium" in ids else next(iter(ids), None)
                     listed.append(
                         {
                             "id": clip(m.get("id"), 120),
                             "model": clip(m.get("model") or m.get("id"), 120),
                             "name": clip(m.get("displayName") or m.get("id"), 120),
                             "description": clip(m.get("description"), 400),
-                            "efforts": [
-                                {
-                                    "id": clip(e.get("reasoningEffort"), 40),
-                                    "description": clip(e.get("description"), 200),
-                                }
-                                for e in m.get("supportedReasoningEfforts") or []
-                                if isinstance(e, dict)
-                            ],
-                            "defaultEffort": m.get("defaultReasoningEffort"),
+                            "efforts": efforts,
+                            "defaultEffort": default_effort,
                             "default": m.get("isDefault") is True,
                         }
                     )
@@ -1228,8 +1236,19 @@ class Console:
             events.append({**dict(e), "body": json.loads(e["body"])})
         approval = self.approvals.get(rid) if active else None
         stored_usage = json.loads(row["usage"]) if row["usage"] else None
+        setup_error = None
+        if active:
+            latest = self.db.execute(
+                "SELECT body FROM event WHERE room=? AND kind='status' ORDER BY id DESC LIMIT 1",
+                (rid,),
+            ).fetchone()
+            if latest:
+                note = json.loads(latest["body"])
+                if note.get("level") == "error":
+                    setup_error = note.get("text")
         return {
             "events": events,
+            "setupError": setup_error,
             "more": len(events) < len(rows),
             "status": row["status"],
             "thread": row["thread"],

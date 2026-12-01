@@ -56,6 +56,60 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(info["events"])
 
+    async def test_setup_error_tracks_the_workspace_across_threads_and_events_pages(self):
+        c, room = self.console, self.ids[0]
+        c.db.execute("UPDATE room SET thread=? WHERE id=?", (T1, room))
+        c.note(room, "invalid_auth_request", "error")
+        c.note(room, "등록 대기 중")
+        c.note(room, "프로젝트 CLI·MCP 연결 확인", "success")
+        c.event(room, "assistant", {"text": "작업 결과"})
+        state = await c.events(self.a, room, {})
+        self.assertIsNone(state["setupError"])
+        self.assertEqual(state["events"][-1]["body"]["text"], "작업 결과")
+        cursor = state["events"][-1]["id"]
+        c.db.execute("UPDATE room SET thread=? WHERE id=?", (T2, room))
+        c.note(room, "MCP 확인 실패", "error")
+        c.note(self.ids[1], "다른 작업공간 준비 완료", "success")
+        current = await c.events(self.a, room, {"after": cursor})
+        self.assertEqual(current["setupError"], "MCP 확인 실패")
+        cursor = current["events"][-1]["id"]
+        self.assertEqual((await c.events(self.a, room, {"after": cursor}))["setupError"], "MCP 확인 실패")
+        self.assertIsNone((await c.events(self.a, room, {"thread": T1}))["setupError"])
+        c.note(room, "프로젝트 CLI·MCP 연결 확인", "success")
+        self.assertIsNone((await c.events(self.a, room, {"after": cursor}))["setupError"])
+
+    async def test_ultra_is_removed_from_saved_preferences_model_options_and_new_turns(self):
+        c, room = self.console, self.ids[0]
+        c.db.execute("UPDATE room SET thread=?,model='sample',effort='ultra' WHERE id=?", (T1, room))
+        c.db.execute("UPDATE room SET effort='high' WHERE id=?", (self.ids[1],))
+        restarted = Console(c.cfg)
+        self.addCleanup(restarted.db.close)
+        self.assertIsNone(restarted.room(self.a, room)["effort"])
+        self.assertEqual(restarted.room(self.b, self.ids[1])["effort"], "high")
+        rpc = AsyncMock()
+        rpc.models = None
+        rpc.call.return_value = {"data": [
+            {"id": "sample", "isDefault": True, "defaultReasoningEffort": "ultra",
+             "supportedReasoningEfforts": [{"reasoningEffort": x} for x in ("high", "medium", "xhigh", "ultra")]},
+            {"id": "other", "defaultReasoningEffort": "high",
+             "supportedReasoningEfforts": [{"reasoningEffort": "high"}, {"reasoningEffort": "ultra"}]},
+        ]}
+        restarted.session = AsyncMock(return_value=rpc)
+        catalog = await restarted.dispatch(self.a, "models", {"room": room})
+        self.assertEqual([m["defaultEffort"] for m in catalog["models"]], ["medium", "high"])
+        self.assertEqual([e["id"] for e in catalog["models"][0]["efforts"]], ["high", "medium", "xhigh"])
+        data = {"room": room, "model": "sample", "effort": "ultra", "expectedThread": T1,
+                "expectedTurn": None, "nonce": str(uuid.uuid4()), "text": "test"}
+        with self.assertRaises(Failure) as failure:
+            await restarted.dispatch(self.a, "send", data)
+        self.assertEqual(failure.exception.status, 400)
+        rpc.call.assert_awaited_once_with("model/list", {"limit": 50}, timeout=20)
+        restarted.thread = AsyncMock(return_value=T1)
+        rpc.call.return_value = {"turn": {"id": "test-turn"}}
+        await restarted.dispatch(self.a, "send", {**data, "effort": "xhigh"})
+        method, params = rpc.call.await_args.args
+        self.assertEqual((method, params["effort"]), ("turn/start", "xhigh"))
+
     async def test_foreign_room_is_indistinguishable_from_unknown(self):
         for op in (
             "events",

@@ -479,16 +479,17 @@ export function App() {
       setDevice(flow);
     });
   const connectCodex = () => setDialog({ type: "demo" });
+  const currentModel = models.list.find((m) => m.id === models.model) || models.list.find((m) => m.default) || models.list[0];
+  const currentEffort = currentModel?.efforts.some((e) => e.id === models.effort) ? models.effort : currentModel?.defaultEffort;
   const send = () =>
     act("send", async () => {
       const value = text.trim();
       if (!value) return;
       if (submission.current?.text !== value) submission.current = { text: value, nonce: crypto.randomUUID() };
       const extra = {};
-      const model = models.model || (models.effort && (models.list.find((m) => m.default) || models.list[0])?.id);
-      if (model) {
-        extra.model = model;
-        if (models.effort) extra.effort = models.effort;
+      if (currentModel) {
+        extra.model = currentModel.id;
+        if (currentEffort) extra.effort = currentEffort;
       }
       await run("send", { ...submission.current, ...extra });
       submission.current = null;
@@ -722,6 +723,11 @@ export function App() {
                     <p className="mute">Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.</p>
                   </div>
                 )}
+                {!readonly && !progress && info.setupError && (
+                  <div className="banner warn inline" role="alert">
+                    <AlertTriangle size={14} /> {info.setupError}
+                  </div>
+                )}
                 {!readonly && !ready && (
                   <Readiness
                     room={room}
@@ -797,8 +803,8 @@ export function App() {
                   status={status}
                   disabledReason={disabledReason}
                   models={models.list}
-                  model={models.model}
-                  effort={models.effort}
+                  current={currentModel}
+                  effort={currentEffort}
                   onModel={selectModel}
                   onEffort={(effort) => setModels({ ...models, effort })}
                   usage={info.usage}

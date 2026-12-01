@@ -9,7 +9,6 @@ import {
   FilePen,
   Globe,
   Image as ImageIcon,
-  Info,
   Layers,
   ListChecks,
   Loader2,
@@ -28,7 +27,7 @@ import { changeDiff, clock, commandLabel, diffStats, duration, parseDiff, reason
 
 const WORK = new Set(["reasoning", "command", "fileChange", "tool", "webSearch", "plan", "image", "compaction", "review", "activity", "generation"]);
 
-/** Group stored events and live items into user messages, notes and Codex turns. */
+/** Group conversation events and live items into user messages and Codex turns. */
 export function buildBlocks(events, live) {
   const blocks = [];
   let group = null;
@@ -38,13 +37,12 @@ export function buildBlocks(events, live) {
     return group;
   };
   for (const e of events) {
+    if (e.kind === "status") continue;
     const body = typeof e.body === "string" ? { text: e.body } : e.body || {};
     const entry = { ...e, body };
     if (e.kind === "user" && !body.steer) {
       group = null;
       blocks.push({ type: "user", key: "e" + e.id, event: entry });
-    } else if (e.kind === "status") {
-      blocks.push({ type: "note", key: "e" + e.id, event: entry });
     } else if (e.kind === "turn") {
       const g = group && (!group.turn || group.turn === e.turn) ? group : open(e.turn);
       g.turn = e.turn;
@@ -547,18 +545,6 @@ const Turn = memo(function Turn({ block, status }) {
   );
 });
 
-function Note({ event }) {
-  const level = event.body.level || "info";
-  const Icon = level === "error" ? AlertTriangle : level === "success" ? CheckCircle2 : Info;
-  return (
-    <div className={`note ${level}`}>
-      <Icon size={13} />
-      <span>{event.body.text}</span>
-      <time>{clock(event.at)}</time>
-    </div>
-  );
-}
-
 function UserMessage({ event }) {
   return (
     <div className="user-msg">
@@ -577,8 +563,6 @@ export function Thread({ blocks, status }) {
       {blocks.map((b) =>
         b.type === "user" ? (
           <UserMessage key={b.key} event={b.event} />
-        ) : b.type === "note" ? (
-          <Note key={b.key} event={b.event} />
         ) : (
           <Turn key={b.key} block={b} status={status} />
         ),

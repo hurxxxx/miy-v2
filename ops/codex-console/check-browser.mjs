@@ -48,6 +48,9 @@ try {
     { id: 3, kind: "assistant", body: { text: "Done with **markdown**", phase: "final_answer" }, thread, turn: "turn-1", at: Date.now() },
     { id: 4, kind: "turn", body: { status: "completed", durationMs: 4000, diff: "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1 +1 @@\n-a\n+b\n", plan: null, error: null, usage: null }, thread, turn: "turn-1", at: Date.now() },
     { id: 5, kind: "user", body: { text: "Now run the checks" }, thread, turn: null, at: Date.now() },
+    { id: 6, kind: "status", body: { text: "invalid_auth_request", level: "error" }, thread },
+    { id: 7, kind: "status", body: { text: "앱 등록 승인 대기 중입니다.", level: "info" }, thread },
+    { id: 8, kind: "status", body: { text: "프로젝트 CLI·MCP 연결 확인", level: "success" }, thread },
   ];
   await page.route("https://console-test.invalid/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -92,6 +95,7 @@ try {
         rooms: [{ id: room, name: "개발 샘플", app: "sample", status: "waiting", thread, chats: [{ thread, title: "Add a filter", updated: Date.now(), messages: 2 }] }],
         localOwner: true,
         miyConnected: true,
+        viewer: "test-operator",
       },
       codexStatus: { connected: true, email: "owner@example.invalid", type: "chatgpt" },
       models: { models: [], model: null, effort: null },
@@ -138,6 +142,9 @@ try {
   await page.goto("https://console-test.invalid");
   await page.getByText("Checking the harness").first().waitFor();
   await page.getByText("Done with").waitFor();
+  for (const event of stored.filter(e => e.kind === "status")) {
+    assert.equal(await page.getByText(event.body.text, { exact: true }).count(), 0);
+  }
   assert.equal(await page.locator(".answer strong").innerText(), "markdown");
   await page.getByText("변경된 파일 1개").waitFor();
   assert.ok(polls >= 2, "the feed keeps a waiting poll open");
@@ -204,6 +211,41 @@ try {
   await page.unroute("**/api/events");
   await page.unroute("**/api/prepare");
   console.log("PASS pending app completes its registration from the same workspace");
+  let finishCheck;
+  const completed = new Promise(resolve => { finishCheck = resolve; });
+  await page.route("**/api/events", async route => {
+    const { wait, version } = route.request().postDataJSON();
+    if (wait && version === "ready:2") return;
+    if (wait) await completed;
+    return route.fulfill({ json: {
+      events: wait ? [] : stored, more: false, status: "idle", thread, viewing: thread,
+      readonly: false, version: wait ? "ready:2" : "ready:1", progress: null,
+      setupError: wait ? null : "MCP 확인 실패",
+    } });
+  });
+  await page.route("**/api/models", route => route.fulfill({ json: {
+    model: "sample", effort: null, models: [{ id: "sample", name: "Sample", default: true,
+      defaultEffort: "medium", efforts: [{ id: "medium" }, { id: "xhigh" }] }],
+  } }));
+  await page.route("**/api/send", route => route.fulfill({ json: {} }));
+  await page.reload();
+  const alert = page.getByRole("alert").filter({ hasText: "MCP 확인 실패" });
+  await alert.waitFor();
+  finishCheck();
+  await alert.waitFor({ state: "detached" });
+  await page.getByText("Done with").waitFor();
+  const effort = page.getByTitle("추론 강도");
+  assert.equal(await effort.innerText(), "보통");
+  await effort.click();
+  assert.deepEqual(await page.getByRole("listbox").getByRole("option").allInnerTexts(), ["보통", "매우 높음"]);
+  await effort.click();
+  await page.locator(".composer textarea").fill("test");
+  const [sent] = await Promise.all([
+    page.waitForRequest(r => r.url().endsWith("/api/send")),
+    page.locator(".composer textarea").press("Enter"),
+  ]);
+  assert.equal(sent.postDataJSON().effort, "medium");
+  console.log("PASS setup error clears live, conversation stays visible and the composer sends its displayed effort");
   let approved = false;
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
