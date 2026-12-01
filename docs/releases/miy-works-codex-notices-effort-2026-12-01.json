@@ -1,0 +1,17 @@
+{
+  "origin": "https://codex.miy.works",
+  "deployedAt": "2026-12-01T00:18:53Z",
+  "source": "5391aa7",
+  "evidence": "/srv/miy-prod/evidence/codex-notices-effort-20261201T001853Z/deployment.json",
+  "checks": [
+    "PASS python3 -m unittest discover -s ops/codex-console (26 tests)",
+    "PASS pnpm --filter @miy/codex-console build",
+    "PASS node ops/codex-console/check-browser.mjs (live error clearing, conversation persistence and displayed effort sent)",
+    "PASS private backup restored separately and console SQLite update rehearsed",
+    "PASS public HTML, entry assets and installed runtime matched the build",
+    "PASS deployed inventory workspace returned idle, no current error and six retained setup notices",
+    "PASS deployed model catalog returned 10 models with ultra excluded from all choices and defaults",
+    "PASS public browser loaded deployed assets with isolated responses from the inventory notice and model checks",
+    "NOT_RUN production turn/start to avoid adding a message to the user's conversation; the isolated runtime test verified the submitted effort"
+  ]
+}
