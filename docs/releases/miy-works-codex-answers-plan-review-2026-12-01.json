@@ -1,0 +1,28 @@
+{
+  "origin": "https://codex.miy.works",
+  "deployedAt": "20261201T014526Z",
+  "source": "2080c8b0c4bca5d8816b67edf122feeb485655a3",
+  "backup": "/srv/miy-backups/codex-console/20261201T014526Z",
+  "recoveredQuestionGroups": 3,
+  "visibleQuestionPairs": 6,
+  "liveCompletedPlanVersions": 1,
+  "evidence": "/srv/miy-prod/evidence/codex-answers-plan-review-20261201T014526Z/deployment.json",
+  "checks": [
+    "PASS python3 -m unittest discover -s ops/codex-console (31 tests). Covered delivery failure, stale or foreign replies, secret masking, idempotent recovery, and revision of an older plan in read-only mode.",
+    "PASS pnpm --filter @miy/codex-console build and node ops/codex-console/check-browser.mjs. Verified answer history after reload, automatic review, both decision buttons and the selected revision in submitted requests.",
+    "PASS python3 ops/codex-console/check-file-workspace.py under the miy account in a disposable network namespace. Verified file and attachment regression cases and selection of a historical plan.",
+    "PASS separate restore of the four private console state/config directories. Verified contents, ownership and modes, SQLite integrity, matched historic questions to native tool results, and reran the import without duplicates.",
+    "PASS live read-only feed returned all six restored question/answer pairs and the completed plan item linked to its exact revision. Public HTML and both entry assets matched the build.",
+    "PASS systemctl is-active miy-codex-web miy-codex-runtime nginx.",
+    "PASS python3 /opt/miy-codex/service/check-planning.py --read-app inventory, with the same user/group as the service. native question/answer, plan v1/v2, reference retention, cold resume and selected version implementation.",
+    "PASS deployed Chromium, gateway, runtime and real Codex subscription on isolated loopback. installed browser and native Codex: inline replies, two automatic version reviews, revision prompt, reload, explicit older-plan implementation and exact output."
+  ],
+  "earlierAttempts": [
+    "FAIL native fixture could not access the MIY operator credential store as root and could not start its worker without the supplementary Docker group. Retested as the runtime service user with its Docker group.",
+    "FAIL file workspace fixture running nginx as root could not process its large temporary request body; retested under the miy account on loopback.",
+    "FAIL the first deployed feed omitted the native plan item ID needed to show the completed plan body inline. Corrected the feed projection and verified the link between the live event and its revision."
+  ],
+  "notRun": [
+    "NOT_RUN sending a new turn to an existing user's production conversation. End-to-end writes are confined to disposable workspaces."
+  ]
+}
