@@ -147,16 +147,14 @@ cd ../miy-apps/my-app
 .miy-tools/miy component sync
 .miy-tools/miy doctor --for develop
 .miy-tools/miy app register
-# 관리자 context에서:
-miy registration list
-miy registration approve REGISTRATION_UUID
+# 다른 사람에게 dev 사용 권한을 공유할 때만 관리자 context에서 실행한다.
 miy user list
 miy --app my-app grant set --user USER_ID --permission use --environment dev
 ```
 
-사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **플랫폼 관리 → 사용자 초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 같은 화면에서 재설정 링크를 만든다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 같은 miy 화면에서 관리자 지정, 앱 등록 신청 자격(`앱 개발 허용`), 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
+사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **플랫폼 관리 → 사용자 초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 같은 화면에서 재설정 링크를 만든다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 같은 miy 화면에서 관리자 지정, 개발자 역할, 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
 
-선택한 context가 있으면 init이 프로젝트에 그 연결 이름을 기록한다. context 없이 로컬 프로젝트를 생성할 수 있지만 원격 작업 전에는 context를 추가·선택하고 로그인해야 한다. 등록 요청만으로 권한이 생기지 않는다. 관리자의 승인은 요청자에게 dev/develop 권한만 부여하며 prod/deploy는 별도다.
+선택한 context가 있으면 init이 프로젝트에 그 연결 이름을 기록한다. context 없이 로컬 프로젝트를 생성할 수 있지만 원격 작업 전에는 context를 추가·선택하고 로그인해야 한다. 활성 사용자가 새 앱을 등록하면 작성자에게 해당 앱의 dev/develop 권한이 즉시 부여된다. 공유와 prod/deploy는 별도 권한으로 관리한다.
 
 `doctor --for develop`의 기본 runtime은 native다. manifest·번들·CLI 지침·컴포넌트 잠금, Rust/Node/pnpm/Git, 실제 Rust 링크와 프로젝트 MCP 시작을 검사한다. Docker 버전·Linux 모드·엔진/서버 아키텍처 검사는 `--runtime docker`를 명시했을 때 추가한다. 필수 검사 실패는 exit 7과 개별 결과로 반환한다. 새 앱은 로그인 후 component sync를 먼저 해야 컴포넌트 검사를 통과할 수 있다.
 
@@ -218,7 +216,7 @@ Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Ad
 | `app dev --runtime docker` | 위 개발 도구와 Linux 컨테이너용 Docker | 로컬 컨테이너, 기본은 서버 dev DB. 별도 DB는 `--database local`을 명시 |
 | `app build` | CLI·Git·서버 로그인, 서버의 `app.builds.v1` | 서버 Docker에서 검사·빌드. PC의 Docker·Rust·Node·SSH 불필요 |
 
-Core·CLI 0.21.x에서는 등록 승인 후 개발자가 `miy app dev`로 로컬 서버와 dev DB 연결을 엽니다. 미리보기 주소를 열면 해당 브라우저의 dev 포털 로그인으로 앱에 들어갑니다. 기존 로그인은 그대로 사용합니다. 첫 dev 설치 전에는 브라우저 사용자에게 개발 권한이 필요하고, 설치 후에는 dev 앱 사용 정책을 적용합니다. 디렉터리와 파일은 해당 dev 릴리스의 승인도 확인합니다. 두 사용자의 결재는 같은 로컬 주소를 서로 다른 브라우저 프로필에서 열어 검증합니다. 기존 프로젝트는 최신 전역 CLI로 `miy app setup`을 실행하고 미리보기를 다시 시작합니다.
+앱을 등록한 개발자는 `miy app dev`로 로컬 서버와 dev DB 연결을 엽니다. 미리보기 주소를 열면 해당 브라우저의 dev 포털 로그인으로 앱에 들어갑니다. 기존 로그인은 그대로 사용합니다. 첫 dev 설치 전에는 브라우저 사용자에게 개발 권한이 필요하고, 설치 후에는 dev 앱 사용 정책을 적용합니다. 디렉터리와 파일은 해당 dev 릴리스의 승인도 확인합니다. 두 사용자의 결재는 같은 로컬 주소를 서로 다른 브라우저 프로필에서 열어 검증합니다. 기존 프로젝트는 최신 전역 CLI로 `miy app setup`을 실행하고 미리보기를 다시 시작합니다.
 
 CLI 0.21.1의 로컬 미리보기는 프로젝트·SDK·지침·컴포넌트·마이그레이션을 검사하고 잠금 파일에 맞춰 의존성, 미리보기 UI, 백엔드를 준비한다. Docker와 Node 프로필은 실행에 필요한 앱 빌드도 수행한다. 전체 Rust 테스트, 타입 검사와 OpenAPI 대조는 게시 전에 `miy app check`로 실행한다. `app check --harness-only`가 `guidance.setupRequired: true`를 돌려주면 전역 `miy app setup`으로 지침을 갱신한다. 미리보기 주소는 실행 터미널과 프로젝트의 `.miy/preview.json`의 `url`에서 확인한다.
 

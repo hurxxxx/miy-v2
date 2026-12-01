@@ -853,7 +853,7 @@ test("an administrator registers a person, sets roles and suspends the account",
   const form = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "로그인 서버 계정 직접 등록", exact: true }) });
   await form.getByLabel("로그인 계정 ID").fill(subject);
   await form.getByLabel("표시 이름").fill("새 직원");
-  await form.getByLabel("새 앱 등록 신청").selectOption("true");
+  await form.getByLabel("개발자 역할").selectOption("true");
   await form.getByRole("button", { name: "사용자 등록" }).click();
   await expect(page.getByRole("status")).toHaveText("사용자를 등록했습니다. 앱별 접근 설정에서 권한을 부여할 수 있습니다.");
   expect(sent.at(-1)).toMatchObject({
@@ -898,8 +898,8 @@ test("an administrator registers a person, sets roles and suspends the account",
   expect(sent.at(-1)).toMatchObject({ method: "PATCH", path: `/api/v1/users/${subject}`, body: { admin: true } });
   await expect(updatedRow.getByText("관리자", { exact: true })).toBeVisible();
 
-  await updatedRow.getByRole("button", { name: "앱 개발 해제" }).click();
-  await expect(page.getByRole("status")).toHaveText("앱 개발 신청 자격을 해제했습니다.");
+  await updatedRow.getByRole("button", { name: "개발자 역할 해제" }).click();
+  await expect(page.getByRole("status")).toHaveText("개발자 역할을 해제했습니다.");
   expect(sent.at(-1)).toMatchObject({ method: "PATCH", path: `/api/v1/users/${subject}`, body: { canDevelop: false } });
 
   await updatedRow.getByRole("button", { name: "사용 중지" }).click();
@@ -937,7 +937,7 @@ test("an administrator issues an invitation and a reset link, sees each address 
   const panel = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 초대", exact: true }) });
   await expect(panel.getByText("사용 전 0건")).toBeVisible();
   await panel.getByLabel("이름").fill("새 팀원");
-  await panel.getByLabel("새 앱 등록 신청").selectOption("true");
+  await panel.getByLabel("개발자 역할").selectOption("true");
   await panel.getByLabel("링크 유효 기간").selectOption("72");
   await panel.getByRole("button", { name: "초대 링크 만들기" }).click();
   await expect(page.getByRole("status").first()).toHaveText("초대 링크를 만들었습니다. 아래 주소를 초대할 사람에게 전달하세요.");

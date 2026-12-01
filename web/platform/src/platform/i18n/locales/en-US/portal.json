@@ -294,7 +294,7 @@
     "refCommon": "Common app commands",
     "refLookup": "Look up details for your installed version",
     "refList": "List the apps visible to your signed-in account.",
-    "refRegister": "From the app root, submit the app for administrator approval.",
+    "refRegister": "Run from the app root to register a new app and receive development access in dev.",
     "refCheck": "Run local checks for project integration, Rust tests and the frontend.",
     "refBuild": "Submit the committed app source to the server for checks and a release build.",
     "refDryRun": "Preview the target and proposed changes before deploying to dev.",
