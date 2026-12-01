@@ -120,11 +120,7 @@ class HostedPreviews:
                 )
             if preview.get("status") != "available":
                 raise Failure("앱의 개발 데이터베이스 상태를 확인해 주세요.", 409)
-            with self.c.files(room).open("/work/app/miy.bundle.json") as (stream, _):
-                manifest = json.loads(stream.read(2 << 20))
-            cli = await asyncio.to_thread(
-                self.c.delivery.published_cli, manifest["bundleVersion"]
-            )
+            cli = await asyncio.to_thread(self.c.delivery.project_cli, room)
             run = str(uuid.uuid4())
             self.c.db.execute(
                 "INSERT INTO workspace_preview(room,run,state,browser) VALUES(?,?,'starting',?) ON CONFLICT(room) DO UPDATE SET run=excluded.run,state='starting',lease=NULL,error=NULL,browser=excluded.browser",

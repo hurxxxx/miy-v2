@@ -33,6 +33,18 @@ fn powershell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+// A console-only CLI can ship with the server while personal installations
+// continue to use the separately published, checksum-verified release.
+const PREVIOUS_PUBLIC_CLI: &str = "0.25.0";
+
+fn supported_version(version: &str) -> ApiResult<&'static str> {
+    match version {
+        crate::cli_guidance::VERSION => Ok(crate::cli_guidance::VERSION),
+        PREVIOUS_PUBLIC_CLI => Ok(PREVIOUS_PUBLIC_CLI),
+        _ => Err(ApiError::unavailable("cli_release_version_mismatch")),
+    }
+}
+
 fn guide(origin: &str) -> ApiResult<InstallGuide> {
     let server_url = crate::cli_client::origin(origin)
         .map_err(|_| ApiError::unavailable("invalid_platform_origin"))?;
@@ -47,6 +59,7 @@ fn guide(origin: &str) -> ApiResult<InstallGuide> {
         ),
         login: "miy auth login",
     };
+    let mut cli_version = crate::cli_guidance::VERSION;
     let mut downloads = vec![];
     let mut tunnel_images = vec![];
     let mut source_commit = None;
@@ -63,9 +76,7 @@ fn guide(origin: &str) -> ApiResult<InstallGuide> {
                 .as_str()
                 .filter(|c| crate::helper_image::valid_hash(c, 40))
                 .ok_or_else(|| ApiError::unavailable("invalid_cli_release_index"))?;
-            if index["version"] != env!("CARGO_PKG_VERSION") {
-                return Err(ApiError::unavailable("cli_release_version_mismatch"));
-            }
+            cli_version = supported_version(index["version"].as_str().unwrap_or_default())?;
             for row in index["assets"]
                 .as_array()
                 .ok_or_else(|| ApiError::unavailable("invalid_cli_release_index"))?
@@ -99,7 +110,7 @@ fn guide(origin: &str) -> ApiResult<InstallGuide> {
     Ok(InstallGuide {
         schema_version: 1,
         server_url,
-        cli_version: env!("CARGO_PKG_VERSION"),
+        cli_version,
         commands,
         downloads,
         tunnel_images,
@@ -134,7 +145,7 @@ fn windows_installer(
         .iter()
         .find(|item| item["target"] == "x86_64-pc-windows-msvc")
         .ok_or_else(invalid)?;
-    let version = env!("CARGO_PKG_VERSION");
+    let version = supported_version(windows["version"].as_str().ok_or_else(invalid)?)?;
     let installer_commit = index["installerCommit"]
         .as_str()
         .filter(|commit| crate::helper_image::valid_hash(commit, 40))
@@ -174,7 +185,8 @@ fn validate_index(index: &Value) -> ApiResult<()> {
         .filter(|c| crate::helper_image::valid_hash(c, 40))
         .ok_or_else(invalid)?;
     let version = index["version"].as_str().ok_or_else(invalid)?;
-    if index["schemaVersion"] != 1 || version != env!("CARGO_PKG_VERSION") {
+    supported_version(version)?;
+    if index["schemaVersion"] != 1 {
         return Err(invalid());
     }
     let assets = index["assets"].as_array().ok_or_else(invalid)?;
@@ -327,9 +339,13 @@ async fn install(State(origin): State<String>) -> ApiResult<Json<InstallGuide>> 
 }
 
 async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::response::IntoResponse> {
-    let origin = crate::cli_client::origin(&origin)
-        .map_err(|_| ApiError::unavailable("invalid_platform_origin"))?;
-    let text = include_str!("agent-setup.txt")
+    let published = guide(&origin)?;
+    let origin = published.server_url;
+    let template = match published.cli_version {
+        PREVIOUS_PUBLIC_CLI => include_str!("../guidance/published/0.25.0/agent-setup.txt"),
+        _ => include_str!("agent-setup.txt"),
+    };
+    let text = template
         .replace(
             "@MIY_UNIX_URL@",
             &shell_quote(&format!("{origin}/api/v1/cli/install.sh")),
@@ -348,16 +364,39 @@ async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::respo
     ))
 }
 
+fn notes_for_version(version: &str) -> Value {
+    let mut notes = crate::cli_guidance::release_notes();
+    if let Some(rows) = notes["releases"].as_array_mut() {
+        if let Some(first) = rows.iter().position(|row| row["cliVersion"] == version) {
+            rows.drain(..first);
+        }
+    }
+    notes
+}
+
+async fn release_notes(State(origin): State<String>) -> ApiResult<Json<Value>> {
+    Ok(Json(notes_for_version(guide(&origin)?.cli_version)))
+}
+
+pub(crate) fn public_update_guide(origin: &str) -> ApiResult<Value> {
+    let version = guide(origin)?.cli_version;
+    let mut update = crate::cli_guidance::update_guide();
+    if version == PREVIOUS_PUBLIC_CLI {
+        update["cliVersion"] = json!(version);
+        update["bundleVersion"] = json!("0.17.1");
+        update["guidanceVersion"] = json!("1.2.1");
+        update["releaseNotes"] = notes_for_version(version);
+    }
+    Ok(update)
+}
+
 pub fn router<S: Clone + Send + Sync + 'static>(origin: String) -> Router<S> {
     let mut router = Router::new()
         .route("/api/v1/cli/install", get(install))
         .route("/api/v1/cli/install.sh", get(unix_script))
         .route("/api/v1/cli/install.ps1", get(windows_script))
         .route("/api/v1/cli/agent-setup", get(agent_setup))
-        .route(
-            "/api/v1/cli/release-notes",
-            get(async || Json(crate::cli_guidance::release_notes())),
-        )
+        .route("/api/v1/cli/release-notes", get(release_notes))
         .with_state(origin);
     if let Ok(root) = std::env::var("MIY_CLI_RELEASE_DIR") {
         router = router.nest_service("/cli/downloads", tower_http::services::ServeDir::new(root));
@@ -378,6 +417,7 @@ mod tests {
         let commit = "a".repeat(40);
         let windows = json!({
             "target": "x86_64-pc-windows-msvc",
+            "version": crate::cli_guidance::VERSION,
             "binarySha256": "b".repeat(64),
             "sha256": "c".repeat(64),
         });
@@ -409,6 +449,21 @@ mod tests {
         assert_eq!(result["checksumUrl"], format!("{url}.sha256"));
         assert_eq!(result["cliCommit"], commit);
         assert_ne!(result["cliCommit"], result["installerCommit"]);
+    }
+
+    #[test]
+    fn previous_public_installer_stays_bound_to_its_cli_release() {
+        let (mut installer, mut windows, commit) = installer_fixture();
+        windows["version"] = json!(PREVIOUS_PUBLIC_CLI);
+        assert!(windows_installer(&installer, Some(&commit), &[windows.clone()]).is_err());
+        installer["version"] = json!(PREVIOUS_PUBLIC_CLI);
+        installer["file"] = json!(format!("MiySetup-{PREVIOUS_PUBLIC_CLI}-windows-x64.exe"));
+        assert!(windows_installer(&installer, Some(&commit), &[windows]).is_ok());
+        assert_eq!(
+            notes_for_version(PREVIOUS_PUBLIC_CLI)["releases"][0]["cliVersion"],
+            PREVIOUS_PUBLIC_CLI
+        );
+        assert!(supported_version("0.0.1").is_err());
     }
 
     #[test]

@@ -367,6 +367,17 @@
       ],
       "type": "object"
     },
+    "AppRegistrationInput": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OwnerAppRegistration"
+        },
+        {
+          "$ref": "#/$defs/LegacyAppRegistration"
+        }
+      ],
+      "description": "POST /api/v1/app-registrations accepts exactly one of appKey or id."
+    },
     "AttachFile": {
       "additionalProperties": false,
       "properties": {
@@ -1358,6 +1369,30 @@
       ],
       "type": "object"
     },
+    "LegacyAppRegistration": {
+      "additionalProperties": false,
+      "description": "Register an available global ID using the original CLI contract. Its URLs\nremain bound to the first instance. An explicit previous UUID requests a\nnew owner-scoped instance using the pre-release 0.26 request format.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "previousAppInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "Locale": {
       "description": "Display languages the platform offers.",
       "enum": [
@@ -1508,6 +1543,30 @@
       },
       "required": [
         "mutes"
+      ],
+      "type": "object"
+    },
+    "OwnerAppRegistration": {
+      "additionalProperties": false,
+      "description": "Register this owner's app by portable key. Reusing a retired key requires the\nprevious instance UUID from the server's conflict response.",
+      "properties": {
+        "appKey": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "previousAppInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "appKey",
+        "name"
       ],
       "type": "object"
     },

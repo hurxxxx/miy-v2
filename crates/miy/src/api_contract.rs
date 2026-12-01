@@ -18,6 +18,37 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Register this owner's app by portable key. Reusing a retired key requires the
+/// previous instance UUID from the server's conflict response.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OwnerAppRegistration {
+    pub app_key: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_app_instance_id: Option<Uuid>,
+}
+
+/// Register an available global ID using the original CLI contract. Its URLs
+/// remain bound to the first instance. An explicit previous UUID requests a
+/// new owner-scoped instance using the pre-release 0.26 request format.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LegacyAppRegistration {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_app_instance_id: Option<Uuid>,
+}
+
+/// POST /api/v1/app-registrations accepts exactly one of appKey or id.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum AppRegistrationInput {
+    Owner(OwnerAppRegistration),
+    Legacy(LegacyAppRegistration),
+}
+
 /// Developer identity and stable dev data scope for a local preview.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -721,6 +752,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<Vec<Installation>>();
     generator.subschema_for::<InstallationPage>();
     generator.subschema_for::<AppDetail>();
+    generator.subschema_for::<AppRegistrationInput>();
     generator.subschema_for::<PreviewContext>();
     generator.subschema_for::<RuntimeJobPage>();
     generator.subschema_for::<AuditPage>();

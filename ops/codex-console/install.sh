@@ -4,9 +4,16 @@ set -euo pipefail
 test "$(id -u)" = 0
 test "${MIY_STATE_DIR:-}" = /srv/miy-prod
 test "${MIY_DATABASE_CONTAINER:-}" = miy-prod-postgres-1
-: "${CODEX_OWNER_SUBJECT:?}" "${CODEX_OWNER_EMAIL:?}"
 op=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$op/../.." && pwd)
+if [[ -e /etc/miy-codex/config.json ]]; then
+    exec python3 "$op/update_installed.py" "$@"
+fi
+: "${CODEX_OWNER_SUBJECT:?}" "${CODEX_OWNER_EMAIL:?}" "${MIY_CODEX_CLIENT_BIN:?web-only client binary required}"
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+python3 "$op/update_installed.py" stage "$stage" --client "$MIY_CODEX_CLIENT_BIN" \
+    --gateway "$repo/target/release/miy-codex-console" --web "$repo/web/codex-console/dist"
 for user in miy-codex miy-codex-web; do
     id "$user" >/dev/null 2>&1 || useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
 done
@@ -14,9 +21,9 @@ install -d -m2750 -o miy-codex-web -g miy-codex /var/lib/miy-codex-demo
 install -d /opt/miy-codex/{tools,tools/rust,tools/node,tools/pnpm-package,service} /var/www/miy-codex /etc/miy-codex
 install -m 0755 "$repo/target/release/miy-codex-console" /opt/miy-codex/service/
 install -m 0644 "$op"/*.py /opt/miy-codex/service/
-install -m 0755 /home/miy/.local/bin/miy /opt/miy-codex/tools/miy
 install -d -m0750 -o root -g miy-codex /opt/miy-codex/archives
 python3 "$op/catalog.py" "$repo" /srv/miy-prod/cli-downloads /opt/miy-codex/archives
+python3 "$op/update_installed.py" bootstrap-client "$stage"
 # Keep the versioned tool host, executor and sandbox helper beside the native CLI.
 codex_bin=$(readlink -f "$(command -v codex)")
 codex_pkg=$(dirname "$(dirname "$codex_bin")")

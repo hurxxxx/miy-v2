@@ -1,12 +1,11 @@
 """Socket-activated adapter for the explicitly mapped local subscription owner.
 
-The native CLI owns refresh. Only the access grant is handed to the private
-controller over a systemd-owned Unix socket. Never log the payload.
+The personal CLI owns its profile and token renewal. The adapter reads one
+credential snapshot and passes only the access grant over the private socket.
 """
 
 import asyncio
 import base64
-import fcntl
 import json
 import socket
 import sqlite3
@@ -15,8 +14,6 @@ import time
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
-
-from native import Rpc
 
 
 def claims(token):
@@ -71,61 +68,45 @@ async def main():
         conn.sendall(json.dumps({"active": authorized()}).encode() + b"\n")
         return
 
-    async def deny(rpc, msg):
-        await rpc.send(
-            {"id": msg["id"], "error": {"code": -32601, "message": "unsupported"}}
-        )
-
-    # systemd starts a process per connection. Re-read expiry inside the shared lock.
-    with (Path(cfg["owner_profile"]) / "miy-console-refresh.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if authorized():
-            await issue(cfg, conn, deny)
+    if authorized():
+        grant = access_grant(cfg)
+        if grant:
+            conn.sendall(json.dumps(grant).encode() + b"\n")
 
 
-async def issue(cfg, conn, deny):
-    rpc = await Rpc.start(
-        [cfg["owner_codex"], "app-server", "--stdio"],
-        lambda *_: None,
-        deny,
-        {"HOME": "/root", "CODEX_HOME": cfg["owner_profile"], "PATH": "/usr/bin:/bin"},
-    )
-    try:
-        path = Path(cfg["owner_profile"]) / "auth.json"
-        native = json.loads(path.read_bytes())["tokens"]
-        exp = claims(native["access_token"])["exp"]
-        result = await rpc.call(
-            "account/read", {"refreshToken": exp < time.time() + 1800}
-        )
-        account = result.get("account") or {}
-        tokens = json.loads(path.read_bytes())["tokens"]
-        if (
-            account.get("type") != "chatgpt"
-            or account.get("email", "").casefold() != cfg["owner_email"].casefold()
-            or claims(tokens["id_token"]).get("email", "").casefold()
-            != cfg["owner_email"].casefold()
-        ):
-            return
-        exp = claims(tokens["access_token"])["exp"]
-        if exp <= time.time() + 60:
-            return
-        # The canonical native store is the sole refresh authority. The controller reads a
-        # short-lived file credential, bound read-only and removed when its mount is live.
-        snapshot = {
+def access_grant(cfg):
+    # Read only once: the owner's CLI can atomically rotate the file at any time.
+    document = json.loads((Path(cfg["owner_profile"]) / "auth.json").read_bytes())
+    if document.get("auth_mode", "chatgpt") != "chatgpt":
+        return None
+    tokens = document["tokens"]
+    identity = claims(tokens["id_token"])
+    access = claims(tokens["access_token"])
+    account_id = tokens["account_id"]
+    account_claim = "https://api.openai.com/auth"
+    if (
+        not account_id
+        or identity.get("email", "").casefold() != cfg["owner_email"].casefold()
+        or identity.get(account_claim, {}).get("chatgpt_account_id") != account_id
+        or access.get(account_claim, {}).get("chatgpt_account_id") != account_id
+        or not identity.get("sub")
+        or identity["sub"] != access.get("sub")
+        or access["exp"] <= time.time() + 60
+    ):
+        return None
+    return {
+        "expires": access["exp"],
+        "credential": {
             "auth_mode": "chatgpt",
             "tokens": {
                 "id_token": tokens["id_token"],
                 "access_token": tokens["access_token"],
-                "account_id": tokens["account_id"],
+                "account_id": account_id,
                 "refresh_token": "",
             },
             "last_refresh": datetime.now(UTC).isoformat(),
-        }
-        conn.sendall(
-            json.dumps({"expires": exp, "credential": snapshot}).encode() + b"\n"
-        )
-    finally:
-        await rpc.close()
+        },
+    }
 
 
 if __name__ == "__main__":

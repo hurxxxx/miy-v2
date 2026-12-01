@@ -81,7 +81,7 @@ class Linux:
             *mount(self.tools, "/tools"),
         ]
 
-    def worker(self, room, project=None, *, planning=False, initialize_home=False, hosted_run=None, preview_cli=None):
+    def worker(self, room, project=None, *, planning=False, initialize_home=False, hosted_run=None, preview_cli=None, project_cli=None):
         base = self.root / "rooms" / room
         home = private(base / ("plan-home" if planning else "home"))
         # MIY takes a local credential lock even for authenticated reads. Give each
@@ -122,13 +122,11 @@ class Linux:
         elif not planning and (base / "preview-control" / "control.sock").is_socket():
             hosted = [*mount(base / "preview-control", "/run/miy-project"),
                       "-e", "MIY_CODEX_PREVIEW_CONTROL=/run/miy-project/control.sock"]
+        selected_cli = project_cli if project_cli is not None else base / "pinned-cli"
         return (
             self.docker()
-            + (
-                mount(base / "pinned-cli", "/tools/miy")
-                if (base / "pinned-cli").exists()
-                else []
-            )
+            + (mount(selected_cli, "/tools/miy")
+               if selected_cli != self.tools / "miy" and (project_cli is not None or selected_cli.is_file()) else [])
             + mount(self.cfg["toolchain"], "/tools/rust")
             + mount(self.cfg["node"], "/tools/node")
             + mount(self.cfg["pnpm"], "/tools/pnpm-package")

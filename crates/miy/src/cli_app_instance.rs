@@ -326,9 +326,9 @@ pub(crate) async fn register(previous: Option<Uuid>) -> Result<Value> {
         &s,
         "/api/v1/app-registrations",
         Some(if let Some(id) = previous {
-            json!({"id":m.id,"name":m.name,"previousAppInstanceId":id})
+            json!({"appKey":m.id,"name":m.name,"previousAppInstanceId":id})
         } else {
-            json!({"id":m.id,"name":m.name})
+            json!({"appKey":m.id,"name":m.name})
         }),
     )
     .await?;

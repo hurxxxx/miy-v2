@@ -60,7 +60,7 @@
 | --- | --- |
 | 1. 참조 검토 | v1의 Codex App Server RPC, 원격 실행기, 모르는 turn의 재전송 방지 방식을 검토했다. v2에서는 프로젝트 생성·복원·지침·MCP·서버 빌드에 게시된 MIY CLI를 사용한다. [참조 코드](https://github.com/hurxxxx/miy/tree/188a8cefeced849ae0ca507654eee5493a28decd/apps/codex-console-api/src/codex_console) |
 | 2. 로그인과 소유권 | 별도 OIDC PKCE 클라이언트 `miy-codex-web`과 호스트 전용 보안 쿠키를 사용한다. 게이트웨이가 사용자 subject를 정한다. 백엔드는 각 작업공간 API에서 subject·room을 함께 조회하고 허용 목록을 확인한다. 웹 API에 원시 Codex RPC나 호스트 thread 목록을 제공하지 않는다. |
-| 3. 계정과 작업공간 | Codex 컨트롤러는 사용자별 프로필을 사용한다. 프로젝트 명령과 MCP는 별도 컨테이너에서 수행된다. 이 컨테이너에는 작업공간·해당 작업용 홈과 읽기 전용 도구만 제공한다. 서버 계정 어댑터는 사용자와 데모 연결, 구독 이메일을 확인한 뒤 단기 인증 파일을 컨트롤러에 읽기 전용으로 연결한다. 원본 프로필의 갱신은 프로세스 간 잠금으로 직렬화하고 각 작업공간의 모델 실행은 동시에 진행한다. |
+| 3. 계정과 작업공간 | Codex 컨트롤러는 사용자별 프로필을 사용한다. 프로젝트 명령과 MCP는 별도 컨테이너에서 수행된다. 이 컨테이너에는 작업공간·해당 작업용 홈과 읽기 전용 도구만 제공한다. 서버 계정 어댑터는 사용자와 데모 연결, 구독 이메일을 확인한 뒤 단기 인증 파일을 컨트롤러에 읽기 전용으로 연결한다. systemd는 서버 계정의 `auth.json` 한 파일만 읽기 전용으로 제공한다. 갱신 토큰은 컨트롤러에 전달하지 않는다. 개인 CLI가 인증을 갱신하면 다음 발급에서 최신 파일을 읽는다. 만료된 경우 운영자가 서버 소유자 계정에서 Codex 인증을 갱신해야 한다. |
 | 4. 세션과 게시 | 대화·턴·승인·빌드 검토는 서버에 저장한 작업공간에 결합한다. 승인 대기는 해당 실행 프로세스 수명에 한정한다. 재연결은 저장된 thread를 재개하고 이미 기록한 항목을 중복 저장하지 않는다. 사람의 게시 요청은 개인 MIY 세션으로 처리하고 동일한 요청 ID로 조회·재시도한다. |
 | 5. 스트리밍과 대화 기록 | 화면은 [App Server 문서](https://developers.openai.com/codex/app-server)와 설치된 Codex에서 생성한 프로토콜 스키마(`codex app-server generate-ts`)를 기준으로 한다. `item/completed`만 저장 항목의 기준으로 쓰고, 진행 중인 추론 요약·답변·명령 출력·파일 패치·계획·turn diff·토큰 사용량은 실행기 메모리에서 항목별 revision으로 관리한다. 브라우저는 저장 이벤트 커서와 revision을 보내는 대기 요청(최대 25초, 변경 시 즉시 응답)으로 바뀐 항목만 받는다. 저장 이벤트는 크기를 제한한 typed 본문(`assistant`, `reasoning`, `command`, `fileChange`, `tool`, `webSearch`, `plan`, `turn` 등)이며 thread별로 묶는다. 새 대화는 같은 작업공간에서 `thread/start`, 지난 대화 이어가기는 `thread/resume`이다. 작업공간 준비와 CLI·MCP 확인은 서버 작업으로 실행하고 진행 단계를 같은 피드로 보낸다. |
 
@@ -90,7 +90,16 @@ setpriv --reuid=miy-codex --regid=miy-codex --groups=docker,miy-codex env PYTHON
 docker build -t miy-codex-runner:1 ops/codex-console
 ```
 
-변경 전 백업과 별도 복원 검증 후, 이 호스트의 `MIY_STATE_DIR`, `MIY_DATABASE_CONTAINER`, `CODEX_OWNER_SUBJECT`, `CODEX_OWNER_EMAIL`을 지정해 `ops/codex-console/install.sh`를 실행한다. 설치기는 Codex 0.172.0과 같은 배포의 실행기·도구 호스트를 확인한다. Codex를 교체할 때 실제 구독 계정, 프로젝트 파일 수정, MCP, 콜드 재개를 다시 검사한다. 인증 캐시 형식과 원격 실행 RPC는 네이티브 버전에 의존한다.
+새 설치는 `MIY_CODEX_CLIENT_BIN`에 웹 전용 CLI-only 바이너리를 지정하고 기존 설치 절차의 `MIY_STATE_DIR`, `MIY_DATABASE_CONTAINER`, `CODEX_OWNER_SUBJECT`, `CODEX_OWNER_EMAIL`로 `ops/codex-console/install.sh`를 실행한다. 운영 중인 콘솔의 파일 갱신은 아래 명령을 사용한다. `$stage`는 실제로 빌드한 게이트웨이·웹 파일·CLI-only 바이너리를 준비할 전용 디렉터리, `$backup`은 root 전용 롤백 디렉터리의 새 경로다.
+
+```bash
+python3 ops/codex-console/update_installed.py stage "$stage" --gateway "$gateway" --client "$client" --web "$webdist"
+python3 ops/codex-console/update_installed.py preflight "$stage"
+MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1 ops/codex-console/install.sh apply "$stage" "$backup"
+python3 -I ops/codex-console/check-release-isolation.py --gateway /opt/miy-codex/service/miy-codex-console --service /opt/miy-codex/service
+```
+
+갱신기는 실행 중인 대화나 프리뷰가 있으면 그 작업이 끝날 때까지 적용을 보류한다. 기존 브라우저·작업공간 DB를 일관된 SQLite 스냅샷으로 보관하고 웹 실행기, 웹 전용 CLI와 SDK 카탈로그, 정적 자산, Nginx 가상 호스트만 교체한다. 적용 과정에서 오류가 발생하면 이전 파일과 서비스를 복원한다. 이후 수동 복구는 같은 환경 변수로 `ops/codex-console/install.sh rollback "$backup"`을 실행한다. 롤백 시에도 이후 생성된 작업공간·대화는 유지된다.
 
 `check-native.py`는 지명된 계정으로 실제 모델 요청을 보내며 임시 작업공간에 파일 하나를 만든다. 프로젝트 MCP 호출과 대화 재개를 확인하고, 승인되지 않은 다른 사용자의 작업공간과 구독이 분리되는지 검사한 뒤 임시 상태를 제거한다.
 

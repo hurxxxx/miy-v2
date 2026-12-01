@@ -13,6 +13,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 
+from artifacts import Files
 from native import Failure
 from sandbox import capture, private
 
@@ -271,9 +272,15 @@ class Delivery:
 
         return call
 
+    def project_cli(self, room):
+        with Files(self.linux.root / "rooms" / room).open("/work/app/miy.bundle.json") as (stream, _):
+            lock = json.loads(stream.read(2 << 20))
+        return self.published_cli(lock["bundleVersion"])
+
     async def project(self, room, *args):
+        binary = await asyncio.to_thread(self.project_cli, room)
         return await cli(
-            self.linux.worker(room)
+            self.linux.worker(room, project_cli=binary)
             + ["/tools/miy", "--output", "json", "--no-input", *args]
         )
 
@@ -403,7 +410,7 @@ class Delivery:
 
     async def register(self, owner, app, name, previous=None):
         registration = await self.api(
-            owner, "/api/v1/app-registrations", {"id": app, "name": name, **({"previousAppInstanceId": previous} if previous else {})}
+            owner, "/api/v1/app-registrations", {"appKey": app, "name": name, **({"previousAppInstanceId": previous} if previous else {})}
         )
         if (registration.get("appKey") != app or registration.get("requestedBy") != owner
                 or registration.get("ownerSubject") != owner):

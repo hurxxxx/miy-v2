@@ -95,7 +95,7 @@ pub struct NewApp {
 
 /// Serialize a new organization ID with host-managed catalog imports. Reservations
 /// in the shipped catalog also apply before the first catalog import.
-async fn reserve_organization_id(tx: &mut sqlx::PgConnection, app: &str) -> ApiResult<()> {
+pub(crate) async fn reserve_organization_id(tx: &mut sqlx::PgConnection, app: &str) -> ApiResult<()> {
     crate::official_catalog::lock_app(tx, app).await?;
     let reserved: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM official_apps WHERE app_id=$1)
@@ -504,7 +504,7 @@ pub fn catalog() -> Value {
         {"id":"preview_app_update","method":"PATCH","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"preview_app_delete","method":"DELETE","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"rename_app","method":"POST","path":"/api/v1/apps/{app}/name","permission":"admin","description":"Update platform display name explicitly; deployment never renames apps or changes manifest names","input":schemars::schema_for!(crate::registration::DisplayName)},
-        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Register a personal app key with dev access for its creator. To reuse a retired key confirm its previous UUID.","input":schemars::schema_for!(crate::registration::Registration)},
+        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Register an owner-scoped app with appKey and name. Legacy CLI clients register an available global id and retain its original API paths. To reuse a retired key, confirm its previous UUID.","input":schemars::schema_for!(crate::registration::Registration)},
         {"id":"list_registrations","method":"GET","path":"/api/v1/app-registrations","permission":"requester sees own, admin sees all","description":"List registration requests"},
         {"id":"decide_registration","method":"POST","path":"/api/v1/app-registrations/{id}/decision","permission":"admin","description":"Approve and grant requester develop access in dev, or reject","input":schemars::schema_for!(crate::registration::Decision)},
         {"id":"list_users","method":"GET","path":"/api/v1/users","permission":"admin","description":"List user IDs for permission management"},

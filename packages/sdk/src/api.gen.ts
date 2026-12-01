@@ -112,6 +112,9 @@ export interface AppFrameToken {
   tokenExpiresAt: string;
 }
 
+/** POST /api/v1/app-registrations accepts exactly one of appKey or id. */
+export type AppRegistrationInput = OwnerAppRegistration | LegacyAppRegistration;
+
 export interface AttachFile {
   /** Opaque app-owned reference. The core does not interpret it as a path or ACL. */
   reference: string;
@@ -402,6 +405,17 @@ export interface LauncherCategoryPage {
   revision: string;
 }
 
+/**
+ * Register an available global ID using the original CLI contract. Its URLs
+ * remain bound to the first instance. An explicit previous UUID requests a
+ * new owner-scoped instance using the pre-release 0.26 request format.
+ */
+export interface LegacyAppRegistration {
+  id: string;
+  name: string;
+  previousAppInstanceId?: string | null;
+}
+
 /** Display languages the platform offers. */
 export type Locale = "ko-KR" | "en-US";
 
@@ -445,6 +459,16 @@ export interface NotificationPublished {
 /** `GET`/`PUT /api/v1/notifications/settings`; a PUT replaces the whole list. */
 export interface NotificationSettings {
   mutes: NotificationMute[];
+}
+
+/**
+ * Register this owner's app by portable key. Reusing a retired key requires the
+ * previous instance UUID from the server's conflict response.
+ */
+export interface OwnerAppRegistration {
+  appKey: string;
+  name: string;
+  previousAppInstanceId?: string | null;
 }
 
 /**

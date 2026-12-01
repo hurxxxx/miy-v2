@@ -198,7 +198,7 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
     let reserved = json!({"id":"planner","name":"Calendar"});
     let personal = response(
         h.request(employee, Method::POST, "/api/v1/app-registrations")
-            .json(&reserved)
+            .json(&json!({"appKey":reserved["id"],"name":reserved["name"]}))
             .send()
             .await?,
         200,
@@ -600,7 +600,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
         .await?;
     let register = |actor: &Actor, app: &str| {
         h.request(actor, Method::POST, "/api/v1/app-registrations")
-            .json(&json!({"id": app, "name": "Member app"}))
+            .json(&json!({"appKey": app, "name": "Member app"}))
     };
     let app = "member-self-service";
     let (first, second) =
@@ -699,7 +699,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
     );
     let recreate = |previous: Uuid| {
         h.request(&member, Method::POST, "/api/v1/app-registrations")
-            .json(&json!({"id":key,"name":"Member app","previousAppInstanceId":previous}))
+            .json(&json!({"appKey":key,"name":"Member app","previousAppInstanceId":previous}))
     };
     error(
         recreate(Uuid::new_v4()).send().await?,
@@ -728,6 +728,133 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
     Ok(())
 }
 
+async fn legacy_registration(h: &Harness, peer: &Actor) -> Result<()> {
+    let legacy = h.actor("use").await?;
+    let key = "legacy-cli-project";
+    let register = |actor: &Actor, field: &str, key: &str| {
+        h.request(actor, Method::POST, "/api/v1/app-registrations")
+            .json(&json!({(field):key,"name":"CLI project"}))
+    };
+    let first = response(register(&legacy, "id", key).send().await?, 200).await?;
+    ensure!(first["appId"] == key && first["appKey"] == key);
+    ensure!(response(register(&legacy, "id", key).send().await?, 200).await? == first);
+    error(
+        register(peer, "id", key).send().await?,
+        409,
+        "registration_conflict",
+    )
+    .await?;
+    let second = response(register(peer, "appKey", key).send().await?, 200).await?;
+    ensure!(second["appId"] != key && second["appInstanceId"] != first["appInstanceId"]);
+    let assigned = "legacy-assigned-by-admin";
+    sqlx::query(
+        "INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop')",
+    )
+    .bind(&peer.id)
+    .bind(assigned)
+    .execute(&h.state.pool)
+    .await?;
+    error(
+        register(&legacy, "id", assigned).send().await?,
+        409,
+        "app_id_preassigned",
+    )
+    .await?;
+    ensure!(
+        response(register(peer, "id", assigned).send().await?, 200).await?["appId"] == assigned
+    );
+    error(
+        register(peer, "id", key).send().await?,
+        409,
+        "app_instance_cli_required",
+    )
+    .await?;
+    let uuid = first["appInstanceId"].as_str().context("legacy app UUID")?;
+    for path in [
+        format!("/api/v1/apps/{key}"),
+        format!("/api/v1/app-instances/{uuid}"),
+    ] {
+        let reply = response(h.request(&legacy, Method::GET, &path).send().await?, 200).await?;
+        ensure!(reply["app"]["appInstanceId"] == uuid && reply["app"]["id"] == key);
+    }
+    let context = format!("/api/v1/app-keys/{key}/development-context");
+    let own = response(h.request(peer, Method::GET, &context).send().await?, 200).await?;
+    ensure!(own["target"]["appInstanceId"] == second["appInstanceId"]);
+    let retired_key = "legacy-cli-retired";
+    sqlx::query("INSERT INTO legacy_app_aliases VALUES($1,$2)")
+        .bind(retired_key)
+        .bind(Uuid::new_v4())
+        .execute(&h.state.pool)
+        .await?;
+    error(
+        register(&legacy, "id", retired_key).send().await?,
+        409,
+        "registration_conflict",
+    )
+    .await?;
+    let fresh = response(register(peer, "appKey", retired_key).send().await?, 200).await?;
+    ensure!(fresh["appId"] != retired_key);
+    sqlx::query("INSERT INTO app_registrations(id,app_id,name,actor,status) VALUES($1,$2,'CLI project',$3,'pending')")
+        .bind(Uuid::new_v4()).bind(retired_key).bind(&legacy.id).execute(&h.state.pool).await?;
+    error(
+        register(&legacy, "id", retired_key).send().await?,
+        409,
+        "registration_conflict",
+    )
+    .await?;
+    passed(
+        "legacy global URLs stay bound across same-key owner registrations, retired aliases and stale pending requests",
+    );
+    Ok(())
+}
+
+/// Run an explicitly supplied, already-published binary against this exact server.
+/// Only the disposable CLI session and isolated HOME below are visible to it.
+async fn legacy_binary(h: &Harness) -> Result<()> {
+    let Some(binary) = std::env::var_os("MIY_TEST_LEGACY_CLI") else {
+        return Ok(());
+    };
+    let actor = h.actor("use").await?;
+    let client = Uuid::new_v4();
+    let session = Uuid::new_v4();
+    let mut tx = h.state.pool.begin().await?;
+    let expires: chrono::DateTime<chrono::Utc> = sqlx::query_scalar(
+        "INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES($1,$2,$3,'fixture legacy CLI') RETURNING expires_at",
+    ).bind(session).bind(&actor.id).bind(client).fetch_one(&mut *tx).await?;
+    let grant = crate::auth_sessions::issue(&mut tx, session, &actor.id, expires)
+        .await
+        .map_err(|err| anyhow::anyhow!("fixture credential issuance: {}", err.code))?;
+    tx.commit().await?;
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("fixture.json");
+    crate::platform::write_private(
+        &path,
+        &serde_json::to_vec(&json!({
+            "origin":h.origin, "clientId":client, "grant":grant
+        }))?,
+    )?;
+    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-cli-build.py");
+    let result = tokio::process::Command::new("python3")
+        .arg("-B")
+        .arg(script)
+        .arg("--cli")
+        .arg(binary)
+        .arg("--legacy-core")
+        .arg(path)
+        .env("HOME", root.path())
+        .output()
+        .await?;
+    ensure!(
+        result.status.success(),
+        "published CLI regression: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    passed(
+        "installed 0.25 registers a new app, reads existing app, pins source, uploads build, resumes job and validates dev context",
+    );
+    Ok(())
+}
+
 /// Approvals address a particular target even when a second owner chooses the same key.
 async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Result<()> {
     let pool = &h.state.pool;
@@ -737,7 +864,7 @@ async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Res
     for actor in [member, admin] {
         let registration = response(
             h.request(actor, Method::POST, "/api/v1/app-registrations")
-                .json(&json!({"id":key,"name":"Peer"}))
+                .json(&json!({"appKey":key,"name":"Peer"}))
                 .send()
                 .await?,
             200,
@@ -863,7 +990,7 @@ async fn catalog_registration_race(h: &Harness, employee: &Actor) -> Result<()> 
     std::fs::write(file.path(), serde_json::to_vec(&input)?)?;
     let request = h
         .request(employee, Method::POST, "/api/v1/app-registrations")
-        .json(&json!({"id":app,"name":"Local application"}));
+        .json(&json!({"appKey":app,"name":"Local application"}));
     let (register, import) = tokio::join!(
         request.send(),
         crate::official_catalog::sync_file(&h.state.pool, file.path()),
@@ -1546,6 +1673,8 @@ async fn durable_server_build_api() -> Result<()> {
         "build admission mutated runtime lifecycle state"
     );
     personal_registration(&h, &actor).await?;
+    legacy_registration(&h, &actor).await?;
+    legacy_binary(&h).await?;
     catalog_admission(&h, &actor)
         .await
         .context("official app build admission")?;

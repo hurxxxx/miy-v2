@@ -23,6 +23,7 @@ import tempfile
 import threading
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,6 +66,73 @@ def component_fixture(project):
     (project / 'platform-components/miy.components.lock.json').write_text(json.dumps({
         'protocol': metadata['protocol'], 'registry': 'http://localhost:18000', 'components': {'ui': entry},
     }), encoding='utf-8', newline='\n')
+
+
+def check_legacy_core(cli, session_file):
+    """Exercise a released, unmodified CLI with a disposable core-issued session."""
+    fixture = json.loads(session_file.read_text())
+    origin, grant = fixture['origin'], fixture['grant']
+    require(urlsplit(origin).hostname == '127.0.0.1' and urlsplit(origin).scheme == 'http',
+            'Expected an isolated loopback core')
+    os.umask(0o077)
+    with tempfile.TemporaryDirectory(prefix='miy-published-cli-') as temporary:
+        root = Path(temporary)
+        config, project = root / 'cli', root / 'project'
+        records = config / 'credentials'
+        records.mkdir(parents=True)
+        user = grant['userId']
+        (config / 'config.json').write_text(json.dumps({
+            'version': 1, 'clientId': fixture['clientId'], 'active': 'fixture',
+            'contexts': {'fixture': {'origin': origin, 'caFile': None, 'userId': user}},
+        }))
+        credential = {
+            'schemaVersion': 1, 'origin': origin, 'userId': user, 'sessionId': grant['sessionId'],
+            'accessToken': grant['accessToken'], 'refreshToken': grant['refreshToken'],
+            'expiresAt': int(datetime.now(timezone.utc).timestamp()) + grant['expiresIn'],
+            'refreshExpiresAt': int(datetime.fromisoformat(grant['refreshExpiresAt'].replace('Z', '+00:00')).timestamp()),
+            'reauthRequired': False,
+        }
+        key = hashlib.sha256(('session\0' + origin + '\0' + user).encode()).hexdigest()
+        (records / (key + '.json')).write_text(json.dumps({
+            'version': 1, 'backend': 'unix_file', 'value': json.dumps(credential),
+        }))
+        env = {'HOME': str(root), 'XDG_CONFIG_HOME': str(root / 'xdg'), 'PATH': os.defpath,
+               'MIY_CONFIG_DIR': str(config), 'MIY_CREDENTIAL_BACKEND': 'file',
+               'GIT_CONFIG_NOSYSTEM': '1', 'GIT_CONFIG_GLOBAL': os.devnull, 'NO_PROXY': '127.0.0.1'}
+        version = subprocess.check_output([cli, '--version'], env=env, cwd=root, text=True).strip()
+        require(version == 'miy 0.25.0', 'Supply the published 0.25.0 compatibility baseline')
+
+        def call(*args, cwd=project):
+            proc = subprocess.run([cli, '--no-input', '--output', 'json', *args], env=env, cwd=cwd,
+                                  stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+            reply = json.loads(proc.stdout)
+            code = (reply.get('error') or {}).get('code')
+            require(proc.returncode == 0 and reply.get('ok'), f'Published CLI {args[0:2]} failed: {code}')
+            return reply['data']
+
+        app = 'published-cli-app'
+        call('app', 'init', str(project), '--id', app, '--name', 'Published CLI', cwd=root)
+        first = call('app', 'register')
+        require(first['appId'] == app and call('app', 'register') == first, 'Legacy registration changed target')
+        call('app', 'status', '--environment', 'dev')
+        call('--app', 'build-audit', 'app', 'status', '--environment', 'dev', cwd=root)
+        component_fixture(project)
+        for args in [('init', '--quiet'), ('add', '.'), ('commit', '--quiet', '-m', 'CLI regression')]:
+            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                            '-c', 'commit.gpgsign=false', *args], env=env, cwd=project, check=True, capture_output=True)
+        pin = call('app', 'source-pin')
+        build = call('app', 'build', '--no-wait')
+        require(build['appId'] == app and build['sourceCommit'] == pin['sourceCommit']
+                and build['archiveHash'] == pin['archiveSha256'], 'Legacy source or receipt identity changed')
+        require(call('job', 'resume', build['requestId'], '--no-wait')['id'] == build['id']
+                and call('job', 'get', build['id'])['id'] == build['id'], 'Legacy journal resumed a different build')
+        context = Request(origin + '/api/v1/apps/' + app + '/development-context',
+                          headers={'Authorization': 'Bearer ' + grant['accessToken']})
+        with urlopen(context, timeout=15) as result:
+            dev = json.load(result)
+        require(dev['target']['appInstanceId'] == first['appInstanceId'] and dev['actions']['dev_session'],
+                'Legacy project lost its remote development database scope')
+        return {'passed': True, 'version': version}
 
 
 def mcp_development_context(binary, project, env):
@@ -295,7 +363,7 @@ def check(cli):
                 if self.path == '/api/v1/app-registrations':
                     self.authenticated()
                     registration = json.loads(raw)
-                    require(registration['id'] == APP_KEY, 'Registration received an internal storage ID as the manifest key')
+                    require(registration.get('appKey') == APP_KEY and 'id' not in registration, 'Registration received an internal storage ID as the manifest key')
                     retired = state.get('retiredInstance')
                     if retired and registration.get('previousAppInstanceId') != retired:
                         code = 'stale_app_generation' if 'previousAppInstanceId' in registration else 'app_reregistration_required'
@@ -670,5 +738,7 @@ def check(cli):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cli', type=Path, required=True)
+    parser.add_argument('--legacy-core', type=Path, help='Private disposable fixture issued by check-server-builds.py')
     args = parser.parse_args()
-    print(json.dumps(check(args.cli.resolve()), indent=2))
+    result = check_legacy_core(args.cli.resolve(), args.legacy_core) if args.legacy_core else check(args.cli.resolve())
+    print(json.dumps(result, indent=2))

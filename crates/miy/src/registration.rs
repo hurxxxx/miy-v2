@@ -1,4 +1,5 @@
 //! An enabled creator registers a new app with access to its dev environment.
+pub use crate::api_contract::AppRegistrationInput as Registration;
 use crate::{
     State,
     auth::Principal,
@@ -20,6 +21,30 @@ async fn create_for_requester(
 ) -> ApiResult<()> {
     let app: &str = row.get("app_id");
     let requester: &str = row.get("actor");
+    if app == row.get::<&str, _>("app_key") {
+        // A legacy administrator can reserve a not-yet-created ID by assigning
+        // its dev/develop grant. The grant writer takes this same advisory lock.
+        domain::reserve_organization_id(tx, app).await?;
+        let preassigned: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM grants WHERE app_id=$1) AND NOT EXISTS(
+                SELECT FROM grants WHERE app_id=$1 AND user_id=$2 AND environment='dev' AND permission='develop')",
+        ).bind(app).bind(requester).fetch_one(&mut *tx).await?;
+        if preassigned {
+            return Err(ApiError::conflict("app_id_preassigned"));
+        }
+        // Never recycle the original CLI URL, even after permanent resource cleanup.
+        let instance: Uuid = row.get("app_instance_id");
+        sqlx::query("INSERT INTO legacy_app_aliases(app_key,app_instance_id) VALUES($1,$2) ON CONFLICT(app_key) DO NOTHING")
+            .bind(app).bind(instance).execute(&mut *tx).await?;
+        let reserved: Uuid =
+            sqlx::query_scalar("SELECT app_instance_id FROM legacy_app_aliases WHERE app_key=$1")
+                .bind(app)
+                .fetch_one(&mut *tx)
+                .await?;
+        if reserved != instance {
+            return Err(ApiError::conflict("registration_conflict"));
+        }
+    }
     sqlx::query(
         "INSERT INTO apps(id,name,app_instance_id,app_key,owner_subject) VALUES($1,$2,$3,$4,$5)",
     )
@@ -37,14 +62,6 @@ async fn create_for_requester(
         crate::audit::record(tx, actor, "grant.enabled", &target).await?;
     }
     Ok(())
-}
-
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Registration {
-    pub id: String,
-    pub name: String,
-    pub previous_app_instance_id: Option<Uuid>,
 }
 
 pub enum RegistrationResult {
@@ -67,38 +84,82 @@ impl axum::response::IntoResponse for RegistrationResult {
 }
 
 pub async fn request(s: &State, p: &Principal, v: Registration) -> ApiResult<RegistrationResult> {
-    if !contract::valid_id(&v.id) || v.name.trim().is_empty() || v.name.len() > 120 {
+    let (key, name, previous, legacy) = match &v {
+        Registration::Owner(input) => (
+            &input.app_key,
+            &input.name,
+            input.previous_app_instance_id,
+            false,
+        ),
+        Registration::Legacy(input) => (
+            &input.id,
+            &input.name,
+            input.previous_app_instance_id,
+            input.previous_app_instance_id.is_none(),
+        ),
+    };
+    if !contract::valid_id(key) || name.trim().is_empty() || name.len() > 120 {
         return Err(ApiError::bad("invalid_app"));
     }
     let mut tx = crate::policy::Write::begin(&s.pool)
         .await?
         .decide_platform(p, crate::policy::PlatformAction::RequestApp)
         .await?;
+    // Global clients cannot distinguish two generations or prepend an owner to their URLs.
+    // Serialize allocating a legacy address with both namespace modes and catalog imports.
+    crate::official_catalog::lock_app(&mut tx, key).await?;
     let retired: Option<(Uuid,bool)> = sqlx::query_as(
         "SELECT id,storage_cleanup <> '{}'::jsonb FROM retired_app_instances WHERE owner_subject=$1 AND app_key=$2 ORDER BY deleted_at DESC,id DESC LIMIT 1",
-    ).bind(&p.id).bind(&v.id).fetch_optional(&mut *tx).await?;
+    ).bind(&p.id).bind(key).fetch_optional(&mut *tx).await?;
     if retired.is_some_and(|(_, pending)| pending) {
         return Err(ApiError::conflict("deletion_in_progress"));
     }
     let retired = retired.map(|(id, _)| id);
-    if retired != v.previous_app_instance_id {
-        return match (retired, v.previous_app_instance_id) {
+    if retired != previous {
+        return match (retired, previous) {
             (Some(previous), None) => Ok(RegistrationResult::Retired(previous)),
             _ => Err(ApiError::conflict("stale_app_generation")),
         };
     }
-    let instance = Uuid::new_v4();
-    let internal = format!("i-{}", instance.simple());
-    sqlx::query("INSERT INTO app_registrations(id,app_id,app_key,app_instance_id,name,actor) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(actor,app_key) DO NOTHING")
-        .bind(Uuid::new_v4()).bind(internal).bind(&v.id).bind(instance).bind(&v.name).bind(&p.id)
-        .execute(&mut *tx).await?;
-    let row =
+    let existing =
         sqlx::query("SELECT * FROM app_registrations WHERE actor=$1 AND app_key=$2 FOR UPDATE")
             .bind(&p.id)
-            .bind(&v.id)
+            .bind(key)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let row = if let Some(row) = existing {
+        if legacy && row.get::<&str, _>("app_id") != key {
+            return Err(ApiError::conflict("app_instance_cli_required"));
+        }
+        row
+    } else {
+        let instance = Uuid::new_v4();
+        let internal = if legacy {
+            let in_use: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM legacy_app_aliases WHERE app_key=$1)
+                    OR EXISTS(SELECT FROM apps WHERE id=$1 OR app_key=$1)
+                    OR EXISTS(SELECT FROM app_registrations WHERE app_id=$1 OR app_key=$1)
+                    OR EXISTS(SELECT FROM retired_app_instances WHERE app_key=$1)",
+            )
+            .bind(key)
             .fetch_one(&mut *tx)
             .await?;
-    if row.get::<String, _>("name") != v.name {
+            if in_use
+                || key
+                    .strip_prefix("i-")
+                    .is_some_and(|suffix| suffix.len() == 32 && Uuid::parse_str(suffix).is_ok())
+            {
+                domain::reserve_organization_id(&mut tx, key).await?;
+                return Err(ApiError::conflict("registration_conflict"));
+            }
+            key.to_string()
+        } else {
+            format!("i-{}", instance.simple())
+        };
+        sqlx::query("INSERT INTO app_registrations(id,app_id,app_key,app_instance_id,name,actor) VALUES($1,$2,$3,$4,$5,$6) RETURNING *")
+            .bind(Uuid::new_v4()).bind(internal).bind(key).bind(instance).bind(name).bind(&p.id).fetch_one(&mut *tx).await?
+    };
+    if row.get::<&str, _>("name") != name {
         return Err(ApiError::conflict("registration_conflict"));
     }
     let row = if row.get::<&str, _>("status") == "pending" {
@@ -132,6 +193,13 @@ pub struct Decision {
 pub async fn decide(s: &State, p: &Principal, id: Uuid, decision: Decision) -> ApiResult<Value> {
     domain::admin(s, p).await?;
     let mut tx = crate::policy::Write::begin(&s.pool).await?;
+    // Both approval and a self-service retry lock the key before the request row.
+    let key: String = sqlx::query_scalar("SELECT app_key FROM app_registrations WHERE id=$1")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    crate::official_catalog::lock_app(&mut tx, &key).await?;
     let row = sqlx::query("SELECT * FROM app_registrations WHERE id=$1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *tx)

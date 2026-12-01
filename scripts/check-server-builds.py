@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--keep', action='store_true', help='Keep only this isolated fixture container for debugging')
+    parser.add_argument('--legacy-cli', type=Path, help='Additionally exercise a released 0.25.0 CLI against the disposable core')
     args = parser.parse_args()
     os.umask(0o077)
     fixture = ROOT / '.local' / ('server-build-regression-' + secrets.token_hex(6))
@@ -74,6 +75,8 @@ def main():
             'MIY_DEV_LOGIN': '0',
             'RUST_LOG': 'off',
         })
+        if args.legacy_cli:
+            env['MIY_TEST_LEGACY_CLI'] = str(args.legacy_cli.resolve(strict=True))
         cargo = shutil.which('cargo') or str(Path.home() / '.cargo/bin/cargo')
         command = [cargo, 'test', '--locked', '--bin', 'miy',
                    'server_build_regression::durable_server_build_api', '--', '--ignored', '--exact', '--nocapture']

@@ -76,7 +76,10 @@ impl Mcp {
         annotations(read_only_hint = true)
     )]
     async fn get_cli_update_guide(&self) -> Result<CallToolResult, McpError> {
-        let mut guide = crate::cli_guidance::update_guide();
+        let mut guide = match crate::cli_install::public_update_guide(&self.state.auth.origin) {
+            Ok(guide) => guide,
+            Err(error) => return result(Err(error)),
+        };
         guide["serverUrl"] = json!(self.state.auth.origin);
         guide["installationPage"] = json!(format!("{}/cli/install", self.state.auth.origin));
         // The content is public guidance, but this HTTP transport still requires authentication.
