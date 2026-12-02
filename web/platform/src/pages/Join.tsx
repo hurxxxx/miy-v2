@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useSiteName } from "../data/site-brand";
 import type { TFunction } from "i18next";
 import { request } from "@miy/sdk";
 import { Button, Field, Loading } from "../ui";
@@ -86,6 +87,7 @@ function failureMessage(t: TFunction<"portal">, error: unknown, fallback: string
 }
 
 export function Join() {
+  const siteName = useSiteName();
   const { t, i18n } = useTranslation("portal");
   const [token] = useState(takeToken);
   const [phase, setPhase] = useState<Phase>({ status: "loading" });
@@ -175,7 +177,7 @@ export function Join() {
   return (
     <main className="login-page">
       <div className="login-card account-link-card">
-        <p className="login-brand">miy</p>
+        <p className="login-brand">{siteName}</p>
         {phase.status === "loading" && <Loading>{t("join.checking")}</Loading>}
         {phase.status === "invalid" && (
           <>

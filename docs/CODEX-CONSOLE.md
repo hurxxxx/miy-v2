@@ -1,6 +1,6 @@
-# miy.works 웹 Codex 개발 콘솔
+# 웹 Codex 개발 콘솔
 
-허용된 MIY 사용자는 [Codex 콘솔](https://codex.miy.works)에서 자신의 업무 앱을 만들거나 지정한 릴리스에서 작업을 이어간다. `admin`은 서버의 Codex 구독을 사용하고, 같은 사람이 데모용 MIY 계정 두 개를 별도 브라우저에서 연결할 수 있다.
+허용된 플랫폼 사용자는 설치의 Codex 콘솔에서 업무 앱을 만들거나 지정한 릴리스에서 작업을 이어간다. 지정된 소유자가 서버의 Codex 구독을 사용하고, 같은 사람이 데모용 계정 두 개를 별도 브라우저에서 연결할 수 있다.
 
 ## 사용 순서
 
@@ -66,6 +66,22 @@
 
 ## 운영
 
+콘솔을 같은 플랫폼 소스로 별도 사이트에 설치할 수 있다. 사이트별 DNS·인증서·소유자·표시 이름은 운영 설정으로 관리한다. 각 사이트의 Core·IdP·작업공간과 Codex 인증을 사용한다.
+
+### 사이트 프로필
+
+[예시 프로필](../ops/codex-console/site-profile.example.json)을 사이트 운영 경로에 복사해 채운다. 설치와 갱신에 사용하는 프로필은 root가 관리한다. 브라우저에 공개하는 브랜드 JSON과 운영 프로필은 별도 파일이다.
+
+- `core_state`는 대상 Core의 기존 `server.json`이 있는 디렉터리다. 포털, dev 포털, IdP issuer, 로컬 Keycloak 관리 주소와 게시 CLI 디렉터리는 이 설치의 설정에서 읽는다. 웹 콘솔이 사용하는 앱 UUID·개발 프리뷰·승인 API를 지원하는 Core와 게시 CLI·SDK를 먼저 준비한다.
+- `origin`은 `https://codex.<사이트 도메인>`이다. dev 포털은 동일 도메인의 한 단계 아래 호스트를 사용한다. Core 서비스 환경에 `MIY_HOSTED_PREVIEW_DOMAIN=<사이트 도메인>`을 설정한다. DNS와 TLS는 콘솔 호스트와 `preview-<32자리 UUID>.<사이트 도메인>`을 모두 지원해야 한다.
+- `local_owner`는 해당 설치에서 허용할 MIY subject UUID다. `owner_email`과 `owner_auth`는 운영자가 선택한 서버 Codex 계정의 이메일과 인증 파일 경로다. systemd는 지정한 파일만 서비스 내부에 읽기 전용으로 연결한다. 비밀번호·토큰 내용은 프로필에 넣지 않는다.
+- 도구 경로에는 버전이 고정된 실제 설치를 지정한다. `native_codex_root`는 `bin/codex`와 함께 배포되는 App Server 헬퍼와 리소스를 포함한다. `toolchain`·`node`·`pnpm`은 실행 컨테이너가 읽기 전용으로 붙이는 도구 디렉터리다. `personal_client`를 지정하면 갱신기는 그 개인 CLI의 파일 해시도 비교한다.
+- 선택적인 `site_brand_file`은 웹 서버가 읽을 수 있는 공개 JSON 파일이다. 같은 파일을 [플랫폼 브랜딩](SETUP.md#사이트-브랜딩)에도 연결할 수 있다.
+
+프로필 변경으로 기존 콘솔의 주소나 인증 소유자를 이전하려면 이전 설치 상태를 백업하고 별도 전환한다. 파일 갱신기는 설치된 콘솔의 출처와 소유자에 맞는 프로필을 사용한다.
+
+### 배포 경로
+
 - HTTPS와 정적 UI는 `/etc/nginx/conf.d/miy-codex.conf`와 `/var/www/miy-codex`, 루프백 API는 `miy-codex-web`(18148), 격리 실행기는 `miy-codex-runtime`, 기존 로그인 읽기는 `miy-codex-owner.socket`이 담당한다. 서비스·설치 원본은 [ops/codex-console](../ops/codex-console)이다.
 - `/etc/miy-codex/allow.json`은 허용할 MIY subject UUID의 JSON 배열이다. 관리 콘솔에서 ID를 확인한다. 변경본을 같은 디렉터리에서 유효성 검사한 후 `root:miy-codex`, `0640`으로 원자 교체한다. 요청마다 다시 확인하고 실행 중 컨트롤러도 10초 주기로 회수한다. 사용자 이름이나 Codex 이메일만으로 MIY 권한을 부여하지 않는다.
 - `/etc/miy-codex/config.json`의 `local_owner`와 `owner_email`이 서버 로그인 소유자 한 명을 지정한다. 재설치 시 이 설치에서 승인한 두 값을 사용한다. 이 소유자가 등록한 두 MIY 사용자에게는 브라우저마다 승인한 데모 연결만 유효하다. 등록 정보는 게이트웨이가 생성하는 `/var/lib/miy-codex-demo/testadmin1`과 `testadmin2`에 저장한다. 계정을 재발급해 UUID가 바뀌면 관리자가 기존 연결을 종료하고 운영자가 해당 이름의 등록 파일을 제거한 후 새 UUID를 등록한다.
@@ -76,13 +92,13 @@
 
 ### 빌드와 검증
 
-miy.works 개발 작업본에서 다음을 실행한다.
+개발 작업본에서 다음을 실행한다.
 
 ```bash
-runuser -u miy -- /home/miy/.cargo/bin/cargo build --release --locked -p miy-codex-console
-runuser -u miy -- pnpm install --frozen-lockfile --filter @miy/codex-console
-runuser -u miy -- pnpm --filter @miy/codex-console build
-runuser -u miy -- /home/miy/.cargo/bin/cargo test --release --locked -p miy-codex-console
+cargo build --release --locked -p miy-codex-console
+pnpm install --frozen-lockfile --filter @miy/codex-console
+pnpm --filter @miy/codex-console build
+cargo test --release --locked -p miy-codex-console
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/codex-console
 node ops/codex-console/check-browser.mjs
 docker build -f ops/codex-console/DocumentPreview.Dockerfile -t miy-codex-document-preview:1 ops/codex-console
@@ -90,16 +106,18 @@ setpriv --reuid=miy-codex --regid=miy-codex --groups=docker,miy-codex env PYTHON
 docker build -t miy-codex-runner:1 ops/codex-console
 ```
 
-새 설치는 `MIY_CODEX_CLIENT_BIN`에 웹 전용 CLI-only 바이너리를 지정하고 기존 설치 절차의 `MIY_STATE_DIR`, `MIY_DATABASE_CONTAINER`, `CODEX_OWNER_SUBJECT`, `CODEX_OWNER_EMAIL`로 `ops/codex-console/install.sh`를 실행한다. 운영 중인 콘솔의 파일 갱신은 아래 명령을 사용한다. `$stage`는 실제로 빌드한 게이트웨이·웹 파일·CLI-only 바이너리를 준비할 전용 디렉터리, `$backup`은 root 전용 롤백 디렉터리의 새 경로다.
+브라우저 검사는 기본으로 모의 응답을 사용한다. 실제 로그인 진입도 확인하려면 대상 설치의 `MIY_CODEX_TEST_ORIGIN`과 `MIY_CODEX_TEST_IDENTITY_ORIGIN`을 함께 지정한다.
+
+새 설치는 `MIY_CODEX_CLIENT_BIN`에 같은 소스로 `cargo build --release --locked --no-default-features -p miy`를 실행해 만든 웹 전용 CLI 바이너리를 지정한다. 게이트웨이, 웹 빌드와 실행기 이미지를 준비하고 root로 `ops/codex-console/install.sh "$site_profile"`을 실행한다. 운영 중인 콘솔의 파일 갱신은 아래 명령을 사용한다. `$stage`는 실제로 빌드한 게이트웨이·웹 파일·CLI-only 바이너리를 준비할 전용 디렉터리, `$backup`은 root 전용 롤백 디렉터리의 새 경로다.
 
 ```bash
-python3 ops/codex-console/update_installed.py stage "$stage" --gateway "$gateway" --client "$client" --web "$webdist"
-python3 ops/codex-console/update_installed.py preflight "$stage"
-MIY_STATE_DIR=/srv/miy-prod MIY_DATABASE_CONTAINER=miy-prod-postgres-1 ops/codex-console/install.sh apply "$stage" "$backup"
+python3 ops/codex-console/update_installed.py --site-profile "$site_profile" stage "$stage" --gateway "$gateway" --client "$client" --web "$webdist"
+python3 ops/codex-console/update_installed.py --site-profile "$site_profile" preflight "$stage"
+ops/codex-console/install.sh "$site_profile" apply "$stage" "$backup"
 python3 -I ops/codex-console/check-release-isolation.py --gateway /opt/miy-codex/service/miy-codex-console --service /opt/miy-codex/service
 ```
 
-갱신기는 실행 중인 대화나 프리뷰가 있으면 그 작업이 끝날 때까지 적용을 보류한다. 기존 브라우저·작업공간 DB를 일관된 SQLite 스냅샷으로 보관하고 웹 실행기, 웹 전용 CLI와 SDK 카탈로그, 정적 자산, Nginx 가상 호스트만 교체한다. 적용 과정에서 오류가 발생하면 이전 파일과 서비스를 복원한다. 이후 수동 복구는 같은 환경 변수로 `ops/codex-console/install.sh rollback "$backup"`을 실행한다. 롤백 시에도 이후 생성된 작업공간·대화는 유지된다.
+갱신기는 실행 중인 대화나 프리뷰가 있으면 그 작업이 끝날 때까지 적용을 보류한다. 기존 브라우저·작업공간 DB를 일관된 SQLite 스냅샷으로 보관하고 웹 실행기, 웹 전용 CLI와 SDK 카탈로그, 정적 자산, Nginx 가상 호스트만 교체한다. 적용 과정에서 오류가 발생하면 이전 파일과 서비스를 복원한다. 이후 수동 복구는 같은 프로필로 `ops/codex-console/install.sh "$site_profile" rollback "$backup"`을 실행한다. 롤백 시에도 이후 생성된 작업공간·대화는 유지된다.
 
 `check-native.py`는 지명된 계정으로 실제 모델 요청을 보내며 임시 작업공간에 파일 하나를 만든다. 프로젝트 MCP 호출과 대화 재개를 확인하고, 승인되지 않은 다른 사용자의 작업공간과 구독이 분리되는지 검사한 뒤 임시 상태를 제거한다.
 

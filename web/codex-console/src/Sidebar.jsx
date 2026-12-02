@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { LogOut, MessageSquare, Moon, Plus, Search, Sun, Link2, Server, MessageSquarePlus } from "lucide-react";
 import { ago, statusLabel, tone } from "./format.js";
+import { useSiteName } from "./site-brand.jsx";
 
 export function Logo() {
   return (
@@ -22,6 +23,7 @@ export function chatsOf(room) {
 }
 
 export function Sidebar({ home, roomId, viewing, onSelectRoom, onSelectChat, onNewWorkspace, onNewChat, onConnectMiy, onDemo, onLogout, theme, onTheme, canNewChat }) {
+  const siteName = useSiteName();
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const rooms = useMemo(
@@ -34,7 +36,7 @@ export function Sidebar({ home, roomId, viewing, onSelectRoom, onSelectChat, onN
         <div className="brand">
           <Logo />
           <span className="brand-name">Codex</span>
-          <span className="brand-sub">MIY 개발 콘솔</span>
+          <span className="brand-sub" title={siteName}>{siteName} 개발 콘솔</span>
         </div>
         <button type="button" className="icon-btn" onClick={onTheme} title={theme === "dark" ? "밝은 테마" : "어두운 테마"} aria-label="테마 전환">
           {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
@@ -95,7 +97,7 @@ export function Sidebar({ home, roomId, viewing, onSelectRoom, onSelectChat, onN
         })}
       </nav>
       <div className="side-foot">
-        {home.viewerName && <span className="small mute">MIY · {home.viewerName}</span>}
+        {home.viewerName && <span className="small mute">{siteName} · {home.viewerName}</span>}
         {(home.localOwner || home.demoEligible) && (
           <button className="conn" type="button" onClick={onDemo}>
             Codex 데모 세션
@@ -105,8 +107,8 @@ export function Sidebar({ home, roomId, viewing, onSelectRoom, onSelectChat, onN
           <Link2 size={14} />
           <span>
             {home.miyPending
-              ? "MIY 승인 대기 중"
-              : { connected: "MIY 개발 권한 연결됨", reauth: "MIY 권한 재승인 필요", unavailable: "MIY 연결 확인 지연" }[home.miyState] || "MIY 개발 권한 승인"}
+              ? `${siteName} 승인 대기 중`
+              : { connected: `${siteName} 개발 권한 연결됨`, reauth: `${siteName} 권한 재승인 필요`, unavailable: `${siteName} 연결 확인 지연` }[home.miyState] || `${siteName} 개발 권한 승인`}
           </span>
           <i className="dot-mini" />
         </button>

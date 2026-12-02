@@ -437,6 +437,14 @@ sudo systemctl enable --now miy-v2-serve miy-v2-worker
 
 core/worker는 기존 unit의 `After/Requires=docker.service`, `Restart=on-failure`와 위 Nginx 순서를 사용한다. 재부팅 때 DB/IdP의 준비가 늦으면 실패 후 다시 시작한다. 첫 설치에서는 반드시 위 discovery 확인까지 성공한 후 시작한다. `services.py`·`up.sh`와 systemd를 동시에 사용하지 않는다. 서비스가 `/srv/miy/bin/miy-server`를 사용하므로 이후 CLI 빌드가 서버 실행 파일을 덮지 않는다.
 
+### 사이트 브랜딩
+
+설치별 표시 이름은 웹 서버가 읽을 수 있는 사이트 설정 경로에 공개 JSON으로 둔다. 예를 들어 `/etc/platform-site/site-brand.json`에 `{"name":"Example Workspace"}`를 둔다. 이름은 공백을 제외한 1~80자의 일반 텍스트다. 비공개 값은 넣지 않는다.
+
+최초 설치는 `MIY_SITE_BRAND_FILE`에 이 파일의 절대 경로를 지정해 bootstrap을 실행한다. 기존 설치의 Nginx 후보를 렌더링할 때는 `--site-brand-file`을 사용하거나 보호된 `server.json`의 `siteBrandFile`에 경로를 기록한다. 렌더링한 포털·dev 포털·관리 콘솔은 동일 출처 `/site-brand.json`으로 값을 읽는다. [웹 Codex 사이트 프로필](CODEX-CONSOLE.md#사이트-프로필)의 `site_brand_file`에 같은 파일을 지정할 수 있다. 설정이 없으면 기본 제품 이름이 표시된다.
+
+브랜드 파일은 빌드·소스 checkout 밖에 두므로 이름은 재빌드 없이 바꿀 수 있다. CLI 명령과 패키지 이름, 인증 프로토콜, 앱 식별자는 설치 간 동일하게 유지한다.
+
 ## 8. 기동 확인과 첫 로그인
 
 ```bash

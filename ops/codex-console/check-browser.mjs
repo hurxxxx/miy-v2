@@ -6,6 +6,11 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const dist = process.env.MIY_CODEX_WEB_DIST || fileURLToPath(new URL("../../web/codex-console/dist", import.meta.url));
+const consoleOrigin = process.env.MIY_CODEX_TEST_ORIGIN;
+const identityOrigin = process.env.MIY_CODEX_TEST_IDENTITY_ORIGIN;
+if (consoleOrigin && !identityOrigin) {
+  throw new Error("Set MIY_CODEX_TEST_IDENTITY_ORIGIN for the public login check");
+}
 
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_BIN || "/opt/google/chrome/chrome",
@@ -13,12 +18,12 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage();
-  if (!process.argv.includes("--fixtures-only")) {
-    await page.goto("https://codex.miy.works");
-    await page.getByRole("link", { name: "MIY 계정으로 로그인" }).click();
+  if (consoleOrigin && !process.argv.includes("--fixtures-only")) {
+    await page.goto(consoleOrigin);
+    await page.locator('a[href="/auth/login"]').click();
     await page.locator("input[name=username]").waitFor();
     const login = new URL(page.url());
-    assert.equal(login.origin, "https://console.miy.works");
+    assert.equal(login.origin, identityOrigin);
     assert.equal(login.searchParams.get("client_id"), "miy-codex-web");
     assert.equal(login.searchParams.get("code_challenge_method"), "S256");
     console.log("PASS public login and dedicated MIY identity form");
@@ -61,6 +66,7 @@ try {
   ];
   await page.route("https://console-test.invalid/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/site-brand.json") return route.fulfill({ status: 404 });
     if (!path.startsWith("/api/")) {
       const asset = path === "/" ? "/index.html" : path;
       return route.fulfill({
@@ -147,6 +153,8 @@ try {
     await route.fulfill({ json: fixtures[action] });
   });
   await page.goto("https://console-test.invalid");
+  await page.getByText("MIY 개발 콘솔", { exact: true }).waitFor();
+  assert.equal(await page.title(), "Codex 개발 콘솔 · MIY");
   await page.getByText("Checking the harness").first().waitFor();
   await page.getByText("Done with").waitFor();
   for (const event of stored.filter(e => e.kind === "status")) {
@@ -388,8 +396,12 @@ try {
   await page.setViewportSize({width: 1280, height: 720});
   console.log("PASS 320/390/1280px progress, context label, fixed summary, live version-specific completion, pending decision and reload");
   let approved = false;
+  let anonymous = true;
+  const siteName = "Example Ops";
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/site-brand.json") return route.fulfill({ json: { name: siteName } });
+    if (path === "/api/home" && anonymous) return route.fulfill({ status: 401 });
     if (!path.startsWith("/api/")) {
       const asset = path === "/" ? "/index.html" : path;
       return route.fulfill({body: await readFile(resolve(dist, "." + asset)),
@@ -402,15 +414,23 @@ try {
     };
     return route.fulfill({json:actions[path.slice(5)]});
   });
-  await page.clock.install();
   await page.goto("https://approval-test.invalid/");
+  const login = page.getByRole("link", { name: `${siteName} 계정으로 로그인` });
+  await login.waitFor();
+  assert.equal(await login.getAttribute("href"), "/auth/login");
+  assert.equal(await page.title(), `Codex 개발 콘솔 · ${siteName}`);
+  anonymous = false;
+  await page.clock.install();
+  await page.reload();
+  await page.getByText(`${siteName} 개발 콘솔`, { exact: true }).waitFor();
+  console.log("PASS optional site branding changes display labels and title without changing authentication");
   await page.getByRole("button",{name:"새 작업공간",exact:true}).first().click();
   const form=page.getByRole("dialog",{name:"새 작업공간"});
   await form.locator('[name="app"]').fill("approval-app");
   await form.locator('[name="name"]').fill("승인 후 계속");
   await page.clock.fastForward(16000);
   assert.equal(await page.evaluate(()=>document.activeElement.name),"name");
-  await form.getByRole("button",{name:"MIY 앱 개발 권한 승인",exact:true}).click();
+  await form.getByRole("button",{name:`${siteName} 앱 개발 권한 승인`,exact:true}).click();
   await page.getByText("DEMO-CODE",{exact:true}).waitFor();
   await page.clock.fastForward(181000);
   approved=true;

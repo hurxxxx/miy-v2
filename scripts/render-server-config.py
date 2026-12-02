@@ -48,6 +48,7 @@ parser.add_argument('--service-prefix', default='miy-v2')
 parser.add_argument('--certificate', type=Path)
 parser.add_argument('--key', type=Path)
 parser.add_argument('--ca-file', type=Path, help='Trusted private CA PEM; otherwise use configured/system roots')
+parser.add_argument('--site-brand-file', type=Path, help='Optional public site-brand.json served by each platform origin')
 args = parser.parse_args()
 if not re.fullmatch(r'[a-z][a-z0-9-]{0,47}', args.service_prefix):
     parser.error('Use a lowercase service prefix')
@@ -58,6 +59,23 @@ except KeyError:
 state = args.state_dir.resolve()
 output = args.settings_dir.resolve() if args.settings_dir else state
 settings = json.loads((output / 'server.json').read_text())
+brand_file = args.site_brand_file or (
+    Path(settings['siteBrandFile']) if settings.get('siteBrandFile') else None
+)
+brand_location = ''
+if brand_file is not None:
+    if not brand_file.is_absolute():
+        parser.error('Site brand file must be an absolute path')
+    try:
+        brand_location = f'''    location = /site-brand.json {{
+        default_type application/json;
+        alias {nginx(brand_file)};
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+    }}
+'''
+    except ValueError as error:
+        parser.error(str(error))
 origin = urllib.parse.urlsplit(settings['origin'])
 if not all(settings.get(key) for key in ('consoleOrigin', 'consoleBind', 'devPortalOrigin', 'devPortalBind',
                                          'appFrameOrigin', 'appFrameBind')):
@@ -195,7 +213,7 @@ def server(public, trusted=False, dev_portal=False):
     proxy_hide_header X-Content-Type-Options;
     proxy_hide_header X-Frame-Options;
 {security_headers()}
-{boundaries}{file_routes}    location ~ ^/(api(/|$)|auth(/|$)|mcp(/|$)|\\.well-known(/|$)|artifacts(/|$)|cli/(downloads|installers)(/|$)) {{
+{brand_location}{boundaries}{file_routes}    location ~ ^/(api(/|$)|auth(/|$)|mcp(/|$)|\\.well-known(/|$)|artifacts(/|$)|cli/(downloads|installers)(/|$)) {{
         proxy_pass {upstream};
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;

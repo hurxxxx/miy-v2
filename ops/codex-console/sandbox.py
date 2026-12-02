@@ -4,6 +4,7 @@ import asyncio
 import os
 import stat
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from native import Failure
 
@@ -57,6 +58,13 @@ class Linux:
         self.cfg = cfg
         self.root = Path(cfg["data"])
         self.tools = Path(cfg["tools"])
+        origin_host = urlsplit(cfg.get("origin", "")).hostname or ""
+        self.preview_domain = cfg.get("preview_domain") or (
+            origin_host.removeprefix("codex.") if origin_host.startswith("codex.") else None
+        )
+        self.dev_origin = cfg.get("dev_origin") or (
+            f"https://dev.{self.preview_domain}" if self.preview_domain else None
+        )
 
     def docker(self):
         return [
@@ -116,7 +124,8 @@ class Linux:
             hosted = ["--name", "miy-codex-preview-" + hosted_run,
                       "--label", "org.miy.codex.preview=" + hosted_run,
                       "-e", "MIY_HOSTED_RUN_ID=" + hosted_run,
-                      "-e", "MIY_HOSTED_DEV_PORTAL=" + self.cfg.get("dev_origin", "https://dev.miy.works"),
+                      "-e", "MIY_HOSTED_DEV_PORTAL=" + self.dev_origin,
+                      "-e", "MIY_HOSTED_PREVIEW_DOMAIN=" + self.preview_domain,
                       *mount(preview_cli, "/usr/local/bin/miy-preview-harness"),
                       *mount(scratch, "/work/app/dist", writable=True)]
         elif not planning and (base / "preview-control" / "control.sock").is_socket():
@@ -144,11 +153,11 @@ class Linux:
                 "-e",
                 "GIT_AUTHOR_NAME=MIY developer",
                 "-e",
-                "GIT_AUTHOR_EMAIL=developer@miy.works",
+                "GIT_AUTHOR_EMAIL=developer@miy.invalid",
                 "-e",
                 "GIT_COMMITTER_NAME=MIY developer",
                 "-e",
-                "GIT_COMMITTER_EMAIL=developer@miy.works",
+                "GIT_COMMITTER_EMAIL=developer@miy.invalid",
                 IMAGE,
             ]
             + (

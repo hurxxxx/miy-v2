@@ -15,6 +15,7 @@ import zipfile
 from contextlib import ExitStack
 from pathlib import Path
 
+from render_nginx import render_nginx
 from runtime import Console
 
 repo = Path(__file__).resolve().parents[2]
@@ -168,14 +169,16 @@ with tempfile.TemporaryDirectory(prefix="miy-files-") as t, ExitStack() as end:
         stderr=subprocess.DEVNULL,
         check=True,
     )
-    site = (
-        (ops / "nginx.conf")
-        .read_text()
-        .replace("listen 443 ssl;", f"listen 127.0.0.1:{tls} ssl;")
-        .replace("/var/www/miy-codex", str(repo / "web/codex-console/dist"))
-        .replace("127.0.0.1:18148", cfg["listen"])
-        .replace("/etc/letsencrypt/live/miy.works/fullchain.pem", str(base / "cert"))
-        .replace("/etc/letsencrypt/live/miy.works/privkey.pem", str(base / "key"))
+    site = render_nginx(
+        {
+            "origin": origin,
+            "preview_domain": "example.invalid",
+            "tls_certificate": base / "cert",
+            "tls_key": base / "key",
+        },
+        listen=f"127.0.0.1:{tls}",
+        gateway=cfg["listen"],
+        web_root=repo / "web/codex-console/dist",
     )
     nginx = base / "nginx.conf"
     nginx.write_text(

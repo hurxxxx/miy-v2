@@ -32,6 +32,7 @@ import { Composer, Menu } from "./Composer.jsx";
 import { ChangesPanel, PublishPanel, PreviewPanel } from "./Panels.jsx";
 import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
+import { useSiteName } from "./site-brand.jsx";
 import { DiffList } from "./Diff.jsx";
 import { changeDiff, planExecutionLabel, statusLabel, tone } from "./format.js";
 
@@ -330,6 +331,7 @@ const suggestions = [
 ];
 
 export function App() {
+  const siteName = useSiteName();
   const [home, setHome] = useState(null);
   const [access, setAccess] = useState("");
   const [roomId, setRoomId] = useState(() => store.get("miy-codex-room"));
@@ -1093,7 +1095,7 @@ export function App() {
         />
       )}
       {dialog?.type === "miy" && !device && (
-        <Modal title="MIY 앱 개발 권한" onClose={() => setDialog(null)}>
+        <Modal title={`${siteName} 앱 개발 권한`} onClose={() => setDialog(null)}>
           <p>{home.viewerName} 계정으로 앱 소스와 빌드에 접근합니다.</p>
           <button className="btn primary" disabled={!!pending} onClick={connectMiy}>
             {home.miyConnected ? "다시 승인" : "개발 권한 승인"}
@@ -1124,7 +1126,7 @@ export function App() {
             setDevice(null);
             if (dialog?.type === "miy") setDialog(null);
             refresh().catch(fail);
-            notify("MIY 앱 개발 권한을 연결했습니다.", "ok");
+            notify(`${siteName} 앱 개발 권한을 연결했습니다.`, "ok");
           }}
         />
       )}
@@ -1134,6 +1136,7 @@ export function App() {
 }
 
 function Welcome({ home, onNew, onConnectMiy }) {
+  const siteName = useSiteName();
   return (
     <div className="welcome">
       <div className="hero">
@@ -1147,8 +1150,8 @@ function Welcome({ home, onNew, onConnectMiy }) {
         <li className={home.miyConnected ? "done" : ""}>
           <span className="step-no">{home.miyConnected ? <CheckCircle2 size={16} /> : 1}</span>
           <div>
-            <b>MIY 앱 개발 권한 승인</b>
-            <p className="small mute">웹에 로그인한 MIY 계정으로 CLI를 승인합니다.</p>
+            <b>{siteName} 앱 개발 권한 승인</b>
+            <p className="small mute">웹에 로그인한 {siteName} 계정으로 CLI를 승인합니다.</p>
           </div>
           {!home.miyConnected && (
             <button type="button" className="btn" onClick={onConnectMiy}>
@@ -1179,6 +1182,7 @@ function Welcome({ home, onNew, onConnectMiy }) {
 }
 
 function Login({ access }) {
+  const siteName = useSiteName();
   const denied = access === "access_denied";
   const error = access.startsWith("error:") ? access.slice(6) : "";
   return (
@@ -1187,10 +1191,10 @@ function Login({ access }) {
         <Logo />
         <h1>Codex 개발 콘솔</h1>
         <p className="mute">
-          {denied ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요." : error || "MIY 계정으로 로그인해 내 업무 앱 개발을 이어가세요."}
+          {denied ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요." : error || `${siteName} 계정으로 로그인해 내 업무 앱 개발을 이어가세요.`}
         </p>
         <a className="btn primary lg" href="/auth/login">
-          MIY 계정으로 로그인
+          {siteName} 계정으로 로그인
         </a>
         <ul className="login-points">
           <li>

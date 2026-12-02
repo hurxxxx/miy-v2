@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
+import { useSiteName } from "../data/site-brand";
 import { consoleReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
@@ -32,6 +33,7 @@ const AppView = lazy(() => import("../app/AppView").then(module => ({ default: m
 
 export function Shell() {
   const { t } = useTranslation("portal");
+  const siteName = useSiteName();
   const { state, options, retry } = useSession();
   const location = useLocation();
   useEffect(() => {
@@ -52,7 +54,7 @@ export function Shell() {
       <div className="cli-install-public">
         <div className="public-bar">
           <Link to="/" className="brand">
-            miy
+            {siteName}
           </Link>
           <Link to="/">{t("shell.backToPlatform")}</Link>
         </div>
@@ -95,7 +97,7 @@ export function Shell() {
     return (
       <main className="login-page">
         <div className="login-card">
-          <p className="login-brand">miy</p>
+          <p className="login-brand">{siteName}</p>
           <LoadError message={t("shell.serverUnreachable")} onRetry={retry} />
         </div>
       </main>
@@ -206,6 +208,7 @@ function pageTitle(t: TFunction<"portal">, pathname: string, environment: Enviro
 
 function SignedInLayout({ user, environment }: { user: User; environment: Environment }) {
   const { t } = useTranslation("portal");
+  const siteName = useSiteName();
   const options = useSurface();
   const isConsole = options.surface === "console";
   const hasEnvironmentSwitch = isConsole || options.legacyPortal;
@@ -353,8 +356,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         onMouseLeave={() => setTooltip(null)}
         onBlur={() => setTooltip(null)}
       >
-        <Link to="/" activeOptions={{ exact: true }} className="brand rail-brand" aria-label={t("shell.homeLabel")}>
-          miy
+        <Link to="/" activeOptions={{ exact: true }} className="brand rail-brand" aria-label={t("shell.homeLabel")} title={siteName}>
+          <span>{siteName}</span>
         </Link>
         {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-drawer" />}
         <nav aria-label={t("shell.apps")} className="rail-section rail-apps">

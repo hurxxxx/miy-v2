@@ -213,6 +213,11 @@ config = {
     'cliReleaseDir': os.getenv('MIY_CLI_RELEASE_DIR', previous.get('cliReleaseDir', str(LOCAL / 'cli-downloads'))),
     'cliInstallerDir': os.getenv('MIY_CLI_INSTALLER_DIR', previous.get('cliInstallerDir', str(LOCAL / 'cli-installers'))),
 }
+if brand_file := os.getenv('MIY_SITE_BRAND_FILE', previous.get('siteBrandFile')):
+    brand_path = Path(brand_file)
+    if not brand_path.is_absolute() or any(c in brand_file for c in '\r\n\0$'):
+        parser.error('MIY_SITE_BRAND_FILE must be an absolute Nginx path')
+    config['siteBrandFile'] = brand_file
 private_write(OUTPUT / 'server.json', json.dumps(config, indent=2) + '\n')
 private_write(OUTPUT / 'compose.env', env_text({**existing_env('compose.env'),
     'MIY_PG_ADMIN_PASSWORD': s['pg_admin'], 'MIY_IDENTITY_PASSWORD': s['identity'],

@@ -15,10 +15,11 @@ export function PreviewLogin({ id, csrf }: { id: string; csrf: string }) {
       .then(({ port, state, code, callbackUrl }) => {
         if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("invalid_port");
         const callback = new URL(callbackUrl ?? `http://127.0.0.1:${port}/__miy/login/callback`);
+        const [, ...portalDomain] = window.location.hostname.split(".");
+        const [previewHost, ...previewDomain] = callback.hostname.split(".");
         if (callbackUrl && (callback.protocol !== "https:" || callback.port || callback.username || callback.password || callback.search || callback.hash ||
-          callback.pathname !== "/__miy/login/callback" || !window.location.hostname.startsWith("dev.") ||
-          !/^preview-[0-9a-f]{32}$/.test(callback.hostname.split(".")[0]) ||
-          callback.hostname.slice(callback.hostname.indexOf(".") + 1) !== window.location.hostname.slice(4))) {
+          callback.pathname !== "/__miy/login/callback" || portalDomain.length < 2 ||
+          !/^preview-[0-9a-f]{32}$/.test(previewHost) || previewDomain.join(".") !== portalDomain.join("."))) {
           throw new Error("invalid_callback");
         }
         callback.search = new URLSearchParams({ state, code }).toString();

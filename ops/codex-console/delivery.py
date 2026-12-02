@@ -64,8 +64,6 @@ class Delivery:
             "HOME": str(root),
             "MIY_CONFIG_DIR": str(root / "config"),
             "MIY_CREDENTIAL_BACKEND": "file",
-            "MIY_STATE_DIR": "/srv/miy-prod",
-            "MIY_DATABASE_CONTAINER": "miy-prod-postgres-1",
         }
         return await cli(
             [self.linux.tools / "miy", "--output", "json", "--no-input", *args],

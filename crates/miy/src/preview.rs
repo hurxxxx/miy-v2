@@ -31,17 +31,43 @@ use tower_http::services::{ServeDir, ServeFile};
 use uuid::Uuid;
 
 pub(crate) fn hosted_origin(portal: &str, session: Uuid) -> Option<String> {
-    let portal = url::Url::parse(portal).ok()?;
-    let suffix = portal.host_str()?.strip_prefix("dev.")?;
-    (portal.scheme() == "https"
-        && portal.port().is_none()
-        && !suffix.is_empty()
-        && portal.username().is_empty()
-        && portal.password().is_none()
-        && portal.path() == "/"
-        && portal.query().is_none()
-        && portal.fragment().is_none())
-    .then(|| format!("https://preview-{}.{suffix}", session.simple()))
+    match std::env::var("MIY_HOSTED_PREVIEW_DOMAIN") {
+        Ok(domain) => hosted_origin_for_domain(portal, Some(&domain), session),
+        Err(std::env::VarError::NotPresent) => hosted_origin_for_domain(portal, None, session),
+        Err(std::env::VarError::NotUnicode(_)) => None,
+    }
+}
+
+fn hosted_origin_for_domain(portal: &str, domain: Option<&str>, session: Uuid) -> Option<String> {
+    let parsed = url::Url::parse(portal).ok()?;
+    let url::Host::Domain(host) = parsed.host()? else {
+        return None;
+    };
+    if parsed.scheme() != "https"
+        || parsed.port().is_some()
+        || parsed.origin().ascii_serialization() != portal.strip_suffix('/').unwrap_or(portal)
+    {
+        return None;
+    }
+    let suffix = match domain {
+        Some(domain) if host.split_once('.')?.1 == domain => domain,
+        Some(_) => return None,
+        None => host.strip_prefix("dev.")?,
+    };
+    let preview_host = format!("preview-{}.{suffix}", session.simple());
+    (suffix.contains('.')
+        && preview_host.len() <= 253
+        && host.len() <= 253
+        && host.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        }))
+    .then(|| format!("https://{preview_host}"))
 }
 
 #[derive(
@@ -1449,6 +1475,35 @@ async fn forward(
 pub(crate) mod tests {
     use super::*;
     use std::future::{pending, ready};
+
+    #[test]
+    fn hosted_preview_uses_the_configured_site_domain() {
+        let session = Uuid::nil();
+        let expected = format!("https://preview-{}.example.org", session.simple());
+        assert_eq!(
+            hosted_origin_for_domain("https://dev2.example.org", Some("example.org"), session),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            hosted_origin_for_domain("https://dev.example.org/", None, session),
+            Some(expected)
+        );
+        for (portal, domain) in [
+            ("https://dev2.example.org", None),
+            ("https://dev2.example.org", Some("other.org")),
+            ("https://dev2.example.org", Some("")),
+            ("https://dev2.example.org", Some("EXAMPLE.ORG")),
+            ("https://dev2.example.org:443", Some("example.org")),
+            ("https://dev2.example.org/path", Some("example.org")),
+            ("https://user@dev2.example.org", Some("example.org")),
+            ("http://dev2.example.org", Some("example.org")),
+            ("https://dev2-.example.org", Some("example.org")),
+            ("https://dev2.-example.org", Some("-example.org")),
+            ("https://dev.example.org.", None),
+        ] {
+            assert_eq!(hosted_origin_for_domain(portal, domain, session), None);
+        }
+    }
 
     #[test]
     #[ignore = "requires the published previous CLI and pnpm"]

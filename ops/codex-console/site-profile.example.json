@@ -1,0 +1,15 @@
+{
+  "origin": "https://codex.example.org",
+  "core_state": "/srv/platform/state",
+  "tls_certificate": "/etc/tls/example.org/fullchain.pem",
+  "tls_key": "/etc/tls/example.org/privkey.pem",
+  "local_owner": "11111111-1111-4111-8111-111111111111",
+  "owner_email": "owner@example.org",
+  "owner_auth": "/home/console-owner/.codex/auth.json",
+  "native_codex_root": "/opt/codex-native",
+  "toolchain": "/opt/rust-toolchain",
+  "node": "/opt/node",
+  "pnpm": "/opt/pnpm",
+  "personal_client": null,
+  "site_brand_file": "/etc/platform-site/site-brand.json"
+}
