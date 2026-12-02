@@ -149,9 +149,9 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   await expect(
     page.getByRole("button", { name: "중지", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("아직 설치하지 않은 담당 앱", { exact: false }),
-  ).toContainText("공식 업무 앱");
+  const official = page.getByRole("region", { name: "공식 앱" });
+  await expect(official).toContainText("아직 설치하지 않은 담당 앱");
+  await expect(official).toContainText("공식 업무 앱");
   await expect(
     page.getByRole("link", { name: /포털에서 앱 열기/ }),
   ).toHaveCount(0);
@@ -171,6 +171,51 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   await expect(
     page.getByRole("heading", { name: "관리자 권한이 필요합니다" }),
   ).toBeVisible();
+});
+
+test("console home lists uninstalled official apps and excludes removed test installations for its environment", async ({
+  page,
+}) => {
+  await setup(page, "console");
+  const removed = {
+    ...app,
+    id: "removed-dev-installation",
+    appId: "archived-test",
+    name: "정리한 테스트 앱",
+    environment: "dev",
+    distribution: "organization",
+    runtimeStatus: "removed",
+    desiredState: "removed",
+  };
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: browserUser(route, { ...user, admin: true }) }),
+  );
+  await page.route("**/api/v1/runtime/installations", (route) =>
+    route.fulfill({ json: [
+      removed,
+      { ...removed, id: "running-prod-installation", environment: "prod", runtimeStatus: "running", desiredState: "running" },
+    ] }),
+  );
+  await page.route("**/api/v1/apps?*", (route) =>
+    route.fulfill({ json: {
+      apps: [
+        { id: "official-docs", name: "공식 문서", distribution: "optional_official", disabled: false },
+        { id: removed.appId, name: removed.name, distribution: "organization", disabled: false },
+        { id: "not-deployed", name: "설치 대기 중인 조직 앱", distribution: "organization", disabled: false },
+      ],
+      nextCursor: null,
+    } }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "공식 앱", exact: true })).toBeVisible();
+  await expect(page.getByText("공식 문서", { exact: false })).toBeVisible();
+  await expect(page.getByText("미설치", { exact: true })).toBeVisible();
+  await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
+  await expect(page.getByText(removed.name, { exact: false })).toHaveCount(0);
+
+  await page.goto("/environments/prod");
+  await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();
 });
 
 // Legacy /apps paths are dev apps (dev portal); prod apps open on the prod portal.

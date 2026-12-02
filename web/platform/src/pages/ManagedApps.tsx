@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { request, type App } from "@miy/sdk";
 import { distributionLabelKeys, useManagedInstallations } from "../data/installations";
 import { useSurface, useUser } from "../data/session";
@@ -65,8 +65,18 @@ export function ManagedApps() {
       setLoadingMore(false);
     }
   }
-  const apps = (managed.items ?? []).filter(
+  const environmentInstallations = (managed.items ?? []).filter(
     (app) => app.environment === environment,
+  );
+  const apps = environmentInstallations.filter((app) => app.runtimeStatus !== "removed");
+  const installedIds = new Set(apps.map((app) => app.appId));
+  const removedIds = new Set(environmentInstallations
+    .filter((app) => app.runtimeStatus === "removed").map((app) => app.appId));
+  const officialApps = catalog?.apps.filter(
+    (app) => app.distribution === "default_official" || app.distribution === "optional_official",
+  );
+  const organizationApps = managed.items && catalog?.apps.filter(
+    (app) => (app.distribution ?? "organization") === "organization" && !removedIds.has(app.id),
   );
   const marks = useMemo(
     () => monograms(apps.map((app) => ({ key: app.id, name: app.name }))),
@@ -86,6 +96,36 @@ export function ManagedApps() {
           </p>
         </div>
       </div>
+      {catalogError && (
+        <LoadError
+          message={t("managedApps.catalogLoadFailed")}
+          onRetry={() => void loadCatalog()}
+        />
+      )}
+      {!catalog && !catalogError && <Loading />}
+      {!!officialApps?.length && (
+        <section aria-labelledby="managed-official-apps">
+          <Panel title={<span id="managed-official-apps">{t("managedApps.officialTitle")}</span>}>
+            <ul className="space-y-2">
+              {officialApps.map((app) => (
+                <li key={app.id}>
+                  {user.admin ? (
+                    <Link to="/admin/apps/$appId" params={{ appId: app.appInstanceId ?? app.id }} className="font-semibold">
+                      {app.name}
+                    </Link>
+                  ) : app.name}
+                  {" · "}{t(distributionLabelKeys[app.distribution ?? "organization"])}{" "}
+                  {installedIds.has(app.id) ? (
+                    <Badge>{t("managedApps.catalogInstalled")}</Badge>
+                  ) : user.admin && managed.status === "ready" ? (
+                    <Badge>{t("managedApps.catalogNotInstalled")}</Badge>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </section>
+      )}
       {managed.items === null ? (
         managed.status === "error" ? (
           <LoadError
@@ -161,29 +201,22 @@ export function ManagedApps() {
           )}
         </>
       )}
-      <h2 className="page-section-title">{t("managedApps.catalogTitle")}</h2>
-      <p>
-        {t("managedApps.catalogLead")}
-      </p>
-      {catalogError && (
-        <LoadError
-          message={t("managedApps.catalogLoadFailed")}
-          onRetry={() => void loadCatalog()}
-        />
-      )}
-      {!catalog && !catalogError && <Loading />}
-      {catalog &&
-        (catalog.apps.length ? (
+      {!!organizationApps?.length && (
+        <section aria-labelledby="managed-organization-apps">
+          <h2 id="managed-organization-apps" className="page-section-title">{t("managedApps.catalogTitle")}</h2>
+          <p>{t("managedApps.catalogLead")}</p>
           <ul>
-            {catalog.apps.map((app) => (
+            {organizationApps.map((app) => (
               <li key={app.id}>
-                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"])}
+                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="ui-empty-inline">{t("managedApps.catalogEmpty")}</p>
-        ))}
+        </section>
+      )}
+      {catalog?.apps.length === 0 && (
+        <p className="ui-empty-inline">{t("managedApps.catalogEmpty")}</p>
+      )}
       {catalog?.nextCursor && (
         <Button disabled={loadingMore} onClick={() => void moreApps()}>
           {t("managedApps.catalogMore")}
