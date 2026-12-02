@@ -169,6 +169,16 @@
     "backToCatalog": "앱 카탈로그",
     "notFound": "앱을 찾을 수 없습니다",
     "detailLoadFailed": "이 앱을 불러오지 못했습니다.",
+    "installGuide": {
+      "title": "테스트 환경에 처음 설치하기",
+      "intro": "개발 배포 권한이 있는 담당자가 플랫폼 저장소에서 CLI로 설치합니다.",
+      "checkTitle": "게시된 버전 확인",
+      "checkBody": "설치할 사이트의 카탈로그에서 앱 버전과 소스 커밋을 확인하세요. 결과가 unreleased이면 공급자가 첫 버전을 게시해야 합니다.",
+      "installTitle": "소스 검증 및 테스트 배포",
+      "installBody": "게시된 커밋의 앱 폴더를 준비하세요. 설치 도구가 소스와 SDK 호환성을 확인하고 테스트 환경에 빌드·배포합니다. SDK 검증이 실패하면 공급자에게 호환 버전을 요청하세요.",
+      "example": "설치 명령 예시",
+      "variables": "MIY_CONTEXT에는 로그인한 사이트 연결 이름을, APP_SOURCE에는 해당 커밋의 앱 폴더 경로를 지정하세요. 사이트별 카탈로그를 사용하면 두 명령에 같은 --catalog 경로를 추가하세요."
+    },
     "sections": "앱 관리 메뉴",
     "unknownSection": "앱 관리 메뉴를 찾을 수 없습니다",
     "tabs": {
@@ -506,9 +516,9 @@
     "appAccess": "앱 접근",
     "app": "앱",
     "chooseApp": "앱 선택",
-    "companyUse": "회사 사용 상태:",
+    "companyUse": "회사 사용 정책",
     "stopped": "중지됨",
-    "inUse": "사용 중",
+    "inUse": "사용 허용",
     "admission": "{{environment}} 입장 대상",
     "admissionChanged": "{{environment}} 입장 대상을 바꿨습니다.",
     "admissionSelected": "권한을 받은 사용자·그룹만",

@@ -45,9 +45,10 @@ export function Admin() {
   const section = sections.flatMap(({ items }) => [...items]).find(({ to }) =>
     pathname === to || (to !== "/admin" && pathname.startsWith(`${to}/`)),
   )?.id ?? "overview";
+  const appDetail = /^\/admin\/apps\/[^/]+/.test(pathname);
 
   return (
-    <div className="admin-workspace">
+    <div className={appDetail ? "admin-workspace admin-app-workspace" : "admin-workspace"}>
       <nav aria-label={t("admin.title")} className="admin-navigation">
         {sections.map(({ label, items }) => (
           <div key={label ?? "overview"} className="admin-navigation-group">
@@ -63,9 +64,9 @@ export function Admin() {
         ))}
       </nav>
       <div className="admin-workspace-content">
-        <div className="page-header">
+        {!appDetail && <div className="page-header">
           <h1>{section === "overview" ? t("admin.title") : t(`navigation.sections.${section}`)}</h1>
-        </div>
+        </div>}
         <AdminSection key={section} section={section} csrf={user.csrf} selfId={user.id} />
       </div>
     </div>

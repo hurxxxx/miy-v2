@@ -164,6 +164,8 @@ miy --app my-app grant set --user USER_ID --permission use --environment dev
 
 이 절은 Core·CLI **0.13.0**, core schema 25부터 적용한다. 카탈로그에 등록한 제품과 실제 배포한 릴리스는 따로 확인한다. `miy app list`와 `app status`의 `app.distribution`은 제품 분류이고, 설치 행의 `distribution`은 서버가 검증한 해당 릴리스의 분류다. 값은 `default_official`(기본 제공), `optional_official`(공식 업무), `organization`(조직 제작)이다. `kind`는 실행 형식이다. 조회는 기존 사용자·환경 권한을 따른다.
 
+관리자는 콘솔 **내가 관리하는 앱 → 공식 앱 → 설치 및 릴리스**에서 첫 설치 절차를 확인한다. ‘미설치’는 선택한 환경의 설치 상태다. 설치 도구의 `plan`이 반환하는 `available`은 카탈로그에 버전이 게시되었다는 뜻이다. 설치 대상과 같은 버전의 CLI로 게시된 커밋의 앱 폴더에서 `miy --output json app source-pin`을 실행해 SDK와 소스를 확인한다. SDK 비호환이면 공급자가 지원 SDK로 새 앱 버전을 게시하고 새 커밋·해시를 등록한다.
+
 1. **공급자**는 독립 앱 Git 저장소에서 릴리스할 버전을 커밋한다. 해당 앱 폴더에서 `miy --output json app source-pin`을 실행하면 실제 서버 빌드와 같은 방식으로 계산한 `data.appId`, `version`, `sourceCommit`, `archiveSha256`을 얻는다. 같은 ID의 `releases`에 뒤의 세 필드를 추가해 검토한 카탈로그를 공급한다. 앱의 manifest나 빌드 요청자가 공식 지위를 부여할 수 없다.
 2. **서버 운영자**는 신뢰한 카탈로그를 선택해 설치 호스트의 `MIY_STATE_DIR`을 지정한 셸에서 `MIY_BINARY="$MIY_STATE_DIR/bin/miy-server" bash scripts/run-service.sh catalog-sync --file /path/to/catalog.json`을 실행한다. 서버 실행 파일의 설치 경로가 다르면 해당 절대 경로를 지정한다. `scripts/up.sh`는 서버를 시작한 뒤 `registry/apps/catalog.json`을 동기화하며, 운영자가 `MIY_OFFICIAL_APP_CATALOG`로 다른 파일을 지정할 수 있다. 동기화는 제품·버전을 누적 반영하고 같은 버전의 소스 변경이나 기존 조직 앱·등록·권한 충돌은 전체 거절한다. 직원 권한, 설치 데이터, 실행 상태와 현장에서 수정한 제품 이름은 보존한다.
 3. **설치 담당자**는 같은 카탈로그와 그 커밋으로 체크아웃한 소스를 준비한다. 아래는 저장소 루트에서 실행하는 예다. `--sources` 아래 폴더 이름은 앱 ID이고, 단일 앱은 `--app planner --source /path/to/worktree`도 사용할 수 있다. 모노레포의 서로 다른 커밋이 필요하면 앱별 Git worktree를 준비한다. 게시된 버전이 없는 제품은 `plan`에서 `unreleased`로 표시된다.

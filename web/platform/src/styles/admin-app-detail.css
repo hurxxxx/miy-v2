@@ -1,0 +1,101 @@
+.admin-app-workspace .admin-workspace-content {
+  max-width: 62rem;
+}
+
+.app-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding-block: var(--ui-space-1);
+  color: var(--ui-color-ink-muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.app-detail-header {
+  margin-block: var(--ui-space-2) var(--ui-space-3);
+}
+
+.app-detail-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.app-detail-title h1 {
+  margin: 0;
+  font-size: 1.625rem;
+  line-height: 1.3;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.app-detail-header p {
+  margin: var(--ui-space-1) 0 0;
+  color: var(--ui-color-ink-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.app-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-color-border);
+}
+
+.app-detail-tabs a {
+  padding: var(--ui-space-2) 0;
+  border-bottom: 2px solid transparent;
+  color: var(--ui-color-ink-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.app-detail-tabs a.selected {
+  border-color: var(--ui-color-brand);
+  color: var(--ui-color-brand);
+}
+
+.app-detail-back:hover,
+.app-detail-tabs a:hover {
+  color: var(--ui-color-brand);
+  text-decoration: underline;
+}
+
+.official-install-guide ol {
+  display: grid;
+  gap: var(--ui-space-4);
+  max-width: 50rem;
+  padding-inline-start: 1.5rem;
+  list-style: decimal;
+}
+
+.official-install-guide p {
+  margin: var(--ui-space-1) 0 var(--ui-space-3);
+  color: var(--ui-color-ink-muted);
+  line-height: 1.55;
+}
+
+.official-install-guide summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--ui-color-brand);
+}
+
+.official-install-guide pre {
+  margin-block: var(--ui-space-2);
+  padding: var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface-subtle);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .admin-app-workspace > .admin-navigation {
+    display: none;
+  }
+}

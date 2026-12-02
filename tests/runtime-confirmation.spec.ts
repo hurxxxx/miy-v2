@@ -121,11 +121,8 @@ test("removal while confirming cancels the old operation before the installation
   state.app.runtimeStatus = "removed";
   state.app.desiredState = "removed";
   await expect(
-    page.getByText(
-      "앱 실행 환경이 제거됐습니다. DB는 보존됩니다. CLI에서 다시 배포할 수 있습니다.",
-      { exact: true },
-    ),
-  ).toBeVisible();
+    page.getByRole("heading", { name: state.app.name, exact: true }),
+  ).toHaveCount(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   state.app.runtimeStatus = "running";
   state.app.desiredState = "running";

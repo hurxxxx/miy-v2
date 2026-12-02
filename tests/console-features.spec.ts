@@ -239,6 +239,21 @@ test("an installation steward is nominated by name with the policy and recovery 
   await expect(page.getByRole("button", { name: "책임자 재지정 요청" })).toBeDisabled();
 });
 
+test("an official app without installations explains how to check its release and deploy to test", async ({ page }) => {
+  await open(page);
+  const id = "451272fb-99c6-4da1-b061-bc824fb2de95";
+  await page.route(`**/api/v1/app-instances/${id}`, (route) => route.fulfill({ json: {
+    app: { id: "board", appKey: "board", appInstanceId: id, name: "게시판", distribution: "optional_official" },
+    installations: [],
+  } }));
+  await page.goto(`/admin/apps/${id}/installations`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("게시판");
+  await expect(page.getByRole("heading", { name: "테스트 환경에 처음 설치하기" })).toBeVisible();
+  await expect(page.getByText("python3 scripts/official-apps.py plan --app board", { exact: true })).toBeVisible();
+  await page.getByText("설치 명령 예시", { exact: true }).click();
+  await expect(page.locator("pre").filter({ hasText: "official-apps.py install" })).toContainText("--app board");
+});
+
 test("a new release lists only added permissions as awaiting review", async ({ page }) => {
   await open(page, { path: "/admin/apps/ledger/installations", inherited: true });
   await expect(page.getByText("승인 대기 1개")).toBeVisible();

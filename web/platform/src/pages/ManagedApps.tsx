@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { request, type App } from "@miy/sdk";
 import { distributionLabelKeys, useManagedInstallations } from "../data/installations";
 import { useSurface, useUser } from "../data/session";
@@ -13,11 +13,11 @@ import {
   AppMark,
   Badge,
   Button,
-  EmptyState,
   Loading,
   Panel,
   monograms,
 } from "../ui";
+import "../styles/managed-apps.css";
 
 type AppPage = {
   apps: App[];
@@ -65,13 +65,24 @@ export function ManagedApps() {
       setLoadingMore(false);
     }
   }
-  const apps = (managed.items ?? []).filter(
+  const environmentInstallations = (managed.items ?? []).filter(
     (app) => app.environment === environment,
+  );
+  const apps = environmentInstallations.filter((app) => app.runtimeStatus !== "removed");
+  const installedIds = new Set(apps.map((app) => app.appId));
+  const removedIds = new Set(environmentInstallations
+    .filter((app) => app.runtimeStatus === "removed").map((app) => app.appId));
+  const officialApps = catalog?.apps.filter(
+    (app) => app.distribution === "default_official" || app.distribution === "optional_official",
+  );
+  const organizationApps = managed.items && catalog?.apps.filter(
+    (app) => (app.distribution ?? "organization") === "organization" && !removedIds.has(app.id),
   );
   const marks = useMemo(
     () => monograms(apps.map((app) => ({ key: app.id, name: app.name }))),
     [apps],
   );
+  const officialMarks = monograms((officialApps ?? []).map((app) => ({ key: app.id, name: app.name })));
   const refresh = () => {
     void managed.refresh();
     void loadCatalog();
@@ -79,92 +90,8 @@ export function ManagedApps() {
   return (
     <>
       <div className="page-header">
-        <div>
-          <h1>{t("managedApps.title")}</h1>
-          <p>
-            {t(environment === "prod" ? "managedApps.descriptionProd" : "managedApps.descriptionDev")}
-          </p>
-        </div>
+        <h1>{t("managedApps.title")}</h1>
       </div>
-      {managed.items === null ? (
-        managed.status === "error" ? (
-          <LoadError
-            message={t("managedApps.loadFailed")}
-            onRetry={refresh}
-          />
-        ) : (
-          <Loading>{t("managedApps.loading")}</Loading>
-        )
-      ) : (
-        <>
-          {managed.status === "error" && (
-            <StaleNotice updatedAt={managed.updatedAt} onRetry={refresh} />
-          )}
-          {apps.length === 0 ? (
-            <EmptyState title={t("managedApps.emptyTitle")}>
-              {t("managedApps.emptyHint")}
-            </EmptyState>
-          ) : (
-            <div className="card-grid">
-              {apps.map((app) => (
-                <Panel
-                  key={app.id}
-                  className="app-card"
-                  title={
-                    <span className="app-card-title">
-                      <AppMark
-                        mark={marks.get(app.id) ?? "?"}
-                        colorKey={app.appId}
-                      />
-                      <span>{app.name}</span>
-                    </span>
-                  }
-                  actions={
-                    app.appDisabled && (
-                      <Badge tone="warning">{t("managedApps.disabled")}</Badge>
-                    )
-                  }
-                >
-                  <div className="app-card-meta">
-                    <Badge>{t(distributionLabelKeys[app.distribution ?? "organization"])}</Badge>
-                    <Badge>{app.runtimeStatus === "recovery_required" ? t("managedApps.recoveryRequired") : app.runtimeStatus}</Badge>
-                    <Badge>DB {app.dbStatus}</Badge>
-                    <Badge>{app.runtimeStatus === "recovery_required" ? `${t("managedApps.lastGood")} ` : ""}v{app.version || "—"}</Badge>
-                    <code>{app.appKey ?? app.appId}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
-                  </div>
-                  <RuntimeHealth app={app} />
-                  {app.canOpen ? (
-                    <NewTabLink
-                      className="app-card-open"
-                      href={surfaceUrl(
-                        environment === "invalid" ? surface.portalOrigin : environmentOrigin(surface, environment),
-                        environmentPath(environment, app),
-                      )}
-                    >
-                      {t("managedApps.openInPortal")}
-                    </NewTabLink>
-                  ) : (
-                    <p className="ui-empty-inline">
-                      {t(app.appDisabled ? "managedApps.disabledNotice" : "managedApps.cannotOpen")}
-                    </p>
-                  )}
-                  {app.kind === "docker_app" && app.canManage && (
-                    <RuntimeControls
-                      app={app}
-                      csrf={user.csrf}
-                      refresh={refresh}
-                    />
-                  )}
-                </Panel>
-              ))}
-            </div>
-          )}
-        </>
-      )}
-      <h2 className="page-section-title">{t("managedApps.catalogTitle")}</h2>
-      <p>
-        {t("managedApps.catalogLead")}
-      </p>
       {catalogError && (
         <LoadError
           message={t("managedApps.catalogLoadFailed")}
@@ -172,18 +99,134 @@ export function ManagedApps() {
         />
       )}
       {!catalog && !catalogError && <Loading />}
-      {catalog &&
-        (catalog.apps.length ? (
-          <ul>
-            {catalog.apps.map((app) => (
-              <li key={app.id}>
-                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"])}
+      {!!officialApps?.length && (
+        <section className="managed-apps-section" aria-labelledby="managed-official-apps">
+          <div className="managed-apps-section-heading">
+            <h2 id="managed-official-apps">{t("managedApps.officialTitle")}</h2>
+            {user.admin && <p>{t("managedApps.officialGuide")}</p>}
+          </div>
+          <ul className="managed-official-grid">
+            {officialApps.map((app) => (
+              <li key={app.id} className="managed-official-app">
+                <AppMark size="sm" mark={officialMarks.get(app.id) ?? "?"} colorKey={app.id} />
+                <div className="managed-official-identity">
+                  {user.admin ? (
+                    <Link
+                      to="/admin/apps/$appId/$tab"
+                      params={{ appId: app.appInstanceId ?? app.id, tab: "installations" }}
+                      className="managed-official-name managed-official-link"
+                    >
+                      {app.name}
+                    </Link>
+                  ) : <span className="managed-official-name">{app.name}</span>}
+                  <span className="managed-official-type">{t(distributionLabelKeys[app.distribution ?? "organization"])}</span>
+                </div>
+                {installedIds.has(app.id) ? (
+                  <Badge tone="success">{t("managedApps.catalogInstalled")}</Badge>
+                ) : user.admin && managed.status === "ready" && environment !== "invalid" ? (
+                  <Badge>{t("managedApps.catalogNotInstalled")}</Badge>
+                ) : null}
               </li>
             ))}
           </ul>
+        </section>
+      )}
+      <section className="managed-apps-section" aria-labelledby="managed-installations">
+        <div className="managed-apps-section-heading">
+          <h2 id="managed-installations">
+            {t(environment === "prod" ? "managedApps.installationsProd" : "managedApps.installationsDev")}
+          </h2>
+        </div>
+        {managed.items === null ? (
+          managed.status === "error" ? (
+            <LoadError
+              message={t("managedApps.loadFailed")}
+              onRetry={refresh}
+            />
+          ) : (
+            <Loading>{t("managedApps.loading")}</Loading>
+          )
         ) : (
-          <p className="ui-empty-inline">{t("managedApps.catalogEmpty")}</p>
-        ))}
+          <>
+            {managed.status === "error" && (
+              <StaleNotice updatedAt={managed.updatedAt} onRetry={refresh} />
+            )}
+            {apps.length === 0 ? (
+              <p className="managed-apps-empty">{t("managedApps.emptyTitle")}</p>
+            ) : (
+              <div className="card-grid">
+                {apps.map((app) => (
+                  <Panel
+                    key={app.id}
+                    className="app-card"
+                    title={
+                      <span className="app-card-title">
+                        <AppMark
+                          mark={marks.get(app.id) ?? "?"}
+                          colorKey={app.appId}
+                        />
+                        <span>{app.name}</span>
+                      </span>
+                    }
+                    actions={
+                      app.appDisabled && (
+                        <Badge tone="warning">{t("managedApps.disabled")}</Badge>
+                      )
+                    }
+                  >
+                    <div className="app-card-meta">
+                      <Badge>{t(distributionLabelKeys[app.distribution ?? "organization"])}</Badge>
+                      <Badge>{app.runtimeStatus === "recovery_required" ? t("managedApps.recoveryRequired") : app.runtimeStatus}</Badge>
+                      <Badge>DB {app.dbStatus}</Badge>
+                      <Badge>{app.runtimeStatus === "recovery_required" ? `${t("managedApps.lastGood")} ` : ""}v{app.version || "—"}</Badge>
+                      <code>{app.appKey ?? app.appId}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
+                    </div>
+                    <RuntimeHealth app={app} />
+                    {app.canOpen ? (
+                      <NewTabLink
+                        className="app-card-open"
+                        href={surfaceUrl(
+                          environment === "invalid" ? surface.portalOrigin : environmentOrigin(surface, environment),
+                          environmentPath(environment, app),
+                        )}
+                      >
+                        {t("managedApps.openInPortal")}
+                      </NewTabLink>
+                    ) : (
+                      <p className="ui-empty-inline">
+                        {t(app.appDisabled ? "managedApps.disabledNotice" : "managedApps.cannotOpen")}
+                      </p>
+                    )}
+                    {app.kind === "docker_app" && app.canManage && (
+                      <RuntimeControls
+                        app={app}
+                        csrf={user.csrf}
+                        refresh={refresh}
+                      />
+                    )}
+                  </Panel>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+      {!!organizationApps?.length && (
+        <section aria-labelledby="managed-organization-apps">
+          <h2 id="managed-organization-apps" className="page-section-title">{t("managedApps.catalogTitle")}</h2>
+          <p>{t("managedApps.catalogLead")}</p>
+          <ul>
+            {organizationApps.map((app) => (
+              <li key={app.id}>
+                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {catalog?.apps.length === 0 && (
+        <p className="ui-empty-inline">{t("managedApps.catalogEmpty")}</p>
+      )}
       {catalog?.nextCursor && (
         <Button disabled={loadingMore} onClick={() => void moreApps()}>
           {t("managedApps.catalogMore")}
