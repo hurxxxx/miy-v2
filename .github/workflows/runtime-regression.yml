@@ -7,9 +7,25 @@ name: Isolated runtime regression
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

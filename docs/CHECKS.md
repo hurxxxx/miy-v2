@@ -12,7 +12,7 @@
 | 로컬 개발 스택 | `bash scripts/check.sh` | `scripts/up.sh`로 띄운 loopback 스택 | `.local`을 읽고 worker를 재시작한다. origin이 loopback이 아니면 거부한다 |
 | 운영 | [서버 운영 안내](SERVER-OPERATIONS.md)의 반영 절차와 연결 검사 | 사용자의 반영 요청 | 반영 전 백업·복원 확인, 반영 후 읽기 위주 확인 |
 
-GitHub Actions는 `cli-foundation.yml`(Linux 서버·Linux/macOS/Windows 클라이언트의 fmt·Clippy·test·CLI 검사)과 `web.yml`(정적 `scripts`·`web`)을 실행한다. 빌드 요청 복구 검사인 `check-cli-build.py`는 세 클라이언트 OS의 네이티브 바이너리에서 실행한다. 각 workflow가 실제 실행한 검사 범위를 구분하고, 이를 로컬 전체 스택·운영 검사의 통과로 옮기지 않는다.
+GitHub Actions는 PR과 main push에서 변경 경로에 맞는 검사를 실행한다. 작업 브랜치 push와 PR이 같은 검사를 중복 실행하지 않으며, PR 갱신 시 이전 실행은 취소한다. 플랫폼 UI·브라우저 테스트만 바꾸면 CLI·격리 런타임 검사는 생략한다. `cli-foundation.yml`(포맷 검사 1회, Linux 서버·Linux/macOS/Windows 클라이언트의 Clippy·test·CLI 검사)과 `web.yml`(정적 `scripts`·`web`)을 실행한다. 빌드 요청 복구 검사인 `check-cli-build.py`는 세 클라이언트 OS의 네이티브 바이너리에서 실행한다. 각 workflow가 실제 실행한 검사 범위를 구분하고, 이를 로컬 전체 스택·운영 검사의 통과로 옮기지 않는다.
 
 `official-apps.yml`은 공식 앱 파일 변경 시 각 앱을 독립적으로 검사한다. 앱마다 일회용 PostgreSQL 18.3에서 Rust 회귀를 실행하고, Rust 라우터에서 생성한 OpenAPI와 TypeScript 산출물이 일치하는지 확인한다. 고정된 pnpm 의존성으로 타입 검사·프런트엔드 테스트·Federation 빌드도 실행한다.
 

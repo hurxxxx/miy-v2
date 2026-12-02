@@ -279,6 +279,7 @@ test("the home shows summary cards as text and marks an app that did not answer"
   await expect(cards.getByText("가져오지 못함")).toBeVisible();
   await cards.getByRole("link", { name: /주간 회의/ }).click();
   await expect(page).toHaveURL(/\/environments\/prod\/apps\/planner\/calendar\?date=2026-11-22$/);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test("an installation removed from the portal no longer displays its cached home card", async ({ page }) => {

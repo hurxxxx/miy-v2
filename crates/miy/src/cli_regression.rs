@@ -278,7 +278,12 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         cli.call(&["user", "list", "--limit", "1", "--cursor", cursor], 0)
             .await?;
     }
-    cli.call(&["--app", "audit-runtime", "app", "show"], 0)
+    let runtime_instance: uuid::Uuid =
+        sqlx::query_scalar("SELECT app_instance_id FROM apps WHERE id='audit-runtime'")
+            .fetch_one(&s.pool)
+            .await?;
+    let runtime_instance = runtime_instance.to_string();
+    cli.call(&["--app-instance", &runtime_instance, "app", "show"], 0)
         .await?;
     cli.call(&["doctor", "--for", "operate"], 0).await?;
     let project = cli.root.join("한글 앱 with spaces");
@@ -384,8 +389,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
             &[
                 "--context",
                 "audit",
-                "--app",
-                "audit-runtime",
+                "--app-instance",
+                &runtime_instance,
                 "app",
                 "remove",
                 "--environment",
@@ -401,8 +406,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
     );
     cli.call(
         &[
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "remove",
             "--environment",
@@ -416,8 +421,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         &[
             "--context",
             "audit",
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "stop",
             "--environment",
@@ -430,8 +435,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         &[
             "--context",
             "audit",
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "remove",
             "--environment",
@@ -449,7 +454,16 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
     );
 
     let submitted = cli
-        .call(&["--app", "audit-runtime", "app", "stop", "--no-wait"], 0)
+        .call(
+            &[
+                "--app-instance",
+                &runtime_instance,
+                "app",
+                "stop",
+                "--no-wait",
+            ],
+            0,
+        )
         .await?;
     let id = submitted["data"]["id"]
         .as_str()
@@ -510,7 +524,16 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         "JSONL event envelopes invalid"
     );
     let start = cli
-        .call(&["--app", "audit-runtime", "app", "start", "--no-wait"], 0)
+        .call(
+            &[
+                "--app-instance",
+                &runtime_instance,
+                "app",
+                "start",
+                "--no-wait",
+            ],
+            0,
+        )
         .await?;
     crate::runtime::tick(&s.pool).await?;
     cli.call(
