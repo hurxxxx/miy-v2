@@ -203,6 +203,14 @@ async fn cli_import(base: &str, issued: &Value, app: &str) -> Result<()> {
             "refreshExpiresAt":expiry,"reauthRequired":false}
         }))?,
     )?;
+    ensure!(
+        issued["delegation"]["appId"] == app,
+        "unexpected delegated app"
+    );
+    let instance = issued["delegation"]["appInstanceId"]
+        .as_str()
+        .context("delegation response omitted the app instance")?;
+    let app_status = vec!["--app-instance", instance, "app", "status"];
     let commands: Vec<(Vec<&str>, i32)> = vec![
         (vec!["context", "add", "delegation", "--url", base], 0),
         (
@@ -216,7 +224,7 @@ async fn cli_import(base: &str, issued: &Value, app: &str) -> Result<()> {
             0,
         ),
         (vec!["auth", "status"], 0),
-        (vec!["--app", app, "app", "status"], 0),
+        (app_status.clone(), 0),
         (vec!["user", "list"], 4),
         (
             vec![
@@ -258,7 +266,7 @@ async fn cli_import(base: &str, issued: &Value, app: &str) -> Result<()> {
             output.status.code(),
             value["error"]["code"].as_str().unwrap_or("none")
         );
-        if args == ["--app", app, "app", "status"] {
+        if args == app_status {
             let prod = value["data"]["installations"]
                 .as_array()
                 .and_then(|rows| rows.iter().find(|row| row["environment"] == "prod"))

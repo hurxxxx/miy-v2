@@ -32,6 +32,13 @@ const root = createRootRoute({ component: Shell });
 const page = (path: string, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => root, path, component });
 
+const adminAppPage = (path: "/admin/apps/$appId" | "/admin/apps/$appId/$tab") =>
+  createRoute({
+    getParentRoute: () => root, path, component: AdminRoute,
+    validateSearch: (search): { environment?: "dev" | "prod" } =>
+      search.environment === "dev" || search.environment === "prod" ? { environment: search.environment } : {},
+  });
+
 // Paths are a compatibility contract: environment URLs, legacy /apps, CLI approval and admin.
 export const router = createRouter({
   // q is literal search text, including values that happen to be valid JSON.
@@ -65,8 +72,8 @@ export const router = createRouter({
     page("/admin/organization", AdminRoute),
     page("/admin/groups", AdminRoute),
     page("/admin/apps", AdminRoute),
-    page("/admin/apps/$appId", AdminRoute),
-    page("/admin/apps/$appId/$tab", AdminRoute),
+    adminAppPage("/admin/apps/$appId"),
+    adminAppPage("/admin/apps/$appId/$tab"),
     page("/admin/launcher", AdminRoute),
     page("/admin/databases", AdminRoute),
     page("/admin/audit", AdminRoute),

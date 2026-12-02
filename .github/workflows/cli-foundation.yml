@@ -2,8 +2,25 @@ name: CLI foundation
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   pull_request:
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -43,6 +60,9 @@ jobs:
             target: --target x86_64-pc-windows-msvc
             binary: target/x86_64-pc-windows-msvc/debug/miy.exe
             client: true
+    env:
+      # The hosted Codex console uses Linux Unix sockets and ships only on the server.
+      CARGO_PACKAGE_ARGS: ${{ matrix.client && '-p miy' || '--workspace' }}
     defaults:
       run:
         shell: bash
@@ -59,16 +79,17 @@ jobs:
         if: matrix.id == 'linux-server'
         run: python scripts/check-write-decisions.py
       - name: Check formatting
+        if: matrix.id == 'linux-server'
         run: cargo +1.99.1 fmt --all -- --check
       - name: Check this build boundary
-        run: cargo +1.99.1 check --workspace --all-targets --locked ${{ matrix.features }} ${{ matrix.target }}
+        run: cargo +1.99.1 check $CARGO_PACKAGE_ARGS --all-targets --locked ${{ matrix.features }} ${{ matrix.target }}
       - name: Lint this build boundary
-        run: cargo +1.99.1 clippy --workspace --all-targets --locked ${{ matrix.features }} ${{ matrix.target }} -- -D warnings
+        run: cargo +1.99.1 clippy $CARGO_PACKAGE_ARGS --all-targets --locked ${{ matrix.features }} ${{ matrix.target }} -- -D warnings
       - name: Run unit tests
-        run: cargo +1.99.1 test --workspace --locked ${{ matrix.features }} ${{ matrix.target }}
+        run: cargo +1.99.1 test $CARGO_PACKAGE_ARGS --locked ${{ matrix.features }} ${{ matrix.target }}
       - name: Build the native client
         if: matrix.client
-        run: cargo +1.99.1 build --locked ${{ matrix.features }} ${{ matrix.target }}
+        run: cargo +1.99.1 build -p miy --locked ${{ matrix.features }} ${{ matrix.target }}
       - name: Verify the actual embedded bundle via offline app init
         if: matrix.client
         run: python scripts/check-bundle-portability.py check --cli "${{ matrix.binary }}" --output .local/ci/bundle.json

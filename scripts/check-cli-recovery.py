@@ -88,6 +88,8 @@ class Fixture:
         self.lifecycle_jobs = []
         self.lifecycle_permission_restored = False
         self.lifecycle_generation = 1
+        self.instance_id = str(uuid.uuid4())
+        self.other_instance_id = str(uuid.uuid4())
         self.installation_id = str(uuid.uuid4())
         self.release_id = str(uuid.uuid4())
         self.first_submission = None
@@ -189,7 +191,14 @@ def fixture_server(config):
             if path != "/api/v1/capabilities":
                 self.authenticated()
             if path == "/api/v1/capabilities":
-                self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1, "runtimePlatform": "linux/amd64", "features": ["auth.device.v1", "auth.sessions.v1", "runtime.preflight.v2", "runtime.jobs.v1", "runtime.events.v1", "app.builds.v1"]})
+                self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1, "runtimePlatform": "linux/amd64", "features": ["auth.device.v1", "auth.sessions.v1", "runtime.preflight.v2", "runtime.jobs.v1", "runtime.events.v1", "app.builds.v1", "app.instances.v1"]})
+            elif path == "/api/v1/app-keys/different-app/development-context":
+                self.send_json(200, {"target": {"appId": "different-app", "appKey": "different-app", "appInstanceId": state.other_instance_id}})
+            elif path in (f"/api/v1/app-keys/{APP}/development-context",
+                          f"/api/v1/app-instances/{state.instance_id}/development-context"):
+                self.send_json(200, {"target": {"appId": APP, "appKey": APP, "appInstanceId": state.instance_id}})
+            elif path in (f"/api/v1/app-instances/{state.instance_id}", f"/api/v1/apps/{APP}"):
+                self.send_json(200, {"app": {"id": APP, "appKey": APP, "appInstanceId": state.instance_id}})
             elif path == "/api/v1/me":
                 self.send_json(200, {"id": "fixture-user", "csrf": "fixture-csrf"})
             elif path == f"/api/v1/builds/{state.build_id}":
@@ -381,8 +390,10 @@ def check(cli):
             result = run(deploy, cwd=project, expected=6, command="app deploy")
             require(result["error"]["code"] == "server_build_required", "A locally built image was not refused")
             require(result["error"]["recovery"]["args"] == ["app", "build"], "The refusal must name the server build command")
-            require(not state.requests and not (config / "journal").exists(), "A refused local image reached the server or left a request")
-            ok("a locally built image is refused before any request; recovery names app build")
+            allowed_reads = {("GET", f"/api/v1/app-keys/{APP}/development-context"), ("GET", "/api/v1/capabilities")}
+            require(set(state.requests) <= allowed_reads and not (config / "journal").exists(),
+                    "A refused local image performed more than target discovery or left a journal")
+            ok("a locally built image is refused before build lookup, preflight or submission; recovery names app build")
 
             state.receipt = {"context": "fixture", "origin": origin, "userId": "fixture-user", "jobId": state.build_id, "appId": APP,
                              "version": manifest["version"], "bundleVersion": bundle, "sourceCommit": metadata["sourceCommit"],

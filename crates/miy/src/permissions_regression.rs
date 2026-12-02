@@ -655,13 +655,17 @@ pub async fn run(
     )
     .await?;
     h.replace(&admin, &prod, a.release, &a_permissions).await?;
-    response(
+    let missing_prod_target = response(
         h.request(&user.token, Method::GET, &prod.connection(&b))
             .send()
             .await?,
-        404,
+        403,
     )
     .await?;
+    ensure!(
+        missing_prod_target["error"]["code"] == "installation_permission_denied",
+        "an approved connection without a target installation must fail closed"
+    );
     passed.push("approvals reject foreign releases and undeclared grants; release activation carries only continuing permissions; new requests, revocation, rollback and independent prod approval".into());
 
     h.call(&user.token, &a, &b).await?;
@@ -1014,9 +1018,12 @@ pub async fn run(
     for name in names {
         let hop = h.app(name, "dev", &all_permissions).await?;
         h.grant(&user, &hop, "dev").await?;
-        h.replace(&admin, &hop, hop.release, &all_permissions)
-            .await?;
         hops.push(hop);
+    }
+    // Every approved connection names a registered target instance.
+    for hop in &hops {
+        h.replace(&admin, hop, hop.release, &all_permissions)
+            .await?;
     }
     h.call(&user.token, &hops[0], &hops[1]).await?;
     denied(
