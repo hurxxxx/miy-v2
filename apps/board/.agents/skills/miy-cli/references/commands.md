@@ -1,6 +1,6 @@
 # MIY CLI command reference
 
-Generated from MIY CLI 0.18.0, SDK bundle 0.13.0. Do not edit this generated file.
+Generated from MIY CLI 0.26.0, SDK bundle 0.17.2. Do not edit this generated file.
 
 ## miy
 
@@ -16,6 +16,7 @@ Commands:
   completion    Generate completion for a supported shell
   component     Discover and synchronize reusable components
   job           Inspect and recover remote jobs
+  databases     Inventory, archive, restore and explicitly remove MIY database resources
   registration  
   user          
   grant         
@@ -30,6 +31,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -88,6 +92,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -135,6 +142,9 @@ Options:
 
       --ca-file <CA_FILE>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -188,6 +198,9 @@ Options:
       --ca-file <CA_FILE>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -227,6 +240,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -272,6 +288,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -315,6 +334,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -361,6 +383,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -480,6 +505,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -528,14 +556,17 @@ Options:
       --no-wait
           Return the pending login immediately
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --no-open
           Do not open a browser
 
-      --project <PROJECT>
-          
-
       --account <ACCOUNT>
           Explicit HTTP loopback development shortcut; approves and waits even without a TTY
+
+      --project <PROJECT>
+          
 
       --no-input
           
@@ -580,6 +611,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -621,6 +655,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -666,6 +703,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -714,6 +754,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -753,6 +796,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -797,6 +843,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -880,6 +929,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -913,12 +965,9 @@ Options:
 ```text
 Create a fixed, revocable app/environment grant; secrets go only to a private file
 
-Usage: miy auth delegations create [OPTIONS] --app <APP> --environment <ENVIRONMENT> --action <ACTIONS> --name <NAME> --expires-in <EXPIRES_IN> --credential-file <CREDENTIAL_FILE>
+Usage: miy auth delegations create [OPTIONS] --environment <ENVIRONMENT> --action <ACTIONS> --name <NAME> --expires-in <EXPIRES_IN> --credential-file <CREDENTIAL_FILE>
 
 Options:
-      --app <APP>
-          
-
       --context <CONTEXT>
           
 
@@ -928,22 +977,28 @@ Options:
       --action <ACTIONS>
           [possible values: read, app_read, app_write, directory_read, build, dev_session, prepare_database, accept, deploy, promote, start, stop, restart, remove, logs]
 
-      --project <PROJECT>
+      --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --name <NAME>
-          
-
-      --no-input
           
 
       --expires-in <EXPIRES_IN>
           
 
-      --yes
+      --project <PROJECT>
           
 
       --credential-file <CREDENTIAL_FILE>
+          
+
+      --no-input
+          
+
+      --yes
           
 
       --fields <FIELDS>
@@ -976,6 +1031,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1021,6 +1079,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1065,6 +1126,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1294,6 +1358,9 @@ Options:
           [default: native]
           [possible values: native, docker]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1330,11 +1397,12 @@ Report a problem without authentication, or inspect the private local outbox
 Usage: miy report [OPTIONS] <COMMAND>
 
 Commands:
-  send   Send a manual report without login. Does not read the credential store
-  retry  Resend one saved report to its original server, without authentication
-  list   List locally saved reports and submission state
-  show   Inspect a locally saved redacted report
-  help   Print this message or the help of the given subcommand(s)
+  send    Send a manual report without login. Does not read the credential store
+  retry   Resend one saved report to its original server, without authentication
+  result  Read the processing status and submitter-facing result using the saved private receipt
+  list    List locally saved reports and submission state
+  show    Inspect a locally saved redacted report
+  help    Print this message or the help of the given subcommand(s)
 
 Options:
       --context <CONTEXT>
@@ -1345,6 +1413,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1379,7 +1450,7 @@ Options:
 ```text
 Send a manual report without login. Does not read the credential store
 
-Usage: miy report send [OPTIONS] --message <MESSAGE>
+Usage: miy report send [OPTIONS]
 
 Options:
       --context <CONTEXT>
@@ -1394,13 +1465,22 @@ Options:
       --app <APP>
           
 
+      --message-file <MESSAGE_FILE>
+          Read up to 32,000 Unicode characters from a UTF-8 text file, or - for stdin
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --thread-id <THREAD_ID>
+          Group this submission with an earlier report using the first report ID
+
+      --project <PROJECT>
+          
+
       --server <SERVER>
           Explicit origin, also usable when the context configuration is broken
 
       --ca-file <CA_FILE>
-          
-
-      --project <PROJECT>
           
 
       --no-input
@@ -1409,11 +1489,11 @@ Options:
       --save-only
           Save a private report for later submission without contacting the server
 
-      --dry-run
-          Preview the redacted payload without saving or sending it
-
       --yes
           
+
+      --dry-run
+          Preview the redacted payload without saving or sending it
 
       --fields <FIELDS>
           
@@ -1454,6 +1534,61 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy report result
+
+```text
+Read the processing status and submitter-facing result using the saved private receipt
+
+Usage: miy report result [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --context <CONTEXT>
+          
+
+      --outbox <OUTBOX>
+          Separate private outbox if the normal configuration directory is broken
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1499,6 +1634,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1549,6 +1687,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1585,11 +1726,12 @@ Print this message or the help of the given subcommand(s)
 Usage: miy report help [COMMAND]
 
 Commands:
-  send   Send a manual report without login. Does not read the credential store
-  retry  Resend one saved report to its original server, without authentication
-  list   List locally saved reports and submission state
-  show   Inspect a locally saved redacted report
-  help   Print this message or the help of the given subcommand(s)
+  send    Send a manual report without login. Does not read the credential store
+  retry   Resend one saved report to its original server, without authentication
+  result  Read the processing status and submitter-facing result using the saved private receipt
+  list    List locally saved reports and submission state
+  show    Inspect a locally saved redacted report
+  help    Print this message or the help of the given subcommand(s)
 ```
 
 ## miy report help send
@@ -1606,6 +1748,14 @@ Usage: miy report help send
 Resend one saved report to its original server, without authentication
 
 Usage: miy report help retry
+```
+
+## miy report help result
+
+```text
+Read the processing status and submitter-facing result using the saved private receipt
+
+Usage: miy report help result
 ```
 
 ## miy report help list
@@ -1657,14 +1807,17 @@ Options:
       --command <COMMAND>
           Inspect one command, for example --command "app deploy"
 
-      --project <PROJECT>
-          
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --search <SEARCH>
           Search command names and descriptions without loading the full reference
 
       --all
           Return the complete command reference explicitly
+
+      --project <PROJECT>
+          
 
       --no-input
           
@@ -1708,6 +1861,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1761,6 +1917,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1802,6 +1961,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1852,6 +2014,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1900,6 +2065,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -1950,6 +2118,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -1992,6 +2163,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2033,6 +2207,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2079,6 +2256,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2213,6 +2393,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2259,6 +2442,9 @@ Options:
       --request-id <REQUEST_ID>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2302,6 +2488,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2355,6 +2544,9 @@ Options:
       --timeout <TIMEOUT>
           [default: 600]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2403,6 +2595,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2456,6 +2651,9 @@ Options:
       --environment <ENVIRONMENT>
           [possible values: dev, prod]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2507,6 +2705,9 @@ Options:
 
       --no-wait
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --dry-run
           
@@ -2608,6 +2809,320 @@ Print this message or the help of the given subcommand(s)
 Usage: miy job help help
 ```
 
+## miy databases
+
+```text
+Inventory, archive, restore and explicitly remove MIY database resources
+
+Usage: miy databases [OPTIONS] <COMMAND>
+
+Commands:
+  list       List storage resources and their catalog or archive owners
+  preflight  Review the exact resource, blockers and state fingerprint for one operation
+  submit     Submit the reviewed operation. Reuse the request UUID after a lost response
+  job        Read a previously submitted job
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy databases list
+
+```text
+List storage resources and their catalog or archive owners
+
+Usage: miy databases list [OPTIONS]
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy databases preflight
+
+```text
+Review the exact resource, blockers and state fingerprint for one operation
+
+Usage: miy databases preflight [OPTIONS] <OPERATION> <TARGET>
+
+Arguments:
+  <OPERATION>
+          [possible values: archive, verify, restore, purge, delete-app]
+
+  <TARGET>
+          
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy databases submit
+
+```text
+Submit the reviewed operation. Reuse the request UUID after a lost response
+
+Usage: miy databases submit [OPTIONS] --snapshot <SNAPSHOT> --request-id <REQUEST_ID> --reason <REASON> <OPERATION> <TARGET>
+
+Arguments:
+  <OPERATION>
+          [possible values: archive, verify, restore, purge, delete-app]
+
+  <TARGET>
+          
+
+Options:
+      --context <CONTEXT>
+          
+
+      --snapshot <SNAPSHOT>
+          
+
+      --app <APP>
+          
+
+      --request-id <REQUEST_ID>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --reason <REASON>
+          
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy databases job
+
+```text
+Read a previously submitted job
+
+Usage: miy databases job [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy databases help
+
+```text
+Print this message or the help of the given subcommand(s)
+
+Usage: miy databases help [COMMAND]
+
+Commands:
+  list       List storage resources and their catalog or archive owners
+  preflight  Review the exact resource, blockers and state fingerprint for one operation
+  submit     Submit the reviewed operation. Reuse the request UUID after a lost response
+  job        Read a previously submitted job
+  help       Print this message or the help of the given subcommand(s)
+```
+
+## miy databases help list
+
+```text
+List storage resources and their catalog or archive owners
+
+Usage: miy databases help list
+```
+
+## miy databases help preflight
+
+```text
+Review the exact resource, blockers and state fingerprint for one operation
+
+Usage: miy databases help preflight
+```
+
+## miy databases help submit
+
+```text
+Submit the reviewed operation. Reuse the request UUID after a lost response
+
+Usage: miy databases help submit
+```
+
+## miy databases help job
+
+```text
+Read a previously submitted job
+
+Usage: miy databases help job
+```
+
+## miy databases help help
+
+```text
+Print this message or the help of the given subcommand(s)
+
+Usage: miy databases help help
+```
+
 ## miy registration
 
 ```text
@@ -2625,6 +3140,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2665,6 +3183,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2710,6 +3231,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2753,6 +3277,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2838,6 +3365,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2877,6 +3407,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -2950,6 +3483,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -2989,6 +3525,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -3036,14 +3575,17 @@ Options:
       --permission <PERMISSION>
           [possible values: use, develop, deploy]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --environment <ENVIRONMENT>
           [possible values: dev, prod]
 
-      --project <PROJECT>
-          
-
       --input <INPUT>
           Strict JSON {userId,appId?,environment,permission} from @file or stdin (-)
+
+      --project <PROJECT>
+          
 
       --no-input
           
@@ -3088,14 +3630,17 @@ Options:
       --permission <PERMISSION>
           [possible values: use, develop, deploy]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --environment <ENVIRONMENT>
           [possible values: dev, prod]
 
-      --project <PROJECT>
-          
-
       --input <INPUT>
           Strict JSON {userId,appId?,environment,permission} from @file or stdin (-)
+
+      --project <PROJECT>
+          
 
       --no-input
           
@@ -3181,6 +3726,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -3214,7 +3762,7 @@ Options:
 ```text
 Read requested/approved external permissions and the revision before changing them
 
-Usage: miy permissions get [OPTIONS] --installation <INSTALLATION>
+Usage: miy permissions get [OPTIONS]
 
 Options:
       --context <CONTEXT>
@@ -3225,6 +3773,14 @@ Options:
 
       --app <APP>
           
+
+      --environment <ENVIRONMENT>
+          Resolve the selected app installation by environment
+          
+          [possible values: dev, prod]
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --release <RELEASE>
           
@@ -3276,6 +3832,9 @@ Options:
 
       --input <INPUT>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -3356,6 +3915,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -3390,30 +3952,32 @@ Options:
 Usage: miy app [OPTIONS] <COMMAND>
 
 Commands:
-  list        List apps visible to the authenticated user
-  show        Show the selected app and visible installations
-  status      Show server deployment state for --app, or the current project app
-  deploy      Deploy this project's server build or an existing official release to dev
-  promote     Promote the exact accepted release to the explicitly selected prod target
-  start       
-  stop        
-  restart     
-  remove      Remove runtime containers after confirmation, preserving the application database
-  logs        Retrieve a bounded container log snapshot; rotation may omit older lines
-  init        Create an independent Rust + React application
-  setup       Transactionally update the compatible project CLI, guidance and MCP settings
-  upgrade     Upgrade a supported SDK bundle while preserving business code and applied SQL
-  check       Check app integration, managed files, components and both language toolchains
-  fmt         
-  dev         Run local development against the server's development database
-  dev-stop    Stop this project's owned development processes; preserve its database volume
-  source-pin  Print this committed app's ID, version, source commit and server archive SHA-256 offline
-  source      Download or restore the exact source of an existing app release
-  build       Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
-  register    Request administrator approval for this project's application
-  rename      Change only the platform display name (administrator)
-  accept      Record evidence for a dev release before promotion
-  help        Print this message or the help of the given subcommand(s)
+  list         List apps visible to the authenticated user
+  show         Show the selected app and visible installations
+  status       Show server deployment state for --app, or the current project app
+  deploy       Deploy this project's server build or an existing official release to dev
+  promote      Promote the exact accepted release to the explicitly selected prod target
+  start        
+  stop         
+  restart      
+  remove       Remove runtime containers after confirmation, preserving the application database
+  logs         Retrieve a bounded container log snapshot; rotation may omit older lines
+  init         Create an independent Rust + React application
+  setup        Transactionally update the compatible project CLI, guidance and MCP settings
+  upgrade      Upgrade a supported SDK bundle while preserving business code and applied SQL
+  check        Check app integration, managed files, components and both language toolchains
+  fmt          
+  dev          Run local development against the server's development database
+  dev-stop     Stop this project's owned development processes; preserve its database volume
+  source-pin   Print this committed app's ID, version, source commit and server archive SHA-256 offline
+  source       Download or restore the exact source of an existing app release
+  build        Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
+  dev-context  Read authorized dev actions, installation, database and build state
+  bind         Bind this checkout to a registered app by immutable --app-instance UUID
+  register     Register this project in your development namespace and bind its app instance
+  rename       Change only the platform display name (administrator)
+  accept       Record evidence for a dev release before promotion
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
       --context <CONTEXT>
@@ -3421,6 +3985,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -3464,6 +4031,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -3506,6 +4076,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -3545,8 +4118,20 @@ Options:
       --context <CONTEXT>
           
 
+      --environment <ENVIRONMENT>
+          [possible values: dev, prod]
+
       --app <APP>
           
+
+      --stewards
+          Include the console nomination, status and timestamps (platform administrator)
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --roster-path <ROSTER_PATH>
+          Read the app-owned roster from its documented GET path as the signed-in CLI user
 
       --project <PROJECT>
           
@@ -3596,20 +4181,23 @@ Options:
       --environment <ENVIRONMENT>
           [possible values: dev]
 
-      --no-wait
-          
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
-      --project <PROJECT>
+      --no-wait
           
 
       --dry-run
           
 
-      --no-input
+      --project <PROJECT>
           
 
       --if-current <IF_CURRENT>
-          Submit only if the target still matches the dry-run data read from @file or stdin (-)
+          Submit a matching dry-run JSON result or its data object from @file or stdin (-). UTF-8 BOM accepted
+
+      --no-input
+          
 
       --yes
           
@@ -3653,20 +4241,23 @@ Options:
       --environment <ENVIRONMENT>
           [possible values: prod]
 
-      --no-wait
-          
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
-      --project <PROJECT>
+      --no-wait
           
 
       --dry-run
           
 
-      --no-input
+      --project <PROJECT>
           
 
       --if-current <IF_CURRENT>
-          Submit only if the target still matches the dry-run data read from @file or stdin (-)
+          Submit a matching dry-run JSON result or its data object from @file or stdin (-). UTF-8 BOM accepted
+
+      --no-input
+          
 
       --yes
           
@@ -3709,6 +4300,9 @@ Options:
 
       --no-wait
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --dry-run
           Inspect admission and expected state without uploading or submitting work
@@ -3761,6 +4355,9 @@ Options:
       --no-wait
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --dry-run
           Inspect admission and expected state without uploading or submitting work
 
@@ -3811,6 +4408,9 @@ Options:
 
       --no-wait
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --dry-run
           Inspect admission and expected state without uploading or submitting work
@@ -3865,6 +4465,9 @@ Options:
       --no-wait
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --dry-run
           Inspect admission and expected state without uploading or submitting work
 
@@ -3917,16 +4520,19 @@ Options:
           [default: dev]
           [possible values: dev, prod]
 
-      --project <PROJECT>
-          
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --tail <TAIL>
           [default: 100]
 
-      --no-input
+      --project <PROJECT>
           
 
       --since <SINCE>
+          
+
+      --no-input
           
 
       --timeout <TIMEOUT>
@@ -3978,13 +4584,16 @@ Options:
       --name <NAME>
           
 
-      --project <PROJECT>
-          
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --url <URL>
           
 
       --ca-file <CA_FILE>
+          
+
+      --project <PROJECT>
           
 
       --no-input
@@ -4025,6 +4634,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4067,6 +4679,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4113,6 +4728,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -4152,6 +4770,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4201,6 +4822,9 @@ Options:
       --no-open
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --database <DATABASE>
           Use the server development DB, or explicitly select an isolated local DB
           
@@ -4210,14 +4834,14 @@ Options:
       --project <PROJECT>
           
 
-      --no-input
-          
-
       --runtime <RUNTIME>
           Run Rust directly, or explicitly use a Linux Docker engine
           
           [default: native]
           [possible values: native, docker]
+
+      --no-input
+          
 
       --yes
           
@@ -4254,6 +4878,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4296,6 +4923,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4343,6 +4973,9 @@ Options:
 
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4392,6 +5025,9 @@ Options:
       --out <OUT>
           Path to a new tar file. The parent directory must exist
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -4439,6 +5075,9 @@ Options:
 
       --archive <ARCHIVE>
           Use an existing build tar. Select the app explicitly with --app
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4525,6 +5164,99 @@ Options:
       --timeout <TIMEOUT>
           [default: 1800]
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy app dev-context
+
+```text
+Read authorized dev actions, installation, database and build state
+
+Usage: miy app dev-context [OPTIONS]
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
+      --project <PROJECT>
+          
+
+      --no-input
+          
+
+      --yes
+          
+
+      --fields <FIELDS>
+          
+
+      --limit <LIMIT>
+          [default: 50]
+
+      --cursor <CURSOR>
+          
+
+      --output <OUTPUT>
+          Output for application commands: auto uses text on a terminal and JSON otherwise
+          
+          [default: auto]
+          [possible values: auto, text, json, jsonl]
+
+  -h, --help
+          Print help
+```
+
+## miy app bind
+
+```text
+Bind this checkout to a registered app by immutable --app-instance UUID
+
+Usage: miy app bind [OPTIONS]
+
+Options:
+      --context <CONTEXT>
+          
+
+      --app <APP>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -4556,7 +5288,7 @@ Options:
 ## miy app register
 
 ```text
-Request administrator approval for this project's application
+Register this project in your development namespace and bind its app instance
 
 Usage: miy app register [OPTIONS]
 
@@ -4564,8 +5296,14 @@ Options:
       --context <CONTEXT>
           
 
+      --previous-app-instance-id <PREVIOUS_APP_INSTANCE_ID>
+          Acknowledge the most recently retired instance before reusing its key
+
       --app <APP>
           
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --project <PROJECT>
           
@@ -4612,6 +5350,9 @@ Options:
       --app <APP>
           
 
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
+
       --project <PROJECT>
           
 
@@ -4651,11 +5392,17 @@ Options:
       --context <CONTEXT>
           
 
-      --note <NOTE>
-          
+      --dry-run
+          Inspect the selected dev release, version and evidence without recording acceptance
 
       --app <APP>
           
+
+      --note <NOTE>
+          
+
+      --app-instance <APP_INSTANCE>
+          Select an immutable app instance, including apps shared by another owner
 
       --release <RELEASE>
           
@@ -4702,30 +5449,32 @@ Print this message or the help of the given subcommand(s)
 Usage: miy app help [COMMAND]
 
 Commands:
-  list        List apps visible to the authenticated user
-  show        Show the selected app and visible installations
-  status      Show server deployment state for --app, or the current project app
-  deploy      Deploy this project's server build or an existing official release to dev
-  promote     Promote the exact accepted release to the explicitly selected prod target
-  start       
-  stop        
-  restart     
-  remove      Remove runtime containers after confirmation, preserving the application database
-  logs        Retrieve a bounded container log snapshot; rotation may omit older lines
-  init        Create an independent Rust + React application
-  setup       Transactionally update the compatible project CLI, guidance and MCP settings
-  upgrade     Upgrade a supported SDK bundle while preserving business code and applied SQL
-  check       Check app integration, managed files, components and both language toolchains
-  fmt         
-  dev         Run local development against the server's development database
-  dev-stop    Stop this project's owned development processes; preserve its database volume
-  source-pin  Print this committed app's ID, version, source commit and server archive SHA-256 offline
-  source      Download or restore the exact source of an existing app release
-  build       Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
-  register    Request administrator approval for this project's application
-  rename      Change only the platform display name (administrator)
-  accept      Record evidence for a dev release before promotion
-  help        Print this message or the help of the given subcommand(s)
+  list         List apps visible to the authenticated user
+  show         Show the selected app and visible installations
+  status       Show server deployment state for --app, or the current project app
+  deploy       Deploy this project's server build or an existing official release to dev
+  promote      Promote the exact accepted release to the explicitly selected prod target
+  start        
+  stop         
+  restart      
+  remove       Remove runtime containers after confirmation, preserving the application database
+  logs         Retrieve a bounded container log snapshot; rotation may omit older lines
+  init         Create an independent Rust + React application
+  setup        Transactionally update the compatible project CLI, guidance and MCP settings
+  upgrade      Upgrade a supported SDK bundle while preserving business code and applied SQL
+  check        Check app integration, managed files, components and both language toolchains
+  fmt          
+  dev          Run local development against the server's development database
+  dev-stop     Stop this project's owned development processes; preserve its database volume
+  source-pin   Print this committed app's ID, version, source commit and server archive SHA-256 offline
+  source       Download or restore the exact source of an existing app release
+  build        Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
+  dev-context  Read authorized dev actions, installation, database and build state
+  bind         Bind this checkout to a registered app by immutable --app-instance UUID
+  register     Register this project in your development namespace and bind its app instance
+  rename       Change only the platform display name (administrator)
+  accept       Record evidence for a dev release before promotion
+  help         Print this message or the help of the given subcommand(s)
 ```
 
 ## miy app help list
@@ -4900,10 +5649,26 @@ Build clean committed source on the selected server. The server runs the format 
 Usage: miy app help build
 ```
 
+## miy app help dev-context
+
+```text
+Read authorized dev actions, installation, database and build state
+
+Usage: miy app help dev-context
+```
+
+## miy app help bind
+
+```text
+Bind this checkout to a registered app by immutable --app-instance UUID
+
+Usage: miy app help bind
+```
+
 ## miy app help register
 
 ```text
-Request administrator approval for this project's application
+Register this project in your development namespace and bind its app instance
 
 Usage: miy app help register
 ```
@@ -4948,6 +5713,7 @@ Commands:
   completion    Generate completion for a supported shell
   component     Discover and synchronize reusable components
   job           Inspect and recover remote jobs
+  databases     Inventory, archive, restore and explicitly remove MIY database resources
   registration  
   user          
   grant         
@@ -5145,10 +5911,11 @@ Report a problem without authentication, or inspect the private local outbox
 Usage: miy help report [COMMAND]
 
 Commands:
-  send   Send a manual report without login. Does not read the credential store
-  retry  Resend one saved report to its original server, without authentication
-  list   List locally saved reports and submission state
-  show   Inspect a locally saved redacted report
+  send    Send a manual report without login. Does not read the credential store
+  retry   Resend one saved report to its original server, without authentication
+  result  Read the processing status and submitter-facing result using the saved private receipt
+  list    List locally saved reports and submission state
+  show    Inspect a locally saved redacted report
 ```
 
 ## miy help report send
@@ -5165,6 +5932,14 @@ Usage: miy help report send
 Resend one saved report to its original server, without authentication
 
 Usage: miy help report retry
+```
+
+## miy help report result
+
+```text
+Read the processing status and submitter-facing result using the saved private receipt
+
+Usage: miy help report result
 ```
 
 ## miy help report list
@@ -5332,6 +6107,52 @@ Retry a typed transient failure after fresh preflight and target confirmation
 Usage: miy help job retry
 ```
 
+## miy help databases
+
+```text
+Inventory, archive, restore and explicitly remove MIY database resources
+
+Usage: miy help databases [COMMAND]
+
+Commands:
+  list       List storage resources and their catalog or archive owners
+  preflight  Review the exact resource, blockers and state fingerprint for one operation
+  submit     Submit the reviewed operation. Reuse the request UUID after a lost response
+  job        Read a previously submitted job
+```
+
+## miy help databases list
+
+```text
+List storage resources and their catalog or archive owners
+
+Usage: miy help databases list
+```
+
+## miy help databases preflight
+
+```text
+Review the exact resource, blockers and state fingerprint for one operation
+
+Usage: miy help databases preflight
+```
+
+## miy help databases submit
+
+```text
+Submit the reviewed operation. Reuse the request UUID after a lost response
+
+Usage: miy help databases submit
+```
+
+## miy help databases job
+
+```text
+Read a previously submitted job
+
+Usage: miy help databases job
+```
+
 ## miy help registration
 
 ```text
@@ -5447,29 +6268,31 @@ Usage: miy help mcp
 Usage: miy help app [COMMAND]
 
 Commands:
-  list        List apps visible to the authenticated user
-  show        Show the selected app and visible installations
-  status      Show server deployment state for --app, or the current project app
-  deploy      Deploy this project's server build or an existing official release to dev
-  promote     Promote the exact accepted release to the explicitly selected prod target
-  start       
-  stop        
-  restart     
-  remove      Remove runtime containers after confirmation, preserving the application database
-  logs        Retrieve a bounded container log snapshot; rotation may omit older lines
-  init        Create an independent Rust + React application
-  setup       Transactionally update the compatible project CLI, guidance and MCP settings
-  upgrade     Upgrade a supported SDK bundle while preserving business code and applied SQL
-  check       Check app integration, managed files, components and both language toolchains
-  fmt         
-  dev         Run local development against the server's development database
-  dev-stop    Stop this project's owned development processes; preserve its database volume
-  source-pin  Print this committed app's ID, version, source commit and server archive SHA-256 offline
-  source      Download or restore the exact source of an existing app release
-  build       Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
-  register    Request administrator approval for this project's application
-  rename      Change only the platform display name (administrator)
-  accept      Record evidence for a dev release before promotion
+  list         List apps visible to the authenticated user
+  show         Show the selected app and visible installations
+  status       Show server deployment state for --app, or the current project app
+  deploy       Deploy this project's server build or an existing official release to dev
+  promote      Promote the exact accepted release to the explicitly selected prod target
+  start        
+  stop         
+  restart      
+  remove       Remove runtime containers after confirmation, preserving the application database
+  logs         Retrieve a bounded container log snapshot; rotation may omit older lines
+  init         Create an independent Rust + React application
+  setup        Transactionally update the compatible project CLI, guidance and MCP settings
+  upgrade      Upgrade a supported SDK bundle while preserving business code and applied SQL
+  check        Check app integration, managed files, components and both language toolchains
+  fmt          
+  dev          Run local development against the server's development database
+  dev-stop     Stop this project's owned development processes; preserve its database volume
+  source-pin   Print this committed app's ID, version, source commit and server archive SHA-256 offline
+  source       Download or restore the exact source of an existing app release
+  build        Build clean committed source on the selected server. The server runs the format check, tests and integrity checks; only its builds can be deployed. For local testing use `app dev`
+  dev-context  Read authorized dev actions, installation, database and build state
+  bind         Bind this checkout to a registered app by immutable --app-instance UUID
+  register     Register this project in your development namespace and bind its app instance
+  rename       Change only the platform display name (administrator)
+  accept       Record evidence for a dev release before promotion
 ```
 
 ## miy help app list
@@ -5644,10 +6467,26 @@ Build clean committed source on the selected server. The server runs the format 
 Usage: miy help app build
 ```
 
+## miy help app dev-context
+
+```text
+Read authorized dev actions, installation, database and build state
+
+Usage: miy help app dev-context
+```
+
+## miy help app bind
+
+```text
+Bind this checkout to a registered app by immutable --app-instance UUID
+
+Usage: miy help app bind
+```
+
 ## miy help app register
 
 ```text
-Request administrator approval for this project's application
+Register this project in your development namespace and bind its app instance
 
 Usage: miy help app register
 ```
