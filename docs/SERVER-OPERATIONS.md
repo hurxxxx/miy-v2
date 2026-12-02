@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 코어·워커와 플랫폼 웹 배포 소스 `ef98cee`. 웹 Codex와 개인 CLI 격리 기록은 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a` |
+| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 코어·워커와 플랫폼 웹 배포 소스 `35a4d0a`. 웹 Codex와 개인 CLI 격리 기록은 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `9e815fb` |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -26,6 +26,8 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-12-02 19:15 KST에 공식 앱 설치·업데이트 콘솔을 반영했다. SDK 0.17.2로 빌드한 공식 앱 7개의 테스트 릴리스를 인수하고 기존 운영 설치 4개를 갱신했다. 사이트별 버전·권한·복구점은 [공식 앱 반영 기록](releases/miy-works-official-apps-2026-12-02.md)에 있다.
 
 2026-12-02 18:07 KST에 [PR #6](https://github.com/hurxxxx/miy-v2/pull/6)의 공식 앱 카탈로그와 환경별 설치 안내를 운영에 배포했다. PR 검사 7개가 통과했다. 운영 콘솔에서 API 응답을 대체한 브라우저 시나리오 5개를 실행했고, 업무·관리·개발 포털에서 실제 진입 문서와 자산 해시 및 상태 응답을 확인했다. 이력·이전 바이너리·웹 복구본은 `/srv/miy-prod/evidence/pr6-official-apps.K67MLyNV`, 복원 검증한 변경 전 백업은 `/srv/miy-backups/online/20261202T083957Z`에 있다.
 
