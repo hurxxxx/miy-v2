@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type App, type AppDetail, type Installation } from "@miy/sdk";
@@ -174,13 +174,16 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const canonical = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(appId);
   const detail = useAdminAppRead<AppDetail>(`/api/v1/${canonical ? "app-instances" : "apps"}/${encodeURIComponent(appId)}`, tab === "access" ? undefined : refreshInterval);
   const app = detail.data && (canonical ? detail.data.app.appInstanceId : detail.data.app.id) === appId ? detail.data.app : undefined;
-  const installations = detail.data?.installations.filter((installation) =>
+  const { environment } = useSearch({ strict: false });
+  const allInstallations = detail.data?.installations.filter((installation) =>
     installation.kind === "docker_app" && installation.appId === app?.id,
   ) ?? [];
   const missing = isApiError(detail.error) && detail.error.status === 404;
   const failed = detail.error || (detail.data && !app);
   const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
-  const firstInstall = official && !installations.length;
+  const installations = environment ? allInstallations.filter((item) => item.environment === environment) : allInstallations;
+  const showGuide = official && !installations.length && !failed;
+  const dev = allInstallations.find((item) => item.environment === "dev");
 
   return (
     <>
@@ -196,7 +199,8 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
           <header className="app-detail-header">
             <div className="app-detail-title">
               <h1>{app.name}</h1>
-              {firstInstall && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
+              {environment && <Badge>{t(`environments.${environment}`)}</Badge>}
+              {showGuide && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
               {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
             </div>
             <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
@@ -207,6 +211,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
                 key={section}
                 to="/admin/apps/$appId/$tab"
                 params={{ appId, tab: section }}
+                search={environment ? { environment } : {}}
                 aria-current={tab === section ? "page" : undefined}
                 className={tab === section ? "selected" : undefined}
               >
@@ -215,8 +220,8 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
             ))}
           </nav>
           {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
-          {tab === "installations" && (firstInstall && !failed
-            ? <OfficialInstallGuide appKey={app.appKey ?? app.id} />
+          {tab === "installations" && (showGuide
+            ? <OfficialInstallGuide appKey={app.appKey ?? app.id} appId={appId} environment={environment} dev={dev} hasProd={allInstallations.some((item) => item.environment === "prod")} />
             : <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
           )}
           {tab === "runtime" && (
@@ -229,8 +234,25 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   );
 }
 
-function OfficialInstallGuide({ appKey }: { appKey: string }) {
+function OfficialInstallGuide({ appKey, appId, environment, dev, hasProd }: {
+  appKey: string; appId: string; environment?: "dev" | "prod"; dev?: Installation; hasProd: boolean;
+}) {
   const { t } = useTranslation("console");
+  if (environment === "prod") {
+    return (
+      <Panel title={t("apps.installGuide.promoteTitle")} className="official-install-guide">
+        <p>{t("apps.installGuide.promoteBody")}</p>
+        {dev?.runtimeStatus === "running" && dev.releaseId &&
+          <pre><code>{`python3 scripts/official-apps.py promote --context "$MIY_CONTEXT" --app ${appKey} --release ${dev.releaseId} --confirm-prod`}</code></pre>}
+        <Link to="/admin/apps/$appId/$tab" params={{ appId, tab: "installations" }} search={{ environment: "dev" }}>
+          {t("apps.installGuide.viewDev")}
+        </Link>
+      </Panel>
+    );
+  }
+  if (hasProd) {
+    return <Panel title={t("apps.installGuide.title")}><p>{t("apps.installGuide.devBesideProd")}</p></Panel>;
+  }
   return (
     <Panel title={t("apps.installGuide.title")} className="official-install-guide">
       <p>{t("apps.installGuide.intro")}</p>
@@ -283,6 +305,7 @@ function InstallationView({
           </p>
           {mode === "installations" ? (
             <>
+              {app.runtimeStatus === "removed" && <p>{t("apps.installGuide.removed")}</p>}
               <p>{t("apps.release")} <code>{app.releaseId}</code></p>
               <PermissionApproval showStewards key={app.releaseId} installationId={app.id} releaseId={app.releaseId} csrf={csrf} />
             </>

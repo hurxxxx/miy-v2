@@ -423,6 +423,8 @@
     "disabledNotice": "The app is disabled company-wide. You can still run the allowed management actions.",
     "cannotOpen": "You do not have permission to use this app, or it cannot be opened now.",
     "officialTitle": "Official apps",
+    "runtimeRemoved": "Runtime removed",
+    "installationsUnknown": "Installation status is unavailable.",
     "officialGuide": "Select an app to see its installation instructions and releases.",
     "catalogInstalled": "Installed",
     "catalogNotInstalled": "Not installed",

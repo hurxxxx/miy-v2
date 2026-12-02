@@ -75,7 +75,7 @@ export function ManagedApps() {
   const officialApps = catalog?.apps.filter(
     (app) => app.distribution === "default_official" || app.distribution === "optional_official",
   );
-  const organizationApps = managed.items && catalog?.apps.filter(
+  const organizationApps = catalog?.apps.filter(
     (app) => (app.distribution ?? "organization") === "organization" && !removedIds.has(app.id),
   );
   const marks = useMemo(
@@ -114,6 +114,7 @@ export function ManagedApps() {
                     <Link
                       to="/admin/apps/$appId/$tab"
                       params={{ appId: app.appInstanceId ?? app.id, tab: "installations" }}
+                      search={environment === "invalid" ? {} : { environment }}
                       className="managed-official-name managed-official-link"
                     >
                       {app.name}
@@ -123,6 +124,8 @@ export function ManagedApps() {
                 </div>
                 {installedIds.has(app.id) ? (
                   <Badge tone="success">{t("managedApps.catalogInstalled")}</Badge>
+                ) : removedIds.has(app.id) ? (
+                  <Badge>{t("managedApps.runtimeRemoved")}</Badge>
                 ) : user.admin && managed.status === "ready" && environment !== "invalid" ? (
                   <Badge>{t("managedApps.catalogNotInstalled")}</Badge>
                 ) : null}
@@ -215,6 +218,7 @@ export function ManagedApps() {
         <section aria-labelledby="managed-organization-apps">
           <h2 id="managed-organization-apps" className="page-section-title">{t("managedApps.catalogTitle")}</h2>
           <p>{t("managedApps.catalogLead")}</p>
+          {managed.status === "error" && <p>{t("managedApps.installationsUnknown")}</p>}
           <ul>
             {organizationApps.map((app) => (
               <li key={app.id}>

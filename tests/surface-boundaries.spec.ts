@@ -210,7 +210,7 @@ test("console home lists uninstalled official apps and excludes removed test ins
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "공식 앱", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations");
+  await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=dev");
   await expect(page.getByText("미설치", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "테스트 환경 설치", exact: true })).toBeVisible();
   await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
@@ -223,6 +223,19 @@ test("console home lists uninstalled official apps and excludes removed test ins
 
   await page.goto("/environments/prod");
   await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();
+  await expect(official.getByRole("link")).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=prod");
+});
+
+test("organization catalog remains visible when the installation list is unavailable", async ({ page }) => {
+  await setup(page, "console");
+  await page.route("**/api/v1/runtime/installations", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/v1/apps?*", (route) => route.fulfill({ json: {
+    apps: [{ id: "inventory", name: "재고 관리", distribution: "organization" }], nextCursor: null,
+  } }));
+  await page.goto("/");
+  const catalog = page.getByRole("region", { name: "등록된 담당 앱" });
+  await expect(catalog).toContainText("재고 관리");
+  await expect(catalog).toContainText("설치 상태를 확인할 수 없습니다.");
 });
 
 // Legacy /apps paths are dev apps (dev portal); prod apps open on the prod portal.

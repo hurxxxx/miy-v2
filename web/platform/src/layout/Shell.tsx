@@ -76,7 +76,7 @@ export function Shell() {
   if (options && ownEnvironment && requested && requested !== ownEnvironment)
     return (
       <SurfaceRedirect
-        href={surfaceUrl(environmentOrigin(options, requested), location.pathname, location.searchStr, location.hash)}
+        href={surfaceUrl(environmentOrigin(options, requested), location.pathname)}
         label={t(requested === "dev" ? "surfaces.dev_portal" : "surfaces.portal")}
       />
     );

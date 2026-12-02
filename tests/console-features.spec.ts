@@ -254,6 +254,34 @@ test("an official app without installations explains how to check its release an
   await expect(page.locator("pre").filter({ hasText: "official-apps.py install" })).toContainText("--app board");
 });
 
+test("an official app installed only in dev shows promotion in prod and preserves the selected tab environment", async ({ page }) => {
+  await open(page);
+  const id = "85e6260d-5371-4fc3-a3a6-76cae5af6299";
+  const app = { id: "board", appKey: "board", appInstanceId: id, name: "게시판", distribution: "default_official", disabled: false };
+  const dev = { ...installation, appId: "board", environment: "dev", runtimeStatus: "running" };
+  await page.route(`**/api/v1/app-instances/${id}`, (route) =>
+    route.fulfill({ json: { app, installations: [dev] } }));
+  await page.goto(`/admin/apps/${id}/installations?environment=prod`);
+  await expect(page.getByRole("heading", { name: "운영 환경으로 승격하기" })).toBeVisible();
+  await expect(page.getByText(/official-apps.py promote/)).toContainText(dev.releaseId);
+  await expect(page.getByRole("link", { name: "실행 및 저장소", exact: true })).toHaveAttribute("href", /environment=prod$/);
+  await page.getByRole("link", { name: "테스트 환경 설치 및 릴리스 보기" }).click();
+  await expect(page).toHaveURL(/environment=dev$/);
+  await expect(page.getByText(dev.releaseId, { exact: true })).toBeVisible();
+});
+
+test("a removed official runtime retains its release and shows redeployment guidance", async ({ page }) => {
+  await open(page);
+  await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {
+    app: { id: "board", name: "게시판", distribution: "default_official", disabled: false },
+    installations: [{ ...installation, appId: "board", environment: "dev", runtimeStatus: "removed" }],
+  } }));
+  await page.goto("/admin/apps/board/installations?environment=dev");
+  await expect(page.getByText(/런타임은 제거됐고 DB는 보존/)).toBeVisible();
+  await expect(page.getByText(installation.releaseId, { exact: true })).toBeVisible();
+  await expect(page.getByText(/official-apps.py install/)).toHaveCount(0);
+});
+
 test("a new release lists only added permissions as awaiting review", async ({ page }) => {
   await open(page, { path: "/admin/apps/ledger/installations", inherited: true });
   await expect(page.getByText("승인 대기 1개")).toBeVisible();
