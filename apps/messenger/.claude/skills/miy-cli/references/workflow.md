@@ -129,18 +129,15 @@ cd my-app
 miy component sync
 miy doctor --for develop
 miy app register
-# Administrator in the intended context:
-miy registration list
-miy registration approve REGISTRATION_UUID
-miy user list
-miy --app my-app grant set --user USER_ID --permission use --environment dev
+miy app dev-context
+# An authorized administrator can share the selected app:
+miy --app-instance INSTANCE_UUID grant set --user USER_ID --permission use --environment dev
 ```
 
-Registration creates no immediate access. Approval creates the app and grants its
-requester develop permission in dev; production deploy permission is separate.
+Registration creates the owner-scoped app and grants its creator development access in dev. Production deployment uses a separate grant.
 A person can sign in only after an administrator registered their identity-provider
 account in the console (Platform management, user accounts); `user list` shows
-registered people. Registration alone grants no app permission.
+registered people. App sharing uses the grants for that instance and environment.
 The operate doctor checks authentication/server capabilities without requiring
 Rust, Node or Docker. Develop additionally checks project integrity, components,
 Rust/Node/pnpm/Git versions, rustfmt, an actual tiny Rust link (MSVC/Windows
@@ -163,8 +160,19 @@ browser behavior or database migration execution.
 
 `app init` with no selected context or explicit URL scaffolds an offline unbound
 project; it does not invent a localhost address. Register/select the intended
-server before remote work. Registration and administrator approval are required
-before local preview can use an app's development permissions.
+server before remote work. Register a new project or bind a shared project by UUID.
+
+With a matching 0.21.x CLI and core, start local preview before the first dev
+deployment. Starting with 0.21.1, preview checks project integrity and builds the preview runtime. Full tests, typecheck and API drift checks run in `miy app check` before publication. A startup 403 on `/preview/apps/{app}/browser/context` means to check the
+selected CLI identity, target app and dev grant. Directory access for an app
+feature requires the installed dev release to request and receive
+`platform:directory:read`. Request that permission only for a feature that uses
+the directory. The browser opens the ordinary dev portal sign-in and returns to loopback.
+An existing dev session skips sign-in. The SDK Identity belongs to that browser.
+Use separate browser profiles for multi-user checks. Before the first dev
+installation the browser user needs develop access, and afterwards normal dev
+app access applies. Directory and storage still require release approval.
+Refresh the global CLI and run `miy app setup` in existing compatible projects.
 
 `app dev` builds the working tree and opens a single local development session for
 the app. The server prepares its development DB and applies the validated SQL;
@@ -252,11 +260,11 @@ Evidence is user attestation for an exact healthy dev release and database schem
 business-quality verdict. Unchecked scopes must remain `not_run` with a reason.
 
 ```sh
-miy --context work --app my-app app promote --environment prod --release RELEASE_UUID --dry-run
-miy --context work --app my-app --yes app promote --environment prod --release RELEASE_UUID
-miy --context work --app my-app --yes app restart --environment prod
-miy --context work --app my-app --yes app remove --environment dev
-miy --context work --app my-app --yes job retry JOB_UUID --environment prod
+miy --context work --app-instance INSTANCE_UUID app promote --environment prod --release RELEASE_UUID --dry-run
+miy --context work --app-instance INSTANCE_UUID --yes app promote --environment prod --release RELEASE_UUID
+miy --context work --app-instance INSTANCE_UUID --yes app restart --environment prod
+miy --context work --app-instance INSTANCE_UUID --yes app remove --environment dev
+miy --context work --app-instance INSTANCE_UUID --yes job retry JOB_UUID --environment prod
 ```
 
 Prod changes and every app removal require explicit context, app and environment,
@@ -301,4 +309,21 @@ and `deploy --environment prod` are invalid; use `job retry` and `app promote`.
 
 `context list --limit/--cursor` pages the local context map and restarts when configuration changes. `component list` returns `{components,nextCursor}`; it retrieves the complete authenticated catalog before paging locally. Fields such as `components.name` and `contexts.work-prod.origin` select keys from the authorized result.
 
+For server build steps `reclaiming_build_cache` and `waiting_for_storage`, keep the accepted job ID. The worker rechecks automatically. After a disconnect use `miy job resume BUILD_ID --environment dev`. For a terminal `docker_storage_low`, inspect `miy job logs BUILD_ID` and report the shortfall to the platform operator. Submit the same commit again once capacity is available.
+
 Local development defaults to native Rust plus the built React preview and an in-process tunnel to the server dev DB. Docker Desktop, WSL and local PostgreSQL are not needed for `app dev` or `doctor --for develop`. Explicit `--runtime docker` selects the container workflow for local testing only. `app build` always builds on the selected server's Linux Docker engine with the existing login; no client needs local Docker or SSH, and only a server build can be deployed. A local preview, native or Docker, is not a releasable image.
+
+
+Use `app status --environment dev` to inspect the running release and its relationship to local Git history. Review `app accept --note "observed checks" --dry-run`, then explicitly identify the release with `--release` or a report containing releaseId. A saved full successful JSON dry-run or its data object can be passed to deploy/promote with `--if-current @file`.
+
+Platform administrators can inspect a nomination with `app status --environment dev --stewards`. The current roster is owned by the app. Use `--roster-path /roles` for an app that documents that GET endpoint and allows your CLI identity to read it. Use `permissions get --environment dev` for approval state. For an unsupported manifest permission, consult the portal release notes and update the global CLI before updating the project. The first CLI supporting platform:stewards:claim is 0.22.0.
+
+## App instances and agent sessions
+
+A manifest key belongs to its owner. Several users can independently develop `inventory`. `miy app list` reports the immutable `appInstanceId`, `appKey` and `ownerSubject`. Use `miy --app-instance UUID app bind` to select a shared or official app. Keep the project binding in its ignored `.miy` directory. To deliberately create a fresh instance after permanent deletion, enter the most recently retired UUID with `app register --previous-app-instance-id UUID`.
+
+Inspect `miy auth status` for the MIY user, context, delegation scope and expiry. `miy app dev-context` and project MCP `get_development_context` read the same target, actions, development installation, database and preview status. A missing database means a development session or deployment has yet to provision it. An occupied preview belongs to the session that opened it. A read-only planning session can inspect the plan, permissions and local build receipt. Implementation requires the advertised `build` or `dev_session` action for that operation.
+
+Commit the intended revision before `app source-pin` and `app build`. A finished plan or source pin does not produce a server build receipt. If a submitted build has finished but `localBuild.status` is `missing`, recover its original request with `miy job resume REQUEST_ID` in the bound project. A `stale` result requires checking the current actor, instance, checkout and commit before using the receipt. For a matching checkout, `serverVerification` records whether the active credential can verify the original immutable server job. A replacement delegation can only recover jobs within its own scope. Inspect an authorized dev deployment with `app deploy --environment dev --dry-run`.
+
+For scanners and other external devices, document the app endpoint, supported payload, installation UUID and identity used for the test. Discover `app_api_get` and `app_api_post` through project MCP `get_api`. An authorized non-browser client calls `/api/v1/installations/{installationUuid}/api/{path}`. Mutations carry the current installation release in `X-Miy-Release`. A delegated client needs the corresponding `app_read` or `app_write` action. Store the credential on the client in its private credential storage. Record simulated input and physical-device acceptance as separate checks.
