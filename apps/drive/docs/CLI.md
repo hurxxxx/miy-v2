@@ -11,22 +11,23 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Sign in | `auth login`, `auth wait LOGIN_ID`, `auth status` | Approve the public URL/user code; noninteractive login returns pending |
 | Diagnose | `doctor --for operate`, `doctor --for develop` | Development also checks rustfmt/Rust linking, exact MCP config and bounded local MCP startup, plus native tool checks (Docker only with --runtime docker) |
 | Configure agents | `app setup`, then ordinary `codex` or `claude` | Project stdio `mcp`; accept normal trust/MCP prompts |
-| Register | `app register`, `registration list`, `registration approve ID` | Administrator approval grants requester develop access in dev |
+| Register | `app register`, `--app-instance UUID app bind` | Registration grants the creator dev access and binds the project to its instance |
+| Development state | `app dev-context`, MCP `get_development_context` | Effective actions, dev database, preview ownership and local build receipt |
 | Permissions | `user list`, `grant list`, `grant set`, `grant revoke` | Administrator grants are scoped to app/environment |
-| Develop | `app fmt`, `app check`, `app dev`, `app dev-stop` | After app approval, preview uses the server dev DB; stop before deployment; --runtime docker --database local is explicit |
+| Develop | `app fmt`, `app check`, `app dev`, `app dev-stop` | Preview uses the server dev DB; stop before deployment; --runtime docker --database local is explicit |
 | Components | `component list/show/add/update/sync/check/publish` | Lock exact sources; publishing needs administrator authority |
 | Build | `app build [--no-wait]` | Clean committed source, built and checked on the server; only server builds deploy |
 | Deploy | `app deploy --environment dev --dry-run`, `app deploy --no-wait` | Preflight then server build receipt/job journal; no prod deployment shortcut |
 | Observe | `job list/get/watch`, `job resume ID` | Resume the same request; Ctrl-C does not cancel remote work |
 | Retry | `job retry ID` | Only typed retryable terminal failures, with fresh checks/confirmation |
 | Accept | `app accept --note 'observed checks' --report FILE`, `app accept --input @FILE` | Exact release and actual evidence; see [ACCEPTANCE.md](ACCEPTANCE.md) |
-| Promote | `--context NAME --app APP --yes app promote --environment prod --release ID` | Exact accepted image; separate prod DB, no dev-data copy |
+| Promote | `--context NAME --app-instance INSTANCE_UUID --yes app promote --environment prod --release ID` | Exact accepted image; separate prod DB, no dev-data copy |
 | Lifecycle | `app start/stop/restart/remove --environment dev` | Prod and all removals require explicit target and confirmation; DB is preserved |
 | Logs | `app logs --tail 100 --since RFC3339`, `app logs --request ID` | Bounded snapshot; truncation and rotation may omit data |
 | Sign out | `auth logout`, `auth sessions list/revoke` | Distinguish server revocation from local removal; `--local-only` skips revocation |
 
 `--context` overrides `MIY_CONTEXT`, project binding and the active context in that
-order. `--project PATH` selects a project; `--app APP` allows operation without
+order. `--project PATH` selects a project; `--app KEY` selects your own app, and `--app-instance UUID` selects a visible app without
 local source. `context remove` changes local configuration, not remote sessions or
 app data. `--account developer` is an explicit enabled HTTP loopback login shortcut.
 Access tokens last up to 15 minutes and rotating refresh sessions up to 30 days;
@@ -41,7 +42,7 @@ Strict `--input @file`/`--input -` documents reject unknown and duplicated field
 
 Local preview and development deployment share the same server DB and rows. The server applies migrations; schema changes may stop the deployed dev app. Applied migrations must remain unchanged. Run `app dev-stop` before build/deploy. Production uses a separate DB.
 
-Prod changes and every app removal require explicit `--context`, `--app` and
+Prod changes and every app removal require explicit `--context`, `--app-instance UUID` (or `--app KEY` for your own app) and
 `--environment`, including dry-run and retry. Dry-run skips confirmation and does
 not create work. Other executions confirm interactively or require
 `--yes`. Permission, release acceptance and expected-state checks still apply.
