@@ -53,6 +53,17 @@ fn suite(name: &str, result: Result<Vec<String>>, evidence: Value) {
             eprintln!("{name} suite stopped: {error:#}");
             let mut evidence = evidence;
             evidence["stopped"] = json!(true);
+            // Only publish source literals and error categories. Dynamic errors can
+            // contain request URLs or database details and stay in the private log.
+            if let Some(reason) = error.downcast_ref::<&'static str>() {
+                evidence["reason"] = json!(reason);
+            } else if error.is::<tokio::time::error::Elapsed>() {
+                evidence["reason"] = json!("timed out");
+            } else if error.is::<reqwest::Error>() {
+                evidence["reason"] = json!("HTTP request failed");
+            } else if error.is::<sqlx::Error>() {
+                evidence["reason"] = json!("database operation failed");
+            }
             report(
                 &format!("{name} suite stopped at a failed check"),
                 false,
@@ -2015,19 +2026,29 @@ async fn isolated_runtime_regression() -> Result<()> {
         crate::cli_regression::run(&s, &api_origin).await,
         json!({"suite":"cli","transport":"actual CLI binary and HTTP","storage":"isolated config and PostgreSQL"}),
     );
-    suite(
-        "boundary",
-        crate::browser_boundary_regression::run(
-            &s,
-            &client,
-            &api_origin,
-            &console_origin,
-            &dev_portal_origin,
-            &frame_address,
-        )
-        .await,
-        json!({"suite":"boundary","transport":"three fixed HTTP listeners and the app frame listener","storage":"isolated PostgreSQL","identity":"synthetic development sessions","application":"signed loopback API and actual JS artifact"}),
-    );
+    let mut passed = Vec::new();
+    let boundary = crate::browser_boundary_regression::run(
+        &s,
+        &client,
+        &api_origin,
+        &console_origin,
+        &dev_portal_origin,
+        &frame_address,
+        &mut passed,
+    )
+    .await;
+    let next_check = passed.len() + 1;
+    let evidence = json!({"suite":"boundary","transport":"three fixed HTTP listeners and the app frame listener","storage":"isolated PostgreSQL","identity":"synthetic development sessions","application":"signed loopback API and actual JS artifact"});
+    for test in passed {
+        report(&test, true, evidence.clone());
+    }
+    if let Err(error) = boundary {
+        suite(
+            "boundary",
+            Err(error),
+            json!({"suite":"boundary","checkNumber":next_check}),
+        );
+    }
     suite(
         "auth",
         crate::auth_sessions_regression::run(&s, &client, &console_origin).await,

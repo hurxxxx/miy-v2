@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import traceback
+from results import summarize
 from workdir import create_owner, file_sha256, lock
 
 
@@ -115,10 +116,10 @@ try:
     print((root / "evidence/integration.log").read_text()[-14000:])
     observations = root / "evidence/results.jsonl"
     rows = [json.loads(line) for line in observations.read_text().splitlines()] if observations.exists() else []
-    counts = {suite: sum(row.get("evidence", {}).get("suite", "runtime") == suite for row in rows)
-              for suite in ("runtime", "operations", "cli", "auth", "accounts", "permissions", "delegation", "boundary", "migration", "frames")}
-    print(json.dumps({"observations": len(rows), "suites": counts}))
-    if counts != {"runtime": 53, "operations": 5, "cli": 7, "auth": 8, "accounts": 12, "permissions": 29, "delegation": 10, "boundary": 19, "migration": 3, "frames": 19} or any(row["status"] != "PASS" for row in rows):
+    summary = summarize(rows)
+    (root / "evidence/observations-summary.json").write_text(json.dumps(summary, indent=2))
+    print(json.dumps(summary))
+    if summary["countMismatches"] or summary["failedChecks"]:
         result_code = result_code or 1
 except KeyboardInterrupt:
     result_code = 130

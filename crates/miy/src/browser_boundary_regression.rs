@@ -262,7 +262,8 @@ pub async fn run(
     console: &str,
     dev_portal: &str,
     frames: &str,
-) -> Result<Vec<String>> {
+    passed: &mut Vec<String>,
+) -> Result<()> {
     for origin in [portal, console, dev_portal, frames] {
         let url = url::Url::parse(origin)?;
         ensure!(
@@ -297,8 +298,6 @@ pub async fn run(
     let portal_user = h.browser(&user_id, BrowserPurpose::Portal).await?;
     let mut console_user = h.browser(&user_id, BrowserPurpose::Console).await?;
     let console_other = h.browser(&other_id, BrowserPurpose::Console).await?;
-    let mut passed = Vec::new();
-
     for browser in [&portal_admin, &dev_admin, &console_admin] {
         let me = json_response(
             h.cookie_request(browser, Method::GET, "/api/v1/me")
@@ -1117,12 +1116,41 @@ pub async fn run(
             .bind(&user_id)
             .execute(&state.pool)
             .await?;
-        let pushed = next_count().await?;
-        drop(next_count);
+        let pushed = next_count()
+            .await
+            .context("waiting for the first notification after opening the socket")?;
         ensure!(
             pushed["unread"].as_i64().is_some_and(|count| count >= 1),
             "an inbox change did not reach the live channel"
         );
+        // Model a missed notification by changing the fixture row without NOTIFY.
+        // The same socket must pick it up when the isolated DB listener reconnects.
+        let listener_pid: i32 = sqlx::query_scalar(
+            r#"SELECT pid FROM pg_stat_activity WHERE datname=current_database()
+               AND backend_type='client backend' AND query='LISTEN "miy_notifications"'"#,
+        )
+        .fetch_one(&state.pool)
+        .await?;
+        sqlx::query("UPDATE notifications SET read_at=now() WHERE user_id=$1 AND app_id=$2 AND environment='dev' AND group_key='dev-a'")
+            .bind(&user_id)
+            .bind(&notify_app)
+            .execute(&state.pool)
+            .await?;
+        let stopped: bool = sqlx::query_scalar("SELECT pg_terminate_backend($1, 5000)")
+            .bind(listener_pid)
+            .fetch_one(&state.pool)
+            .await?;
+        ensure!(stopped, "the fixture notification listener did not stop");
+        tokio::time::timeout(std::time::Duration::from_secs(15), async {
+            loop {
+                if next_count().await?["unread"] == 0 {
+                    return anyhow::Ok(());
+                }
+            }
+        })
+        .await
+        .context("the unread count was not refreshed after LISTEN reconnected")??;
+        drop(next_count);
         sqlx::query("DELETE FROM development_sessions WHERE id_hash=$1")
             .bind(hash(&dev_user.cookie))
             .execute(&state.pool)
@@ -2618,5 +2646,5 @@ pub async fn run(
     .await?;
     passed.push("expired or disabled browser sessions require new authentication; restoring an account does not revive old portal/console cookies and a fresh purpose-bound session works".into());
     ensure!(passed.len() == 19, "boundary observation count changed");
-    Ok(passed)
+    Ok(())
 }

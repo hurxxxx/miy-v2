@@ -799,12 +799,17 @@ async fn changed(tx: &mut sqlx::PgConnection, users: &[String], env: &str) -> sq
     Ok(())
 }
 
-type Change = (String, String);
+#[derive(Clone)]
+enum Change {
+    Inbox(String, String),
+    Listening,
+}
 static HUB: std::sync::OnceLock<tokio::sync::broadcast::Sender<Change>> =
     std::sync::OnceLock::new();
 
 /// Inbox changes of every person, from one PostgreSQL listener started on
-/// first use. It reconnects by itself; a missed change only delays a badge.
+/// first use. Subscribers refresh their snapshot after each successful LISTEN
+/// because PostgreSQL doesn't replay changes committed before that point.
 fn hub(pool: &PgPool) -> tokio::sync::broadcast::Sender<Change> {
     HUB.get_or_init(|| {
         let (sender, _) = tokio::sync::broadcast::channel(1024);
@@ -814,11 +819,16 @@ fn hub(pool: &PgPool) -> tokio::sync::broadcast::Sender<Change> {
                 if let Ok(mut listener) = sqlx::postgres::PgListener::connect_with(&pool).await
                     && listener.listen("miy_notifications").await.is_ok()
                 {
-                    while let Ok(notification) = listener.recv().await {
+                    listener.eager_reconnect(false);
+                    let _ = forward.send(Change::Listening);
+                    while let Ok(Some(notification)) = listener.try_recv().await {
                         if let Some((user, env)) = notification.payload().split_once(' ') {
-                            let _ = forward.send((user.to_owned(), env.to_owned()));
+                            let _ = forward.send(Change::Inbox(user.to_owned(), env.to_owned()));
                         }
                     }
+                }
+                if pool.is_closed() {
+                    return;
                 }
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -885,10 +895,10 @@ pub async fn live(
                 crate::live::close_with(&mut socket, crate::live::close::SESSION_ENDED, "session_ended").await;
                 return;
             }
-            let Ok(count) = unread_count(&s.pool, &p.id, &env).await else {
+            let Ok(mut last_count) = unread_count(&s.pool, &p.id, &env).await else {
                 return;
             };
-            if !crate::live::send_with_deadline(&mut socket, count_message(count)).await {
+            if !crate::live::send_with_deadline(&mut socket, count_message(last_count)).await {
                 return;
             }
             let mut recheck = tokio::time::interval(crate::live::RECHECK);
@@ -896,21 +906,24 @@ pub async fn live(
             loop {
                 tokio::select! {
                     event = events.recv() => {
-                        let relevant = match event {
-                            Ok((user, event_env)) => user == p.id && event_env == env,
-                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => true,
+                        let refresh = match event {
+                            Ok(Change::Inbox(user, event_env)) if user == p.id && event_env == env => false,
+                            Ok(Change::Inbox(..)) => continue,
+                            Ok(Change::Listening) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => true,
                             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
                         };
-                        if relevant {
-                            if !current().await {
-                                crate::live::close_with(&mut socket, crate::live::close::SESSION_ENDED, "session_ended").await;
-                                return;
-                            }
-                            let Ok(count) = unread_count(&s.pool, &p.id, &env).await else { continue };
-                            if !crate::live::send_with_deadline(&mut socket, count_message(count)).await {
-                                return;
-                            }
+                        if !current().await {
+                            crate::live::close_with(&mut socket, crate::live::close::SESSION_ENDED, "session_ended").await;
+                            return;
                         }
+                        let Ok(count) = unread_count(&s.pool, &p.id, &env).await else { continue };
+                        if refresh && count == last_count {
+                            continue;
+                        }
+                        if !crate::live::send_with_deadline(&mut socket, count_message(count)).await {
+                            return;
+                        }
+                        last_count = count;
                     }
                     message = socket.recv() => match message {
                         Some(Ok(Message::Close(_))) | None | Some(Err(_)) => return,

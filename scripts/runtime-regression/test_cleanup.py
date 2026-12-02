@@ -9,6 +9,7 @@ import tempfile
 import time
 import tracemalloc
 import unittest
+from results import EXPECTED, summarize
 from workdir import create_owner, file_sha256, lock, prune
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
@@ -169,6 +170,26 @@ class CleanupTests(unittest.TestCase):
                 if runner.poll() is None:
                     runner.kill()
                 runner.communicate()
+
+
+class ObservationTests(unittest.TestCase):
+    def test_summary_keeps_full_coverage_and_identifies_an_early_stop(self):
+        rows = [{"test": suite, "status": "PASS", "evidence": {"suite": suite}}
+                for suite, count in EXPECTED.items() for _ in range(count)]
+        self.assertEqual(summarize(rows)["countMismatches"], {})
+        rows = [row for row in rows if row["test"] != "boundary"]
+        rows.extend([
+            {"test": "first browser check", "status": "PASS", "evidence": {"suite": "boundary"}},
+            {"test": "boundary stopped", "status": "FAIL", "evidence": {
+                "suite": "boundary", "stopped": True, "checkNumber": 2,
+                "reason": "timed out", "body": "private fixture data"}},
+        ])
+        summary = summarize(rows)
+        self.assertEqual(summary["failedChecks"], [{
+            "test": "boundary stopped", "suite": "boundary", "lastPassed": "first browser check",
+            "checkNumber": 2, "reason": "timed out"}])
+        self.assertEqual(summary["countMismatches"], {"boundary": {"expected": 19, "actual": 2}})
+        self.assertNotIn("private fixture data", json.dumps(summary))
 
 
 class WorkspaceTests(unittest.TestCase):
