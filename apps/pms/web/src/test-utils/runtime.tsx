@@ -40,6 +40,7 @@ export function createTestRuntime(overrides: TestRuntimeOverrides = {}): AppRunt
     directory: {} as AppRuntime['directory'],
     appApi: vi.fn() as unknown as AppRuntime['appApi'],
     setNavigationState: vi.fn(),
+    liveBinary: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),
     live: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),
     theme: 'light',
     ...rest,

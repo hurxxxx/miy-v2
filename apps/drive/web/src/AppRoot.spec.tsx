@@ -59,6 +59,7 @@ function fixture(
     directory: vi.fn(),
     fileApi: vi.fn(),
     installationId: 'installation',
+    liveBinary: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),
     live: vi.fn(),
     location: { pathname: '/spaces/team', search: '', hash: '' },
     navigate: vi.fn(),
