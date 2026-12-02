@@ -466,7 +466,18 @@ pub async fn official_release(
     Extension(p): Extension<Principal>,
     Path(id): Path<String>,
 ) -> ApiResult<Json<Value>> {
-    domain::admin(&s, &p).await?;
+    let facts = policy::Facts::load(&s.pool, &p, Some(&id)).await?;
+    if !policy::ENVIRONMENTS.iter().any(|env| {
+        facts
+            .decide(
+                &id,
+                env,
+                AppAction::Manage(crate::delegations::Action::Read),
+            )
+            .is_ok()
+    }) {
+        return Err(ApiError::forbidden());
+    }
     let row = sqlx::query(
         "SELECT v.version, b.image_id FROM official_apps o
          LEFT JOIN LATERAL (SELECT version, source_commit, archive_sha256
@@ -482,7 +493,6 @@ pub async fn official_release(
     .fetch_optional(&s.pool)
     .await?
     .ok_or_else(ApiError::not_found)?;
-    let facts = policy::Facts::load(&s.pool, &p, Some(&id)).await?;
     Ok(Json(json!({
         "version": row.get::<Option<String>, _>("version"),
         "imageId": row.get::<Option<String>, _>("image_id"),

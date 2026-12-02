@@ -341,6 +341,22 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
     )
     .await?;
     ensure!(ready["canDeploy"] == true && ready["canPromote"] == true);
+    let maintainer = h.actor("develop").await?;
+    sqlx::query(
+        "INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop')",
+    )
+    .bind(&maintainer.id)
+    .bind(PRODUCT)
+    .execute(pool)
+    .await?;
+    let scoped = response(
+        h.request(&maintainer, Method::GET, &catalog_path)
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(scoped["canDeploy"] == true && scoped["canPromote"] == false);
     if crate::runtime_platform::server().as_deref() == Some("linux/amd64") {
         ensure!(ready["imageId"] == image);
     }

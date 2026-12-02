@@ -534,7 +534,7 @@ pub fn catalog() -> Value {
     // Personal settings and sessions (kept out of the literal above, which is at
     // the json! macro recursion limit).
     let personal = [
-        json!({"id":"get_official_release","method":"GET","path":"/api/v1/admin/apps/{app}/official-release","permission":"enabled administrator","description":"Read the latest published version on this site, its matching successful server build, and the current administrator's deployment permissions."}),
+        json!({"id":"get_official_release","method":"GET","path":"/api/v1/admin/apps/{app}/official-release","permission":"app management read","description":"Read the latest published version on this site, its matching successful server build, and the caller's environment permissions."}),
         json!({"id":"list_database_inventory","method":"GET","path":"/api/v1/admin/databases","permission":"enabled administrator","description":"Reconcile registered resources, physical databases, verified archives and recent single-target jobs."}),
         json!({"id":"preflight_database_operation","method":"POST","path":"/api/v1/admin/databases/preflight","permission":"enabled administrator","description":"Inspect the named database or app UUID, blockers and exact operation fingerprint.","input":schemars::schema_for!(crate::database_lifecycle::Target)}),
         json!({"id":"submit_database_operation","method":"POST","path":"/api/v1/admin/databases/jobs","permission":"enabled administrator","description":"Submit a confirmed archive, verification, restore, physical purge or application retirement using its reviewed snapshot.","input":schemars::schema_for!(crate::database_lifecycle::Submit)}),
