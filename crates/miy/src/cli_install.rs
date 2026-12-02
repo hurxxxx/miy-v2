@@ -366,10 +366,10 @@ async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::respo
 
 fn notes_for_version(version: &str) -> Value {
     let mut notes = crate::cli_guidance::release_notes();
-    if let Some(rows) = notes["releases"].as_array_mut() {
-        if let Some(first) = rows.iter().position(|row| row["cliVersion"] == version) {
-            rows.drain(..first);
-        }
+    if let Some(rows) = notes["releases"].as_array_mut()
+        && let Some(first) = rows.iter().position(|row| row["cliVersion"] == version)
+    {
+        rows.drain(..first);
     }
     notes
 }

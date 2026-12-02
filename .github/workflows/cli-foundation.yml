@@ -2,7 +2,20 @@ name: CLI foundation
 
 on:
   push:
+    branches: [main]
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   pull_request:
+    paths-ignore:
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
 
 permissions:
@@ -59,6 +72,7 @@ jobs:
         if: matrix.id == 'linux-server'
         run: python scripts/check-write-decisions.py
       - name: Check formatting
+        if: matrix.id == 'linux-server'
         run: cargo +1.99.1 fmt --all -- --check
       - name: Check this build boundary
         run: cargo +1.99.1 check --workspace --all-targets --locked ${{ matrix.features }} ${{ matrix.target }}
