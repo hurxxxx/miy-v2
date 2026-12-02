@@ -95,7 +95,10 @@ pub struct NewApp {
 
 /// Serialize a new organization ID with host-managed catalog imports. Reservations
 /// in the shipped catalog also apply before the first catalog import.
-pub(crate) async fn reserve_organization_id(tx: &mut sqlx::PgConnection, app: &str) -> ApiResult<()> {
+pub(crate) async fn reserve_organization_id(
+    tx: &mut sqlx::PgConnection,
+    app: &str,
+) -> ApiResult<()> {
     crate::official_catalog::lock_app(tx, app).await?;
     let reserved: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM official_apps WHERE app_id=$1)
