@@ -152,6 +152,7 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   const official = page.getByRole("region", { name: "공식 앱" });
   await expect(official).toContainText("아직 설치하지 않은 담당 앱");
   await expect(official).toContainText("공식 업무 앱");
+  await expect(official.getByRole("link")).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: /포털에서 앱 열기/ }),
   ).toHaveCount(0);
@@ -209,10 +210,16 @@ test("console home lists uninstalled official apps and excludes removed test ins
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "공식 앱", exact: true })).toBeVisible();
-  await expect(page.getByText("공식 문서", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations");
   await expect(page.getByText("미설치", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "테스트 환경 설치", exact: true })).toBeVisible();
   await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
   await expect(page.getByText(removed.name, { exact: false })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  const official = page.getByRole("region", { name: "공식 앱" });
+  await expect(official.getByRole("link", { name: "공식 문서", exact: true })).toBeVisible();
+  expect(await official.evaluate((section) => section.scrollWidth <= section.clientWidth)).toBe(true);
 
   await page.goto("/environments/prod");
   await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
+import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type App, type AppDetail, type Installation } from "@miy/sdk";
 import { FileQuota } from "../components/FileQuota";
@@ -14,6 +15,7 @@ import { useSurface } from "../data/session";
 import { environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
 import { Badge, Button, EmptyState, Field, Loading, Panel } from "../ui";
 import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
+import "../styles/admin-app-detail.css";
 
 type Props = { csrf: string; report: (message: string) => void };
 type Registration = { id: string; appId: string; appKey?: string; name: string; requestedBy: string; status: string };
@@ -177,10 +179,12 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   ) ?? [];
   const missing = isApiError(detail.error) && detail.error.status === 404;
   const failed = detail.error || (detail.data && !app);
+  const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
+  const firstInstall = official && !installations.length;
 
   return (
     <>
-      <div className="mb-4"><Link to={catalogPath}>← {t("apps.backToCatalog")}</Link></div>
+      <Link to={catalogPath} className="app-detail-back"><ChevronLeft size={16} aria-hidden="true" />{t("apps.backToCatalog")}</Link>
       {missing ? <EmptyState title={t("apps.notFound")} /> : failed && (
         app ? <StaleNotice updatedAt={detail.updatedAt} onRetry={detail.refresh} /> : (
           <LoadError message={t("apps.detailLoadFailed")} onRetry={detail.refresh} />
@@ -189,29 +193,31 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
       {!app && !failed && <Loading />}
       {app && !missing && (
         <>
-          <div className="page-header">
-            <div>
-              <h2>{app.name}</h2>
-              <p><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</p>
+          <header className="app-detail-header">
+            <div className="app-detail-title">
+              <h1>{app.name}</h1>
+              {firstInstall && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
+              {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
             </div>
-            {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
-          </div>
-          <nav aria-label={t("apps.sections")} className="mb-4 flex flex-wrap gap-2">
+            <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
+          </header>
+          <nav aria-label={t("apps.sections")} className="app-detail-tabs">
             {tabs.map((section) => (
               <Link
                 key={section}
                 to="/admin/apps/$appId/$tab"
                 params={{ appId, tab: section }}
                 aria-current={tab === section ? "page" : undefined}
-                className={`ui-button ui-button-sm ${tab === section ? "ui-button-primary" : "ui-button-secondary"}`}
+                className={tab === section ? "selected" : undefined}
               >
                 {t(`apps.tabs.${section}`)}
               </Link>
             ))}
           </nav>
           {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
-          {tab === "installations" && (
-            <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
+          {tab === "installations" && (firstInstall && !failed
+            ? <OfficialInstallGuide appKey={app.appKey ?? app.id} />
+            : <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
           )}
           {tab === "runtime" && (
             <InstallationView installations={installations} csrf={csrf} mode="runtime" refresh={detail.refresh} />
@@ -220,6 +226,31 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
         </>
       )}
     </>
+  );
+}
+
+function OfficialInstallGuide({ appKey }: { appKey: string }) {
+  const { t } = useTranslation("console");
+  return (
+    <Panel title={t("apps.installGuide.title")} className="official-install-guide">
+      <p>{t("apps.installGuide.intro")}</p>
+      <ol>
+        <li>
+          <strong>{t("apps.installGuide.checkTitle")}</strong>
+          <p>{t("apps.installGuide.checkBody")}</p>
+          <pre><code>{`python3 scripts/official-apps.py plan --app ${appKey}`}</code></pre>
+        </li>
+        <li>
+          <strong>{t("apps.installGuide.installTitle")}</strong>
+          <p>{t("apps.installGuide.installBody")}</p>
+          <details>
+            <summary>{t("apps.installGuide.example")}</summary>
+            <pre><code>{`python3 scripts/official-apps.py install --context "$MIY_CONTEXT" --app ${appKey} --source "$APP_SOURCE"`}</code></pre>
+            <p>{t("apps.installGuide.variables")}</p>
+          </details>
+        </li>
+      </ol>
+    </Panel>
   );
 }
 

@@ -5,6 +5,7 @@ import { useFeedback } from "@miy/ui";
 import { LoadError } from "../components/LoadState";
 import { useAdminAppRead } from "../data/admin-apps";
 import { Badge, Button, Field, Loading, Panel, useConfirm } from "../ui";
+import "../styles/app-access.css";
 
 export type DirectoryUser = { id: string; name: string };
 type Account = DirectoryUser & { enabled: boolean };
@@ -50,7 +51,7 @@ function GrantScope({ individual = false }: { individual?: boolean }) {
           ))}
         </select>
       </Field>
-      <Field label={t("admin.permission")} hint={individual ? undefined : t("access.deployPerPerson")}>
+      <Field label={t("admin.permission")}>
         <select name="permission">
           {(individual ? individualPermissions : groupPermissions).map((permission) => (
             <option value={permission} key={permission}>
@@ -210,37 +211,38 @@ export function AppAccessAdmin({
   if (!access) return <Loading />;
 
   return (
-    <Panel title={t("access.appAccess")}>
+    <Panel title={t("access.appAccess")} className="app-access-panel">
       {dialog}
-      <div className="access-row">
-        <span>
-          {t("access.companyUse")} {access.disabled ? <Badge tone="danger">{t("access.stopped")}</Badge> : <Badge tone="success">{t("access.inUse")}</Badge>}
-        </span>
-        <Button size="sm" variant={access.disabled ? "primary" : "danger"} disabled={saving} onClick={() => void toggleCompanySwitch()}>
-          {t(access.disabled ? "access.enableApp" : "access.disableApp")}
-        </Button>
-      </div>
-      {environments.map((environment) => (
-        <div key={environment} className="access-row">
-          <span>{t("access.admission", { environment: t(`environments.${environment}`) })}</span>
-          <select
-            aria-label={t("access.admission", { environment: t(`environments.${environment}`) })}
-            value={access.admission[environment]}
-            disabled={saving}
-            onChange={(event) =>
-              void apply(`${base}/admission`, { environment, mode: event.target.value }, t("access.admissionChanged", { environment: t(`environments.${environment}`) }))
-            }
-          >
-            <option value="selected">{t("access.admissionSelected")}</option>
-            <option value="all">{t("access.admissionAll")}</option>
-          </select>
+      <div className="app-access-policy">
+        <div className="ui-field">
+          <span className="ui-field-label">{t("access.companyUse")}</span>
+          <div className="app-access-status">
+            {access.disabled ? <Badge tone="danger">{t("access.stopped")}</Badge> : <Badge tone="success">{t("access.inUse")}</Badge>}
+            <Button size="sm" variant={access.disabled ? "primary" : "secondary"} disabled={saving} onClick={() => void toggleCompanySwitch()}>
+              {t(access.disabled ? "access.enableApp" : "access.disableApp")}
+            </Button>
+          </div>
         </div>
-      ))}
-      <div className="access-detail">
+        {environments.map((environment) => (
+          <Field key={environment} label={t("access.admission", { environment: t(`environments.${environment}`) })}>
+            <select
+              value={access.admission[environment]}
+              disabled={saving}
+              onChange={(event) =>
+                void apply(`${base}/admission`, { environment, mode: event.target.value }, t("access.admissionChanged", { environment: t(`environments.${environment}`) }))
+              }
+            >
+              <option value="selected">{t("access.admissionSelected")}</option>
+              <option value="all">{t("access.admissionAll")}</option>
+            </select>
+          </Field>
+        ))}
+      </div>
+      <section className="app-access-section">
         <h3>{t("access.groupGrants")}</h3>
         {groups.error && <LoadError message={t("access.groupsLoadFailed")} onRetry={groups.refresh} />}
         {!groups.data && !groups.error && <Loading />}
-        <form className="access-toolbar" onSubmit={addGroupGrant}>
+        <form className="app-access-grant-form" onSubmit={addGroupGrant}>
           <Field label={t("access.group")}>
             <select name="group" required defaultValue="" disabled={!activeGroups.length}>
               <option value="" disabled>{t("access.chooseGroup")}</option>
@@ -250,6 +252,7 @@ export function AppAccessAdmin({
           <GrantScope />
           <Button type="submit" disabled={!!groups.error || !activeGroups.length || saving}>{t("admin.grant")}</Button>
         </form>
+        <p className="app-access-grant-note">{t("access.deployPerPerson")}</p>
         {access.groupGrants.length === 0 ? (
           <p className="ui-empty-inline">{t("access.noGroupGrants")}</p>
         ) : (
@@ -270,10 +273,12 @@ export function AppAccessAdmin({
             ))}
           </ul>
         )}
+      </section>
+      <section className="app-access-section">
         <h3>{t("access.userGrants")}</h3>
         {users.error && <LoadError message={t("access.usersLoadFailed")} onRetry={users.refresh} />}
         {!users.data && !users.error && <Loading />}
-        <form className="access-toolbar" onSubmit={addUserGrant}>
+        <form className="app-access-grant-form" onSubmit={addUserGrant}>
           <AccountSelect accounts={users.data} />
           <GrantScope individual />
           <Button type="submit" disabled={!!users.error || !users.data?.length || saving}>{t("admin.grant")}</Button>
@@ -301,7 +306,7 @@ export function AppAccessAdmin({
             })}
           </ul>
         )}
-      </div>
+      </section>
     </Panel>
   );
 }

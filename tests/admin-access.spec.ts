@@ -440,7 +440,7 @@ test("the company switch asks first, and groups can receive use or develop but n
   await page.getByRole("link", { name: "장부", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/apps\/ledger$/);
   const panel = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "앱 접근" }) });
-  await expect(panel.getByText("사용 중", { exact: true })).toBeVisible();
+  await expect(panel.getByText("사용 허용", { exact: true })).toBeVisible();
   await expect(panel.getByText("앨리스 (alice) · 테스트 · 사용")).toBeVisible();
 
   await panel.getByRole("button", { name: "사용 중지" }).click();
