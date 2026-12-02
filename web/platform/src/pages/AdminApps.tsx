@@ -182,8 +182,6 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const failed = detail.error || (detail.data && !app);
   const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
   const installations = environment ? allInstallations.filter((item) => item.environment === environment) : allInstallations;
-  const showGuide = official && !installations.length && !failed;
-  const dev = allInstallations.find((item) => item.environment === "dev");
 
   return (
     <>
@@ -200,7 +198,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
             <div className="app-detail-title">
               <h1>{app.name}</h1>
               {environment && <Badge>{t(`environments.${environment}`)}</Badge>}
-              {showGuide && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
+              {official && !installations.length && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
               {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
             </div>
             <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
@@ -220,9 +218,12 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
             ))}
           </nav>
           {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
-          {tab === "installations" && (showGuide
-            ? <OfficialInstallGuide appKey={app.appKey ?? app.id} appId={appId} environment={environment} dev={dev} hasProd={allInstallations.some((item) => item.environment === "prod")} />
-            : <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
+          {tab === "installations" && (
+            <>
+              {official && <OfficialReleasePanel key={app.id + (environment ?? "dev")} app={app} routeId={appId}
+                environment={environment ?? "dev"} installations={allInstallations} csrf={csrf} refresh={detail.refresh} />}
+              {(!official || installations.length > 0) && <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />}
+            </>
           )}
           {tab === "runtime" && (
             <InstallationView installations={installations} csrf={csrf} mode="runtime" refresh={detail.refresh} />
@@ -234,44 +235,48 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   );
 }
 
-function OfficialInstallGuide({ appKey, appId, environment, dev, hasProd }: {
-  appKey: string; appId: string; environment?: "dev" | "prod"; dev?: Installation; hasProd: boolean;
+type OfficialRelease = { version: string | null; imageId: string | null; canDeploy: boolean; canPromote: boolean };
+
+function OfficialReleasePanel({ app, routeId, environment, installations, csrf, refresh }: {
+  app: App; routeId: string; environment: "dev" | "prod"; installations: Installation[]; csrf: string; refresh: () => void;
 }) {
   const { t } = useTranslation("console");
-  if (environment === "prod") {
-    return (
-      <Panel title={t("apps.installGuide.promoteTitle")} className="official-install-guide">
-        <p>{t("apps.installGuide.promoteBody")}</p>
-        {dev?.runtimeStatus === "running" && dev.releaseId &&
-          <pre><code>{`python3 scripts/official-apps.py promote --context "$MIY_CONTEXT" --app ${appKey} --release ${dev.releaseId} --confirm-prod`}</code></pre>}
-        <Link to="/admin/apps/$appId/$tab" params={{ appId, tab: "installations" }} search={{ environment: "dev" }}>
-          {t("apps.installGuide.viewDev")}
-        </Link>
-      </Panel>
-    );
-  }
-  if (hasProd) {
-    return <Panel title={t("apps.installGuide.title")}><p>{t("apps.installGuide.devBesideProd")}</p></Panel>;
+  const info = useAdminAppRead<OfficialRelease>(`/api/v1/admin/apps/${encodeURIComponent(app.id)}/official-release`, refreshInterval);
+  const installed = installations.find((row) => row.environment === environment);
+  const dev = installations.find((row) => row.environment === "dev");
+  const release = info.data;
+  const target = installed ?? { appId: app.id, name: app.name, environment };
+  const otherEnv = environment === "dev" ? "prod" : "dev";
+  function content() {
+    if (info.error) return <p role="alert">{t("apps.publisher.loadFailed")}</p>;
+    if (!release) return <p role="status">{t("apps.publisher.loading")}</p>;
+    if (!release.version) return <p>{t("apps.publisher.unreleased")}</p>;
+    if (app.disabled || (installed && (installed.desiredState !== "running" || installed.runtimeStatus !== "running")))
+      return <p>{t("apps.publisher.paused")}</p>;
+    if (installed?.version === release.version) return <p>{t("apps.publisher.current")}</p>;
+    if (installed && installed.version.localeCompare(release.version, "en", { numeric: true }) > 0)
+      return <p>{t("apps.publisher.newer")}</p>;
+    if (environment === "dev") {
+      if (!release.imageId) return <p>{t("apps.publisher.awaitingBuild")}</p>;
+      if (!release.canDeploy) return <p>{t("apps.publisher.permission")}</p>;
+      const label = t(installed ? "apps.publisher.update" : "apps.publisher.install", { version: release.version });
+      return <RuntimeControls app={target} csrf={csrf} refresh={refresh} releaseAction={{ action: "deploy", imageId: release.imageId, label }} />;
+    }
+    if (dev?.version !== release.version || dev.runtimeStatus !== "running" || !dev.acceptance?.structured)
+      return <p>{t("apps.publisher.awaitingTest")}</p>;
+    if (!release.canPromote) return <p>{t("apps.publisher.permission")}</p>;
+    return <RuntimeControls app={target} csrf={csrf} refresh={refresh} releaseAction={{
+      action: "promote", releaseId: dev.releaseId, label: t("apps.publisher.promote", { version: release.version }),
+    }} />;
   }
   return (
-    <Panel title={t("apps.installGuide.title")} className="official-install-guide">
-      <p>{t("apps.installGuide.intro")}</p>
-      <ol>
-        <li>
-          <strong>{t("apps.installGuide.checkTitle")}</strong>
-          <p>{t("apps.installGuide.checkBody")}</p>
-          <pre><code>{`python3 scripts/official-apps.py plan --app ${appKey}`}</code></pre>
-        </li>
-        <li>
-          <strong>{t("apps.installGuide.installTitle")}</strong>
-          <p>{t("apps.installGuide.installBody")}</p>
-          <details>
-            <summary>{t("apps.installGuide.example")}</summary>
-            <pre><code>{`python3 scripts/official-apps.py install --context "$MIY_CONTEXT" --app ${appKey} --source "$APP_SOURCE"`}</code></pre>
-            <p>{t("apps.installGuide.variables")}</p>
-          </details>
-        </li>
-      </ol>
+    <Panel title={t(environment === "dev" ? "apps.publisher.dev" : "apps.publisher.prod")} className="official-install-guide">
+      {release?.version && <p>{t("apps.publisher.available", { version: release.version })}</p>}
+      {installed && <p>{t("apps.publisher.installed", { version: installed.version })}</p>}
+      {content()}
+      <Link to="/admin/apps/$appId/$tab" params={{ appId: routeId, tab: "installations" }} search={{ environment: otherEnv }}>
+        {t(otherEnv === "dev" ? "apps.installGuide.viewDev" : "apps.publisher.viewProd")}
+      </Link>
     </Panel>
   );
 }

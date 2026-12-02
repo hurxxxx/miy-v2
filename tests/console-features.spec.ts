@@ -239,20 +239,46 @@ test("an installation steward is nominated by name with the policy and recovery 
   await expect(page.getByRole("button", { name: "책임자 재지정 요청" })).toBeDisabled();
 });
 
-test("an official app without installations explains how to check its release and deploy to test", async ({ page }) => {
+test("an unpublished official app explains why it cannot be installed", async ({ page }) => {
   await open(page);
-  const id = "451272fb-99c6-4da1-b061-bc824fb2de95";
-  await page.route(`**/api/v1/app-instances/${id}`, (route) => route.fulfill({ json: {
-    app: { id: "board", appKey: "board", appInstanceId: id, name: "게시판", distribution: "optional_official" },
-    installations: [],
+  await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {
+    app: { id: "board", name: "게시판", distribution: "optional_official" }, installations: [],
   } }));
-  await page.goto(`/admin/apps/${id}/installations`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("게시판");
-  await expect(page.getByRole("heading", { name: "테스트 환경에 처음 설치하기" })).toBeVisible();
-  await expect(page.getByText("python3 scripts/official-apps.py plan --app board", { exact: true })).toBeVisible();
-  await page.getByText("설치 명령 예시", { exact: true }).click();
-  await expect(page.locator("pre").filter({ hasText: "official-apps.py install" })).toContainText("--app board");
+  await page.route("**/api/v1/admin/apps/board/official-release", (route) => route.fulfill({ json: {
+    version: null, imageId: null, canDeploy: true, canPromote: true,
+  } }));
+  await page.goto("/admin/apps/board/installations");
+  await expect(page.getByText("아직 게시된 버전이 없습니다.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /테스트 환경에 .* 설치/ })).toHaveCount(0);
 });
+
+for (const previous of [null, "0.1.0"]) {
+  test(`an official ${previous ? "update" : "install"} submits the pinned build to test`, async ({ page }) => {
+    await open(page);
+    const imageId = "sha256:" + "a".repeat(64);
+    await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {
+      app: { id: "board", name: "게시판", distribution: "optional_official" },
+      installations: previous ? [{ ...installation, appId: "board", version: previous }] : [],
+    } }));
+    await page.route("**/api/v1/admin/apps/board/official-release", (route) => route.fulfill({ json: {
+      version: "0.1.1", imageId, canDeploy: true, canPromote: true,
+    } }));
+    const expectedState = { generation: 9 };
+    const submissions: unknown[] = [];
+    await page.route("**/api/v1/apps/board/runtime/preflight", (route) => {
+      expect(route.request().postDataJSON()).toEqual({ target: { appId: "board", environment: "dev" }, action: "deploy", imageId });
+      return route.fulfill({ json: { canSubmit: true, expectedState } });
+    });
+    await page.route("**/api/v1/apps/board/runtime", (route) => {
+      submissions.push(route.request().postDataJSON());
+      return route.fulfill({ json: { id: "deployment" } });
+    });
+    await page.route("**/api/v1/runtime/jobs/deployment", (route) => route.fulfill({ json: { status: "succeeded" } }));
+    await page.goto("/admin/apps/board/installations?environment=dev");
+    await page.getByRole("button", { name: previous ? "테스트 환경을 0.1.1으로 업데이트" : "테스트 환경에 0.1.1 설치" }).click();
+    await expect.poll(() => submissions).toEqual([expect.objectContaining({ action: "deploy", environment: "dev", imageId, expectedState })]);
+  });
+}
 
 test("an official app installed only in dev shows promotion in prod and preserves the selected tab environment", async ({ page }) => {
   await open(page);
@@ -261,13 +287,49 @@ test("an official app installed only in dev shows promotion in prod and preserve
   const dev = { ...installation, appId: "board", environment: "dev", runtimeStatus: "running" };
   await page.route(`**/api/v1/app-instances/${id}`, (route) =>
     route.fulfill({ json: { app, installations: [dev] } }));
+  await page.route("**/api/v1/admin/apps/board/official-release", (route) => route.fulfill({ json: {
+    version: dev.version, imageId: "sha256:" + "1".repeat(64), canDeploy: true, canPromote: true,
+  } }));
   await page.goto(`/admin/apps/${id}/installations?environment=prod`);
-  await expect(page.getByRole("heading", { name: "운영 환경으로 승격하기" })).toBeVisible();
-  await expect(page.getByText(/official-apps.py promote/)).toContainText(dev.releaseId);
+  await expect(page.getByRole("heading", { name: "운영 환경 공식 릴리스" })).toBeVisible();
+  await expect(page.getByText(/검증 결과를 기록하면/)).toBeVisible();
+  await expect(page.getByRole("button", { name: /운영에 반영/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "실행 및 저장소", exact: true })).toHaveAttribute("href", /environment=prod$/);
   await page.getByRole("link", { name: "테스트 환경 설치 및 릴리스 보기" }).click();
   await expect(page).toHaveURL(/environment=dev$/);
   await expect(page.getByText(dev.releaseId, { exact: true })).toBeVisible();
+});
+
+test("promoting an official release confirms the accepted dev UUID before submission", async ({ page }) => {
+  await open(page);
+  const dev = { ...installation, appId: "board", acceptance: { structured: true } };
+  await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {
+    app: { id: "board", name: "게시판", distribution: "optional_official" }, installations: [dev],
+  } }));
+  await page.route("**/api/v1/admin/apps/board/official-release", (route) => route.fulfill({ json: {
+    version: dev.version, imageId: "sha256:" + "1".repeat(64), canDeploy: true, canPromote: true,
+  } }));
+  const expectedState = { generation: 11 };
+  await page.route("**/api/v1/apps/board/runtime/preflight", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ target: { appId: "board", environment: "prod" }, action: "promote", releaseId: dev.releaseId });
+    return route.fulfill({ json: { canSubmit: true, expectedState } });
+  });
+  const operations: unknown[] = [];
+  await page.route("**/api/v1/apps/board/runtime", (route) => {
+    operations.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: "promotion" } });
+  });
+  await page.route("**/api/v1/runtime/jobs/promotion", (route) => route.fulfill({ json: { status: "succeeded" } }));
+  await page.goto("/admin/apps/board/installations?environment=prod");
+  const actionName = "검증한 1.2.0 운영에 반영";
+  await page.getByRole("button", { name: actionName }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  expect(operations).toEqual([]);
+  await dialog.getByRole("button", { name: actionName }).click();
+  await expect.poll(() => operations).toEqual([expect.objectContaining({
+    action: "promote", environment: "prod", releaseId: dev.releaseId, confirmed: true, expectedState,
+  })]);
 });
 
 test("a removed official runtime retains its release and shows redeployment guidance", async ({ page }) => {

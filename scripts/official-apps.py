@@ -93,8 +93,10 @@ class Client:
 
     def call(self, app_id, command, *, directory=None, body=None, confirm=False, group="app"):
         require(self.executable, "miy_cli_not_found")
+        # source-pin reads the local manifest and has no remote instance target.
+        target = ["--app", app_id] if command == ["source-pin"] else target_args(self, app_id)
         argv = [str(Path(self.executable).resolve()), "--context", self.context,
-                *target_args(self, app_id), "--no-input", "--output", "json"]
+                *target, "--no-input", "--output", "json"]
         if confirm:
             argv.append("--yes")
         result = subprocess.run(argv + [group, *command], cwd=directory, text=True, encoding="utf-8",

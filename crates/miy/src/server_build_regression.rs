@@ -311,6 +311,20 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
         .execute(pool)
         .await?;
     ensure!(!crate::runtime::server_built(pool, PRODUCT, &image).await?);
+    let catalog_path = format!("/api/v1/admin/apps/{PRODUCT}/official-release");
+    let pending = response(
+        h.request(&admin, Method::GET, &catalog_path).send().await?,
+        200,
+    )
+    .await?;
+    ensure!(pending["version"] == "1.0.0" && pending["imageId"].is_null());
+    ensure!(
+        h.request(employee, Method::GET, &catalog_path)
+            .send()
+            .await?
+            .status()
+            == 403
+    );
     sqlx::query("UPDATE app_builds SET status='succeeded',version='2.0.0' WHERE id=$1")
         .bind(build)
         .execute(pool)
@@ -321,6 +335,15 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
         .execute(pool)
         .await?;
     ensure!(crate::runtime::server_built(pool, PRODUCT, &image).await?);
+    let ready = response(
+        h.request(&admin, Method::GET, &catalog_path).send().await?,
+        200,
+    )
+    .await?;
+    ensure!(ready["canDeploy"] == true && ready["canPromote"] == true);
+    if crate::runtime_platform::server().as_deref() == Some("linux/amd64") {
+        ensure!(ready["imageId"] == image);
+    }
     ensure!(!crate::runtime::server_built(pool, APP, &image).await?);
     catalog_promotion(h, PRODUCT, &admin, employee, &image, &commit, &archive).await?;
     catalog_registration_race(h, employee).await?;

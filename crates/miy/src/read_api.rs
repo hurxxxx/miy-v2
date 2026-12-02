@@ -460,6 +460,36 @@ pub async fn jobs(
 ) -> ApiResult<Json<Value>> {
     Ok(Json(page(&s, &p, "jobs", q).await?))
 }
+/// The publisher's most recent pin on this site and its matching server build.
+pub async fn official_release(
+    S(s): S<State>,
+    Extension(p): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    domain::admin(&s, &p).await?;
+    let row = sqlx::query(
+        "SELECT v.version, b.image_id FROM official_apps o
+         LEFT JOIN LATERAL (SELECT version, source_commit, archive_sha256
+             FROM official_app_versions WHERE app_id=o.app_id
+             ORDER BY string_to_array(version,'.')::bigint[] DESC LIMIT 1) v ON true
+         LEFT JOIN LATERAL (SELECT image_id FROM app_builds WHERE app_id=o.app_id
+             AND version=v.version AND source_commit=v.source_commit AND archive_hash=v.archive_sha256
+             AND status='succeeded' AND platform=$2 AND image_id IS NOT NULL
+             ORDER BY finished_at DESC, id DESC LIMIT 1) b ON true WHERE o.app_id=$1",
+    )
+    .bind(&id)
+    .bind(crate::runtime_platform::server())
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    let facts = policy::Facts::load(&s.pool, &p, Some(&id)).await?;
+    Ok(Json(json!({
+        "version": row.get::<Option<String>, _>("version"),
+        "imageId": row.get::<Option<String>, _>("image_id"),
+        "canDeploy": facts.decide(&id, "dev", AppAction::Request(crate::delegations::Action::Deploy)).is_ok(),
+        "canPromote": facts.flags(&id, "prod").can_promote,
+    })))
+}
 pub async fn app(
     S(s): S<State>,
     Extension(p): Extension<Principal>,

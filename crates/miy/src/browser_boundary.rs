@@ -153,6 +153,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/grants"
         | "/audit"
         | "/admin/overview"
+        | "/admin/apps/{app}/official-release"
         | "/admin/databases"
         | "/admin/databases/preflight"
         | "/admin/databases/jobs"

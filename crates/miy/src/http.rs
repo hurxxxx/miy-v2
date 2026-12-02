@@ -358,6 +358,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         )
         .route("/audit", axum::routing::get(audit_list))
         .route(
+            "/admin/apps/{app}/official-release",
+            axum::routing::get(crate::read_api::official_release),
+        )
+        .route(
             "/admin/databases",
             axum::routing::get(crate::database_lifecycle::list),
         )
