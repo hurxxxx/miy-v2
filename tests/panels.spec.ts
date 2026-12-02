@@ -297,8 +297,9 @@ test("an installation removed from the portal no longer displays its cached home
   });
   await page.goto("/environments/prod");
   await expect(page.getByText("주간 회의")).toBeVisible();
-  apps = [ledger];
+  apps = [{ ...planner, runtimeStatus: "removed", desiredState: "removed" }, ledger];
   await expect(page.getByText("주간 회의")).toHaveCount(0);
+  await expect(page.getByRole("main").getByText("플래너", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("main").getByText("장부", { exact: true })).toBeVisible();
 });
 
