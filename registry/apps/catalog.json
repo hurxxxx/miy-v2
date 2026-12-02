@@ -1,7 +1,18 @@
 {
   "schemaVersion": 1,
   "apps": [
-    {"appId": "planner", "name": "플래너", "defaultInstall": true, "releases": []},
+    {
+      "appId": "planner",
+      "name": "플래너",
+      "defaultInstall": true,
+      "releases": [
+        {
+          "version": "0.1.0",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "2f669509e3accff8f46657f9c2a0406cafacb2ecba0392c1226e70eaac654b51"
+        }
+      ]
+    },
     {
       "appId": "messenger",
       "name": "메신저",
@@ -21,6 +32,11 @@
           "version": "0.2.0",
           "sourceCommit": "bb92db3e808b14722c94a0c3366d88590d8d4a2d",
           "archiveSha256": "63872d62bd49562e5652edbf1ed08b628ea1e749852f40c34e4d0f40b235ea3c"
+        },
+        {
+          "version": "0.2.1",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "965bc8a77604b8fd68d55261515d0968a84cbc7c7b60b25fe9af6297fd94cbab"
         }
       ]
     },
@@ -38,6 +54,11 @@
           "version": "0.1.1",
           "sourceCommit": "ec0129e1d247ee59d3ead0cd563d70f7209c321c",
           "archiveSha256": "86f424d7a42f829fc56bfcb8de1e86fa17af6c344a8171667cbffa09b646bfc3"
+        },
+        {
+          "version": "0.1.2",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "a750c0ed33829eacd6a2abf9145db2bff9ce6d82323b8df0da3e0f4e248025ec"
         }
       ]
     },
@@ -56,10 +77,26 @@
           "version": "0.3.0",
           "sourceCommit": "bb92db3e808b14722c94a0c3366d88590d8d4a2d",
           "archiveSha256": "73cf7dca5d4476b896b573d7d1d4d5dedc360c1aa964806c10a63b4aafe6386c"
+        },
+        {
+          "version": "0.3.1",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "0362e59a27dd2be7a032fa977560d641002a841c6ef00d5d186800953a2bdf1e"
         }
       ]
     },
-    {"appId": "drive", "name": "드라이브", "defaultInstall": false, "releases": []},
+    {
+      "appId": "drive",
+      "name": "드라이브",
+      "defaultInstall": false,
+      "releases": [
+        {
+          "version": "0.1.0",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "86dbd4b2aa8690fe800dbb5b8353559ebe8de0b2d953bd7f129e94cfb5721d8e"
+        }
+      ]
+    },
     {
       "appId": "whiteboard",
       "name": "화이트보드",
@@ -74,9 +111,25 @@
           "version": "0.3.0",
           "sourceCommit": "bb92db3e808b14722c94a0c3366d88590d8d4a2d",
           "archiveSha256": "21d4b5fdb333840770dafe80a1037e2af7dddf854904d0d1a4c7f0a37e61b48e"
+        },
+        {
+          "version": "0.3.1",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "2aca77e9b1c4b174ddf644c559b5fb2ace9e74d9208b1ec96d1b4059c3ecb987"
         }
       ]
     },
-    {"appId": "board", "name": "게시판", "defaultInstall": false, "releases": []}
+    {
+      "appId": "board",
+      "name": "게시판",
+      "defaultInstall": false,
+      "releases": [
+        {
+          "version": "0.1.0",
+          "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
+          "archiveSha256": "59f3f5af6417c28cccc77c5bc8c61b82d5efefe9873da073c9e8063c72a5431d"
+        }
+      ]
+    }
   ]
 }
