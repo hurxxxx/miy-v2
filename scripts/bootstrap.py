@@ -299,7 +299,7 @@ clients.append({'clientId':'miy-accounts','secret':s['accounts_client'],'enabled
 # the same values where an existing realm has none and keeps an operator's own.
 protections = {'bruteForceProtected':True,'permanentLockout':False,'failureFactor':10,'waitIncrementSeconds':60,
     'maxFailureWaitSeconds':900,'maxDeltaTimeSeconds':43200,'quickLoginCheckMilliSeconds':1000,'minimumQuickLoginWaitSeconds':60,
-    'passwordPolicy':'length(10) and notUsername(undefined)',
+    'passwordPolicy':'length(8) and notUsername(undefined)',
     'internationalizationEnabled':True,'supportedLocales':['ko','en'],'defaultLocale':'ko'}
 realm = {'realm':'miy','enabled':True,'attributes':{'frontendUrl':console_origin+'/identity'},'sslRequired':'none' if parsed.scheme == 'http' else 'external','registrationAllowed':False,'accessTokenLifespan':45,'ssoSessionIdleTimeout':1800,'revokeRefreshToken':True,'refreshTokenMaxReuse':0,
  **protections,
