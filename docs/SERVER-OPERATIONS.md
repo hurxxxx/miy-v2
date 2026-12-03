@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 코어·워커 `2f8596d`, 플랫폼 웹 `35a4d0a`. 웹 Codex와 개인 CLI 격리 기록은 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `9e815fb` |
+| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 코어·워커 `b33572c`, 플랫폼 웹 `35a4d0a`. 웹 Codex와 개인 CLI 격리 기록은 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `9e815fb` |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -26,6 +26,8 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-12-03 20:52 KST에 계정 비밀번호 최소 길이를 8자로 변경했다. 운영 코어의 초대·재설정 경로와 Keycloak `miy` realm에 적용했고, 운영 초대 API의 7자 거절과 새 일반 사용자의 포털 로그인을 확인했다. 복원 검증한 코어·로그인 DB 백업, 이전 실행 파일, 운영 확인 결과의 위치는 `/srv/miy-prod/evidence/account-password-minimum-f24xsi3q`에 기록했다.
 
 2026-12-03 14:35 KST에 포털 실시간 알림 구독을 복구할 때 읽지 않은 개수를 다시 조회하는 코어와 워커를 배포했다. 운영에서 두 프로세스의 실행 파일 해시와 업무·관리·개발 포털의 상태 응답을 확인했다. 이전 바이너리와 배포 기록은 `/srv/miy-prod/evidence/portal-notifications-23ph7b9_`에 있다. 알림 구독 재연결은 [같은 커밋의 격리 PostgreSQL 검사](https://github.com/hurxxxx/miy-v2/actions/runs/46992588915)에서 검증했다.
 
