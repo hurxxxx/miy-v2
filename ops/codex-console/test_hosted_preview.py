@@ -75,13 +75,16 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
             delivery.operator = AsyncMock(side_effect=issue)
             with (
                 self.subTest(planning=planning),
-                patch.object(delivery.linux, "worker", return_value=[]),
-                patch("delivery.cli", new_callable=AsyncMock),
+                patch("delivery.cli", new_callable=AsyncMock, return_value={"name": "default"}) as worker_cli,
             ):
                 issued = await delivery.grant(
                     self.owner, self.room, self.internal, planning=planning, instance=self.instance
                 )
                 self.assertEqual(issued, grant)
+                selector = "MIY_CONTEXT=codex-grant-" + grant
+                self.assertEqual(any(selector in call.args[0] for call in worker_cli.await_args_list), not planning)
+                self.assertEqual(selector in delivery.linux.worker(self.room), not planning)
+                self.assertNotIn(selector, delivery.linux.worker(self.room, planning=True))
 
     async def test_grant_rechecks_actions_owner_instance_and_expiry(self):
         c = self.c
@@ -109,6 +112,7 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
             c.delivery.project_identity = AsyncMock(
                 return_value={
                     "userId": self.owner,
+                    "context": "codex-grant-old",
                     "authenticated": True,
                     "delegation": {**expected, **mutation},
                 }

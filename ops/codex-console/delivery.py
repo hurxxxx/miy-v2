@@ -1,6 +1,7 @@
 """MIY web review stays in the broker. Workers use app-specific dev grants."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -18,6 +19,11 @@ from native import Failure
 from sandbox import capture, private
 
 EXECUTION_ACTIONS = ("read", "build", "dev_session", "deploy")
+
+
+def execution_context(grant_id):
+    # The CLI keys its build and deployment recovery journals by context.
+    return "codex-grant-" + grant_id
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -490,15 +496,30 @@ class Delivery:
                 if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
                         or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
                     raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
+                import_command = ["python3", "/tools/import_grant.py"]
                 if planning:
                     await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
+                else:
+                    platform = worker + ["/usr/local/bin/miy-platform", "--output", "json", "--no-input"]
+                    previous = (await cli(platform + ["context", "show"]))["name"]
+                    context = execution_context(grant_id)
+                    await cli(platform + ["context", "add", context, "--url", self.portal])
+                    await cli(platform + ["auth", "logout", "--local-only"])
+                    import_command = ["env", "MIY_CONTEXT=" + context, *import_command]
                 await cli(
-                    worker + ["python3", "/tools/import_grant.py"],
+                    worker + import_command,
                     stdin=export.read_bytes(),
                 )
                 if instance and not planning:
-                    await cli(worker + ["/usr/local/bin/miy-platform", "--no-input", "--output", "json",
-                                        "--app-instance", instance, "app", "bind"])
+                    await cli(platform + ["--context", context, "--app-instance", instance, "app", "bind"])
+                if not planning:
+                    marker = self.linux.root / "rooms" / room / "execution-context"
+                    pending = marker.with_suffix(".new")
+                    pending.write_text(context)
+                    pending.replace(marker)
+                    if previous.startswith("codex-grant-"):
+                        with contextlib.suppress(Failure):
+                            await cli(platform + ["--yes", "context", "remove", previous])
             except BaseException:
                 await self.operator(owner, "--yes", "auth", "delegations", "revoke", grant_id)
                 raise

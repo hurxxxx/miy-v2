@@ -87,6 +87,13 @@ class Linux:
         # MIY takes a local credential lock even for authenticated reads. Give each
         # planner a disposable copy of its read-only grant, never the build profile.
         transient = planning and not initialize_home
+        # Project checkouts keep their original context binding. Only execution
+        # workers override it with their broker-assigned, grant-specific context.
+        marker = base / "execution-context"
+        context_env = (
+            ["-e", "MIY_CONTEXT=" + marker.read_text()]
+            if not planning and marker.is_file() else []
+        )
         home_mount = (
             (
                 mount(home, "/plan-profile")
@@ -136,6 +143,7 @@ class Linux:
             + mount(private(base / "outputs"), "/mnt/data", writable=not planning)
             + mount(self.tools / "miy", "/usr/local/bin/miy-platform")
             + home_mount
+            + context_env
             + hosted
             + mount(private(base / "selected-references"), "/mnt/references")
             + [

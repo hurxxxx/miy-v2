@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from artifacts import Files, native_files
-from delivery import EXECUTION_ACTIONS, Delivery, RetiredApp, cli
+from delivery import EXECUTION_ACTIONS, Delivery, RetiredApp, cli, execution_context
 from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
@@ -1047,7 +1047,9 @@ class Console:
                 "Use the bound app instance. Read get_development_context for this project before preview, build or deployment. "
                 "Plan mode has read access. In execution mode use app dev --runtime native --database server or app dev-stop to control this workspace's preview. "
                 "For a previous SDK use the trusted /usr/local/bin/miy-platform with the bound --app-instance UUID for dev-context, preview, build and deployment. Use the pinned project CLI for source and harness checks. "
-                "Device credentials are issued by an authorized operator. When a build completes use job resume if a receipt is missing. "
+                "Device credentials are issued by an authorized operator. After a dev grant renews, earlier build jobs are private to the previous grant. "
+                "If actions.build and actions.deploy are true but the checkout's server receipt is unavailable or belongs to an earlier context, "
+                "build the same committed source with miy app build, then deploy the fresh receipt. Use job resume for a missing receipt from this grant. "
                 "A deployment request with no environment defaults to dev. Production promotion requires a separate workflow. "
                 "For a requested dev deployment check actions.deploy, stop an owned preview if it blocks deployment, "
                 "run miy app deploy --environment dev --dry-run, then miy app deploy --environment dev if preflight allows it. "
@@ -1184,6 +1186,7 @@ class Console:
                     me = await self.delivery.project_identity(rid)
                     scope = me.get("delegation") or {}
                     if (me.get("authenticated") is True and me.get("userId") == owner
+                            and me.get("context") == execution_context(row["grant_id"])
                             and scope.get("id") == row["grant_id"] and scope.get("appId") == row["app"]
                             and scope.get("appInstanceId") == row["app_instance"]
                             and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == set(EXECUTION_ACTIONS)
@@ -1195,6 +1198,8 @@ class Console:
                 raise Failure("현재 대화 실행이 끝난 뒤 개발 권한을 다시 확인해 주세요.", 409)
             if self.previews.status(rid)["status"] in ("starting", "ready", "stopping"):
                 raise Failure("개발 권한을 갱신하려면 실행 중인 프리뷰를 먼저 중지해 주세요.", 409)
+            if rid in self.live:
+                await self.close(rid)
             grant = await self.delivery.grant(owner, rid, row["app"], instance=row["app_instance"])
             self.db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, rid))
             if row["grant_id"]:
