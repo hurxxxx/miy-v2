@@ -575,7 +575,7 @@ async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value
         .json(&json!({"appId":registration["appId"],"environment":"dev","name":"workspace","actions":actions,"expiresIn":180}))
     };
     let execute = response(
-        delegate(vec!["read", "build", "dev_session"])
+        delegate(vec!["read", "build", "dev_session", "deploy"])
             .send()
             .await?,
         200,
@@ -608,16 +608,30 @@ async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value
             .get(format!("{route}/development-context"))
             .bearer_auth(bearer)
     };
+    let plan_context = response(context(token(&plan)?).send().await?, 200).await?;
     ensure!(
-        response(context(token(&plan)?).send().await?, 200).await?["actions"]["dev_session"]
-            == false
+        plan_context["actions"]["dev_session"] == false
+            && plan_context["actions"]["deploy"] == false
     );
+    let deployment = |bearer: String| {
+        h.client
+            .post(format!("{route}/runtime/preflight"))
+            .bearer_auth(bearer)
+            .json(
+                &json!({"target":{"appId":registration["appId"],"environment":"dev"},
+                "action":"deploy","imageId":format!("sha256:{}", "a".repeat(64))}),
+            )
+    };
+    // A missing build can block submission, but an authorized agent can review the deployment.
+    response(deployment(token(&execute)?).send().await?, 200).await?;
+    ensure!(deployment(token(&plan)?).send().await?.status() == 403);
     ensure!(create(token(&plan)?).send().await?.status() == 403);
     let opened = response(create(token(&execute)?).send().await?, 200).await?;
     ensure!(opened["status"] == "queued");
     let owner = response(context(token(&execute)?).send().await?, 200).await?;
     ensure!(
-        owner["preview"]["status"] == "owned"
+        owner["actions"]["deploy"] == true
+            && owner["preview"]["status"] == "owned"
             && owner["preview"]["sessionId"] == opened["id"]
             && owner["database"]["databaseId"] == opened["databaseId"]
     );
@@ -667,6 +681,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             result["target"]["appInstanceId"] == instance
                 && result["target"]["appKey"] == app
                 && result["actions"]["build"] == true
+                && result["actions"]["deploy"] == true
         );
     }
     ensure!(
@@ -701,7 +716,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
     ensure!(grants == vec![(member.id.clone(), "dev".into(), "develop".into())]);
     let delegate = |actor: &Actor, env: &str| {
         h.request(actor, Method::POST, "/api/v1/delegations")
-        .json(&json!({"appId":internal,"environment":env,"actions":["read","build"],"expiresIn":120,"name":"test"}))
+        .json(&json!({"appId":internal,"environment":env,"actions":["read","build","deploy"],"expiresIn":120,"name":"test"}))
     };
     response(delegate(&member, "dev").send().await?, 200).await?;
     error(delegate(&member, "prod").send().await?, 403, "forbidden").await?;

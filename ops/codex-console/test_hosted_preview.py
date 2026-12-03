@@ -9,7 +9,7 @@ import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from delivery import RetiredApp
 from native import Failure
@@ -51,10 +51,42 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
         self.project = private(self.root / "data" / "rooms" / self.room / "project")
         (self.project / "miy.bundle.json").write_text('{"bundleVersion":"test"}')
 
+    async def test_grant_issues_mode_specific_dev_actions_for_bound_instance(self):
+        delivery = self.c.delivery
+        delivery.verify = AsyncMock()
+        for planning, expected in (
+            (True, ["read"]),
+            (False, ["read", "build", "dev_session", "deploy"]),
+        ):
+            grant = str(uuid.uuid4())
+
+            async def issue(owner, *args):
+                self.assertEqual(owner, self.owner)
+                self.assertEqual(args[args.index("--app-instance") + 1], self.instance)
+                self.assertEqual(args[args.index("--environment") + 1], "dev")
+                actions = [args[i + 1] for i, arg in enumerate(args) if arg == "--action"]
+                self.assertCountEqual(actions, expected)
+                Path(args[args.index("--credential-file") + 1]).write_bytes(b"fixture")
+                return {"delegation": {
+                    "id": grant, "appId": self.internal, "appInstanceId": self.instance,
+                    "environment": "dev", "actions": actions,
+                }}
+
+            delivery.operator = AsyncMock(side_effect=issue)
+            with (
+                self.subTest(planning=planning),
+                patch.object(delivery.linux, "worker", return_value=[]),
+                patch("delivery.cli", new_callable=AsyncMock),
+            ):
+                issued = await delivery.grant(
+                    self.owner, self.room, self.internal, planning=planning, instance=self.instance
+                )
+                self.assertEqual(issued, grant)
+
     async def test_grant_rechecks_actions_owner_instance_and_expiry(self):
         c = self.c
         expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat()
-        actions = ["read", "build", "dev_session"]
+        actions = ["read", "build", "dev_session", "deploy"]
         expected = {
             "id": "old",
             "appId": self.internal,
@@ -67,8 +99,9 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
         c.delivery.operator = AsyncMock()
         for mutation in (
             {},
-            {"actions": ["read", "build"]},
-            {"actions": actions + ["deploy"]},
+            {"actions": ["read", "build", "dev_session"]},
+            {"actions": actions + ["promote"]},
+            {"environment": "prod"},
             {"appInstanceId": str(uuid.uuid4())},
             {"expiresAt": "2000-01-01"},
         ):

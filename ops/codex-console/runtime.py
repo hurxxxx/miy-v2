@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from artifacts import Files, native_files
-from delivery import Delivery, RetiredApp, cli
+from delivery import EXECUTION_ACTIONS, Delivery, RetiredApp, cli
 from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
@@ -1044,14 +1044,17 @@ class Console:
             "developerInstructions": (
                 "Use the assigned MIY app, its project CLI, miy_app MCP and referenced skills. "
                 "This installation grants the creator dev access upon app registration. "
-                "Use the bound app instance. Read get_development_context for this project before preview, build, or web review. "
-                "Plan mode has read access. Execution has read, build and dev_session. Use app dev --runtime native --database server or app dev-stop to control the hosted preview. "
-                "For a previous SDK use the trusted /usr/local/bin/miy-platform app dev-context, app dev, and app build commands with the bound --app-instance UUID. Use the pinned project CLI for source and harness checks. "
-                "Device credentials are issued by an authorized operator. When a build completes use job resume if a receipt is missing, "
-                "then ask the user to review the build in the console. "
+                "Use the bound app instance. Read get_development_context for this project before preview, build or deployment. "
+                "Plan mode has read access. In execution mode use app dev --runtime native --database server or app dev-stop to control this workspace's preview. "
+                "For a previous SDK use the trusted /usr/local/bin/miy-platform with the bound --app-instance UUID for dev-context, preview, build and deployment. Use the pinned project CLI for source and harness checks. "
+                "Device credentials are issued by an authorized operator. When a build completes use job resume if a receipt is missing. "
+                "A deployment request with no environment defaults to dev. Production promotion requires a separate workflow. "
+                "For a requested dev deployment check actions.deploy, stop an owned preview if it blocks deployment, "
+                "run miy app deploy --environment dev --dry-run, then miy app deploy --environment dev if preflight allows it. "
+                "Verify the resulting job and running release before reporting the dev link. The console also offers manual build review and deployment. "
                 "Place downloadable deliverables in /mnt/data and link them in the final answer as [name](sandbox:/mnt/data/name). "
                 "Use /work/app for project source and relative links for project files. "
-                "Publish through the user's web review. Apply nested AGENTS.md files in their directories."
+                "Apply nested AGENTS.md files in their directories."
                 "\n\n# /work/app/AGENTS.md\n\n" + guide.decode("utf-8")
             ),
         }
@@ -1183,7 +1186,7 @@ class Console:
                     if (me.get("authenticated") is True and me.get("userId") == owner
                             and scope.get("id") == row["grant_id"] and scope.get("appId") == row["app"]
                             and scope.get("appInstanceId") == row["app_instance"]
-                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == {"read","build","dev_session"}
+                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == set(EXECUTION_ACTIONS)
                             and (epoch_ms(scope.get("expiresAt")) or 0) > now_ms() + 300_000):
                         return
                 except Failure:

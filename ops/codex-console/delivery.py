@@ -17,6 +17,8 @@ from artifacts import Files
 from native import Failure
 from sandbox import capture, private
 
+EXECUTION_ACTIONS = ("read", "build", "dev_session", "deploy")
+
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -462,6 +464,7 @@ class Delivery:
 
     async def grant(self, owner, room, app, *, planning=False, instance=None):
         await self.verify(owner)
+        actions = ("read",) if planning else EXECUTION_ACTIONS
         with tempfile.TemporaryDirectory(dir=self.folder(owner)) as tmp:
             export = Path(tmp) / "delegation.json"
             result = await self.operator(
@@ -472,9 +475,7 @@ class Delivery:
                 *(["--app-instance", instance] if instance else ["--app", app]),
                 "--environment",
                 "dev",
-                "--action",
-                "read",
-                *([] if planning else ["--action", "build", "--action", "dev_session"]),
+                *(arg for action in actions for arg in ("--action", action)),
                 "--name",
                 "codex-" + room[:8],
                 "--expires-in",
@@ -486,9 +487,8 @@ class Delivery:
             worker = self.linux.worker(room, planning=planning, initialize_home=planning)
             try:
                 scope = result["delegation"]
-                expected = {"read"} if planning else {"read", "build", "dev_session"}
                 if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
-                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != expected):
+                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
                     raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
                 if planning:
                     await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
