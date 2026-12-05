@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useSiteName } from "../data/site-brand";
 import { request } from "@miy/sdk";
 import { Button, Field } from "../ui";
 
 export function Signup() {
+  const siteName = useSiteName();
   const { t } = useTranslation("portal");
   const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
   const [error, setError] = useState("");
@@ -27,7 +29,7 @@ export function Signup() {
     }
   }
   return <main className="login-page"><div className="login-card account-link-card">
-    <p className="login-brand">miy</p>
+    <p className="login-brand">{siteName}</p>
     <h1>{t(state === "sent" ? "signup.received" : "signup.title")}</h1>
     {state === "sent" ? <p role="status">{t("signup.next")}</p> :
       <form className="account-link-form" onSubmit={submit}>

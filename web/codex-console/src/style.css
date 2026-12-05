@@ -2684,6 +2684,11 @@ tr.meta td {
   border: 1px solid var(--line);
   border-radius: 20px;
   box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
+}
+.login-card .btn {
+  max-width: 100%;
+  white-space: normal;
 }
 .login-card .logo svg {
   width: 40px;

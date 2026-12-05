@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage or update the existing miy.works web console independently of personal CLI profiles."""
+"""Stage or update one site's web console independently of personal CLI profiles."""
 
 import argparse
 import contextlib
@@ -20,6 +20,10 @@ import time
 import tomllib
 import uuid
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from render_nginx import render_nginx
+from site_profile import load_profile, require_root_profile
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
@@ -29,7 +33,6 @@ ARCHIVES = Path("/opt/miy-codex/archives")
 SITE = Path("/var/www/miy-codex")
 NGINX = Path("/etc/nginx/conf.d/miy-codex.conf")
 CONFIG = Path("/etc/miy-codex/config.json")
-PERSONAL_CLIENT = Path("/home/miy/.local/bin/miy")
 WEB = "miy-codex-web.service"
 RUNTIME = "miy-codex-runtime.service"
 PYTHON = ("runtime.py", "delivery.py", "sandbox.py", "hosted.py")
@@ -83,7 +86,7 @@ def targets(metadata):
     return files
 
 
-def stage_release(args):
+def stage_release(args, profile):
     stage = args.stage.resolve()
     payload = stage / "payload"
     payload.mkdir(parents=True, exist_ok=True)
@@ -134,7 +137,6 @@ def stage_release(args):
     sources = {
         "gateway": args.gateway,
         "client": args.client,
-        "nginx.conf": HERE / "nginx.conf",
         "preview_bridge.py": HERE / "preview_bridge.py",
         "index.html": args.web / "index.html",
         "artifact-preview.html": args.web / "artifact-preview.html",
@@ -159,6 +161,7 @@ def stage_release(args):
         target = payload / key
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, target)
+    (payload / "nginx.conf").write_text(render_nginx(profile))
     # Private recovery archive for this SDK. Never publish it to the public CLI channel.
     with (payload / "package").open("wb") as out, gzip.GzipFile(
         fileobj=out, mode="wb", mtime=0
@@ -168,7 +171,7 @@ def stage_release(args):
         entry.mode = 0o755
         with (payload / "client").open("rb") as f:
             tar.addfile(entry, f)
-    hashes = {key: digest(payload / key) for key in (*sources, "package")}
+    hashes = {key: digest(payload / key) for key in (*sources, "nginx.conf", "package")}
     metadata = {
         "cli": cli,
         "bundle": bundle,
@@ -231,6 +234,25 @@ def manifest(stage):
     return result
 
 
+def verify_site(meta, profile):
+    expected = hashlib.sha256(render_nginx(profile).encode()).hexdigest()
+    need(
+        meta["files"]["nginx.conf"] == expected,
+        "staged Nginx configuration does not match this site profile",
+    )
+
+
+def verify_installed(profile):
+    config = json.loads(CONFIG.read_bytes())
+    for key in ("origin", "portal", "issuer", "local_owner", "owner_email"):
+        need(config.get(key) == profile[key], "installed configuration does not match this site profile")
+    if "dev_origin" in config:
+        need(
+            config["dev_origin"] == profile["dev_origin"],
+            "installed development portal does not match this site profile",
+        )
+
+
 def db_read(path):
     return sqlite3.connect("file:" + str(path) + "?mode=ro", uri=True, timeout=10)
 
@@ -265,12 +287,12 @@ def idle():
     return state
 
 
-def protected():
+def protected(profile):
     # Configuration and personal CLI must stay byte-identical across a web update.
-    return {
-        str(p): digest(p)
-        for p in (CONFIG, CONFIG.with_name("allow.json"), PERSONAL_CLIENT)
-    }
+    paths = [CONFIG, CONFIG.with_name("allow.json")]
+    if personal := profile.get("personal_client"):
+        paths.append(Path(personal))
+    return {str(path): digest(path) for path in paths}
 
 
 def catalog_entry(meta):
@@ -394,9 +416,10 @@ def restore(directory, meta):
     command(["systemctl", "reload", "nginx"])
 
 
-def health():
-    host = "codex.miy.works"
-    preview = "preview-" + uuid.uuid4().hex + ".miy.works"
+def health(profile):
+    origin = profile["origin"]
+    host = urlsplit(origin).netloc
+    preview = f"preview-{uuid.uuid4().hex}.{profile['preview_domain']}"
 
     def call(host, method, path, body=None, headers=None):
         conn = http.client.HTTPSConnection(host, timeout=5)
@@ -413,7 +436,7 @@ def health():
         "POST",
         "/api/home",
         b"{}",
-        {"Origin": "https://" + host, "Content-Type": "application/json"},
+        {"Origin": origin, "Content-Type": "application/json"},
     )[0]
     denied, body = call(preview, "GET", "/__miy/context")
     need(
@@ -452,9 +475,11 @@ def install_catalog(stage, meta):
         atomic(updated, ARCHIVES / "index.json", digest(updated), 0o644)
 
 
-def install(stage, directory, meta):
+def install(stage, directory, meta, profile):
+    verify_site(meta, profile)
+    verify_installed(profile)
     catalog(meta)
-    before = protected()
+    before = protected(profile)
     idle()
     command(["systemctl", "stop", WEB])
     saved = False
@@ -487,14 +512,14 @@ def install(stage, directory, meta):
         command(["systemctl", "reload", "nginx"])
         for attempt in range(12):
             try:
-                result = health()
+                result = health(profile)
                 break
             except (ValueError, OSError, http.client.HTTPException):
                 if attempt == 11:
                     raise
                 time.sleep(1)
         need(
-            before == protected(),
+            before == protected(profile),
             "protected console configuration or personal CLI changed",
         )
         print(
@@ -513,6 +538,7 @@ def install(stage, directory, meta):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--site-profile", required=True, type=Path)
     commands = parser.add_subparsers(dest="command", required=True)
     stage = commands.add_parser("stage")
     for name in ("stage", "gateway", "client", "web"):
@@ -528,8 +554,12 @@ def main():
             cmd.add_argument("backup", type=Path)
     commands.add_parser("rollback").add_argument("backup", type=Path)
     args = parser.parse_args()
+    if args.command in {"apply", "rollback", "bootstrap-client"}:
+        need(os.geteuid() == 0, "root console deployment environment required")
+        require_root_profile(args.site_profile)
+    profile = load_profile(args.site_profile)
     if args.command == "stage":
-        stage_release(args)
+        stage_release(args, profile)
         return
     meta = (
         metadata(args.backup / "applied-release.json")
@@ -537,16 +567,13 @@ def main():
         else manifest(args.stage)
     )
     if args.command == "preflight":
+        verify_site(meta, profile)
+        verify_installed(profile)
         print(json.dumps({"cli": meta["cli"], "bundle": meta["bundle"], **activity()}))
         return
-    need(
-        os.geteuid() == 0
-        and os.getenv("MIY_STATE_DIR") == "/srv/miy-prod"
-        and os.getenv("MIY_DATABASE_CONTAINER") == "miy-prod-postgres-1",
-        "miy.works root deployment environment required",
-    )
     os.umask(0o077)
     if args.command == "bootstrap-client":
+        verify_site(meta, profile)
         need(not CONFIG.exists(), "use the existing installation update workflow")
         install_catalog(args.stage, meta)
         atomic(
@@ -557,8 +584,9 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.command == "apply":
             need(not args.backup.exists(), "rollback directory already exists")
-            install(args.stage, args.backup, meta)
+            install(args.stage, args.backup, meta, profile)
         else:
+            verify_installed(profile)
             idle()
             verify_restore(args.backup, meta)
             command(["systemctl", "stop", WEB, RUNTIME])

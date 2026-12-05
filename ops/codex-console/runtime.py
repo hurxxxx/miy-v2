@@ -2178,7 +2178,7 @@ class Console:
                     "status": job.get("status"),
                     "releaseId": job.get("releaseId"),
                     "error": job.get("errorCode"),
-                    "url": self.cfg.get("dev_origin", "https://dev.miy.works")
+                    "url": self.linux.dev_origin
                     + "/a/"
                     + uid(row["app_instance"])
                     if installed

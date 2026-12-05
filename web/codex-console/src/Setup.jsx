@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Circle, ExternalLink, Link2, Loader2, PackageOpen, Plug, RotateCcw, Sparkles, X, AlertTriangle } from "lucide-react";
 import { CopyButton } from "./Thread.jsx";
 import { SourcePicker } from "./SourcePicker.jsx";
+import { useSiteName } from "./site-brand.jsx";
 
 export function Modal({ title, onClose, children, wide = false, hidden = false }) {
   const ref = useRef(null);
@@ -35,6 +36,7 @@ export function Modal({ title, onClose, children, wide = false, hidden = false }
 }
 
 export function DeviceDialog({ flow, onClose, poll, onDone }) {
+  const siteName = useSiteName();
   const [error, setError] = useState("");
   const callbacks = useRef({ poll, onDone });
   callbacks.current = { poll, onDone };
@@ -62,8 +64,8 @@ export function DeviceDialog({ flow, onClose, poll, onDone }) {
     };
   }, [flow.loginId]);
   return (
-    <Modal title="MIY 앱 개발 권한 승인" onClose={onClose}>
-      <p>현재 로그인한 MIY 계정으로 승인 페이지에 다음 코드를 입력하세요.</p>
+    <Modal title={`${siteName} 앱 개발 권한 승인`} onClose={onClose}>
+      <p>현재 로그인한 {siteName} 계정으로 승인 페이지에 다음 코드를 입력하세요.</p>
       <div className="user-code">
         <code>{flow.userCode}</code>
         <CopyButton text={flow.userCode} label="복사" />
@@ -77,6 +79,7 @@ export function DeviceDialog({ flow, onClose, poll, onDone }) {
 }
 
 export function DemoDialog({ home, request, onClose, refresh }) {
+  const siteName = useSiteName();
   const [target, setTarget] = useState(Object.keys(home.demoTargets || {})[0] || "");
   const [code, setCode] = useState("");
   const [subject, setSubject] = useState("");
@@ -94,7 +97,7 @@ export function DemoDialog({ home, request, onClose, refresh }) {
       }
       setMessage(
         result.registered
-          ? "MIY 계정을 등록했습니다."
+          ? `${siteName} 계정을 등록했습니다.`
           : action === "demoEnd"
             ? "데모 연결을 종료했습니다."
             : result.code
@@ -112,7 +115,7 @@ export function DemoDialog({ home, request, onClose, refresh }) {
     <Modal title="Codex 데모 세션" onClose={onClose}>
       {home.localOwner && Object.keys(home.demoTargets || {}).length < 2 && (
         <details>
-          <summary>데모용 MIY 계정 등록</summary>
+          <summary>데모용 {siteName} 계정 등록</summary>
           <form
             className="form"
             onSubmit={(e) => {
@@ -129,7 +132,7 @@ export function DemoDialog({ home, request, onClose, refresh }) {
               </select>
             </label>
             <label>
-              관리 화면에서 복사한 MIY 사용자 ID
+              관리 화면에서 복사한 {siteName} 사용자 ID
               <input required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="UUID" />
             </label>
             <button className="btn" disabled={busy}>
@@ -147,8 +150,8 @@ export function DemoDialog({ home, request, onClose, refresh }) {
           }}
         >
           <label>
-            MIY 계정
-            <select aria-label="MIY 계정" value={target} onChange={(e) => setTarget(e.target.value)}>
+            {siteName} 계정
+            <select aria-label={`${siteName} 계정`} value={target} onChange={(e) => setTarget(e.target.value)}>
               {Object.entries(home.demoTargets || {}).map(([id, name]) => (
                 <option key={id} value={id}>
                   {name}
@@ -191,6 +194,7 @@ export function DemoDialog({ home, request, onClose, refresh }) {
 }
 
 export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyConnected, onConnectMiy, hidden }) {
+  const siteName = useSiteName();
   const [mode, setMode] = useState("new");
   const [visibility, setVisibility] = useState("");
   const [app, setApp] = useState("");
@@ -222,10 +226,10 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
         <div className="callout warn">
           <Link2 size={16} />
           <div>
-            <b>MIY 앱 개발 권한 승인이 필요합니다</b>
-            <p>작업공간은 내 MIY 권한으로 앱을 만들거나 릴리스를 복원합니다.</p>
+            <b>{siteName} 앱 개발 권한 승인이 필요합니다</b>
+            <p>작업공간은 내 {siteName} 권한으로 앱을 만들거나 릴리스를 복원합니다.</p>
             <button type="button" className="btn" onClick={onConnectMiy}>
-              MIY 앱 개발 권한 승인
+              {siteName} 앱 개발 권한 승인
             </button>
           </div>
         </div>
@@ -373,6 +377,7 @@ function Check({ done, active, failed, title, children, action }) {
 }
 
 export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onConnectCodex, onRetrySetup, onPrepare }) {
+  const siteName = useSiteName();
   const status = info.status || room.status;
   const progress = info.progress;
   const sourceReady = !["new", "setup_failed"].includes(status);
@@ -385,7 +390,7 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
       <ol className="checks">
         <Check
           done={home.miyConnected}
-          title="MIY 앱 개발 권한 승인"
+          title={`${siteName} 앱 개발 권한 승인`}
           action={
             !home.miyConnected && (
               <button type="button" className="btn" onClick={onConnectMiy}>
@@ -394,7 +399,7 @@ export function Readiness({ room, info, home, codex, prepared, onConnectMiy, onC
             )
           }
         >
-          내 MIY 권한으로 앱 소스·빌드·게시를 처리합니다.
+          내 {siteName} 권한으로 앱 소스·빌드·게시를 처리합니다.
         </Check>
         <Check
           done={codex?.connected}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useSiteName } from "../data/site-brand";
 import { Link } from "@tanstack/react-router";
 import { request } from "@miy/sdk";
 import { loginReturnPath, surfaceUrl } from "../lib/paths";
@@ -7,6 +8,7 @@ import { LoginRecovery } from "./LoginRecovery";
 import { useSurface } from "../data/session";
 
 export function Login() {
+  const siteName = useSiteName();
   const { t } = useTranslation("portal");
   const options = useSurface();
   const [busy, setBusy] = useState<string>();
@@ -31,7 +33,7 @@ export function Login() {
   return (
     <main className="login-page">
       <div className="login-card">
-        <p className="login-brand">miy</p>
+        <p className="login-brand">{siteName}</p>
         <h1>{t("login.title")}</h1>
         <p className="login-lead">
           {t(options?.developmentLogin ? "login.devLead" : "login.lead")}

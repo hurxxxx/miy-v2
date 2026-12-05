@@ -33,6 +33,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
                 "tools": p,
                 "data": p / "data",
                 "portal": "https://portal.invalid",
+                "dev_origin": "https://dev2.example.invalid",
             }
         )
         self.addCleanup(self.console.db.close)
@@ -381,6 +382,8 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
             app.delivery.api.side_effect = [job, {"installations": [candidate]}]
             state = await app.dispatch(self.a, "job", room)
             self.assertEqual(bool(state["url"]), valid)
+            if valid:
+                self.assertTrue(state["url"].startswith("https://dev2.example.invalid/a/"))
 
     async def test_source_picker_lists_apps_and_merges_release_history(self):
         r0, r1, r2, r3 = (str(uuid.uuid4()) for _ in range(4))
