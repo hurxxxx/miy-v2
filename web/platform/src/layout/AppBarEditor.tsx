@@ -234,7 +234,7 @@ function EditorAppRow({
           onChange={(event) => onTogglePinnedApp(item.id, event.currentTarget.checked)}
           type="checkbox"
         />
-        <AppMark mark={item.mark} colorKey={item.id} size="sm" />
+        <AppMark mark={item.mark} iconKey={item.iconKey} colorKey={item.id} size="sm" />
         <span className="app-text-body-sm min-w-0 flex-1 truncate">{item.title}</span>
       </label>
 

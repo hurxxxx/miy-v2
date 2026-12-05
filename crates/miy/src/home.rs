@@ -4,7 +4,7 @@
 //! app that does not answer only marks its own card unavailable.
 use crate::{
     State,
-    api_contract::{HomeCard, HomeCardItem, HomeCardPage},
+    api_contract::{HomeCard, HomeCardItem, HomeCardPage, RecentWorkItem, RecentWorkPage},
     auth::Principal,
     http::{ApiError, ApiResult},
     platform_calls::{self, Endpoint, Failure},
@@ -131,9 +131,130 @@ pub async fn cards(
     Ok(Json(HomeCardPage { cards }))
 }
 
+/// Recents are independent of the summary-card catalog limit. Only the two
+/// verified official providers return item-level visit history.
+pub async fn recent(
+    S(s): S<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+) -> ApiResult<Json<RecentWorkPage>> {
+    crate::delegations::unrestricted(&p)?;
+    let env = p
+        .browser_purpose
+        .and_then(|purpose| purpose.environment())
+        .ok_or_else(ApiError::forbidden)?;
+    let allowed = policy::may_use_sql("$1", "i.app_id", "i.environment");
+    let apps: Vec<Uuid> = sqlx::query_scalar(&format!(
+        "SELECT i.id FROM recent_app_opens v JOIN installations i ON i.id=v.installation_id
+        WHERE v.user_id=$1 AND i.environment=$2 AND i.runtime_status<>'removed' AND {allowed}
+        ORDER BY v.opened_at DESC,i.id LIMIT 6"
+    ))
+    .bind(&p.id)
+    .bind(env)
+    .fetch_all(&s.pool)
+    .await?;
+    let providers: Vec<(Uuid,String)> = sqlx::query_as(&format!("SELECT i.id,i.app_id FROM installations i
+        JOIN official_apps o ON o.app_id=i.app_id JOIN releases r ON r.id=i.release_id
+        WHERE r.official_version=r.version AND i.environment=$2 AND i.app_id IN ('docs','pms') AND i.runtime_status='running' AND {allowed}
+        ORDER BY i.id")).bind(&p.id).bind(env).fetch_all(&s.pool).await?;
+    let body = serde_json::json!({"recentWork":true});
+    let answers = futures_util::future::join_all(
+        providers
+            .iter()
+            .map(|(id, _)| platform_calls::call(&s, &p, *id, Endpoint::HomeCard, &body)),
+    )
+    .await;
+    let responses = providers
+        .into_iter()
+        .zip(answers)
+        .filter_map(|((id, app), answer)| Some((id, app, answer.ok()?)));
+    Ok(Json(RecentWorkPage {
+        apps,
+        items: recent_items(responses),
+    }))
+}
+
+fn recent_items(responses: impl IntoIterator<Item = (Uuid, String, Value)>) -> Vec<RecentWorkItem> {
+    let mut items = Vec::new();
+    for (id, app, value) in responses {
+        // Older PMS releases return due tasks and have no visit-history field.
+        let entries = if app == "docs" {
+            &value["items"]
+        } else {
+            &value["recentWork"]
+        };
+        for entry in entries.as_array().into_iter().flatten().take(6) {
+            if let (Some(title), Some(path), Some(at)) = (
+                text(&entry["title"], 120),
+                app_path(&entry["path"]),
+                entry["at"]
+                    .as_str()
+                    .and_then(|s| DateTime::parse_from_rfc3339(s).ok()),
+            ) {
+                items.push(RecentWorkItem {
+                    at: at.with_timezone(&Utc),
+                    installation_id: id,
+                    title,
+                    path,
+                });
+            }
+        }
+    }
+    items.sort_by(|a, b| {
+        b.at.cmp(&a.at)
+            .then(a.installation_id.cmp(&b.installation_id))
+            .then(a.path.cmp(&b.path))
+    });
+    items.truncate(6);
+    items
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+
+    #[test]
+    fn recent_visits_merge_across_apps_and_preserve_page_and_task_links() {
+        let docs = uuid::Uuid::from_u128(1);
+        let pms = uuid::Uuid::from_u128(2);
+        let visit = |path: &str, day: u8| {
+            json!({
+                "title": path, "path": path, "at": format!("2026-12-{day:02}T10:00:00Z")
+            })
+        };
+        let entries = super::recent_items([
+            (
+                docs,
+                "docs".into(),
+                json!({"items": [
+                    visit("/docs/d?page=p", 7), visit("https://outside.example/", 9),
+                    visit("/d2", 5), visit("/d3", 4), visit("/d4", 3)
+                ]}),
+            ),
+            (
+                pms,
+                "pms".into(),
+                json!({"recentWork": [
+                    visit("/tasks/t", 8), visit("/spaces/s", 6), visit("/old", 1)
+                ]}),
+            ),
+            (pms, "pms".into(), json!({"items": [visit("/assigned", 9)]})),
+        ]);
+        let paths: Vec<_> = entries
+            .iter()
+            .map(|entry| (entry.installation_id, entry.path.as_str()))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                (pms, "/tasks/t"),
+                (docs, "/docs/d?page=p"),
+                (pms, "/spaces/s"),
+                (docs, "/d2"),
+                (docs, "/d3"),
+                (docs, "/d4"),
+            ]
+        );
+    }
 
     #[test]
     fn cards_keep_only_bounded_text_and_app_paths() {

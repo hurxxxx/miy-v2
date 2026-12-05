@@ -65,6 +65,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         "/me/workspaces" if read => Access::ProductionPortalBrowser,
         // A portal's own inbox; the environment follows the session's purpose.
         "/live"
+        | "/me/recent-work"
         | "/home/cards"
         | "/search"
         | "/notifications"
@@ -167,6 +168,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/users/{id}/primary-group"
         | "/group-grants"
         | "/apps/{app}/access"
+        | "/app-instances/{id}/developer-settings"
         | "/apps/{app}/admission"
         | "/apps/{app}/control"
         | "/contracts"

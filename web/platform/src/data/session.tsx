@@ -56,6 +56,7 @@ export type User = {
   devPortalOrigin: string;
   consoleOrigin: string;
   canManageConsole: boolean;
+  developerSettingsApps?: string[];
 };
 
 export function surfaceOrigin(

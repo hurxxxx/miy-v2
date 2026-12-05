@@ -1,13 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/app-bar-model.ts (0002af062):
-// the launcher and pin editor state, pinned ID normalisation and the draft
-// reducer. What miy changes:
-// - no workspaces, fixed apps or pinned-by-default list: the items are the
-//   installations of this portal's environment, and an empty `pinnedApps`
-//   (the default) shows every one of them;
-// - one launcher menu (all apps by category) instead of a favourites menu and
-//   a rail button per category;
-// - one `pinnedApps` list serves both portals, so a save keeps the pins of apps
-//   that are not installed in this environment.
 import type { LauncherCategory } from "../data/launcher";
 
 export type AppBarTranslator = (key: string, options?: Record<string, unknown>) => string;
@@ -19,14 +9,15 @@ export type AppBarAppItem = {
   title: string;
   /** Monogram shown in place of an app icon. */
   mark: string;
+  iconKey?: string | null;
+  distributionLabel?: string;
+  settingsUrl?: string;
 };
 
 export type AppBarState = {
   appBarEditorOpen: boolean;
   appBarLayoutError: string | null;
   appBarLayoutSaving: boolean;
-  /** The draft is the default arrangement: saving it stores `[]`. */
-  draftIsDefault: boolean;
   draftPinnedAppIds: string[];
   launcherOpen: boolean;
 };
@@ -42,7 +33,6 @@ export const INITIAL_APP_BAR_STATE: AppBarState = {
   appBarEditorOpen: false,
   appBarLayoutError: null,
   appBarLayoutSaving: false,
-  draftIsDefault: false,
   draftPinnedAppIds: [],
   launcherOpen: false,
 };
@@ -70,14 +60,12 @@ export function appBarReducer(state: AppBarState, action: AppBarAction): AppBarS
           : {
               ...state,
               appBarLayoutError: null,
-              draftIsDefault: false,
               draftPinnedAppIds: [...state.draftPinnedAppIds, action.appId],
             };
       }
       return {
         ...state,
         appBarLayoutError: null,
-        draftIsDefault: false,
         draftPinnedAppIds: state.draftPinnedAppIds.filter((item) => item !== action.appId),
       };
     case "moveDraftPinned": {
@@ -89,37 +77,15 @@ export function appBarReducer(state: AppBarState, action: AppBarAction): AppBarS
 
       const next = [...state.draftPinnedAppIds];
       [next[index], next[nextIndex]] = [next[nextIndex]!, next[index]!];
-      return { ...state, draftIsDefault: false, draftPinnedAppIds: next };
+      return { ...state, draftPinnedAppIds: next };
     }
   }
 }
 
-/** No saved pins: the rail shows every app the person can open. */
-export function isDefaultPinnedApps(pinnedApps: readonly string[] | null | undefined) {
-  return !Array.isArray(pinnedApps) || pinnedApps.length === 0;
-}
-
-export function resolvePinnedAppIds(
-  pinnedApps: readonly string[] | null | undefined,
-  visibleItems: readonly { id: string }[] = [],
-): string[] {
-  if (isDefaultPinnedApps(pinnedApps)) return visibleItems.map((item) => item.id);
-  const knownAppIds = new Set<string>(visibleItems.map((item) => item.id));
-  const pinnedIds: string[] = [];
-  const pinnedIdSet = new Set<string>();
-
-  for (const appId of pinnedApps!) {
-    if (!knownAppIds.has(appId)) {
-      continue;
-    }
-    if (!pinnedIdSet.has(appId)) {
-      pinnedIdSet.add(appId);
-      pinnedIds.push(appId);
-    }
-  }
-
-  // Pins name apps of the other portal only: show every app, as with no pins.
-  return pinnedIds.length > 0 ? pinnedIds : visibleItems.map((item) => item.id);
+/** Stored order, restricted to this portal's visible installations. */
+export function resolvePinnedAppIds(pins: readonly string[] | null | undefined, items: readonly { id: string }[] = []) {
+  const visible = new Set(items.map((item) => item.id));
+  return [...new Set(pins ?? [])].filter((id) => visible.has(id));
 }
 
 export function orderItemsByPinnedIds(visibleItems: AppBarAppItem[], pinnedAppIds: string[]): AppBarAppItem[] {
@@ -158,32 +124,6 @@ export function buildAppBarItemsProjection({
     pinnedEligibleAppIds,
     pinnedItems,
   };
-}
-
-export function resolveEditorDraftPinnedAppIds(pinnedAppIds: string[], pinnedEligibleAppIds: Set<string>): string[] {
-  return pinnedAppIds.filter((appId) => pinnedEligibleAppIds.has(appId));
-}
-
-/** The default arrangement: every app the person can open, in the server's order. */
-export function resolveDefaultDraftPinnedAppIds(visibleItems: readonly AppBarAppItem[]): string[] {
-  return visibleItems.map((item) => item.id);
-}
-
-/**
- * The list to store: the draft's apps of this environment, then the saved pins
- * of apps this portal does not show (they belong to the other environment or
- * are not open to the person now), so a save here does not drop them there.
- */
-export function resolveSavablePinnedAppIds(
-  draftPinnedAppIds: string[],
-  pinnedEligibleAppIds: Set<string>,
-  savedPinnedApps: readonly string[] | null | undefined,
-): string[] {
-  const draft = draftPinnedAppIds.filter((appId) => pinnedEligibleAppIds.has(appId));
-  const kept = (Array.isArray(savedPinnedApps) ? savedPinnedApps : []).filter(
-    (appId) => !pinnedEligibleAppIds.has(appId),
-  );
-  return [...new Set([...draft, ...kept])];
 }
 
 export interface AppBarCategoryGroup {

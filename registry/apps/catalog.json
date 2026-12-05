@@ -59,6 +59,11 @@
           "version": "0.1.2",
           "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
           "archiveSha256": "a750c0ed33829eacd6a2abf9145db2bff9ce6d82323b8df0da3e0f4e248025ec"
+        },
+        {
+          "version": "0.1.3",
+          "sourceCommit": "4fcb6ffa40c8ebba66bd3ac42a79a9406dd6bcd8",
+          "archiveSha256": "daef9d66d03e478a65b3bb48c97659f4f18ab3bd4caa4982ad2c67ccc74221aa"
         }
       ]
     },

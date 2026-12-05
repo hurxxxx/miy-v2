@@ -77,7 +77,7 @@ export function ManagedApps() {
     (app) => app.distribution === "default_official" || app.distribution === "optional_official",
   );
   const organizationApps = catalog?.apps.filter(
-    (app) => (app.distribution ?? "organization") === "organization" && !removedIds.has(app.id),
+    (app) => (app.distribution ?? "organization") === "organization" && (!removedIds.has(app.id) || app.ownerSubject === user.id),
   );
   const marks = useMemo(
     () => monograms(apps.map((app) => ({ key: app.id, name: app.name }))),
@@ -186,6 +186,16 @@ export function ManagedApps() {
                       <Badge>{app.runtimeStatus === "recovery_required" ? `${t("managedApps.lastGood")} ` : ""}v{app.version || "—"}</Badge>
                       <code>{app.appKey ?? app.appId}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
                     </div>
+                    {environment === "dev" &&
+                      app.appInstanceId &&
+                      user.developerSettingsApps?.includes(app.appInstanceId) && (
+                        <Link
+                          to="/developer/apps/$appInstanceId/settings"
+                          params={{ appInstanceId: app.appInstanceId }}
+                        >
+                          {t("shortcuts.settings")}
+                        </Link>
+                      )}
                     <RuntimeHealth app={app} />
                     {app.canOpen ? (
                       <NewTabLink
@@ -224,7 +234,18 @@ export function ManagedApps() {
           <ul>
             {organizationApps.map((app) => (
               <li key={app.id}>
-                {app.name} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}
+                {environment === "dev" &&
+                  app.appInstanceId &&
+                  user.developerSettingsApps?.includes(app.appInstanceId) && (
+                    <Link
+                      to="/developer/apps/$appInstanceId/settings"
+                      params={{ appInstanceId: app.appInstanceId }}
+                    >
+                      {t("shortcuts.settings")} ·{" "}
+                    </Link>
+                  )}
+                {app.name} · <code>{app.appKey ?? app.id}</code>
+                {app.ownerSubject && <> · {app.ownerSubject}</>}
               </li>
             ))}
           </ul>

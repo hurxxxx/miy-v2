@@ -7,6 +7,7 @@ import { CliAppRegistration } from "./pages/CliAppRegistration";
 import { CliInstall } from "./pages/CliInstall";
 import { CliAuthorize, CliDeviceApprove } from "./pages/CliAuthorize";
 import { useSurface } from "./data/session";
+import { DeveloperSettings } from "./pages/DeveloperSettings";
 import { ManagedApps } from "./pages/ManagedApps";
 import { CliSessions } from "./pages/CliSessions";
 import { SettingsPage } from "./pages/settings/SettingsPage";
@@ -68,6 +69,7 @@ export const router = createRouter({
     page("/environments/$environment", HomeRoute),
     page("/environments/$environment/apps/$appId", AppRoute),
     page("/environments/$environment/apps/$appId/$", AppRoute),
+    page("/developer/apps/$appInstanceId/settings", DeveloperSettings),
     page("/cli/install", CliInstall),
     page("/cli/apps/new", CliAppRegistration),
     page("/cli/authorize/$id", CliAuthorize),

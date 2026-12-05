@@ -1398,6 +1398,7 @@ fn relaunch(s: &State, environment: &str) -> Response {
 
 /// Launch form fields (urlencoded): `code` and the app location to open.
 struct LaunchForm {
+    panel: bool,
     code: Option<String>,
     location: FrameLocation,
     base_path: String,
@@ -1428,6 +1429,7 @@ pub(crate) fn time_zone_name(value: &str) -> bool {
 }
 fn launch_form(body: &[u8]) -> LaunchForm {
     let mut form = LaunchForm {
+        panel: false,
         code: None,
         location: FrameLocation {
             pathname: "/".into(),
@@ -1451,6 +1453,7 @@ fn launch_form(body: &[u8]) -> LaunchForm {
     for (key, value) in url::form_urlencoded::parse(body) {
         match key.as_ref() {
             "code" if value.len() == 43 => form.code = Some(value.into_owned()),
+            "presentation" => form.panel = value == "panel",
             "pathname" => {
                 if let Some(v) = clean(&value, '/', 2048).filter(|v| !v.is_empty()) {
                     form.location.pathname = v;
@@ -1615,6 +1618,16 @@ async fn open_frame(
     .bind(hash(&capability))
     .fetch_one(&mut *tx)
     .await?;
+    if !form.panel {
+        sqlx::query(
+        "INSERT INTO recent_app_opens(user_id,installation_id) VALUES($1,$2)
+        ON CONFLICT(user_id,installation_id) DO UPDATE SET opened_at=GREATEST(recent_app_opens.opened_at,excluded.opened_at)",
+    )
+    .bind(&user)
+    .bind(site.installation_id)
+    .execute(&mut *tx)
+    .await?;
+    }
     tx.decide(&p, &app, &env, AppAction::Use)
         .await?
         .commit()

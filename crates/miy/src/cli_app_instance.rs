@@ -317,7 +317,7 @@ pub(crate) async fn register(
                         CliError::new(
                             Category::Conflict,
                             "app_dev_visibility_conflict",
-                            "This app already has a different dev audience."
+                            "This app already has a different dev audience. To change it, open My apps → App settings in the console."
                         )
                     );
                 }

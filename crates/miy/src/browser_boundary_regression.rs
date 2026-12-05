@@ -402,10 +402,19 @@ pub async fn run(
         403,
     )
     .await?;
+    let shortcut_fixture = h.app("prod").await?;
+    let shortcut_app: String = sqlx::query_scalar(
+        "INSERT INTO grants(user_id,app_id,environment,permission)
+        SELECT $1,app_id,'prod','use' FROM installations WHERE id=$2 RETURNING app_id",
+    )
+    .bind(&user_id)
+    .bind(shortcut_fixture.installation)
+    .fetch_one(&state.pool)
+    .await?;
     for (browser, body) in [
         (
             &portal_user,
-            json!({"theme":"dark","pinnedApps":["planner"],"pinnedPanels":["planner/todos"]}),
+            json!({"theme":"dark","pinnedApps":[shortcut_app],"pinnedPanels":["planner/todos"]}),
         ),
         (
             &console_user,
@@ -453,7 +462,7 @@ pub async fn run(
     ensure!(
         user_me["preferences"]
             == json!({"theme":"dark","locale":"en-US","timeZone":"Europe/Berlin",
-                "dateFormat":"korean","jobTitle":null,"pinnedApps":["planner"],
+                "dateFormat":"korean","jobTitle":null,"pinnedApps":[shortcut_app],
                 "pinnedPanels":["planner/todos"]}),
         "personal settings did not merge across surfaces"
     );

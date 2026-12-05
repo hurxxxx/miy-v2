@@ -1366,6 +1366,9 @@ async fn isolated_runtime_regression() -> Result<()> {
             .is_some_and(|e| e.code == "release_not_tested_in_dev"),
         json!({"error":unaccepted.err().map(|e|e.code)}),
     );
+    sqlx::query("UPDATE apps SET dev_icon_key='calendar' WHERE id='audit-runtime'")
+        .execute(&pool)
+        .await?;
     runtime::check_release(
         &s,
         &dev,
@@ -1453,6 +1456,9 @@ async fn isolated_runtime_regression() -> Result<()> {
                 == 0,
         json!({"plan":plan["checks"],"submission":unbuilt_release.err().map(|e|e.code)}),
     );
+    sqlx::query("UPDATE apps SET dev_icon_key='puzzle' WHERE id='audit-runtime'")
+        .execute(&pool)
+        .await?;
     let pid = submit(
         &s,
         &admin,
@@ -1466,6 +1472,8 @@ async fn isolated_runtime_regression() -> Result<()> {
     let pj = finish(&pool, pid).await?;
     ensure!(pj["status"] == "succeeded", "prod {pj}");
     let prod = inst(&pool, "prod").await?;
+    ensure!(sqlx::query_scalar::<_,Option<String>>("SELECT promoted_icon_key FROM installations WHERE app_id='audit-runtime' AND environment='prod'").fetch_one(&pool).await?.as_deref()==Some("calendar"), "promotion lost the icon captured at acceptance");
+
     let prod_container = runtime::inspect(prod["runtimeContainer"].as_str().unwrap()).await?;
     let mut proddb = db(&pool, uuid(&prod["id"]), true).await?;
     ensure!(

@@ -343,6 +343,7 @@ export function AppFrame({
       />
       {launch && (
         <form ref={form} method="post" action={launch.launchUrl} target={name} hidden>
+          {panel && <input type="hidden" name="presentation" value="panel" />}
           <input type="hidden" name="code" value={launch.code} />
           <input type="hidden" name="pathname" value={current.current.pathname} />
           <input type="hidden" name="search" value={current.current.search} />

@@ -554,5 +554,42 @@
     "submit": "가입 신청하기",
     "busy": "현재 신청이 많습니다. 잠시 후 다시 시도해 주세요.",
     "failed": "가입 신청을 접수하지 못했습니다. 잠시 후 다시 시도해 주세요."
+  },
+  "shortcuts": {
+    "title": "내 바로가기",
+    "browse": "바로가기 추가",
+    "empty": "전체 앱에서 자주 쓰는 앱을 골라 보세요.",
+    "add": "{{title}} 바로가기 추가",
+    "remove": "{{title}} 바로가기 해제",
+    "more": "더 보기",
+    "resume": "이어서 작업",
+    "recentApps": "최근 앱",
+    "settings": "앱 설정",
+    "back": "내 앱으로",
+    "audience": "dev 테스트 대상",
+    "privateAudience": "개인용 · 소유자와 별도 권한을 받은 사용자",
+    "sharedAudience": "공용 · 로그인한 모든 사내 사용자",
+    "icon": "앱 아이콘",
+    "defaultIcon": "기본 아이콘",
+    "iconHelp": "개발 포털에는 즉시 적용됩니다. 업무 포털에는 검증한 릴리스를 운영에 승격할 때 적용됩니다.",
+    "save": "저장",
+    "saved": "저장했습니다.",
+    "saveError": "저장하지 못했습니다. 다시 시도해 주세요.",
+    "loadError": "설정을 읽을 수 없습니다. 접근 권한을 확인해 주세요.",
+    "conflict": "다른 곳에서 변경한 최신 설정을 불러왔습니다."
+  },
+  "appIcons": {
+    "book-open": "책",
+    "briefcase": "서류 가방",
+    "calendar": "달력",
+    "chart-bar-increasing": "차트",
+    "clipboard-list": "체크리스트",
+    "folder": "폴더",
+    "folder-code": "코드 폴더",
+    "layout-grid": "격자",
+    "message-square": "대화",
+    "palette": "팔레트",
+    "puzzle": "퍼즐",
+    "wrench": "도구"
   }
 }

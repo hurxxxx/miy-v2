@@ -400,3 +400,21 @@ button.rail-item {
     padding: var(--ui-space-5) var(--ui-space-4) 40px;
   }
 }
+
+.home-shortcuts-heading, .recent-links, .developer-settings label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  flex-wrap: wrap;
+}
+.home-shortcuts-heading { justify-content: space-between; }
+.shortcut-choice { position: relative; }
+.shortcut-choice > .shortcut-toggle { position: absolute; top: 0; right: 0; }
+.shortcut-toggle { display: inline-grid; place-items: center; padding: .45rem; border-radius: var(--ui-radius-md); }
+.shortcut-toggle[aria-pressed=true], .shortcut-settings { color: var(--ui-color-accent); }
+.shortcut-settings { display: block; text-align: center; }
+.recent-links { padding: 0; list-style: none; }
+.recent-links a { display: grid; padding: var(--ui-space-2); }
+.recent-links small { color: var(--ui-color-ink-subtle); }
+.developer-settings form, .developer-settings fieldset { display: grid; gap: var(--ui-space-3); }
+.developer-settings form { max-width: 36rem; }

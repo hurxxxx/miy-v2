@@ -96,6 +96,8 @@ pub struct Installation {
     pub app_id: String,
     /// The platform display name.
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_key: Option<String>,
     /// Current dev admission of a user-created app, when applicable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev_visibility: Option<DevVisibility>,
@@ -675,6 +677,21 @@ pub struct HomeCardPage {
     pub cards: Vec<HomeCard>,
 }
 
+/// A document, PMS space or task the caller recently viewed and may still open.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentWorkItem {
+    pub installation_id: Uuid,
+    pub title: String,
+    pub path: String,
+    pub at: DateTime<Utc>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RecentWorkPage {
+    pub apps: Vec<Uuid>,
+    pub items: Vec<RecentWorkItem>,
+}
+
 /// One integrated search hit from an app (display text only).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -794,6 +811,7 @@ pub fn schema() -> serde_json::Value {
     generator.subschema_for::<NotificationPage>();
     generator.subschema_for::<NotificationSettings>();
     generator.subschema_for::<HomeCardPage>();
+    generator.subschema_for::<RecentWorkPage>();
     generator.subschema_for::<SearchPage>();
     serde_json::json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",

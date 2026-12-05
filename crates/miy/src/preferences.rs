@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 use std::collections::HashSet;
 
-/// Launcher pins kept per person (the column's check uses the same bound).
+/// Maximum number of shortcuts per person and environment.
 const MAX_PINNED_APPS: usize = 64;
 
 /// Omitted fields keep their value.
@@ -35,6 +35,10 @@ pub struct Update {
     pub date_format: Option<DateFormat>,
     /// App IDs pinned to the launcher, in display order. At most 64, no repeats.
     pub pinned_apps: Option<Vec<String>>,
+    /// Reject stale bulk edits from another tab.
+    pub expected_pinned_apps: Option<Vec<String>>,
+    /// Apply one shortcut change to the latest list.
+    pub app_pin: Option<PanelPin>,
     /// Side panels pinned to the header as `appId/panelId`, in order. At most 16.
     pub pinned_panels: Option<Vec<String>>,
     /// Set one pin against the current list without overwriting other tabs.
@@ -75,23 +79,49 @@ fn defaults() -> Preferences {
     }
 }
 
-pub(crate) async fn read(pool: &PgPool, user: &str) -> sqlx::Result<Preferences> {
+async fn current_pins(
+    conn: &mut sqlx::PgConnection,
+    user: &str,
+    env: &str,
+) -> sqlx::Result<Vec<String>> {
+    sqlx::query_scalar(&format!(
+        "SELECT a.id FROM app_shortcuts sc JOIN apps a USING(app_instance_id)
+        JOIN installations i ON i.app_id=a.id AND i.environment=sc.environment
+        WHERE sc.user_id=$1 AND sc.environment=$2 AND i.runtime_status<>'removed' AND {}
+        ORDER BY sc.position",
+        crate::policy::may_use_sql("$1", "a.id", "i.environment")
+    ))
+    .bind(user)
+    .bind(env)
+    .fetch_all(conn)
+    .await
+}
+
+pub(crate) async fn read(
+    pool: &PgPool,
+    user: &str,
+    env: Option<&str>,
+) -> sqlx::Result<Preferences> {
     let row = sqlx::query(
-        "SELECT theme,locale,time_zone,date_format,job_title,pinned_apps,pinned_panels \
+        "SELECT theme,locale,time_zone,date_format,job_title,pinned_panels \
          FROM user_preferences WHERE user_id=$1",
     )
     .bind(user)
     .fetch_optional(pool)
     .await?;
-    Ok(row.map_or_else(defaults, |row| Preferences {
+    let mut prefs = row.map_or_else(defaults, |row| Preferences {
         theme: parse(row.get("theme")),
         locale: parse(row.get("locale")),
         time_zone: row.get("time_zone"),
         date_format: parse(row.get("date_format")),
         job_title: row.get("job_title"),
-        pinned_apps: row.get("pinned_apps"),
+        pinned_apps: Vec::new(),
         pinned_panels: row.get("pinned_panels"),
-    }))
+    });
+    if let Some(env) = env {
+        prefs.pinned_apps = current_pins(&mut *pool.acquire().await?, user, env).await?;
+    }
+    Ok(prefs)
 }
 
 /// `Some(None)` clears the title; `None` leaves it.
@@ -173,6 +203,47 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
         .bind(&p.id)
         .execute(&mut *tx)
         .await?;
+    let env = p.browser_purpose.and_then(|purpose| purpose.environment());
+    if input.pinned_apps.is_some() || input.app_pin.is_some() {
+        let env = env.ok_or_else(ApiError::forbidden)?;
+        let current = current_pins(&mut tx, &p.id, env).await?;
+        if input
+            .expected_pinned_apps
+            .as_ref()
+            .is_some_and(|old| old != &current)
+        {
+            return Err(ApiError::conflict("app_shortcuts_changed"));
+        }
+        let pins = match (input.pinned_apps, input.app_pin) {
+            (Some(list), None) => list,
+            (None, Some(pin)) => {
+                let mut list = current;
+                if pin.pinned && !list.contains(&pin.id) {
+                    list.push(pin.id);
+                } else if !pin.pinned {
+                    list.retain(|id| id != &pin.id);
+                }
+                list
+            }
+            _ => return Err(ApiError::bad("invalid_pinned_apps")),
+        };
+        if !pinned_apps(&pins) {
+            return Err(ApiError::bad("invalid_pinned_apps"));
+        }
+        sqlx::query("DELETE FROM app_shortcuts WHERE user_id=$1 AND environment=$2")
+            .bind(&p.id)
+            .bind(env)
+            .execute(&mut *tx)
+            .await?;
+        let inserted = sqlx::query(&format!("INSERT INTO app_shortcuts(user_id,environment,app_instance_id,position)
+            SELECT $1,i.environment,a.app_instance_id,p.ord FROM unnest($3::text[]) WITH ORDINALITY p(id,ord)
+            JOIN apps a ON a.id=p.id JOIN installations i ON i.app_id=a.id AND i.environment=$2
+            WHERE i.runtime_status<>'removed' AND {}", crate::policy::may_use_sql("$1","a.id","i.environment")))
+            .bind(&p.id).bind(env).bind(&pins).execute(&mut *tx).await?;
+        if inserted.rows_affected() != pins.len() as u64 {
+            return Err(ApiError::conflict("app_shortcuts_changed"));
+        }
+    }
     let mut panels = input.pinned_panels;
     if let Some(pin) = input.panel_pin {
         let mut current: Vec<String> =
@@ -195,8 +266,8 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
     sqlx::query(
         "UPDATE user_preferences SET theme=COALESCE($2,theme),locale=COALESCE($3,locale),\
          time_zone=COALESCE($4,time_zone),date_format=COALESCE($5,date_format),\
-         job_title=CASE WHEN $6 THEN $7 ELSE job_title END,pinned_apps=COALESCE($8,pinned_apps),\
-         pinned_panels=COALESCE($9,pinned_panels),\
+         job_title=CASE WHEN $6 THEN $7 ELSE job_title END,\
+         pinned_panels=COALESCE($8,pinned_panels),\
          updated_at=clock_timestamp() WHERE user_id=$1",
     )
     .bind(&p.id)
@@ -206,7 +277,6 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
     .bind(input.date_format.map(text))
     .bind(title.is_some())
     .bind(title.flatten())
-    .bind(&input.pinned_apps)
     .bind(&panels)
     .execute(&mut *tx)
     .await?;
@@ -226,7 +296,7 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
     tx.commit().await?;
     Ok(json!({
         "name": name.unwrap_or(old_name),
-        "preferences": read(&s.pool, &p.id).await?,
+        "preferences": read(&s.pool, &p.id, env).await?,
     }))
 }
 

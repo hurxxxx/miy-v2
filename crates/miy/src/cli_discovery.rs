@@ -1079,7 +1079,7 @@ fn policy(command: &str, group: bool) -> Policy {
         "app register" => {
             policy.permissions = "Enabled user with an undelegated miy.dev credential.";
             policy.remote_effects = &[
-                "Registers the app and grants the creator dev build and deployment access without administrator approval. Choose --dev-visibility private or shared before first registration. Shared grants dev use to signed-in staff.",
+                "Registers the app and grants the creator dev build and deployment access without administrator approval. Choose --dev-visibility private or shared before first registration. Shared grants dev use to signed-in staff. After registration, change the audience in My apps → App settings in the console.",
             ];
         }
         "app registrations" | "registration list" => {

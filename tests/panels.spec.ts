@@ -41,7 +41,7 @@ async function open(page: Page, options: {
   pins?: string[];
 } = {}) {
   await mockSurface(page, "portal");
-  let preferences = { ...defaultPreferences, pinnedPanels: options.pins ?? [] };
+  let preferences = { ...defaultPreferences, pinnedApps:(options.installations?.() ?? [planner,ledger]).map(app => app.appId), pinnedPanels: options.pins ?? [] };
   const patches: unknown[] = [];
   const launches: URLSearchParams[] = [];
   page.on("request", (request) => {

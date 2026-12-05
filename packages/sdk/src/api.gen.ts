@@ -346,6 +346,7 @@ export interface Installation {
   /** Control generation of the current runtime container. */
   generation: number;
   health: Health;
+  iconKey?: string | null;
   id: string;
   imageId: string | null;
   kind: InstallationKind;
@@ -504,6 +505,19 @@ export interface PreviewContext {
   /** Also used for the first dev installation. Possession grants no platform permissions. */
   installationId: string;
   subjectId: string;
+}
+
+/** A document, PMS space or task the caller recently viewed and may still open. */
+export interface RecentWorkItem {
+  at: string;
+  installationId: string;
+  path: string;
+  title: string;
+}
+
+export interface RecentWorkPage {
+  apps: string[];
+  items: RecentWorkItem[];
 }
 
 /** A stored acceptance check, as the test acceptance request recorded it. */

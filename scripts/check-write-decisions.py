@@ -114,7 +114,15 @@ def functions(path):
 def check(root):
     problems, used_transactions, used_writers = [], set(), set()
     root = pathlib.Path(root)
+    # Rust submodules inherit cfg(test) from their parent declaration in main.rs.
+    main = root / "main.rs"
+    test_modules = set()
+    if main.exists():
+        test_only = r'(?m)^#\[cfg\((?:test|all\(test, feature = "server"\))\)\]\nmod (\w+);$'
+        test_modules.update(re.findall(test_only, main.read_text(encoding="utf-8")))
     for path in sorted(root.rglob("*.rs")):
+        if path.relative_to(root).parts[0] in test_modules:
+            continue
         if path.name.endswith("_regression.rs") or path.name == "integration.rs":
             continue
         source = path.relative_to(root).as_posix()

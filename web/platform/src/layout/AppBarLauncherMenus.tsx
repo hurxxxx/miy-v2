@@ -10,6 +10,8 @@ import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type 
 import { Link } from "@tanstack/react-router";
 import { cn } from "@miy/ui";
 
+import { ShortcutButton } from "../components/ShortcutButton";
+import { useTranslation } from "react-i18next";
 import { AppMark } from "../ui";
 import { launcherIconForKey } from "./launcher-icons";
 import {
@@ -155,14 +157,17 @@ export function AppBarLauncherMenu({
                     {group.items.map((item) => {
                       const link = linkFor(item.id);
                       return (
-                        <LauncherLink
-                          active={isLauncherPathActive({ currentPathname, link })}
-                          item={item}
-                          key={item.id}
-                          onClose={onClose}
-                          to={link}
-                          t={t}
-                        />
+                        <div key={item.id} className="shortcut-choice">
+                          <LauncherLink
+                            active={isLauncherPathActive({ currentPathname, link })}
+                            item={item}
+                            onClose={onClose}
+                            to={link}
+                            t={t}
+                          />
+                          <ShortcutButton appId={item.id} title={item.title} />
+                          {item.settingsUrl && <OwnerLink href={item.settingsUrl} />}
+                        </div>
                       );
                     })}
                   </LauncherGrid>
@@ -280,10 +285,20 @@ function LauncherLink({
       role="menuitem"
       to={to as "/"}
     >
-      <AppMark mark={item.mark} colorKey={item.id} />
+      <AppMark mark={item.mark} iconKey={item.iconKey} colorKey={item.id} />
       <span className="app-text-caption line-clamp-2 max-w-full font-medium leading-snug">{item.title}</span>
+      {item.distributionLabel && <small className="app-text-caption text-app-ink/55">{item.distributionLabel}</small>}
       {active ? <Check size={15} className="absolute right-1.5 top-1.5 shrink-0" /> : null}
     </Link>
+  );
+}
+
+function OwnerLink({ href }: { href: string }) {
+  const { t } = useTranslation("portal");
+  return (
+    <a className="shortcut-settings" href={href}>
+      {t("shortcuts.settings")}
+    </a>
   );
 }
 

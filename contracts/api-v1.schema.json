@@ -1132,6 +1132,12 @@
         "health": {
           "$ref": "#/$defs/Health"
         },
+        "iconKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "format": "uuid",
           "type": "string"
@@ -1682,6 +1688,54 @@
         "environment",
         "subjectId",
         "installationId"
+      ],
+      "type": "object"
+    },
+    "RecentWorkItem": {
+      "description": "A document, PMS space or task the caller recently viewed and may still open.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "installationId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installationId",
+        "title",
+        "path",
+        "at"
+      ],
+      "type": "object"
+    },
+    "RecentWorkPage": {
+      "properties": {
+        "apps": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RecentWorkItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apps",
+        "items"
       ],
       "type": "object"
     },

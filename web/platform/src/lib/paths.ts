@@ -3,6 +3,15 @@ import type { BrowserSurface, LoginOptions } from "../data/session";
 
 export type Environment = "dev" | "prod";
 
+export function developerSettingsUrl(
+  user: { consoleOrigin: string; developerSettingsApps?: string[] },
+  instance: string | null | undefined,
+) {
+  return instance && user.developerSettingsApps?.includes(instance)
+    ? surfaceUrl(user.consoleOrigin, "/developer/apps/" + encodeURIComponent(instance) + "/settings")
+    : undefined;
+}
+
 export function environmentPath(environment: string, app?: string | { appId: string; appInstanceId?: string | null }) {
   if (app && typeof app !== "string" && app.appInstanceId) return "/a/" + encodeURIComponent(app.appInstanceId);
   const legacy = typeof app === "string" ? app : app?.appId;
@@ -64,9 +73,13 @@ export function isCliApprovalPath(path: string | null | undefined) {
   return !!path && /^\/cli\/(authorize|device)\/[^/?#\\]+$/.test(path);
 }
 
+function isDeveloperSettings(path: string) {
+  return /^\/developer\/apps\/[0-9a-f-]{36}\/settings$/.test(path);
+}
+
 export function isConsolePath(path: string) {
   const normalized = path.replace(/\/+$/, "");
-  return isAdminPath(normalized) || normalized === "/cli/apps/new" || normalized === "/cli/sessions" || normalized === "/signup" ||
+  return isDeveloperSettings(normalized) || isAdminPath(normalized) || normalized === "/cli/apps/new" || normalized === "/cli/sessions" || normalized === "/signup" ||
     isAccountLinkPath(normalized) ||
     /^\/cli\/(authorize|device)(?:\/|$)/.test(normalized);
 }
@@ -81,7 +94,7 @@ export function consoleReturnPath(target: string | null, origin: string) {
   try {
     const url = new URL(target, origin);
     if (url.origin !== origin) return null;
-    if (url.pathname === "/cli/apps/new" || isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
+    if (isDeveloperSettings(url.pathname) || url.pathname === "/cli/apps/new" || isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
     return isAdminPath(url.pathname) ? `${url.pathname}${url.search}${url.hash}` : null;
   } catch {
     return null;

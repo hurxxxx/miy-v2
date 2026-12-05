@@ -269,7 +269,7 @@ class Delivery:
                     entry = json.load(e)["error"]
                     reason = entry["code"]
                     if reason == "app_dev_visibility_conflict":
-                        raise Failure("이 키로 등록된 앱의 개발 테스트 범위가 다릅니다. 기존 앱을 선택하거나 새 앱 ID를 입력해 주세요.", 409)
+                        raise Failure("이 키로 등록된 앱의 개발 테스트 범위가 다릅니다. 기존 앱을 선택해 현재 설정으로 계속하거나, 콘솔의 내 앱 → 앱 설정에서 dev 테스트 대상을 변경해 주세요.", 409)
                     if reason == "app_reregistration_required":
                         previous = str(uuid.UUID(entry["details"]["previousAppInstanceId"]))
                         raise RetiredApp(previous)

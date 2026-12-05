@@ -300,3 +300,124 @@ pub async fn rename(s: &State, p: &Principal, app: &str, v: DisplayName) -> ApiR
         json!({"appId":app,"name":name,"policy":"Platform display name; release manifest and application source are unchanged"}),
     )
 }
+
+const APP_ICONS: &[&str] = &[
+    "book-open",
+    "briefcase",
+    "calendar",
+    "chart-bar-increasing",
+    "clipboard-list",
+    "folder",
+    "folder-code",
+    "layout-grid",
+    "message-square",
+    "palette",
+    "puzzle",
+    "wrench",
+];
+
+#[derive(serde::Deserialize, serde::Serialize, PartialEq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeveloperSettings {
+    dev_visibility: crate::api_contract::DevVisibility,
+    icon_key: Option<String>,
+}
+
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EditSettings {
+    expected: DeveloperSettings,
+    settings: DeveloperSettings,
+}
+
+async fn owner_settings(
+    conn: &mut sqlx::PgConnection,
+    p: &Principal,
+    instance: Uuid,
+) -> ApiResult<(String, String, DeveloperSettings)> {
+    crate::delegations::unrestricted(p)?;
+    let (app,name,icon_key): (String,String, Option<String>) = sqlx::query_as("SELECT id,name,dev_icon_key FROM apps WHERE app_instance_id=$1 AND owner_subject=$2 FOR UPDATE")
+        .bind(instance).bind(&p.id).fetch_optional(&mut *conn).await?.ok_or_else(ApiError::not_found)?;
+    let shared: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM app_admission WHERE app_id=$1 AND environment='dev' AND mode='all')")
+        .bind(&app).fetch_one(conn).await?;
+    use crate::api_contract::DevVisibility::*;
+    Ok((
+        app,
+        name,
+        DeveloperSettings {
+            dev_visibility: if shared { Shared } else { Private },
+            icon_key,
+        },
+    ))
+}
+
+pub async fn get_settings(
+    axum::extract::State(s): axum::extract::State<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+    axum::extract::Path(instance): axum::extract::Path<Uuid>,
+) -> ApiResult<axum::Json<Value>> {
+    let mut tx = crate::policy::Write::begin(&s.pool).await?;
+    let (app, name, settings) = owner_settings(&mut tx, &p, instance).await?;
+    tx.decide(&p, &app, "dev", crate::policy::AppAction::Develop)
+        .await?
+        .commit()
+        .await?;
+    Ok(axum::Json(
+        json!({"settings":settings,"icons":APP_ICONS,"name":name}),
+    ))
+}
+
+pub async fn update_settings(
+    axum::extract::State(s): axum::extract::State<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+    axum::extract::Path(instance): axum::extract::Path<Uuid>,
+    axum::Json(input): axum::Json<EditSettings>,
+) -> ApiResult<axum::Json<Value>> {
+    if input
+        .settings
+        .icon_key
+        .as_deref()
+        .is_some_and(|key| !APP_ICONS.contains(&key))
+    {
+        return Err(ApiError::bad("invalid_app_icon"));
+    }
+    let mut tx = crate::policy::Write::begin(&s.pool).await?;
+    let (app, name, old) = owner_settings(&mut tx, &p, instance).await?;
+    if old != input.expected {
+        tx.decide(&p, &app, "dev", crate::policy::AppAction::Develop)
+            .await?;
+        return Err(ApiError::conflict("developer_settings_changed"));
+    }
+    let mode = if input.settings.dev_visibility == crate::api_contract::DevVisibility::Shared {
+        "all"
+    } else {
+        "selected"
+    };
+    if old.dev_visibility != input.settings.dev_visibility {
+        sqlx::query("INSERT INTO app_admission(app_id,environment,mode,changed_by) VALUES($1,'dev',$2,$3)
+            ON CONFLICT(app_id,environment) DO UPDATE SET mode=excluded.mode,changed_by=excluded.changed_by,changed_at=now()")
+            .bind(&app).bind(mode).bind(&p.id).execute(&mut *tx).await?;
+    }
+    sqlx::query("UPDATE apps SET dev_icon_key=$2 WHERE id=$1")
+        .bind(&app)
+        .bind(&input.settings.icon_key)
+        .execute(&mut *tx)
+        .await?;
+    let mut tx = tx
+        .decide(&p, &app, "dev", crate::policy::AppAction::Develop)
+        .await?;
+    crate::audit::record(
+        &mut tx,
+        &p.id,
+        "app.developer_settings",
+        &format!(
+            "{instance}:dev:{mode}:{}",
+            input.settings.icon_key.as_deref().unwrap_or("default")
+        ),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(axum::Json(
+        json!({"settings":input.settings,"icons":APP_ICONS,"name":name}),
+    ))
+}

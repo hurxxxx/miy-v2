@@ -84,9 +84,8 @@ test("portal shows business apps without management controls or operational meta
   ).toBeVisible();
   await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
-  const appLink = page.getByRole("link", { name: "앱 열기 →", exact: true });
-  await expect(page.getByRole("region", { name: "기본 제공 앱" })).toContainText(app.name);
-  await expect(page.getByRole("heading", { name: "공식 업무 앱", exact: true })).toHaveCount(0);
+  await page.getByRole("button", {name:"바로가기 추가",exact:true}).click();
+  const appLink = page.getByRole("menuitem", {name:app.name+" 열기",exact:true});
   await expect(appLink).toBeVisible();
   // Same-origin app navigation stays in this tab; only other origins open a new tab.
   await expect(appLink).not.toHaveAttribute("target");
@@ -115,7 +114,7 @@ test("portal shows business apps without management controls or operational meta
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
 });
 
-test("the portal groups visible releases by their catalog classification", async ({ page }) => {
+test("the app library identifies the distribution of each visible release", async ({ page }) => {
   await setup(page, "portal");
   await page.route("**/api/v1/installations", (route) =>
     route.fulfill({ json: [
@@ -125,13 +124,13 @@ test("the portal groups visible releases by their catalog classification", async
     ] }),
   );
   await page.goto("/environments/prod");
-  for (const [section, name] of [
+  await page.getByRole("button",{name:"바로가기 추가",exact:true}).click();
+  for (const [distribution,name] of [
     ["기본 제공 앱", "일정"], ["공식 업무 앱", "제품 설계"], ["조직 제작 앱", "현장 점검"],
   ]) {
-    const group = page.getByRole("region", { name: section });
-    await expect(group.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(group.getByRole("link")).toHaveCount(1);
+    await expect(page.getByRole("menuitem",{name:name+" 열기",exact:true})).toContainText(distribution);
   }
+
 });
 
 test("a non-admin console user sees manageable apps, including disabled and uninstalled apps", async ({

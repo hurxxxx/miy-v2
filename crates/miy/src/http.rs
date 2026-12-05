@@ -185,6 +185,15 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/me/preferences", axum::routing::patch(update_preferences))
         .route("/me/sessions", axum::routing::get(browser_sessions))
         .route("/live", axum::routing::get(crate::notifications::live))
+        .route(
+            "/app-instances/{id}/developer-settings",
+            axum::routing::get(crate::registration::get_settings)
+                .patch(crate::registration::update_settings),
+        )
+        .route(
+            "/me/recent-work",
+            axum::routing::get(crate::home::recent).layer(middleware::map_response(no_store)),
+        )
         .route("/home/cards", axum::routing::get(crate::home::cards))
         .route("/search", axum::routing::get(crate::search::search))
         .route(

@@ -72,18 +72,36 @@ pub async fn me(state: &State, p: &Principal) -> ApiResult<Value> {
             || grants
                 .iter()
                 .any(|grant| matches!(grant["permission"].as_str(), Some("develop" | "deploy"))));
+    let developer_settings_apps: Vec<Uuid> = if can_manage_console {
+        sqlx::query_scalar(
+            "SELECT app_instance_id FROM apps a WHERE a.owner_subject=$1
+            AND ($2 OR EXISTS (SELECT FROM effective_grants g WHERE g.user_id=$1 AND g.app_id=a.id
+                AND g.environment='dev' AND g.permission='develop')) ORDER BY a.app_instance_id",
+        )
+        .bind(&p.id)
+        .bind(administrator)
+        .fetch_all(&state.pool)
+        .await?
+    } else {
+        Vec::new()
+    };
     let grants: Vec<Value> = grants
         .into_iter()
         .filter(|grant| !portal || grant["permission"] == "use")
         .collect();
-    let preferences = crate::preferences::read(&state.pool, &p.id).await?;
+    let preferences = crate::preferences::read(
+        &state.pool,
+        &p.id,
+        p.browser_purpose.and_then(|purpose| purpose.environment()),
+    )
+    .await?;
     Ok(json!({
         "id":p.id,"name":row.get::<String,_>("name"),"admin":administrator && !portal,
         "preferences":preferences,
         "grants":grants,"csrf":p.csrf,"development":p.development,"delegation":delegation,
         "browserPurpose":p.browser_purpose.map(|purpose| purpose.as_str()),
         "portalOrigin":state.auth.origin,"consoleOrigin":state.auth.console_origin,"devPortalOrigin":state.auth.dev_portal_origin,
-        "canManageConsole":can_manage_console,
+        "canManageConsole":can_manage_console,"developerSettingsApps":developer_settings_apps,
     }))
 }
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -268,7 +286,7 @@ async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiRe
 /// One installation for [`installation_view`]; every installation list selects it
 /// over `installations t JOIN releases r JOIN apps a`. The display values are set
 /// from the policy afterwards.
-pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'devVisibility',CASE WHEN t.environment='dev' AND a.owner_subject IS NOT NULL THEN CASE WHEN EXISTS(SELECT FROM app_admission adm WHERE adm.app_id=t.app_id AND adm.environment='dev' AND adm.mode='all') THEN 'shared' ELSE 'private' END END,'id',t.id,'appId',t.app_id,'name',a.name,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
+pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'devVisibility',CASE WHEN t.environment='dev' AND a.owner_subject IS NOT NULL THEN CASE WHEN EXISTS(SELECT FROM app_admission adm WHERE adm.app_id=t.app_id AND adm.environment='dev' AND adm.mode='all') THEN 'shared' ELSE 'private' END END,'id',t.id,'appId',t.app_id,'name',a.name,'iconKey',CASE WHEN t.environment='dev' THEN a.dev_icon_key ELSE t.promoted_icon_key END,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
     COALESCE((SELECT CASE WHEN o.default_install THEN 'default_official' ELSE 'optional_official' END
                 FROM official_apps o WHERE o.app_id=t.app_id AND o.app_id=r.app_id AND r.official_version=r.version), 'organization'),
     'kind',CASE WHEN r.image_id IS NULL THEN 'validation_fixture' ELSE 'docker_app' END,'imageId',r.image_id,'sourceCommit',r.source_commit,'dbStatus',t.db_status,'runtimeStatus',t.runtime_status,'desiredState',t.desired_state,'generation',t.control_generation,'health',jsonb_build_object('status',t.health_status,'consecutiveFailures',t.health_failures,'checkedAt',t.health_checked_at,'errorCode',t.health_error),'ui',jsonb_build_object('entry','/artifacts/'||r.artifact_hash||'/ui/'||(r.manifest->'ui'->>'moduleEntry'),'export',r.manifest->'ui'->>'moduleExport','contractVersion',r.manifest->'ui'->>'contractVersion'),'lastOperation',(SELECT jsonb_build_object('id',j.id,'releaseId',j.release_id,'action',j.action,'status',j.status,'step',j.step,'errorCode',j.error_code,'retryable',j.retryable) FROM runtime_jobs j WHERE j.app_id=t.app_id AND j.environment=t.environment ORDER BY j.created_at DESC,j.id DESC LIMIT 1),'acceptance',(SELECT jsonb_build_object('recordedBy',c.actor,'note',c.note,'checks',c.checks,'structured',jsonb_array_length(c.checks)>0,'checkedAt',c.checked_at) FROM release_checks c WHERE c.release_id=r.id),'appDisabled',EXISTS(SELECT 1 FROM app_controls c WHERE c.app_id=t.app_id AND c.disabled),'canOpen',false,'canManage',false,'canPromote',false,'panels',CASE WHEN jsonb_typeof(r.manifest->'panels')='array' THEN r.manifest->'panels' ELSE '[]'::jsonb END)";
@@ -564,6 +582,9 @@ pub fn catalog() -> Value {
         }),
         json!({"id":"list_own_dev_jobs","method":"GET","path":"/api/v1/dev/jobs","permission":"undelegated developer","description":"List recent own dev builds and deployments, including whether they can still be cancelled."}),
         json!({"id":"cancel_dev_job","method":"POST","path":"/api/v1/dev/jobs/{id}/cancel","permission":"job owner with current dev build or deployment permission","description":"Cancel a queued dev build or deployment before the first worker claim. Use miy job cancel ID or HTTP MCP cancel_dev_job. A 409 includes the current step."}),
+        json!({"id":"recent_work","method":"GET","path":"/api/v1/me/recent-work","permission":"signed-in portal user","description":"Recently opened apps and readable visited documents, PMS spaces and tasks in this environment"}),
+        json!({"id":"get_developer_settings","method":"GET","path":"/api/v1/app-instances/{id}/developer-settings","permission":"owner with current dev/develop","description":"Read the current dev test audience and icon choices for your app instance"}),
+        json!({"id":"update_developer_settings","method":"PATCH","path":"/api/v1/app-instances/{id}/developer-settings","permission":"owner with current dev/develop","description":"Edit this instance's dev test audience and icon. Send the settings read from get_developer_settings as expected.","input":schemars::schema_for!(crate::registration::EditSettings)}),
         json!({"id":"home_cards","method":"GET","path":"/api/v1/home/cards","permission":"portal user (own apps in this environment)","description":"Summary cards from the apps' declared homeCard endpoints; an app that does not answer is marked unavailable"}),
         json!({"id":"launcher_categories","method":"GET","path":"/api/v1/launcher/categories","permission":"undelegated user","description":"Launcher categories in display order with their app IDs; grouping only, never access"}),
         json!({"id":"create_launcher_category","method":"POST","path":"/api/v1/launcher/categories","permission":"admin","description":"Add a launcher category","input":schemars::schema_for!(crate::launcher::NewCategory)}),

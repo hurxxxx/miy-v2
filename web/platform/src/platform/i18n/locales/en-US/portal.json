@@ -555,5 +555,42 @@
     "submit": "Submit request",
     "busy": "There are too many requests. Please try again later.",
     "failed": "Your request could not be submitted. Please try again."
+  },
+  "shortcuts": {
+    "title": "My shortcuts",
+    "browse": "Add shortcuts",
+    "empty": "Choose the apps you use often from All apps.",
+    "add": "Add {{title}} to shortcuts",
+    "remove": "Remove {{title}} from shortcuts",
+    "more": "More",
+    "resume": "Continue working",
+    "recentApps": "Recent apps",
+    "settings": "App settings",
+    "back": "My apps",
+    "audience": "Development test audience",
+    "privateAudience": "Private · Owner and people with explicit access",
+    "sharedAudience": "Shared · All signed-in employees",
+    "icon": "App icon",
+    "defaultIcon": "Default icon",
+    "iconHelp": "Changes appear in development immediately. The work portal uses the icon captured at acceptance when the release is promoted.",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveError": "Could not save. Try again.",
+    "loadError": "Unable to load settings. Check your access.",
+    "conflict": "Settings changed elsewhere. The latest values have been loaded."
+  },
+  "appIcons": {
+    "book-open": "Book",
+    "briefcase": "Briefcase",
+    "calendar": "Calendar",
+    "chart-bar-increasing": "Chart",
+    "clipboard-list": "Checklist",
+    "folder": "Folder",
+    "folder-code": "Code folder",
+    "layout-grid": "Grid",
+    "message-square": "Message",
+    "palette": "Palette",
+    "puzzle": "Puzzle",
+    "wrench": "Tools"
   }
 }
