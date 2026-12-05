@@ -518,6 +518,7 @@ pub fn catalog() -> Value {
         {"id":"get_contract","method":"GET","path":"/api/v1/contracts","permission":"authenticated","description":"App/UI contract and standalone JSON Schema"},
         {"id":"catalog","method":"GET","path":"/api/v1/catalog","permission":"authenticated","description":"All implemented public V0-V1 JSON APIs"},
         {"id":"openapi","method":"GET","path":"/api/v1/openapi.json","permission":"authenticated","description":"OpenAPI specification for the implemented V0-V1 API scope"},
+        {"id":"workspace_launcher","method":"GET","path":"/api/v1/me/workspaces","permission":"active prod portal browser session","description":"Destinations available to the signed-in user. Each destination checks access on entry."},
         {"id":"me","method":"GET","path":"/api/v1/me","permission":"authenticated","description":"Current user, personal preferences and effective app/environment grants"},
         {"id":"installations","method":"GET","path":"/api/v1/installations","permission":"use or develop","description":"Visible app installations and runtime UI metadata"},
         {"id":"validate_manifest","method":"POST","path":"/api/v1/contracts/validate","permission":"authenticated","description":"Validate manifest against pinned contract","input":schemars::schema_for!(Manifest)},

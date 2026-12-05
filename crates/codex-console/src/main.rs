@@ -90,6 +90,16 @@ async fn allowed(s: &App, subject: &str) -> Result<bool, ErrCode> {
     Ok(ids.contains(subject)
         || (ids.contains(&s.cfg.local_owner) && demo_names(s).await?.contains_key(subject)))
 }
+async fn launcher_allowed(
+    State(s): State<Shared>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ErrCode> {
+    if allowed(&s, &id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(denied())
+    }
+}
 async fn subject(s: &App, h: &HeaderMap) -> Result<String, ErrCode> {
     let token = cookie(h, "__Host-miycodex").ok_or((StatusCode::UNAUTHORIZED, "login_required"))?;
     let id: String = sqlx::query_scalar("SELECT subject FROM sessions WHERE token=? AND expires>?")
@@ -559,6 +569,23 @@ async fn main() -> Result<()> {
             .redirect(reqwest::redirect::Policy::none())
             .build()?,
     });
+    // A separate loopback listener, never mounted on the public browser router.
+    // The portal asks about its authenticated subject; this grants no session.
+    let launcher = match std::env::var("MIY_CODEX_LAUNCHER_PORT") {
+        Ok(port) => {
+            let listener = tokio::net::TcpListener::bind((
+                std::net::Ipv4Addr::LOCALHOST,
+                port.parse::<u16>()?,
+            ))
+            .await?;
+            let routes = Router::new()
+                .route("/allowed/{id}", get(launcher_allowed))
+                .with_state(app.clone());
+            Some((listener, routes))
+        }
+        Err(std::env::VarError::NotPresent) => None,
+        Err(error) => return Err(error.into()),
+    };
     let router = Router::new()
         .route("/auth/login", get(login))
         .route("/auth/callback", get(callback))
@@ -582,7 +609,15 @@ async fn main() -> Result<()> {
             hosted::dispatch,
         ))
         .with_state(app);
-    axum::serve(tokio::net::TcpListener::bind(addr).await?, router).await?;
+    let web = axum::serve(tokio::net::TcpListener::bind(addr).await?, router);
+    if let Some((listener, routes)) = launcher {
+        tokio::try_join!(
+            web.into_future(),
+            axum::serve(listener, routes).into_future()
+        )?;
+    } else {
+        web.await?;
+    }
     Ok(())
 }
 

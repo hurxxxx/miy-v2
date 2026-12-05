@@ -891,3 +891,27 @@
   .setup-sections { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-sections a { padding: var(--ui-space-2) var(--ui-space-3); overflow-wrap: anywhere; }
 }
+
+.workspace-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--ui-space-3);
+  max-width: 52rem;
+}
+.workspace-choices a {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: 5rem;
+  padding: var(--ui-space-4);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.workspace-choices a:hover { border-color: var(--ui-color-accent); }
+.workspace-choices a:focus-visible { outline: 2px solid var(--ui-color-accent); }
+.workspace-choices svg { color: var(--ui-color-accent); flex: none; }
+.workspace-choices .new-tab-indicator { margin-inline-start: auto; }

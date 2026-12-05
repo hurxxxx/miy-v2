@@ -102,6 +102,7 @@ pub struct Auth {
     pub development_login: bool,
     /// Per-installation business app frame origins (`app_frames`).
     pub frames: crate::app_frames::Config,
+    pub codex_launcher: Option<crate::workspaces::CodexLauncher>,
     /// Sign-in account administration for account links; absent unless configured.
     pub accounts: Option<crate::accounts::IdentityAdmin>,
     client: reqwest::Client,
@@ -240,6 +241,7 @@ impl Auth {
             dev_portal_origin,
             frames,
             accounts: crate::accounts::IdentityAdmin::from_env()?,
+            codex_launcher: crate::workspaces::CodexLauncher::from_env()?,
             development_origin,
             development_login,
             issuer,

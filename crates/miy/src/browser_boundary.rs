@@ -10,6 +10,7 @@ pub enum Access {
     Public,
     Shared,
     Portal,
+    ProductionPortalBrowser,
     Console,
     NonBrowser,
     /// App code and data: CLI, delegation and backend continuation bearers on the
@@ -61,6 +62,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/device/{id}" => Access::Public,
         // Each surface reads and changes only the signed-in person's own record.
         "/me" | "/me/preferences" | "/me/sessions" | "/me/sessions/{id}" => Access::Shared,
+        "/me/workspaces" if read => Access::ProductionPortalBrowser,
         // A portal's own inbox; the environment follows the session's purpose.
         "/live"
         | "/home/cards"
@@ -213,6 +215,7 @@ pub fn allowed(
         // The console never serves application-controlled active responses,
         // even when a client sends a bearer instead of browser credentials.
         Access::Portal => purpose == BrowserPurpose::Portal,
+        Access::ProductionPortalBrowser => purpose == BrowserPurpose::Portal && !bearer,
         Access::Console => purpose == BrowserPurpose::Console || (bearer && !origin_present),
         Access::NonBrowser => bearer && !origin_present,
         // The console never serves application-controlled responses, bearer or not.

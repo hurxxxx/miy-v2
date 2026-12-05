@@ -178,6 +178,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::preview_auth::viewer),
         )
         .route("/me", axum::routing::get(me))
+        .route(
+            "/me/workspaces",
+            axum::routing::get(crate::workspaces::list).layer(middleware::map_response(no_store)),
+        )
         .route("/me/preferences", axum::routing::patch(update_preferences))
         .route("/me/sessions", axum::routing::get(browser_sessions))
         .route("/live", axum::routing::get(crate::notifications::live))
@@ -1466,6 +1470,7 @@ async fn login_options(
             // administrator can issue invitation and password reset links here.
             "passwordUrl":format!("{}/auth/password",s.auth.browser_origin(purpose)),
             "accountLinks":s.auth.accounts.is_some(),
+            "workspaceLauncher":purpose == BrowserPurpose::Portal,
             "surface":purpose,"portalOrigin":s.auth.origin,"consoleOrigin":s.auth.console_origin,
             "devPortalOrigin":s.auth.dev_portal_origin}))
 }

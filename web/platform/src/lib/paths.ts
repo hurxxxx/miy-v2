@@ -81,8 +81,26 @@ export function consoleReturnPath(target: string | null, origin: string) {
   try {
     const url = new URL(target, origin);
     if (url.origin !== origin) return null;
-    if (isCliApprovalPath(url.pathname)) return url.pathname;
+    if (isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
     return isAdminPath(url.pathname) ? `${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Restore only a known local app, environment or approval URL after sign-in. */
+export function loginReturnPath(target: string | null, origin: string, surface: BrowserSurface) {
+  if (surface === "console") return consoleReturnPath(target, origin);
+  if (!target?.startsWith("/") || target.startsWith("//")) return null;
+  try {
+    const url = new URL(target, origin);
+    if (url.origin !== origin) return null;
+    if (surface === "dev_portal" && previewReturnPath(url.pathname)) return url.pathname;
+    const environment = surface === "portal" ? "prod" : "dev";
+    const requested = pathEnvironment(url.pathname);
+    if (requested && requested !== environment) return null;
+    if (!isAppPath(url.pathname) && url.pathname !== environmentPath(environment)) return null;
+    return url.pathname + url.search + url.hash;
   } catch {
     return null;
   }

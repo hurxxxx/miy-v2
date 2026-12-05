@@ -471,3 +471,42 @@ test("retired legacy CLI approval shows an upgrade notice and never posts an app
   await expect(page.getByRole("button", { name: /승인/ })).toHaveCount(0);
   expect(approvals).toEqual([]);
 });
+
+test("portal root offers only authorized workspaces and keeps the scoped console distinct", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
+  let access = { dev: true, console: "prod" as string | null, codexOrigin: null as string | null };
+  await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: access }));
+  await page.goto("/");
+  const choices = page.getByRole("navigation", { name: "업무공간 선택" });
+  await expect(choices.getByRole("link")).toHaveCount(3);
+  await expect(choices.getByRole("link", { name: /담당 앱 관리/ })).toHaveAttribute("href", "https://console.example.test/environments/prod");
+  await expect(choices.getByRole("link", { name: /개발 중인 앱 테스트/ })).toHaveAttribute("href", "https://dev-portal.example.test");
+  access = { dev: true, console: "admin", codexOrigin: "https://codex.example.test" };
+  await page.reload();
+  await expect(choices.getByRole("link")).toHaveCount(4);
+  await expect(choices.getByRole("link", { name: /사용자·권한 관리/ })).toHaveAttribute("href", "https://console.example.test/admin/users");
+  await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("href", "https://codex.example.test");
+  await choices.getByRole("link", { name: "내 업무 앱" }).click();
+  await expect(page).toHaveURL(/\/environments\/prod$/);
+  access = { dev: false, console: null, codexOrigin: null };
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/environments\/prod$/);
+  await expect(page.getByRole("heading", { name: "운영 앱", exact: true })).toBeVisible();
+});
+
+test("a signed-out portal app link resumes with its query and fragment after sign-in", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
+  let signedIn = false;
+  await page.route("**/api/v1/me", r => signedIn ? r.fulfill({ json: browserUser(r, user) }) : r.fulfill({ status: 401 }));
+  await page.route("**/auth/login", async r => {
+    signedIn = true;
+    await r.fulfill({ status: 302, headers: { location: "/" } });
+  });
+  const direct = "/environments/prod/apps/ledger/overview?view=open#today";
+  await page.goto(direct);
+  await page.locator('a[href="/auth/login"]').click();
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === direct);
+  await expect(page.getByRole("navigation", { name: "업무공간 선택" })).toHaveCount(0);
+});

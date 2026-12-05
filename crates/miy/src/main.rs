@@ -182,6 +182,8 @@ mod user_admin;
 mod user_switch;
 #[cfg(feature = "server")]
 mod worker;
+#[cfg(feature = "server")]
+mod workspaces;
 
 use anyhow::Result;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};

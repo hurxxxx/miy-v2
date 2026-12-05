@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
-import { consoleReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -37,8 +37,7 @@ export function Shell() {
   useEffect(() => {
     if (state.status === "ready" && options && location.pathname === "/") {
       const saved = sessionStorage.getItem("miy.returnTo");
-      const target = options.surface === "console" ? consoleReturnPath(saved, window.location.origin)
-        : options.surface === "dev_portal" ? previewReturnPath(saved) : null;
+      const target = loginReturnPath(saved, window.location.origin, options.surface);
       sessionStorage.removeItem("miy.returnTo");
       if (target) window.location.replace(target);
     }
@@ -463,7 +462,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
               <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
             </span>
-            <p className="header-title">{pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
+            <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
           </div>
           <div className="header-account">
             {!isConsole && (

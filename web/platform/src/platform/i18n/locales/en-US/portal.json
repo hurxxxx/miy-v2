@@ -1,4 +1,13 @@
 {
+  "workspaceLauncher": {
+    "title": "Choose a workspace",
+    "portal": "My work apps",
+    "codex": "Build an app with AI",
+    "dev": "Test apps in development",
+    "admin": "Manage users and permissions",
+    "apps": "Manage assigned apps",
+    "failed": "Could not check workspace access."
+  },
   "previewLogin": {
     "working": "Returning to local preview…",
     "forbidden": "This account cannot open this app in dev.",

@@ -1,4 +1,13 @@
 {
+  "workspaceLauncher": {
+    "title": "업무공간 선택",
+    "portal": "내 업무 앱",
+    "codex": "AI로 앱 만들기",
+    "dev": "개발 중인 앱 테스트",
+    "admin": "사용자·권한 관리",
+    "apps": "담당 앱 관리",
+    "failed": "업무공간 권한을 확인할 수 없습니다."
+  },
   "previewLogin": {
     "working": "로컬 미리보기로 돌아가는 중입니다.",
     "forbidden": "이 계정에는 앱의 dev 미리보기 권한이 없습니다.",
