@@ -147,10 +147,12 @@ cd ../miy-apps/my-app
 .miy-tools/miy component sync
 .miy-tools/miy doctor --for develop
 .miy-tools/miy app register
-# 다른 사람에게 dev 사용 권한을 공유할 때만 관리자 context에서 실행한다.
+# 개인용 앱을 특정 사용자에게 공유할 때 관리자 context에서 실행한다.
 miy user list
 miy --app my-app grant set --user USER_ID --permission use --environment dev
 ```
+
+miy.works의 CLI 0.27은 첫 등록에서 개인용·공용을 묻는다. 자동화는 `miy app register --dev-visibility private` 또는 `miy app register --dev-visibility shared`를 사용한다. 등록자가 dev에 배포하면 공용 앱은 로그인한 사내 사용자의 dev 목록에 표시된다.
 
 사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **플랫폼 관리 → 사용자 초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 같은 화면에서 재설정 링크를 만든다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 같은 miy 화면에서 관리자 지정, 개발자 역할, 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
 
@@ -302,6 +304,8 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 ```
 
 [인수 기록 형식](../templates/rust-react/docs/ACCEPTANCE.md)은 정확한 dev release에 실제 scope/actor/result/evidence를 남긴다. 미검사는 이유와 `not_run`으로 기록한다. 사용자 증언과 runtime health가 업무 품질을 자동 검증한 결과는 아니다. 승격은 인수된 동일 이미지를 별도 prod 설치·DB에서 실행하며 dev 데이터를 복사하지 않는다.
+
+내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.
 
 Prod 변경과 모든 환경의 app remove는 `--context`, `--app`, `--environment`를 명시해야 한다. Dry-run도 대상을 명시하지만 확인은 생략한다. 실행·retry·미접수 원본 재전송은 대화형 확인 또는 `--yes`가 필요하고, 서버는 권한·릴리스·상태를 재검사한다. 이미 접수된 job의 조회·관찰은 새 실행 승인을 요구하지 않는다. App remove는 DB를 보존한다. Context remove와는 다른 작업이다.
 

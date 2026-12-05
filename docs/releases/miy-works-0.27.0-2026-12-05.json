@@ -1,0 +1,49 @@
+{
+  "origin": "https://portal.miy.works",
+  "version": "0.27.0",
+  "bundleVersion": "0.17.2",
+  "rustSdkVersion": "0.7.1",
+  "sourceCommit": "42d453f42b19d75ddfab0353fadc8811718ff1b2",
+  "deployedAtUtc": "2026-12-05T04:47:44.175233+00:00",
+  "cliReleaseRun": 47479200126,
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "6ad09ab99d2278e01437c5fab0b623bb910e786cbc0ebff9b51897a96c7510e8",
+  "service": {
+    "serviceSource": "9349519c310fc497194ef2870dd795c68e69ccbe",
+    "coreSha256": "29834ffa62a3084048003ecb902ac3ab2e8de23421fc177ed2dbdaf0752a3654",
+    "webIndexSha256": "32f61c61e855e5374ed9336a2e2d51a01ac018d5c59931aa09cac31b30737f10",
+    "health": [
+      "https://portal.miy.works",
+      "https://console.miy.works",
+      "https://dev.miy.works"
+    ]
+  },
+  "verification": {
+    "runtimeChecks": 165,
+    "httpBuildGroups": 17,
+    "unitTests": 272,
+    "browserSurfaceChecks": 25,
+    "installUiChecks": 9,
+    "live": {
+      "consoleOwnDevJobs": true,
+      "tetris": {
+        "devVisibility": "shared",
+        "runtime": "running",
+        "release": "713cd10e-7b9c-43cd-8a70-4865eb69f442",
+        "card": true,
+        "iframe": true
+      },
+      "httpMcp": {
+        "tools": true,
+        "tetrisJob": "succeeded",
+        "tetrisPreflight": true,
+        "devRemovalPreview": true,
+        "personalCli": "0.27.0"
+      }
+    },
+    "publicAssetHashesVerified": true
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/dev-lifecycle-0.27.0",
+  "notes": "https://portal.miy.works/api/v1/cli/release-notes"
+}
