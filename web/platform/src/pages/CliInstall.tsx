@@ -140,13 +140,14 @@ function Install({ guide }: { guide: InstallGuide }) {
 
 const initCommand = 'miy app init ./my-app --id my-app --name "My App"';
 
-function Usage() {
+function Usage({ version }: { version: string }) {
   const { t } = useTranslation("portal");
   return <>
     <Step title="usageContext" body="usageContextBody" command={"miy context list\nmiy context show\nmiy auth status"} />
     <Step title="usageExisting" body="usageExistingBody" command="miy app setup" />
-    <Link to="/cli/apps/new">{t("cliAppRegistration.title")}</Link>
-    <Step title="usageNew" body="usageNewBody" command={initCommand + "\ncd my-app"} />
+    {version === "0.25.0" && <Link to="/cli/apps/new">{t("cliAppRegistration.title")}</Link>}
+    <Step title="usageNew" body="usageNewBody" command={initCommand + "\ncd my-app\nmiy app register"} />
+    {version !== "0.25.0" && <p><Trans t={t} i18nKey="cliInstall.usageAudience" components={markup} /></p>}
     <Step title="usageCheck" body="usageCheckBody" command={"miy component sync\nmiy app check --harness-only\nmiy doctor --for develop"} />
     <Step title="usagePreview" body="usagePreviewBody" command="miy app dev" />
     <Step title="usageRelease" body="usageReleaseBody" command={"miy app build\nmiy app deploy --environment dev --dry-run\nmiy app deploy --environment dev\nmiy app status --environment dev"} />
@@ -256,7 +257,7 @@ export function CliInstall() {
         <p className="setup-server">{t("cliInstall.server")} <strong data-testid="cli-install-server">{guide.serverUrl}</strong> · CLI {guide.cliVersion}</p>
         {chapter === "agent-setup" && <AgentSetup guide={guide} />}
         {chapter === "cli-setup" && <Install guide={guide} />}
-        {chapter === "cli-usage" && <Usage />}
+        {chapter === "cli-usage" && <Usage version={guide.cliVersion} />}
         {chapter === "cli-reference" && <Reference />}
         {chapter === "mcp-setup" && <McpSetup guide={guide} />}
         {chapter === "maintenance" && <Maintenance guide={guide} />}

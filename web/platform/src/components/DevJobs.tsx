@@ -14,7 +14,7 @@ type DevJob = {
 
 export function DevJobs({ csrf }: { csrf: string }) {
   const { t } = useTranslation("portal");
-  const [jobs, setJobs] = useState<DevJob[]>([]);
+  const [jobs, setJobs] = useState<DevJob[]>();
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [failed, setFailed] = useState(false);
@@ -23,6 +23,7 @@ export function DevJobs({ csrf }: { csrf: string }) {
     const read = ++version.current;
     try {
       const result = await request<{ jobs: DevJob[] }>("/api/v1/dev/jobs");
+      if (!Array.isArray(result.jobs)) throw new Error("invalid_dev_jobs");
       if (read === version.current) {
         setJobs(result.jobs);
         setFailed(false);
@@ -35,7 +36,7 @@ export function DevJobs({ csrf }: { csrf: string }) {
     void refresh();
     return () => { version.current++; };
   }, [refresh]);
-  const pending = jobs.some(job => ["queued", "running", "receiving"].includes(job.status));
+  const pending = jobs?.some(job => ["queued", "running", "receiving"].includes(job.status));
   useEffect(() => {
     if (!pending) return;
     const timer = window.setInterval(() => void refresh(), 5000);
@@ -61,7 +62,7 @@ export function DevJobs({ csrf }: { csrf: string }) {
     </div>
     {message && <p role="status">{message}</p>}
     {failed ? <p role="alert">{t("devJobs.loadFailed")}</p> :
-      jobs.length ? <ul className="managed-official-grid">
+      !jobs ? <p role="status">{t("managedApps.loading")}</p> : jobs.length ? <ul className="managed-official-grid">
         {jobs.map(job => <li key={job.id} className="managed-official-app">
           <div className="managed-official-identity">
             <strong>{job.name} · {t(`devJobs.${job.kind}`)}</strong>

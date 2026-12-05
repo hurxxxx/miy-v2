@@ -510,3 +510,36 @@ test("a signed-out portal app link resumes with its query and fragment after sig
   await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === direct);
   await expect(page.getByRole("navigation", { name: "업무공간 선택" })).toHaveCount(0);
 });
+
+test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {
+  await setup(page, "console");
+  const jobs = [
+    { id: "a3c90000-0000-4000-8000-000000000001", name: "테트리스", kind: "build", status: "queued", step: "queued", canCancel: true },
+    { id: "a3c90000-0000-4000-8000-000000000002", name: "퍼즐", kind: "deployment", status: "queued", step: "queued", canCancel: true },
+  ];
+  await page.route("**/api/v1/dev/jobs", route => route.fulfill({ json: { jobs } }));
+  await page.route("**/api/v1/dev/jobs/*/cancel", async route => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["x-miy-csrf"]).toBe(user.csrf);
+    const job = jobs.find(job => route.request().url().endsWith(`/${job.id}/cancel`))!;
+    job.canCancel = false;
+    if (job.kind === "build") {
+      job.step = "cancelled";
+      job.status = "failed";
+      return route.fulfill({ json: { id: job.id, status: "cancelled" } });
+    }
+    job.step = "prepare_image";
+    job.status = "running";
+    return route.fulfill({ status: 409, json: { error: { code: "job_not_cancellable" } } });
+  });
+  await page.goto("/environments/dev");
+  const region = page.getByRole("region", { name: "내 dev 빌드·배포" });
+  const build = region.getByRole("listitem").filter({ hasText: "테트리스" });
+  const deployment = region.getByRole("listitem").filter({ hasText: "퍼즐" });
+  await build.getByRole("button", { name: "작업 취소" }).click();
+  await expect(build).toContainText("취소됨");
+  await deployment.getByRole("button", { name: "작업 취소" }).click();
+  await expect(region.getByRole("status")).toContainText("이미 처리된");
+  await expect(deployment).toContainText("prepare_image");
+  await expect(region.getByRole("button", { name: "작업 취소" })).toHaveCount(0);
+});

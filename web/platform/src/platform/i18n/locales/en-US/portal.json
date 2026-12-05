@@ -281,6 +281,7 @@
     "usageExisting": "Start in an existing app",
     "usageExistingBody": "Open the root of your MIY app checkout and run the installed CLI. It prepares the compatible project executable, agent instructions and MCP settings. Continue with project checks if you already have an app.",
     "usageNew": "Start a new app",
+    "usageAudience": "Choose private or shared testing at first registration. In automation, pass <code>--dev-visibility private</code> or <code>--dev-visibility shared</code>. After dev deployment, signed-in staff can test a shared app.",
     "usageNewBody": "For a new app, run this from the parent folder. Replace the example path, app ID and display name with your own. Run the remaining commands inside the generated folder.",
     "usageCheck": "Check development prerequisites",
     "usageCheckBody": "Sync shared components and check the managed files and app integration rules. The final diagnostic checks the project MCP and development tools. Follow the details for any failed check, then rerun it.",

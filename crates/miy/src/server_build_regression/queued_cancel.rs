@@ -26,6 +26,17 @@ async fn cancelled(reply: reqwest::Response, job: Uuid, kind: &str) -> Result<()
     Ok(())
 }
 
+async fn recent(h: &Harness, actor: &Actor) -> Result<Vec<Value>> {
+    let list = response(
+        h.request(actor, Method::GET, "/api/v1/dev/jobs")
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    serde_json::from_value(list["jobs"].clone()).context("dev jobs list")
+}
+
 // Existing CLI job readers understand "failed" as a terminal state.
 fn terminal_receipt(receipt: &Value, job: Uuid) -> Result<()> {
     ensure!(
@@ -102,11 +113,21 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
     let build = id(&response(upload(build_key, b"cancel me").send().await?, 200).await?)?;
     let deploy = id(&response(submit(deploy_key).send().await?, 200).await?)?;
     let jobs = [(build, "build"), (deploy, "deployment")];
+    let visible = recent(h, &owner).await?;
+    for (job, kind) in jobs {
+        ensure!(visible.iter().any(|item| item["id"] == json!(job)
+            && item["kind"] == kind
+            && item["canCancel"] == true));
+    }
 
     let wrong_target = cancel(h, &owner, build).query(&[("appId", "other-app")]);
     error(wrong_target.send().await?, 409, "job_target_mismatch").await?;
 
     for actor in [&developer, &tester] {
+        ensure!(
+            recent(h, actor).await?.is_empty(),
+            "dev jobs list exposed another user's job"
+        );
         for (job, _) in jobs {
             let status = cancel(h, actor, job).send().await?.status().as_u16();
             ensure!(
@@ -117,6 +138,10 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
     }
     sqlx::query("DELETE FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='dev' AND permission='develop'")
         .bind(&owner.id).bind(app).execute(pool).await?;
+    ensure!(
+        recent(h, &owner).await?.is_empty(),
+        "revoked grants still expose dev jobs"
+    );
     for (job, _) in jobs {
         let status = cancel(h, &owner, job).send().await?.status().as_u16();
         ensure!(
@@ -169,6 +194,17 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
         "deployment",
     )
     .await?;
+
+    ensure!(
+        !crate::server_build::archive_path(build)?.exists(),
+        "cancelled build retained its queued source upload"
+    );
+    let visible = recent(h, &owner).await?;
+    for (job, _) in jobs {
+        ensure!(visible.iter().any(|item| item["id"] == json!(job)
+            && item["step"] == "cancelled"
+            && item["canCancel"] == false));
+    }
 
     for (job, route) in [(build, "builds"), (deploy, "runtime/jobs")] {
         let read = response(

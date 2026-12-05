@@ -1809,7 +1809,8 @@ async fn durable_server_build_api() -> Result<()> {
     catalog_admission(&h, &actor)
         .await
         .context("official app build admission")?;
-    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":13,"dockerBuildExecuted":false,"runtimeJobsUnchanged":true});
+    let legacy_cli = std::env::var_os("MIY_TEST_LEGACY_CLI").is_some();
+    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":16 + u8::from(legacy_cli),"dockerBuildExecuted":false,"buildAdmissionPreservesRuntime":true,"queuedDevCancellation":true,"publishedCli":legacy_cli});
     std::fs::write(
         root.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,
