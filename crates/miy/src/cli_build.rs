@@ -854,6 +854,15 @@ fn finish_or_pending(session: &Session, entry: Option<&Entry>, job: Value) -> Re
             .as_str()
             .and_then(crate::cli_error::safe_code)
             .unwrap_or("remote_build_failed");
+        if code == "job_cancelled" {
+            return Err(CliError::new(
+                Category::Conflict,
+                code,
+                "The dev build was cancelled before the worker started.",
+            )
+            .with_details(json!({"jobId":job["id"]}))
+            .into());
+        }
         if code == "docker_storage_low" {
             let id = job_id(&job)?.to_string();
             return Err(CliError::new(Category::RemoteFailure, code,

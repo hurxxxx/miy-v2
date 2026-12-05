@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.27.0",
+      "bundleVersion": "0.17.2",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-05",
+      "ko": {
+        "change": "첫 등록 때 개인용·공용을 선택하고, 내가 요청한 dev 빌드와 배포는 워커 시작 전에 miy job cancel 작업ID로 취소할 수 있습니다. HTTP MCP에서 dev 배포를 내릴 때 앱 데이터는 보존됩니다.",
+        "action": "전역 CLI를 갱신하세요. SDK 0.17.2 프로젝트는 miy app setup, 이전 번들은 miy app upgrade를 실행하세요."
+      },
+      "en": {
+        "change": "Choose private or shared testing at registration. Use miy job cancel JOB_ID to cancel your queued dev build or deployment. HTTP MCP also supports removing the dev runtime while preserving its data.",
+        "action": "Update your global CLI. Run miy app setup for SDK bundle 0.17.2 or miy app upgrade for an older bundle."
+      }
+    },
+    {
       "cliVersion": "0.26.0",
       "bundleVersion": "0.17.2",
       "rustSdkVersion": "0.7.1",

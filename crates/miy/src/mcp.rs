@@ -103,6 +103,19 @@ struct DevDeployment {
     /// Use one UUID per deployment and reuse it on retry.
     idempotency_key: Uuid,
 }
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevTarget {
+    app_id: String,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevRemoval {
+    app_id: String,
+    expected_state: ExpectedState,
+    idempotency_key: Uuid,
+    confirmed: bool,
+}
 #[tool_router]
 impl Mcp {
     #[tool(
@@ -194,7 +207,79 @@ impl Mcp {
         )
     }
     #[tool(
-        description = "Read a dev deployment job using the job ID from deploy_dev_build.",
+        description = "Cancel your own queued dev build or deployment before its first worker claim. A refusal includes the current status and step.",
+        annotations(idempotent_hint = true)
+    )]
+    async fn cancel_dev_job(
+        &self,
+        Parameters(v): Parameters<JobId>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        match crate::dev_jobs::cancel(&self.state, &principal(&ctx)?, v.id, None).await {
+            Ok(crate::dev_jobs::Cancellation::Cancelled(v)) => result(Ok(v)),
+            Ok(crate::dev_jobs::Cancellation::Conflict(v)) => {
+                Ok(CallToolResult::error(vec![ContentBlock::text(
+                    v.to_string(),
+                )]))
+            }
+            Err(e) => result(Err(e)),
+        }
+    }
+    #[tool(
+        description = "Preview removal of this app's dev runtime. Review the target, expectedState and database preservation with the user.",
+        annotations(read_only_hint = true)
+    )]
+    async fn preview_dev_removal(
+        &self,
+        Parameters(v): Parameters<DevTarget>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let input = PreflightInput {
+            target: RuntimeTarget {
+                app_id: v.app_id.clone(),
+                environment: Environment::Dev,
+            },
+            action: Operation::Remove,
+            image_id: None,
+            release_id: None,
+        };
+        result(
+            crate::runtime_preflight::inspect(&self.state, &principal(&ctx)?, &v.app_id, input)
+                .await
+                .map(|v| json!(v)),
+        )
+    }
+    #[tool(
+        description = "Remove the reviewed dev runtime, preserving app registration and its database. Pass the preview's expectedState, explicit user confirmation, and the same idempotencyKey on retries. Follow get_dev_deployment for completion.",
+        annotations(idempotent_hint = true)
+    )]
+    async fn remove_dev_deployment(
+        &self,
+        Parameters(v): Parameters<DevRemoval>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        if !v.confirmed {
+            return result(Err(ApiError::bad("confirmation_required")));
+        }
+        if v.expected_state.target.environment != Environment::Dev
+            || v.expected_state.target.app_id != v.app_id
+        {
+            return result(Err(ApiError::bad("invalid_dev_removal")));
+        }
+        let req = crate::runtime::RuntimeRequest {
+            action: "remove".into(),
+            environment: "dev".into(),
+            image_id: None,
+            release_id: None,
+            idempotency_key: v.idempotency_key.to_string(),
+            expected_state: Some(v.expected_state),
+            confirmed: true,
+            retry_of: None,
+        };
+        result(crate::runtime::request(&self.state, &principal(&ctx)?, &v.app_id, req).await)
+    }
+    #[tool(
+        description = "Read a dev deployment or removal job using its returned job ID.",
         annotations(read_only_hint = true)
     )]
     async fn get_dev_deployment(
@@ -206,7 +291,9 @@ impl Mcp {
             crate::runtime::job(&self.state, &principal(&ctx)?, v.id)
                 .await
                 .and_then(|job| {
-                    if job["environment"] == "dev" && job["action"] == "deploy" {
+                    if job["environment"] == "dev"
+                        && matches!(job["action"].as_str(), Some("deploy" | "remove"))
+                    {
                         Ok(job)
                     } else {
                         Err(ApiError::not_found())
@@ -431,7 +518,7 @@ impl ServerHandler for Mcp {
             .enable_tools()
             .enable_resources()
             .build();
-        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
+        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
     }
     async fn list_resources(
         &self,

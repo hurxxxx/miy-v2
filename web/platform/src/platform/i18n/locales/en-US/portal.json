@@ -434,6 +434,26 @@
     "doneResetLead": "Sign in again with the new password. Browsers you signed in with before are signed out.",
     "goToLogin": "Go to sign-in"
   },
+  "devJobs": {
+    "title": "My dev builds and deployments",
+    "refresh": "Refresh",
+    "build": "Build",
+    "deployment": "Deployment",
+    "cancel": "Cancel job",
+    "empty": "You have no dev builds or deployments.",
+    "cancelled": "Cancelled the job for {{name}}.",
+    "claimed": "This job has already been processed. See its current step in the list.",
+    "cancelFailed": "Could not cancel the job.",
+    "loadFailed": "Could not load your jobs.",
+    "states": {
+      "cancelled": "Cancelled",
+      "queued": "Queued",
+      "running": "Running",
+      "receiving": "Receiving source",
+      "succeeded": "Succeeded",
+      "failed": "Failed"
+    }
+  },
   "managedApps": {
     "title": "Apps I manage",
     "installationsProd": "Production installations",

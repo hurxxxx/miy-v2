@@ -434,6 +434,26 @@
     "doneResetLead": "새 비밀번호로 다시 로그인하세요. 이전에 로그인한 브라우저는 로그아웃됩니다.",
     "goToLogin": "로그인하러 가기"
   },
+  "devJobs": {
+    "title": "내 dev 빌드·배포",
+    "refresh": "새로고침",
+    "build": "빌드",
+    "deployment": "배포",
+    "cancel": "작업 취소",
+    "empty": "요청한 dev 빌드나 배포가 없습니다.",
+    "cancelled": "{{name}} 작업을 취소했습니다.",
+    "claimed": "이미 처리된 작업입니다. 목록에서 현재 단계를 확인하세요.",
+    "cancelFailed": "작업을 취소하지 못했습니다.",
+    "loadFailed": "작업 목록을 불러오지 못했습니다.",
+    "states": {
+      "cancelled": "취소됨",
+      "queued": "대기 중",
+      "running": "실행 중",
+      "receiving": "소스 수신 중",
+      "succeeded": "완료",
+      "failed": "실패"
+    }
+  },
   "managedApps": {
     "title": "내가 관리하는 앱",
     "installationsProd": "운영 환경 설치",

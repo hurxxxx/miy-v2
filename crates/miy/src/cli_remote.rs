@@ -95,6 +95,10 @@ pub enum RemoteAppCommand {
 
 #[derive(Subcommand)]
 pub enum JobCommand {
+    /// Cancel your queued dev build or deployment before the worker starts.
+    Cancel {
+        id: Uuid,
+    },
     List {
         #[arg(long,value_parser=["dev","prod"])]
         environment: Option<String>,
@@ -1134,6 +1138,19 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
     }
     require_features(&session, &["runtime.jobs.v1"]).await?;
     match command {
+        JobCommand::Cancel { id } => {
+            require_features(&session, &["dev.jobs.cancel.v1"]).await?;
+            let selected = crate::cli_app_instance::requested(&session).await?;
+            let mut path = format!("/api/v1/dev/jobs/{id}/cancel");
+            if let Some(app) = selected {
+                let scope = url::form_urlencoded::Serializer::new(String::new())
+                    .append_pair("appId", &app.app_id)
+                    .finish();
+                path.push('?');
+                path.push_str(&scope);
+            }
+            data(app_cli::api(&session, &path, Some(json!({}))).await?)
+        }
         JobCommand::List {
             environment,
             request_id,
@@ -1523,6 +1540,15 @@ async fn watch(
         }
         if page["terminal"] == true {
             let job = get_job(session, id).await?;
+            if job["errorCode"] == "job_cancelled" {
+                return Err(observation_error(
+                    id,
+                    cursor.as_deref(),
+                    Category::Conflict,
+                    "job_cancelled",
+                    "The dev deployment was cancelled before the worker started.",
+                ));
+            }
             if job["status"] == "failed" {
                 return Err(observation_error(
                     id,

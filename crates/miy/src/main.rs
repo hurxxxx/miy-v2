@@ -84,6 +84,8 @@ mod delegation_regression;
 #[cfg(feature = "server")]
 mod delegations;
 #[cfg(feature = "server")]
+mod dev_jobs;
+#[cfg(feature = "server")]
 mod development;
 mod development_client;
 #[cfg(feature = "server")]

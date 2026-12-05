@@ -7,6 +7,7 @@ import { useSurface, useUser } from "../data/session";
 import { currentEnvironment, environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
+import { DevJobs } from "../components/DevJobs";
 import { RuntimeControls } from "../components/RuntimeControls";
 import { RuntimeHealth } from "../components/RuntimeHealth";
 import {
@@ -92,6 +93,7 @@ export function ManagedApps() {
       <div className="page-header">
         <h1>{t("managedApps.title")}</h1>
       </div>
+      {environment === "dev" && <DevJobs csrf={user.csrf} />}
       {catalogError && (
         <LoadError
           message={t("managedApps.catalogLoadFailed")}

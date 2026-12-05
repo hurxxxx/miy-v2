@@ -183,6 +183,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/runtime/installations"
         | "/runtime/jobs/{id}"
         | "/runtime/jobs/{id}/events"
+        | "/dev/jobs"
+        | "/dev/jobs/{id}/cancel"
         | "/runtime/jobs/{id}/retry" => Access::Console,
         value if value == "/mcp" || value.starts_with("/mcp/") => Access::BearerChallenge,
         value

@@ -113,11 +113,11 @@ def check_legacy_core(cli, session_file):
 
         app = 'published-cli-app'
         call('app', 'init', str(project), '--id', app, '--name', 'Published CLI', cwd=root)
-        def mcp_tool(name, args, fail=False):
+        def mcp_tool(name, args, fail=False, token=grant['accessToken']):
             payload = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
                        'params': {'name': name, 'arguments': args}}
             req = Request(origin + '/mcp', data=json.dumps(payload).encode(), headers={
-                'Authorization': 'Bearer ' + grant['accessToken'], 'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
                 'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25'})
             with urlopen(req, timeout=15) as resp:
                 result = json.load(resp)['result']
@@ -166,6 +166,38 @@ def check_legacy_core(cli, session_file):
         require(submitted['id'] != cli_id and mcp_tool('deploy_dev_build', reviewed)['id'] == submitted['id'],
                 'MCP failed to submit a separate, idempotent job')
         require(mcp_tool('get_dev_deployment', {'id':submitted['id']})['status'] == 'queued', 'MCP job missing')
+        tester = fixture['testerAccess']
+        require(mcp_tool('cancel_dev_job', {'id': submitted['id']}, fail=True, token=tester)['error']['code']
+                in ('forbidden', 'not_found'), 'Shared use granted job cancellation')
+        cancelled = mcp_tool('cancel_dev_job', {'id': submitted['id']})
+        require(cancelled['status'] == 'cancelled', 'Queued dev deployment did not cancel')
+        cancelled_job = mcp_tool('get_dev_deployment', {'id': submitted['id']})
+        require((cancelled_job['status'], cancelled_job['step'], cancelled_job['errorCode'])
+                == ('failed', 'cancelled', 'job_cancelled'), 'Legacy observers lost the cancellation outcome')
+        running = {'id': fixture['runningJob']}
+        refused = mcp_tool('cancel_dev_job', running, fail=True, token=tester)
+        require(refused['error']['code'] == 'job_not_cancellable'
+                and mcp_tool('get_dev_deployment', running, token=tester)['status'] == 'running',
+                'Claimed job changed when its owner asked to cancel')
+
+        remove_plan = mcp_tool('preview_dev_removal', {'appId': app})
+        require(remove_plan['canSubmit'] and remove_plan['requiresConfirmation'] and remove_plan['preservesDatabase'],
+                'Removal preview must require confirmation and preserve the dev database')
+        removal = {'appId': app, 'expectedState': remove_plan['expectedState'],
+                   'idempotencyKey': str(uuid.uuid4()), 'confirmed': True}
+        denied = mcp_tool('remove_dev_deployment', {**removal, 'confirmed': False}, fail=True)
+        require(denied['error']['code'] == 'confirmation_required', 'MCP accepted an unconfirmed removal')
+        wrong_env = {**removal['expectedState'], 'target': {'appId': app, 'environment': 'prod'}}
+        denied = mcp_tool('remove_dev_deployment', {**removal, 'expectedState': wrong_env}, fail=True)
+        require(denied['error']['code'] == 'invalid_dev_removal', 'MCP accepted a prod removal target')
+        for tool, args in [('preview_dev_removal', {'appId': app}), ('remove_dev_deployment', removal)]:
+            denied = mcp_tool(tool, args, fail=True, token=tester)
+            require(denied['error']['code'] in ('forbidden', 'not_found'), 'Shared use granted dev removal')
+        queued = mcp_tool('remove_dev_deployment', removal)
+        require(mcp_tool('remove_dev_deployment', removal)['id'] == queued['id'], 'Removal retry created a second job')
+        observed = mcp_tool('get_dev_deployment', {'id': queued['id']})
+        require((observed['appId'], observed['environment'], observed['action'], observed['status'])
+                == (app, 'dev', 'remove', 'queued'), 'MCP removal job did not match the reviewed target')
         context = Request(origin + '/api/v1/apps/' + app + '/development-context',
                           headers={'Authorization': 'Bearer ' + grant['accessToken']})
         with urlopen(context, timeout=15) as result:
@@ -333,7 +365,7 @@ def check(cli):
                                              'disabled': False}, 'installations': []})
                 elif path == '/api/v1/app-registrations':
                     require(query.get('appId') == [APP], 'Registration results must be scoped to the bound storage ID')
-                    self.reply(200, {'registrations': [{**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER}], 'nextCursor': None})
+                    self.reply(200, {'registrations': [state['registration']], 'nextCursor': None})
                 elif path == f'/api/v1/apps/{APP}':
                     self.reply(200, {'app': {**TARGET, 'id': APP}, 'installations': []})
                 elif path.startswith(f'/api/v1/apps/{APP}/build-requests/'):
@@ -409,7 +441,9 @@ def check(cli):
                         code = 'stale_app_generation' if 'previousAppInstanceId' in registration else 'app_reregistration_required'
                         self.reply(409, {'error': {'code': code, 'details': {'previousAppInstanceId': retired, 'secret': SECRET}}})
                     else:
-                        self.reply(200, {**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER})
+                        state['registration'] = {**TARGET, 'id': registration_id, 'status': 'approved',
+                                                 'requestedBy': USER, 'devVisibility': registration.get('devVisibility', 'private')}
+                        self.reply(200, state['registration'])
                     return
                 if self.path == f'/api/v1/apps/{APP}/builds':
                     self.authenticated()
@@ -519,9 +553,15 @@ def check(cli):
             call(['context', 'add', 'fixture', '--url', origin], cwd=root)
             call(['--context', 'fixture', 'auth', 'login', '--account', 'developer'], cwd=root)
             call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP_KEY, '--name', 'Remote build fixture'], cwd=root)
-            registered = call(['--context', 'fixture', 'app', 'register'])['data']
+            info = call(['describe', '--command', 'app register'])['data']['command']
+            option = next(arg for arg in info['arguments'] if arg['long'] == 'dev-visibility')
+            require(set(option['schema']['enum']) == {'private', 'shared'}, 'CLI help lacks the first-registration choices')
+            registered = call(['--context', 'fixture', 'app', 'register', '--dev-visibility', 'shared'])['data']
+            require(registered['devVisibility'] == 'shared', 'CLI did not send the explicit shared audience')
             repeated = call(['--context', 'fixture', 'app', 'register'])['data']
             require(repeated == registered, 'Registration retry lost the original registration receipt')
+            conflict = call(['--context', 'fixture', 'app', 'register', '--dev-visibility', 'private'], expected=6)
+            require(conflict['error']['code'] == 'app_dev_visibility_conflict', 'Retry silently changed the dev audience')
             require(registered['appInstanceId'] == str(INSTANCE), 'Registered the wrong instance')
             binding = call(['--context', 'fixture', '--app-instance', str(INSTANCE), 'app', 'bind'])['data']
             require(binding['appId'] == APP and binding['appKey'] == APP_KEY, 'Binding conflated app key and storage ID')

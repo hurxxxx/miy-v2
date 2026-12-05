@@ -562,6 +562,8 @@ pub fn catalog() -> Value {
                 {"name":"id","in":"query","schema":{"type":"string","format":"uuid"}}
             ]
         }),
+        json!({"id":"list_own_dev_jobs","method":"GET","path":"/api/v1/dev/jobs","permission":"undelegated developer","description":"List recent own dev builds and deployments, including whether they can still be cancelled."}),
+        json!({"id":"cancel_dev_job","method":"POST","path":"/api/v1/dev/jobs/{id}/cancel","permission":"job owner with current dev build or deployment permission","description":"Cancel a queued dev build or deployment before the first worker claim. Use miy job cancel ID or HTTP MCP cancel_dev_job. A 409 includes the current step."}),
         json!({"id":"home_cards","method":"GET","path":"/api/v1/home/cards","permission":"portal user (own apps in this environment)","description":"Summary cards from the apps' declared homeCard endpoints; an app that does not answer is marked unavailable"}),
         json!({"id":"launcher_categories","method":"GET","path":"/api/v1/launcher/categories","permission":"undelegated user","description":"Launcher categories in display order with their app IDs; grouping only, never access"}),
         json!({"id":"create_launcher_category","method":"POST","path":"/api/v1/launcher/categories","permission":"admin","description":"Add a launcher category","input":schemars::schema_for!(crate::launcher::NewCategory)}),

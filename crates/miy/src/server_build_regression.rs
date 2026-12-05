@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use uuid::Uuid;
 
+mod queued_cancel;
+
 const APP: &str = "build-audit";
 struct Actor {
     id: String,
@@ -887,13 +889,7 @@ async fn legacy_registration(h: &Harness, peer: &Actor) -> Result<()> {
     Ok(())
 }
 
-/// Run an explicitly supplied, already-published binary against this exact server.
-/// Only the disposable CLI session and isolated HOME below are visible to it.
-async fn legacy_binary(h: &Harness) -> Result<()> {
-    let Some(binary) = std::env::var_os("MIY_TEST_LEGACY_CLI") else {
-        return Ok(());
-    };
-    let actor = h.actor("use").await?;
+async fn fixture_session(h: &Harness, actor: &Actor) -> Result<(Uuid, Value)> {
     let client = Uuid::new_v4();
     let session = Uuid::new_v4();
     let mut tx = h.state.pool.begin().await?;
@@ -904,12 +900,30 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         .await
         .map_err(|err| anyhow::anyhow!("fixture credential issuance: {}", err.code))?;
     tx.commit().await?;
+    Ok((client, grant))
+}
+
+/// Run an explicitly supplied, already-published binary against this exact server.
+/// Only disposable sessions and the isolated HOME below are visible to it.
+async fn legacy_binary(h: &Harness) -> Result<()> {
+    let Some(binary) = std::env::var_os("MIY_TEST_LEGACY_CLI") else {
+        return Ok(());
+    };
+    let actor = h.actor("use").await?;
+    let (client, grant) = fixture_session(h, &actor).await?;
+    // A tester of the shared owner app also has a running deployment of their own on APP.
+    let tester = h.actor("develop").await?;
+    let (_, tester_grant) = fixture_session(h, &tester).await?;
+    let running = Uuid::new_v4();
+    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,idempotency_key,input_hash,status) VALUES($1,$2,'dev',$3,'deploy','claimed-fixture','fixture','running')")
+        .bind(running).bind(APP).bind(&tester.id).execute(&h.state.pool).await?;
     let root = tempfile::tempdir()?;
     let path = root.path().join("fixture.json");
     crate::platform::write_private(
         &path,
         &serde_json::to_vec(&json!({
-            "origin":h.origin, "clientId":client, "grant":grant
+            "origin":h.origin, "clientId":client, "grant":grant,
+            "testerAccess":tester_grant["accessToken"], "runningJob":running
         }))?,
     )?;
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-cli-build.py");
@@ -921,8 +935,24 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         loop {
             sqlx::query("UPDATE app_builds SET status='succeeded',step='completed',version='0.1.0',bundle_version='0.17.1',finished_at=now(),image_id='sha256:'||repeat('b',64) WHERE actor=$1 AND app_id='published-cli-app' AND status='queued'")
                 .bind(&fixture_actor).execute(&pool).await?;
-            if sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='completed' WHERE actor=$1 AND app_id='published-cli-app' AND status='queued'")
-                .bind(&fixture_actor).execute(&pool).await?.rows_affected() == 1 {break;}
+            let mut tx = pool.begin().await?;
+            let first: Option<Uuid> = sqlx::query_scalar("SELECT id FROM runtime_jobs WHERE actor=$1 AND app_id='published-cli-app' AND action='deploy' AND status='queued' FOR UPDATE")
+                .bind(&fixture_actor).fetch_optional(&mut *tx).await?;
+            if let Some(job) = first {
+                // Model the worker's completed dev installation so the actual removal API
+                // can check the installation, confirmation, deployment state and permissions.
+                let release = Uuid::new_v4();
+                let installation = Uuid::new_v4();
+                sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id) VALUES($1,'published-cli-app','0.1.0',repeat('b',64),'{}','sha256:'||repeat('b',64))")
+                    .bind(release).execute(&mut *tx).await?;
+                sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_image) VALUES($1,'published-cli-app','dev',$2,'ready','running','running','sha256:'||repeat('b',64))")
+                    .bind(installation).bind(release).execute(&mut *tx).await?;
+                sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='complete',installation_id=$2,release_id=$3 WHERE id=$1")
+                    .bind(job).bind(installation).bind(release).execute(&mut *tx).await?;
+                tx.commit().await?;
+                break;
+            }
+            tx.commit().await?;
             tokio::time::sleep(Duration::from_millis(30)).await;
         }
         Ok::<(), sqlx::Error>(())
@@ -938,13 +968,17 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         .output()
         .await?;
     worker.abort();
+    sqlx::query("DELETE FROM runtime_jobs WHERE id=$1")
+        .bind(running)
+        .execute(&h.state.pool)
+        .await?;
     ensure!(
         result.status.success(),
         "published CLI regression: {}",
         String::from_utf8_lossy(&result.stderr)
     );
     passed(
-        "installed 0.25 submits a dev deployment as its non-admin owner; HTTP MCP registers its audience, checks the image, submits and reads a separate job",
+        "installed 0.25 submits dev deployment; HTTP MCP cancels queued jobs, rejects claimed work, and admits only confirmed owner dev removals",
     );
     Ok(())
 }
@@ -1766,13 +1800,16 @@ async fn durable_server_build_api() -> Result<()> {
         untouched == (0, 0),
         "build admission mutated runtime lifecycle state"
     );
+    queued_cancel::run(&h)
+        .await
+        .context("queued dev job cancellation")?;
     personal_registration(&h, &actor).await?;
     legacy_registration(&h, &actor).await?;
     legacy_binary(&h).await?;
     catalog_admission(&h, &actor)
         .await
         .context("official app build admission")?;
-    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":12,"dockerBuildExecuted":false,"runtimeJobsUnchanged":true});
+    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":13,"dockerBuildExecuted":false,"runtimeJobsUnchanged":true});
     std::fs::write(
         root.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,

@@ -157,6 +157,22 @@ async fn db(pool: &sqlx::PgPool, id: Uuid, runtime_role: bool) -> Result<sqlx::P
     }
     Ok(sqlx::PgConnection::connect(u.as_str()).await?)
 }
+/// Follow the installation's current DB mapping on every observation. An old
+/// connection could keep returning the marker from a database the app no longer uses.
+async fn retained_database(pool: &sqlx::PgPool, installation: Uuid) -> Result<Value> {
+    let id: Uuid = sqlx::query_scalar("SELECT id FROM db_resources WHERE installation_id=$1")
+        .bind(installation)
+        .fetch_one(pool)
+        .await?;
+    let mut connection = db(pool, installation, true).await?;
+    let (oid, marker): (i64, String) = sqlx::query_as(
+        "SELECT d.oid::bigint, r.value FROM pg_database d CROSS JOIN app.records r
+         WHERE d.datname=current_database() AND r.id=1",
+    )
+    .fetch_one(&mut connection)
+    .await?;
+    Ok(json!({"resourceId":id,"postgresOid":oid,"marker":marker}))
+}
 fn uuid(v: &Value) -> Uuid {
     v.as_str().unwrap().parse().unwrap()
 }
@@ -980,7 +996,7 @@ async fn isolated_runtime_regression() -> Result<()> {
         json!({"suite":"migration","storage":"fresh isolated PostgreSQL and independent app database","fromSchema":19,"toSchema":22}),
     );
     sqlx::migrate!("../../migrations/core").run(&pool).await?;
-    sqlx::query("INSERT INTO users(id,name,admin) VALUES('audit-admin','Synthetic admin',true),('audit-dev','Synthetic developer',false),('audit-user','Synthetic user',false) ON CONFLICT (id) DO NOTHING").execute(&pool).await?;
+    sqlx::query("INSERT INTO users(id,name,admin) VALUES('audit-admin','Synthetic admin',true),('audit-dev','developer',false),('audit-user','Synthetic user',false) ON CONFLICT (id) DO NOTHING").execute(&pool).await?;
     // Only OIDC discovery metadata is a fixture. This run does not claim OAuth verification.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let origin = format!("http://{}", listener.local_addr()?);
@@ -1190,6 +1206,8 @@ async fn isolated_runtime_regression() -> Result<()> {
     devdb
         .execute("INSERT INTO app.records VALUES(1,'dev-retained')")
         .await?;
+    let original_database = retained_database(&pool, dev_id).await?;
+    ensure!(original_database["marker"] == "dev-retained");
     report(
         "real Docker deployment and resource configuration",
         docker["Image"] == first
@@ -1965,7 +1983,15 @@ async fn isolated_runtime_regression() -> Result<()> {
     runtime::docker(&["rm", "-f", &foreign]).await?;
     runtime::docker(&["rename", &backup, name]).await?;
     // Kill only the audit worker immediately after it successfully removes its own probe.
-    let removal = submit(&s, &dev, "remove", "dev", None, None, "remove-crash").await?;
+    let instance = sqlx::query_scalar("SELECT app_instance_id FROM apps WHERE id='audit-runtime'")
+        .fetch_one(&pool)
+        .await?;
+    let removal = crate::cli_regression::remove_dev_runtime(&api_origin, instance).await?;
+    let submitted_by: String = sqlx::query_scalar("SELECT actor FROM runtime_jobs WHERE id=$1")
+        .bind(removal)
+        .fetch_one(&pool)
+        .await?;
+    ensure!(submitted_by == dev.id, "unexpected CLI removal actor");
     let mut child = worker(None, Some(metadata["Id"].as_str().unwrap()))?;
     let exit = tokio::time::timeout(Duration::from_secs(45), child.wait()).await??;
     let before = job(&pool, removal).await?;
@@ -1975,13 +2001,27 @@ async fn isolated_runtime_regression() -> Result<()> {
     resume.kill().await?;
     let _ = resume.wait().await;
     let removal_state = inst(&pool, "dev").await?;
-    let retained: String = sqlx::query_scalar("SELECT value FROM app.records WHERE id=1")
-        .fetch_one(&mut devdb)
-        .await?;
+    let removed_database = retained_database(&pool, uuid(&removal_state["id"])).await?;
+    let containers = runtime::docker(&[
+        "container",
+        "ls",
+        "--all",
+        "--quiet",
+        "--filter",
+        &format!("label=org.miy.installation={dev_id}"),
+    ])
+    .await?;
+    let crash_triggered = root()
+        .join("evidence/remove-crash-triggered.json")
+        .is_file();
     report(
         "remove resumes after container deletion before DB status commit",
-        after["status"] == "succeeded" && removal_state["runtimeStatus"] == "removed",
-        json!({"workerExit":exit.to_string(),"before":before,"after":after,"state":removal_state,"databaseRetained":retained=="dev-retained","crashMarker":root().join("evidence/remove-crash-triggered.json").exists()}),
+        crash_triggered
+            && after["status"] == "succeeded"
+            && removal_state["runtimeStatus"] == "removed"
+            && containers.is_empty()
+            && removed_database == original_database,
+        json!({"cliActor":submitted_by,"workerExit":exit.to_string(),"before":before,"after":after,"state":removal_state,"remainingContainers":containers,"originalDatabase":original_database,"removedDatabase":removed_database,"crashMarker":crash_triggered}),
     );
     let again = submit(&s, &dev, "remove", "dev", None, None, "remove-again").await?;
     let again_job = finish(&pool, again).await?;
@@ -1993,14 +2033,16 @@ async fn isolated_runtime_regression() -> Result<()> {
     );
     // Redeploy after removal must retain the same database.
     let restored = deployed(&s, &dev, &image("recovery"), "redeploy-after-remove").await?;
+    let restored_database = retained_database(&pool, uuid(&restored["id"])).await?;
+    let container = runtime::inspect(restored["runtimeContainer"].as_str().unwrap()).await?;
     report(
         "redeploy after interrupted removal restores same data",
         restored["runtimeStatus"] == "running"
-            && sqlx::query_scalar::<_, String>("SELECT value FROM app.records WHERE id=1")
-                .fetch_one(&mut devdb)
-                .await?
-                == "dev-retained",
-        restored,
+            && container["State"]["Running"] == true
+            && container["Id"] != metadata["Id"]
+            && container["Config"]["Labels"]["org.miy.installation"] == dev_id.to_string()
+            && restored_database == original_database,
+        json!({"state":restored,"container":container["Id"],"originalDatabase":original_database,"restoredDatabase":restored_database}),
     );
     monitoring_boundaries(&s, &admin).await?;
     let installations: Vec<Value> = sqlx::query_scalar(

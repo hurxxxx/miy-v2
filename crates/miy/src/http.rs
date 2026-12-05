@@ -433,6 +433,11 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/runtime/logs/{id}",
             axum::routing::get(crate::runtime_logs::get),
         )
+        .route("/dev/jobs", axum::routing::get(crate::dev_jobs::recent))
+        .route(
+            "/dev/jobs/{id}/cancel",
+            axum::routing::post(crate::dev_jobs::withdraw),
+        )
         .route("/runtime/jobs", axum::routing::get(crate::read_api::jobs))
         .route(
             "/runtime/installations",
@@ -924,6 +929,7 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
             "/contracts/validate"
             | "/apps/{app}/runtime"
             | "/apps/{app}/runtime/preflight"
+            | "/dev/jobs/{id}/cancel"
             | "/runtime/jobs/{id}/retry"
             | "/apps/{app}/logs"
             | "/apps/{app}/builds"
@@ -988,6 +994,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "auth.sessions.v1",
         "auth.device.v1",
         "runtime.jobs.v1",
+        "dev.jobs.cancel.v1",
         "runtime.events.v1",
         "runtime.retry.v1",
         "runtime.logs.v1",

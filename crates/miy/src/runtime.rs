@@ -516,12 +516,13 @@ pub async fn tick(pool: &sqlx::PgPool) -> Result<bool> {
             .execute(&mut **guard)
             .await?;
     }
-    sqlx::query(
-        "UPDATE runtime_jobs SET status='running',error_code=NULL,updated_at=now() WHERE id=$1",
+    // Recheck under the target lock. A cancellation or another worker may have won since selection.
+    let Some(job) = sqlx::query(
+        "UPDATE runtime_jobs SET status='running',step=CASE WHEN step='queued' THEN 'claiming' ELSE step END,error_code=NULL,updated_at=now() WHERE id=$1 AND status='queued' RETURNING *",
     )
     .bind(id)
-    .execute(pool)
-    .await?;
+    .fetch_optional(&mut *lock)
+    .await? else { return Ok(false); };
     let result = execute(pool, &job).await;
     if let Err(error) = result {
         let failure = crate::runtime_contract::classify_failure(&error);

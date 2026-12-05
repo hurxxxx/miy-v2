@@ -271,6 +271,34 @@ pub async fn response(response: reqwest::Response) -> anyhow::Result<Value> {
         .and_then(safe_code)
     {
         failure.code = code.into();
+        if code == "job_not_cancellable"
+            && status == reqwest::StatusCode::CONFLICT
+            && let Some(details) = body
+                .as_ref()
+                .and_then(|v| v["error"]["details"].as_object())
+        {
+            if let Some(id) = details
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|v| v.parse::<uuid::Uuid>().ok())
+            {
+                failure.details["id"] = json!(id);
+            }
+            for name in ["status", "step", "kind", "environment"] {
+                if let Some(value) = details
+                    .get(name)
+                    .and_then(Value::as_str)
+                    .and_then(safe_code)
+                {
+                    failure.details[name] = json!(value);
+                }
+            }
+            failure.message = format!(
+                "This dev job can no longer be cancelled (status {}, step {}).",
+                failure.details["status"].as_str().unwrap_or("unknown"),
+                failure.details["step"].as_str().unwrap_or("unknown")
+            );
+        }
         if code == "app_reregistration_required"
             && status == reqwest::StatusCode::CONFLICT
             && let Some(previous) = body
