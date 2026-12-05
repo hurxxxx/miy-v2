@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { browserOptions, browserUser, mockSurface } from "./browser-surface";
+import { browserOptions, browserUser, defaultPreferences, mockSurface } from "./browser-surface";
 import { openNewTab } from "./new-tab";
 
 // Mocked presentation/routing checks only. Backend purpose/Origin enforcement is
@@ -477,21 +477,49 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   let access = { dev: true, console: "prod" as string | null, codexOrigin: null as string | null };
   await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: access }));
   await page.goto("/");
-  const choices = page.getByRole("navigation", { name: "업무공간 선택" });
-  await expect(choices.getByRole("link")).toHaveCount(3);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("안녕하세요");
+  const choices = page.getByRole("navigation", { name: "업무공간", exact: true });
+  const destinations = choices.getByRole("heading", { level: 2 });
+  await expect(destinations).toHaveText(["내 업무 앱", /개발 중인 앱 테스트/, /담당 앱 관리/]);
   await expect(choices.getByRole("link", { name: /담당 앱 관리/ })).toHaveAttribute("href", "https://console.example.test/environments/prod");
   await expect(choices.getByRole("link", { name: /개발 중인 앱 테스트/ })).toHaveAttribute("href", "https://dev-portal.example.test");
+  // Each place opens on its own address, so the card names it.
+  await expect(choices.getByText("dev-portal.example.test", { exact: true })).toBeVisible();
+  await expect(choices.getByText("console.example.test", { exact: true })).toBeVisible();
   access = { dev: true, console: "admin", codexOrigin: "https://codex.example.test" };
   await page.reload();
-  await expect(choices.getByRole("link")).toHaveCount(4);
+  await expect(destinations).toHaveText(["내 업무 앱", /AI로 앱 만들기/, /개발 중인 앱 테스트/, /사용자·권한 관리/]);
   await expect(choices.getByRole("link", { name: /사용자·권한 관리/ })).toHaveAttribute("href", "https://console.example.test/admin/users");
   await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("href", "https://codex.example.test");
-  await choices.getByRole("link", { name: "내 업무 앱" }).click();
+  await expect(choices.getByRole("list").filter({ hasText: "설명하기" }).getByRole("listitem")).toHaveCount(3);
+  await choices.getByRole("link", { name: "내 업무 앱", exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod$/);
   access = { dev: false, console: null, codexOrigin: null };
   await page.goto("/");
   await expect(page).toHaveURL(/\/environments\/prod$/);
   await expect(page.getByRole("heading", { name: "운영 앱", exact: true })).toBeVisible();
+});
+
+test("the start page opens recently used apps directly and falls back to shortcuts", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
+  await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: { dev: true, console: null, codexOrigin: null } }));
+  let pinnedApps: string[] = [];
+  let recent: string[] = [];
+  await page.route("**/api/v1/me", r => r.fulfill({ json: browserUser(r, { ...user, preferences: { ...defaultPreferences, pinnedApps } }) }));
+  await page.route("**/api/v1/me/recent-work", r => r.fulfill({ json: { apps: recent, items: [], coveredHomeCards: [] } }));
+  await page.goto("/");
+  const myApps = page.locator(".start-primary");
+  await expect(myApps.getByRole("link", { name: "내 업무 앱", exact: true })).toBeVisible();
+  await expect(myApps.getByRole("list")).toHaveCount(0);
+  pinnedApps = ["ledger"];
+  await page.reload();
+  await expect(myApps.getByRole("heading", { name: "내 바로가기" })).toBeVisible();
+  recent = [app.id];
+  await page.reload();
+  await expect(myApps.getByRole("heading", { name: "최근 사용한 앱" })).toBeVisible();
+  await myApps.getByRole("link", { name: `${app.name} 열기`, exact: true }).click();
+  await expect(page).toHaveURL(/\/environments\/prod\/apps\/ledger$/);
 });
 
 test("a signed-out portal app link resumes with its query and fragment after sign-in", async ({ page }) => {
@@ -507,7 +535,7 @@ test("a signed-out portal app link resumes with its query and fragment after sig
   await page.goto(direct);
   await page.locator('a[href="/auth/login"]').click();
   await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === direct);
-  await expect(page.getByRole("navigation", { name: "업무공간 선택" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "업무공간", exact: true })).toHaveCount(0);
 });
 
 test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {

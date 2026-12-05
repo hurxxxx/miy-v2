@@ -1,11 +1,36 @@
 {
   "workspaceLauncher": {
-    "title": "Choose a workspace",
+    "title": "Home",
+    "navLabel": "Workspaces",
+    "greeting": "Hello, {{name}}",
+    "greetingAnonymous": "Hello",
+    "lead": "Open your work apps, test apps in development, and manage assigned apps and permissions from one place.",
+    "leadBuild": "Build the work apps you need with AI, test them, and put them to work. Go to each workspace from here.",
     "portal": "My work apps",
+    "portalHelp": "Open approved apps and pick up the documents and tasks you were working on.",
+    "appCount": "Apps available: {{count}}",
+    "open": "Open",
+    "recentApps": "Recently used",
+    "shortcuts": "My shortcuts",
     "codex": "Build an app with AI",
+    "codexBadge": "AI app builder",
+    "codexLead": "Describe the work and how you want it handled, and AI builds the app. Make the tools you need without waiting for a developer.",
+    "codexCta": "Start a new app",
+    "steps": {
+      "describe": "Describe",
+      "describeHelp": "Shape screens and data in a conversation",
+      "test": "Test",
+      "testHelp": "Try it in the dev portal, apart from live data",
+      "release": "Put to work",
+      "releaseHelp": "Publish the verified version to the work portal"
+    },
     "dev": "Test apps in development",
+    "devHelp": "Open the apps you are building in the dev portal, kept apart from live data.",
     "admin": "Manage users and permissions",
+    "adminHelp": "The admin console for users, organizations, app access and installations.",
     "apps": "Manage assigned apps",
+    "appsHelp": "The admin console for releasing your assigned apps and managing who can use them.",
+    "addressNote": "Workspaces other than your work apps have their own address and open in a new tab. Come back here any time from Home on the left.",
     "failed": "Could not check workspace access."
   },
   "previewLogin": {
