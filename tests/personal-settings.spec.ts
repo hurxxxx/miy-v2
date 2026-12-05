@@ -59,7 +59,7 @@ test("appearance changes apply at once, are saved, and switch the portal to Engl
   expect(await page.evaluate(() => document.documentElement.lang)).toBe("en-US");
   await page.getByLabel("Time zone").selectOption("Europe/Berlin");
   await page.getByLabel("Date format").selectOption("iso");
-  expect(patches).toEqual([{ theme: "dark" }, { locale: "en-US" }, { timeZone: "Europe/Berlin" }, { dateFormat: "iso" }]);
+  await expect.poll(() => patches).toEqual([{ theme: "dark" }, { locale: "en-US" }, { timeZone: "Europe/Berlin" }, { dateFormat: "iso" }]);
   // The saved choice outlives this page: the next load paints with it.
   await page.reload();
   await expect(page.getByRole("heading", { name: "My settings" })).toBeVisible();
