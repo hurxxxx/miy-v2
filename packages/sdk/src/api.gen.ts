@@ -166,6 +166,9 @@ export interface DetachFile {
   reference: string;
 }
 
+/** Who can use a user-created app in the dev portal after deployment. */
+export type DevVisibility = "private" | "shared";
+
 /** An active group suitable for selection or current membership checks. */
 export interface DirectoryGroup {
   id: string;
@@ -335,6 +338,8 @@ export interface Installation {
   canPromote: boolean;
   dbStatus: string;
   desiredState: string;
+  /** Current dev admission of a user-created app, when applicable. */
+  devVisibility?: DevVisibility | null;
   /** Distribution of this installed release. Official values require verified publisher source. */
   distribution: AppDistribution;
   environment: Environment;
@@ -411,6 +416,8 @@ export interface LauncherCategoryPage {
  * new owner-scoped instance using the pre-release 0.26 request format.
  */
 export interface LegacyAppRegistration {
+  /** Older clients omit this field and register private dev apps. */
+  devVisibility?: DevVisibility | null;
   id: string;
   name: string;
   previousAppInstanceId?: string | null;
@@ -467,6 +474,8 @@ export interface NotificationSettings {
  */
 export interface OwnerAppRegistration {
   appKey: string;
+  /** Older clients omit this field and register private dev apps. */
+  devVisibility?: DevVisibility | null;
   name: string;
   previousAppInstanceId?: string | null;
 }

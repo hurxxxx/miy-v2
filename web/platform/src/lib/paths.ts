@@ -66,7 +66,7 @@ export function isCliApprovalPath(path: string | null | undefined) {
 
 export function isConsolePath(path: string) {
   const normalized = path.replace(/\/+$/, "");
-  return isAdminPath(normalized) || normalized === "/cli/sessions" || normalized === "/signup" ||
+  return isAdminPath(normalized) || normalized === "/cli/apps/new" || normalized === "/cli/sessions" || normalized === "/signup" ||
     isAccountLinkPath(normalized) ||
     /^\/cli\/(authorize|device)(?:\/|$)/.test(normalized);
 }
@@ -81,7 +81,7 @@ export function consoleReturnPath(target: string | null, origin: string) {
   try {
     const url = new URL(target, origin);
     if (url.origin !== origin) return null;
-    if (isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
+    if (url.pathname === "/cli/apps/new" || isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
     return isAdminPath(url.pathname) ? `${url.pathname}${url.search}${url.hash}` : null;
   } catch {
     return null;

@@ -31,6 +31,8 @@
 
 업무 포털 첫 화면은 로그인한 계정의 업무공간을 조회한다. 직원은 운영 앱 목록으로 바로 들어가고, 테스트 앱 사용·앱 관리·Codex 접근 권한이 있으면 선택 화면이 열린다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
 
+사내 개인 CLI 0.25에서는 [CLI 개발 앱 등록](https://console.miy.works/cli/apps/new)에서 manifest ID와 이름에 개인용·공용을 선택한다. 같은 계정에서 `miy app register` 후 서버 빌드와 dev 배포를 진행한다. 웹 Codex는 새 작업공간에서 범위를 선택한다. HTTP MCP는 `register_dev_app`, `preview_dev_deployment`, `deploy_dev_build`, `get_dev_deployment`를 제공한다. 공용 dev 사용은 로그인한 활성 사용자에게 부여되며 실행 링크는 dev 포털의 앱 UUID를 사용한다.
+
 2026-12-03 14:35 KST에 포털 실시간 알림 구독을 복구할 때 읽지 않은 개수를 다시 조회하는 코어와 워커를 배포했다. 운영에서 두 프로세스의 실행 파일 해시와 업무·관리·개발 포털의 상태 응답을 확인했다. 이전 바이너리와 배포 기록은 `/srv/miy-prod/evidence/portal-notifications-23ph7b9_`에 있다. 알림 구독 재연결은 [같은 커밋의 격리 PostgreSQL 검사](https://github.com/hurxxxx/miy-v2/actions/runs/46992588915)에서 검증했다.
 
 2026-12-02 19:15 KST에 공식 앱 설치·업데이트 콘솔을 반영했다. SDK 0.17.2로 빌드한 공식 앱 7개의 테스트 릴리스를 인수하고 기존 운영 설치 4개를 갱신했다. 사이트별 버전·권한·복구점은 [공식 앱 반영 기록](releases/miy-works-official-apps-2026-12-02.md)에 있다.

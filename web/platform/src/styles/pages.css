@@ -525,6 +525,10 @@
   margin: 0 auto;
   padding: var(--shell-space-8) clamp(16px, 5vw, 56px) 48px;
 }
+.cli-app-registration { display: grid; gap: 1rem; max-width: 34rem; }
+.cli-app-registration > label { display: grid; gap: .35rem; }
+.cli-app-registration fieldset { display: grid; gap: .5rem; }
+.cli-app-registration button { justify-self: start; }
 .cli-install {
   max-width: 1080px;
   min-width: 0;

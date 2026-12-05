@@ -18,6 +18,16 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Who can use a user-created app in the dev portal after deployment.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema, clap::ValueEnum,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum DevVisibility {
+    Private,
+    Shared,
+}
+
 /// Register this owner's app by portable key. Reusing a retired key requires the
 /// previous instance UUID from the server's conflict response.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -27,6 +37,9 @@ pub struct OwnerAppRegistration {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_app_instance_id: Option<Uuid>,
+    /// Older clients omit this field and register private dev apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dev_visibility: Option<DevVisibility>,
 }
 
 /// Register an available global ID using the original CLI contract. Its URLs
@@ -39,6 +52,9 @@ pub struct LegacyAppRegistration {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_app_instance_id: Option<Uuid>,
+    /// Older clients omit this field and register private dev apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dev_visibility: Option<DevVisibility>,
 }
 
 /// POST /api/v1/app-registrations accepts exactly one of appKey or id.
@@ -80,6 +96,9 @@ pub struct Installation {
     pub app_id: String,
     /// The platform display name.
     pub name: String,
+    /// Current dev admission of a user-created app, when applicable.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dev_visibility: Option<DevVisibility>,
     /// The name in the release manifest.
     pub manifest_name: String,
     pub version: String,

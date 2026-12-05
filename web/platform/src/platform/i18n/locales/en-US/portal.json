@@ -92,6 +92,8 @@
     }
   },
   "home": {
+    "privateDevApp": "Private",
+    "sharedDevApp": "Shared",
     "prodApps": "Production apps",
     "devApps": "Test apps",
     "lead": "Choose a business app you can access.",
@@ -197,6 +199,20 @@
     "title": "Unsupported CLI sign-in",
     "retired": "This sign-in request uses the method of CLIs before 0.5 and is no longer approved. If you did not start this request, close this window.",
     "upgrade": "Upgrade to the latest CLI, then run <code>miy auth login</code> again in your terminal. The new sign-in is approved by entering the code shown in the terminal in this console."
+  },
+  "cliAppRegistration": {
+    "title": "Register a development app for the personal CLI",
+    "lead": "Use the ID and name from your project manifest.json. Your account can build and deploy to dev immediately after registration.",
+    "id": "App ID",
+    "name": "App name",
+    "audience": "Who can test this dev deployment?",
+    "private": "Private · you and existing authorized users",
+    "shared": "Shared · all signed-in staff",
+    "submit": "Register dev app",
+    "done": "Registered {{id}}. Run miy app register in the matching project with the same account, then deploy to dev.",
+    "scopeConflict": "This app already has a different dev audience.",
+    "keyConflict": "This ID is already bound. Check the project ID and name.",
+    "failed": "Registration failed. Check your sign-in and app details."
   },
   "cliInstall": {
     "copied": "Copied.",

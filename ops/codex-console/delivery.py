@@ -268,6 +268,8 @@ class Delivery:
                 try:
                     entry = json.load(e)["error"]
                     reason = entry["code"]
+                    if reason == "app_dev_visibility_conflict":
+                        raise Failure("이 키로 등록된 앱의 개발 테스트 범위가 다릅니다. 기존 앱을 선택하거나 새 앱 ID를 입력해 주세요.", 409)
                     if reason == "app_reregistration_required":
                         previous = str(uuid.UUID(entry["details"]["previousAppInstanceId"]))
                         raise RetiredApp(previous)
@@ -416,10 +418,13 @@ class Delivery:
             raise Failure("작업공간 기준 커밋 확인 실패")
         return commit.decode().strip()
 
-    async def register(self, owner, app, name, previous=None):
-        registration = await self.api(
-            owner, "/api/v1/app-registrations", {"appKey": app, "name": name, **({"previousAppInstanceId": previous} if previous else {})}
-        )
+    async def register(self, owner, app, name, previous=None, *, visibility=None):
+        body = {"appKey": app, "name": name}
+        if previous:
+            body["previousAppInstanceId"] = previous
+        if visibility is not None:
+            body["devVisibility"] = visibility
+        registration = await self.api(owner, "/api/v1/app-registrations", body)
         if (registration.get("appKey") != app or registration.get("requestedBy") != owner
                 or registration.get("ownerSubject") != owner):
             raise Failure("앱 등록 계정을 확인해 주세요.")

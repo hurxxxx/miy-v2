@@ -2,6 +2,7 @@
 pub use crate::api_contract::AppRegistrationInput as Registration;
 use crate::{
     State,
+    api_contract::DevVisibility,
     auth::Principal,
     contract, domain,
     http::{ApiError, ApiResult},
@@ -18,6 +19,7 @@ async fn create_for_requester(
     tx: &mut sqlx::PgConnection,
     row: &sqlx::postgres::PgRow,
     actor: &str,
+    visibility: DevVisibility,
 ) -> ApiResult<()> {
     let app: &str = row.get("app_id");
     let requester: &str = row.get("actor");
@@ -55,6 +57,17 @@ async fn create_for_requester(
     .bind(requester)
     .execute(&mut *tx)
     .await?;
+    if visibility == DevVisibility::Shared {
+        sqlx::query("INSERT INTO app_admission(app_id,environment,mode,changed_by) VALUES($1,'dev','all',$2)")
+            .bind(app).bind(actor).execute(&mut *tx).await?;
+        crate::audit::record(
+            tx,
+            actor,
+            "app.admission_set",
+            &format!("app:{app}:dev:all"),
+        )
+        .await?;
+    }
     let added = sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop') ON CONFLICT DO NOTHING")
         .bind(requester).bind(app).execute(&mut *tx).await?.rows_affected();
     if added == 1 {
@@ -84,17 +97,19 @@ impl axum::response::IntoResponse for RegistrationResult {
 }
 
 pub async fn request(s: &State, p: &Principal, v: Registration) -> ApiResult<RegistrationResult> {
-    let (key, name, previous, legacy) = match &v {
+    let (key, name, previous, visibility, legacy) = match &v {
         Registration::Owner(input) => (
             &input.app_key,
             &input.name,
             input.previous_app_instance_id,
+            input.dev_visibility,
             false,
         ),
         Registration::Legacy(input) => (
             &input.id,
             &input.name,
             input.previous_app_instance_id,
+            input.dev_visibility,
             input.previous_app_instance_id.is_none(),
         ),
     };
@@ -163,14 +178,34 @@ pub async fn request(s: &State, p: &Principal, v: Registration) -> ApiResult<Reg
         return Err(ApiError::conflict("registration_conflict"));
     }
     let row = if row.get::<&str, _>("status") == "pending" {
-        create_for_requester(&mut tx, &row, &p.id).await?;
+        create_for_requester(
+            &mut tx,
+            &row,
+            &p.id,
+            visibility.unwrap_or(DevVisibility::Private),
+        )
+        .await?;
         sqlx::query("UPDATE app_registrations SET status='approved', updated_at=now() WHERE id=$1 RETURNING *")
             .bind(row.get::<Uuid, _>("id")).fetch_one(&mut *tx).await?
     } else {
         // Retries preserve both rejections and subsequent revocation of the dev grant.
         row
     };
-    let result = view(&row);
+    let mut result = view(&row);
+    if row.get::<&str, _>("status") == "approved" {
+        let shared: bool = sqlx::query_scalar("SELECT EXISTS(SELECT FROM app_admission WHERE app_id=$1 AND environment='dev' AND mode='all')")
+            .bind(row.get::<&str, _>("app_id")).fetch_one(&mut *tx).await?;
+        let current = if shared {
+            DevVisibility::Shared
+        } else {
+            DevVisibility::Private
+        };
+        // An idempotent registration can never reopen an app after its access was changed.
+        if visibility.is_some_and(|requested| requested != current) {
+            return Err(ApiError::conflict("app_dev_visibility_conflict"));
+        }
+        result["devVisibility"] = json!(current);
+    }
     tx.commit().await?;
     Ok(RegistrationResult::Registered(result))
 }
@@ -218,7 +253,7 @@ pub async fn decide(s: &State, p: &Principal, id: Uuid, decision: Decision) -> A
         return Ok(view(&row));
     }
     if decision.approve {
-        create_for_requester(&mut tx, &row, &p.id).await?;
+        create_for_requester(&mut tx, &row, &p.id, DevVisibility::Private).await?;
     }
     let row = sqlx::query("UPDATE app_registrations SET status=$2,decided_by=$3,updated_at=now() WHERE id=$1 RETURNING *").bind(id).bind(status).bind(&p.id).fetch_one(&mut *tx).await?;
     // Recheck once the registration, app and grant rows are held: a decision whose

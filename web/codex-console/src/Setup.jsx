@@ -192,6 +192,7 @@ export function DemoDialog({ home, request, onClose, refresh }) {
 
 export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyConnected, onConnectMiy, hidden }) {
   const [mode, setMode] = useState("new");
+  const [visibility, setVisibility] = useState("");
   const [app, setApp] = useState("");
   const [picked, setPicked] = useState(null);
   const [name, setName] = useState("");
@@ -202,7 +203,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
   const restoring = mode === "release";
   const validApp = /^[a-z][a-z0-9-]{0,47}$/.test(app);
   const appRule = "영문 소문자로 시작하고 영문 소문자, 숫자, 대시(-)만 사용하세요. 최대 48자입니다.";
-  const ready = restoring ? !!(picked && release && name.trim()) : validApp && !!name.trim();
+  const ready = restoring ? !!(picked && release && name.trim()) : validApp && !!name.trim() && !!visibility;
   const run = async (label, fn) => {
     setPending(label);
     setHint("");
@@ -235,7 +236,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
           e.preventDefault();
           if (!ready) return;
           run("create", () => onCreate(restoring ? { app: picked.appKey || picked.id,
-            appInstanceId: picked.appInstanceId, name: name.trim(), release } : { app, name: name.trim() }));
+            appInstanceId: picked.appInstanceId, name: name.trim(), release } : { app, name: name.trim(), devVisibility: visibility }));
         }}
       >
         <div className="segmented" role="radiogroup" aria-label="소스">
@@ -254,6 +255,19 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
             </span>
           </button>
         </div>
+        {!restoring && (
+          <fieldset className="dev-visibility">
+            <legend>누가 개발 앱을 테스트하나요?</legend>
+            <label><span><input type="radio" name="devVisibility" value="private" required
+              checked={visibility === "private"} onChange={() => setVisibility("private")} /> 개인용</span>
+              <small>나와 기존 권한자만 dev에서 사용할 수 있습니다.</small>
+            </label>
+            <label><span><input type="radio" name="devVisibility" value="shared"
+              checked={visibility === "shared"} onChange={() => setVisibility("shared")} /> 공용</span>
+              <small>dev에 게시하면 로그인한 모든 사내 사용자가 테스트할 수 있습니다.</small>
+            </label>
+          </fieldset>
+        )}
         {restoring ? (
           <>
             <SourcePicker

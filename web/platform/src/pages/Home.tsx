@@ -95,6 +95,9 @@ function AppCard({
         </span>
       }
     >
+      {environment === "dev" && a.devVisibility && (
+        <p>{t(a.devVisibility === "shared" ? "home.sharedDevApp" : "home.privateDevApp")}</p>
+      )}
       {showIdentity && <p><code>{a.appKey ?? a.appId}</code>{a.ownerSubject && <> · {a.ownerSubject}</>}</p>}
       {openable && (
         <Link className="app-card-open" to={href as "/"}>

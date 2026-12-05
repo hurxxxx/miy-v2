@@ -141,13 +141,15 @@ function Install({ guide }: { guide: InstallGuide }) {
 const initCommand = 'miy app init ./my-app --id my-app --name "My App"';
 
 function Usage() {
+  const { t } = useTranslation("portal");
   return <>
     <Step title="usageContext" body="usageContextBody" command={"miy context list\nmiy context show\nmiy auth status"} />
     <Step title="usageExisting" body="usageExistingBody" command="miy app setup" />
+    <Link to="/cli/apps/new">{t("cliAppRegistration.title")}</Link>
     <Step title="usageNew" body="usageNewBody" command={initCommand + "\ncd my-app"} />
     <Step title="usageCheck" body="usageCheckBody" command={"miy component sync\nmiy app check --harness-only\nmiy doctor --for develop"} />
     <Step title="usagePreview" body="usagePreviewBody" command="miy app dev" />
-    <Step title="usageRelease" body="usageReleaseBody" command={'miy app status\nmiy describe --command "app build"'} />
+    <Step title="usageRelease" body="usageReleaseBody" command={"miy app build\nmiy app deploy --environment dev --dry-run\nmiy app deploy --environment dev\nmiy app status --environment dev"} />
     <GuideLink chapter="cli-reference" />
   </>;
 }

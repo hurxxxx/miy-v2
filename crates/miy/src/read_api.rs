@@ -332,7 +332,7 @@ async fn page_for(
         "registrations" => (
             "app_registrations t",
             "t.id::text",
-            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'appKey',t.app_key,'ownerSubject',t.actor,'appInstanceId',t.app_instance_id,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'createdAt',t.created_at)",
+            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'appKey',t.app_key,'ownerSubject',t.actor,'appInstanceId',t.app_instance_id,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'devVisibility',CASE WHEN t.status='approved' THEN CASE WHEN EXISTS(SELECT FROM app_admission ad WHERE ad.app_id=t.app_id AND ad.environment='dev' AND ad.mode='all') THEN 'shared' ELSE 'private' END END,'createdAt',t.created_at)",
             "($2 OR t.actor=$1)",
             "t.app_id",
             "NULL::text",

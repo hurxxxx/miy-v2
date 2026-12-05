@@ -552,6 +552,14 @@
       ],
       "type": "object"
     },
+    "DevVisibility": {
+      "description": "Who can use a user-created app in the dev portal after deployment.",
+      "enum": [
+        "private",
+        "shared"
+      ],
+      "type": "string"
+    },
     "DirectoryGroup": {
       "description": "An active group suitable for selection or current membership checks.",
       "properties": {
@@ -1097,6 +1105,17 @@
         "desiredState": {
           "type": "string"
         },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Current dev admission of a user-created app, when applicable."
+        },
         "distribution": {
           "$ref": "#/$defs/AppDistribution",
           "default": "organization",
@@ -1373,6 +1392,17 @@
       "additionalProperties": false,
       "description": "Register an available global ID using the original CLI contract. Its URLs\nremain bound to the first instance. An explicit previous UUID requests a\nnew owner-scoped instance using the pre-release 0.26 request format.",
       "properties": {
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
+        },
         "id": {
           "type": "string"
         },
@@ -1552,6 +1582,17 @@
       "properties": {
         "appKey": {
           "type": "string"
+        },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
         },
         "name": {
           "type": "string"

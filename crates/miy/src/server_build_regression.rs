@@ -664,7 +664,32 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             && receipt["requestedBy"] == member.id
             && receipt["decidedBy"].is_null()
     );
+    ensure!(receipt["devVisibility"] == "private");
     ensure!(response(second?, 200).await? == receipt);
+    let shared = |choice: &str| {
+        h.request(&member, Method::POST, "/api/v1/app-registrations")
+            .json(&json!({"appKey":"member-shared","name":"Shared", "devVisibility":choice}))
+    };
+    let audience = response(shared("shared").send().await?, 200).await?;
+    ensure!(audience["devVisibility"] == "shared");
+    ensure!(response(shared("shared").send().await?, 200).await? == audience);
+    error(
+        shared("private").send().await?,
+        409,
+        "app_dev_visibility_conflict",
+    )
+    .await?;
+    let peer_rights: Vec<(String, String)> = sqlx::query_as(
+        "SELECT environment,permission FROM effective_grants WHERE app_id=$1 AND user_id=$2",
+    )
+    .bind(audience["appId"].as_str().unwrap())
+    .bind(&other.id)
+    .fetch_all(pool)
+    .await?;
+    ensure!(peer_rights == vec![("dev".into(), "use".into())]);
+    passed(
+        "a non-admin creator chooses the dev audience, a peer gets dev use only, retries preserve policy",
+    );
     let peer = response(register(other, app).send().await?, 200).await?;
     let internal = receipt["appId"].as_str().context("internal app ID")?;
     let instance = receipt["appInstanceId"]
@@ -888,6 +913,20 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         }))?,
     )?;
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-cli-build.py");
+    // This fixture has no Docker worker. Finish only this developer's test build
+    // and retire its CLI job so MCP can submit a second independent deployment.
+    let pool = h.state.pool.clone();
+    let fixture_actor = actor.id.clone();
+    let worker = tokio::spawn(async move {
+        loop {
+            sqlx::query("UPDATE app_builds SET status='succeeded',step='completed',version='0.1.0',bundle_version='0.17.1',finished_at=now(),image_id='sha256:'||repeat('b',64) WHERE actor=$1 AND app_id='published-cli-app' AND status='queued'")
+                .bind(&fixture_actor).execute(&pool).await?;
+            if sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='completed' WHERE actor=$1 AND app_id='published-cli-app' AND status='queued'")
+                .bind(&fixture_actor).execute(&pool).await?.rows_affected() == 1 {break;}
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        Ok::<(), sqlx::Error>(())
+    });
     let result = tokio::process::Command::new("python3")
         .arg("-B")
         .arg(script)
@@ -898,13 +937,14 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         .env("HOME", root.path())
         .output()
         .await?;
+    worker.abort();
     ensure!(
         result.status.success(),
         "published CLI regression: {}",
         String::from_utf8_lossy(&result.stderr)
     );
     passed(
-        "installed 0.25 registers a new app, reads existing app, pins source, uploads build, resumes job and validates dev context",
+        "installed 0.25 submits a dev deployment as its non-admin owner; HTTP MCP registers its audience, checks the image, submits and reads a separate job",
     );
     Ok(())
 }

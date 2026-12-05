@@ -419,7 +419,7 @@ impl ServerHandler for Tools {
     fn get_info(&self) -> ServerConfig {
         let mut c = ServerConfig::default();
         c.capabilities = ServerCapabilities::builder().enable_tools().build();
-        c.with_instructions("Read get_development_context for this app instance, effective actions, database, preview and build state. Read get_contract for SDK rules. Use get_cli_help with topic=api for app contracts or topic=updates for CLI updates. Both topics work without login. After a global CLI update, run miy app setup in compatible projects and restart the coding agent. Keep credentials and protected SDK files private and intact. This MCP provides guidance and cannot deploy apps.")
+        c.with_instructions("Read get_development_context for this app instance, effective actions, database, preview and build state. Read get_contract for SDK rules. Use get_cli_help with topic=api for app contracts or topic=updates for CLI updates. Both topics work without login. After a global CLI update, run miy app setup in compatible projects and restart the coding agent. Keep credentials and protected SDK files private and intact. For dev delivery read get_api with id=request_registration and id=runtime_request, then use the project CLI to build, deploy and verify.")
     }
 }
 pub async fn serve() -> Result<()> {

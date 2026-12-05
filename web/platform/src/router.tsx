@@ -3,6 +3,7 @@ import { createRootRoute, createRoute, createRouter, defaultParseSearch, default
 import { Shell } from "./layout/Shell";
 import { Home } from "./pages/Home";
 import { WorkspaceLauncher } from "./pages/WorkspaceLauncher";
+import { CliAppRegistration } from "./pages/CliAppRegistration";
 import { CliInstall } from "./pages/CliInstall";
 import { CliAuthorize, CliDeviceApprove } from "./pages/CliAuthorize";
 import { useSurface } from "./data/session";
@@ -68,6 +69,7 @@ export const router = createRouter({
     page("/environments/$environment/apps/$appId", AppRoute),
     page("/environments/$environment/apps/$appId/$", AppRoute),
     page("/cli/install", CliInstall),
+    page("/cli/apps/new", CliAppRegistration),
     page("/cli/authorize/$id", CliAuthorize),
     page("/cli/device/$id", CliDeviceApprove),
     page("/cli/sessions", CliSessions),

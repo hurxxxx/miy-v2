@@ -8,6 +8,8 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원한다. `miy app register`로 프로젝트의 앱을 등록하거나 공유받은 앱의 UUID를 `--app-instance`로 선택한다. `miy app dev-context`와 프로젝트 MCP의 `get_development_context`에서 대상, 현재 권한, 개발 DB와 빌드 상태를 조회한다. 웹 콘솔은 작업공간에 고정된 SDK 버전에 맞춰 전용 CLI를 선택한다. 개인용 다운로드와 설치 안내는 0.25.0으로 게시 중이다. [앱 UUID 검증](releases/miy-works-app-instances-2026-12-01-validation.md) · [운영 배포](releases/miy-works-codex-isolation-2026-12-01.md)
 
+개인 CLI 0.25에서 새 앱의 테스트 범위는 [개발 앱 등록](https://console.miy.works/cli/apps/new)에서 고른다. 같은 계정으로 CLI에서 등록을 확인하고 커밋한 소스를 서버 빌드한다. `miy app deploy --environment dev --dry-run` 결과를 확인하고 `miy app deploy --environment dev`로 게시한다. 공용의 사내 테스트 권한은 dev 설치가 완료되면 사용할 수 있다. [에이전트용 최신 절차](https://portal.miy.works/api/v1/cli/agent-setup)
+
 ## 온라인 설치 제공
 
 dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schema 25**다. CLI는 오프라인 `app source-pin`, 확인한 상태를 조건으로 한 배포·승격, 후임 담당자가 공식 릴리스 ID로 dev에 재배포하는 `app deploy --release`를 제공한다. 서버가 접수를 거절한 빌드는 같은 커밋으로 다시 요청할 수 있고, 응답만 유실된 요청은 기존 ID로 재개한다. [공식 앱 공급 절차](RUNNING.md#공식-앱-공급과-설치)
