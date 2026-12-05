@@ -10,6 +10,7 @@ pub enum Access {
     Public,
     Shared,
     Portal,
+    ProductionPortalBrowser,
     Console,
     NonBrowser,
     /// App code and data: CLI, delegation and backend continuation bearers on the
@@ -61,8 +62,10 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/device/{id}" => Access::Public,
         // Each surface reads and changes only the signed-in person's own record.
         "/me" | "/me/preferences" | "/me/sessions" | "/me/sessions/{id}" => Access::Shared,
+        "/me/workspaces" if read => Access::ProductionPortalBrowser,
         // A portal's own inbox; the environment follows the session's purpose.
         "/live"
+        | "/me/recent-work"
         | "/home/cards"
         | "/search"
         | "/notifications"
@@ -153,6 +156,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/grants"
         | "/audit"
         | "/admin/overview"
+        | "/admin/apps/{app}/official-release"
         | "/admin/databases"
         | "/admin/databases/preflight"
         | "/admin/databases/jobs"
@@ -164,6 +168,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/users/{id}/primary-group"
         | "/group-grants"
         | "/apps/{app}/access"
+        | "/app-instances/{id}/developer-settings"
         | "/apps/{app}/admission"
         | "/apps/{app}/control"
         | "/contracts"
@@ -180,6 +185,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/runtime/installations"
         | "/runtime/jobs/{id}"
         | "/runtime/jobs/{id}/events"
+        | "/dev/jobs"
+        | "/dev/jobs/{id}/cancel"
         | "/runtime/jobs/{id}/retry" => Access::Console,
         value if value == "/mcp" || value.starts_with("/mcp/") => Access::BearerChallenge,
         value
@@ -212,6 +219,7 @@ pub fn allowed(
         // The console never serves application-controlled active responses,
         // even when a client sends a bearer instead of browser credentials.
         Access::Portal => purpose == BrowserPurpose::Portal,
+        Access::ProductionPortalBrowser => purpose == BrowserPurpose::Portal && !bearer,
         Access::Console => purpose == BrowserPurpose::Console || (bearer && !origin_present),
         Access::NonBrowser => bearer && !origin_present,
         // The console never serves application-controlled responses, bearer or not.

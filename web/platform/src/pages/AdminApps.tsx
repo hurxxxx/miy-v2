@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type App, type AppDetail, type Installation } from "@miy/sdk";
 import { FileQuota } from "../components/FileQuota";
@@ -14,6 +15,7 @@ import { useSurface } from "../data/session";
 import { environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
 import { Badge, Button, EmptyState, Field, Loading, Panel } from "../ui";
 import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
+import "../styles/admin-app-detail.css";
 
 type Props = { csrf: string; report: (message: string) => void };
 type Registration = { id: string; appId: string; appKey?: string; name: string; requestedBy: string; status: string };
@@ -172,15 +174,18 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const canonical = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(appId);
   const detail = useAdminAppRead<AppDetail>(`/api/v1/${canonical ? "app-instances" : "apps"}/${encodeURIComponent(appId)}`, tab === "access" ? undefined : refreshInterval);
   const app = detail.data && (canonical ? detail.data.app.appInstanceId : detail.data.app.id) === appId ? detail.data.app : undefined;
-  const installations = detail.data?.installations.filter((installation) =>
+  const { environment } = useSearch({ strict: false });
+  const allInstallations = detail.data?.installations.filter((installation) =>
     installation.kind === "docker_app" && installation.appId === app?.id,
   ) ?? [];
   const missing = isApiError(detail.error) && detail.error.status === 404;
   const failed = detail.error || (detail.data && !app);
+  const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
+  const installations = environment ? allInstallations.filter((item) => item.environment === environment) : allInstallations;
 
   return (
     <>
-      <div className="mb-4"><Link to={catalogPath}>← {t("apps.backToCatalog")}</Link></div>
+      <Link to={catalogPath} className="app-detail-back"><ChevronLeft size={16} aria-hidden="true" />{t("apps.backToCatalog")}</Link>
       {missing ? <EmptyState title={t("apps.notFound")} /> : failed && (
         app ? <StaleNotice updatedAt={detail.updatedAt} onRetry={detail.refresh} /> : (
           <LoadError message={t("apps.detailLoadFailed")} onRetry={detail.refresh} />
@@ -189,21 +194,24 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
       {!app && !failed && <Loading />}
       {app && !missing && (
         <>
-          <div className="page-header">
-            <div>
-              <h2>{app.name}</h2>
-              <p><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>} · {t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</p>
+          <header className="app-detail-header">
+            <div className="app-detail-title">
+              <h1>{app.name}</h1>
+              {environment && <Badge>{t(`environments.${environment}`)}</Badge>}
+              {official && !installations.length && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
+              {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
             </div>
-            {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
-          </div>
-          <nav aria-label={t("apps.sections")} className="mb-4 flex flex-wrap gap-2">
+            <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
+          </header>
+          <nav aria-label={t("apps.sections")} className="app-detail-tabs">
             {tabs.map((section) => (
               <Link
                 key={section}
                 to="/admin/apps/$appId/$tab"
                 params={{ appId, tab: section }}
+                search={environment ? { environment } : {}}
                 aria-current={tab === section ? "page" : undefined}
-                className={`ui-button ui-button-sm ${tab === section ? "ui-button-primary" : "ui-button-secondary"}`}
+                className={tab === section ? "selected" : undefined}
               >
                 {t(`apps.tabs.${section}`)}
               </Link>
@@ -211,7 +219,11 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
           </nav>
           {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
           {tab === "installations" && (
-            <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />
+            <>
+              {official && <OfficialReleasePanel key={app.id + (environment ?? "dev")} app={app} routeId={appId}
+                environment={environment ?? "dev"} installations={allInstallations} csrf={csrf} refresh={detail.refresh} />}
+              {(!official || installations.length > 0) && <InstallationView installations={installations} csrf={csrf} mode="installations" refresh={detail.refresh} />}
+            </>
           )}
           {tab === "runtime" && (
             <InstallationView installations={installations} csrf={csrf} mode="runtime" refresh={detail.refresh} />
@@ -220,6 +232,52 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
         </>
       )}
     </>
+  );
+}
+
+type OfficialRelease = { version: string | null; imageId: string | null; canDeploy: boolean; canPromote: boolean };
+
+function OfficialReleasePanel({ app, routeId, environment, installations, csrf, refresh }: {
+  app: App; routeId: string; environment: "dev" | "prod"; installations: Installation[]; csrf: string; refresh: () => void;
+}) {
+  const { t } = useTranslation("console");
+  const info = useAdminAppRead<OfficialRelease>(`/api/v1/admin/apps/${encodeURIComponent(app.id)}/official-release`, refreshInterval);
+  const installed = installations.find((row) => row.environment === environment);
+  const dev = installations.find((row) => row.environment === "dev");
+  const release = info.data;
+  const target = installed ?? { appId: app.id, name: app.name, environment };
+  const otherEnv = environment === "dev" ? "prod" : "dev";
+  function content() {
+    if (info.error) return <p role="alert">{t("apps.publisher.loadFailed")}</p>;
+    if (!release) return <p role="status">{t("apps.publisher.loading")}</p>;
+    if (!release.version) return <p>{t("apps.publisher.unreleased")}</p>;
+    if (app.disabled || (installed && (installed.desiredState !== "running" || installed.runtimeStatus !== "running")))
+      return <p>{t("apps.publisher.paused")}</p>;
+    if (installed?.version === release.version) return <p>{t("apps.publisher.current")}</p>;
+    if (installed && installed.version.localeCompare(release.version, "en", { numeric: true }) > 0)
+      return <p>{t("apps.publisher.newer")}</p>;
+    if (environment === "dev") {
+      if (!release.imageId) return <p>{t("apps.publisher.awaitingBuild")}</p>;
+      if (!release.canDeploy) return <p>{t("apps.publisher.permission")}</p>;
+      const label = t(installed ? "apps.publisher.update" : "apps.publisher.install", { version: release.version });
+      return <RuntimeControls app={target} csrf={csrf} refresh={refresh} releaseAction={{ action: "deploy", imageId: release.imageId, label }} />;
+    }
+    if (dev?.version !== release.version || dev.runtimeStatus !== "running" || !dev.acceptance?.structured)
+      return <p>{t("apps.publisher.awaitingTest")}</p>;
+    if (!release.canPromote) return <p>{t("apps.publisher.permission")}</p>;
+    return <RuntimeControls app={target} csrf={csrf} refresh={refresh} releaseAction={{
+      action: "promote", releaseId: dev.releaseId, label: t("apps.publisher.promote", { version: release.version }),
+    }} />;
+  }
+  return (
+    <Panel title={t(environment === "dev" ? "apps.publisher.dev" : "apps.publisher.prod")} className="official-install-guide">
+      {release?.version && <p>{t("apps.publisher.available", { version: release.version })}</p>}
+      {installed && <p>{t("apps.publisher.installed", { version: installed.version })}</p>}
+      {content()}
+      <Link to="/admin/apps/$appId/$tab" params={{ appId: routeId, tab: "installations" }} search={{ environment: otherEnv }}>
+        {t(otherEnv === "dev" ? "apps.installGuide.viewDev" : "apps.publisher.viewProd")}
+      </Link>
+    </Panel>
   );
 }
 
@@ -252,6 +310,7 @@ function InstallationView({
           </p>
           {mode === "installations" ? (
             <>
+              {app.runtimeStatus === "removed" && <p>{t("apps.installGuide.removed")}</p>}
               <p>{t("apps.release")} <code>{app.releaseId}</code></p>
               <PermissionApproval showStewards key={app.releaseId} installationId={app.id} releaseId={app.releaseId} csrf={csrf} />
             </>

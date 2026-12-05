@@ -39,6 +39,7 @@ def installation(env="dev", pin=FIRST, release=PREVIOUS):
 class FakeClient:
     def __init__(self):
         self.context = "fixture"
+        self.instance = None
         self.executable = "miy"
         self.rows = {}
         self.product = {"id": APP, "distribution": "default_official", "disabled": False}
@@ -158,6 +159,16 @@ class OfficialApps(unittest.TestCase):
             with self.assertRaisesRegex(tool.Problem, "pms: requested_app_unreleased"):
                 tool.main(invocation)
             mock_cli.assert_not_called()
+
+    def test_uuid_targets_the_selected_official_product(self):
+        self.client.instance = IID
+        self.client.product["appInstanceId"] = PREVIOUS
+        with self.assertRaisesRegex(tool.Problem, "official_instance_mismatch"):
+            self.stage()
+        self.assertEqual(["status"], [event[0] for event in self.client.events])
+        self.client.product["appInstanceId"] = IID
+        self.assertEqual(tool.target_args(self.client, APP), ["--app-instance", IID])
+        self.assertEqual(self.stage()["status"], "awaiting_acceptance")
 
     def test_update_pin_order_and_immutable_receipt(self):
         self.args.command = "update"

@@ -84,9 +84,8 @@ test("portal shows business apps without management controls or operational meta
   ).toBeVisible();
   await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
-  const appLink = page.getByRole("link", { name: "앱 열기 →", exact: true });
-  await expect(page.getByRole("region", { name: "기본 제공 앱" })).toContainText(app.name);
-  await expect(page.getByRole("heading", { name: "공식 업무 앱", exact: true })).toHaveCount(0);
+  await page.getByRole("button", {name:"바로가기 추가",exact:true}).click();
+  const appLink = page.getByRole("menuitem", {name:app.name+" 열기",exact:true});
   await expect(appLink).toBeVisible();
   // Same-origin app navigation stays in this tab; only other origins open a new tab.
   await expect(appLink).not.toHaveAttribute("target");
@@ -115,7 +114,7 @@ test("portal shows business apps without management controls or operational meta
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
 });
 
-test("the portal groups visible releases by their catalog classification", async ({ page }) => {
+test("the app library identifies the distribution of each visible release", async ({ page }) => {
   await setup(page, "portal");
   await page.route("**/api/v1/installations", (route) =>
     route.fulfill({ json: [
@@ -125,13 +124,13 @@ test("the portal groups visible releases by their catalog classification", async
     ] }),
   );
   await page.goto("/environments/prod");
-  for (const [section, name] of [
+  await page.getByRole("button",{name:"바로가기 추가",exact:true}).click();
+  for (const [distribution,name] of [
     ["기본 제공 앱", "일정"], ["공식 업무 앱", "제품 설계"], ["조직 제작 앱", "현장 점검"],
   ]) {
-    const group = page.getByRole("region", { name: section });
-    await expect(group.getByRole("heading", { name, exact: true })).toBeVisible();
-    await expect(group.getByRole("link")).toHaveCount(1);
+    await expect(page.getByRole("menuitem",{name:name+" 열기",exact:true})).toContainText(distribution);
   }
+
 });
 
 test("a non-admin console user sees manageable apps, including disabled and uninstalled apps", async ({
@@ -149,9 +148,10 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   await expect(
     page.getByRole("button", { name: "중지", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("아직 설치하지 않은 담당 앱", { exact: false }),
-  ).toContainText("공식 업무 앱");
+  const official = page.getByRole("region", { name: "공식 앱" });
+  await expect(official).toContainText("아직 설치하지 않은 담당 앱");
+  await expect(official).toContainText("공식 업무 앱");
+  await expect(official.getByRole("link")).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: /포털에서 앱 열기/ }),
   ).toHaveCount(0);
@@ -171,6 +171,70 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   await expect(
     page.getByRole("heading", { name: "관리자 권한이 필요합니다" }),
   ).toBeVisible();
+});
+
+test("console home lists uninstalled official apps and excludes removed test installations for its environment", async ({
+  page,
+}) => {
+  await setup(page, "console");
+  const removed = {
+    ...app,
+    id: "removed-dev-installation",
+    appId: "archived-test",
+    name: "정리한 테스트 앱",
+    environment: "dev",
+    distribution: "organization",
+    runtimeStatus: "removed",
+    desiredState: "removed",
+  };
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: browserUser(route, { ...user, admin: true }) }),
+  );
+  await page.route("**/api/v1/runtime/installations", (route) =>
+    route.fulfill({ json: [
+      removed,
+      { ...removed, id: "running-prod-installation", environment: "prod", runtimeStatus: "running", desiredState: "running" },
+    ] }),
+  );
+  await page.route("**/api/v1/apps?*", (route) =>
+    route.fulfill({ json: {
+      apps: [
+        { id: "official-docs", name: "공식 문서", distribution: "optional_official", disabled: false },
+        { id: removed.appId, name: removed.name, distribution: "organization", disabled: false },
+        { id: "not-deployed", name: "설치 대기 중인 조직 앱", distribution: "organization", disabled: false },
+      ],
+      nextCursor: null,
+    } }),
+  );
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "공식 앱", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=dev");
+  await expect(page.getByText("미설치", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "테스트 환경 설치", exact: true })).toBeVisible();
+  await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
+  await expect(page.getByText(removed.name, { exact: false })).toHaveCount(0);
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  const official = page.getByRole("region", { name: "공식 앱" });
+  await expect(official.getByRole("link", { name: "공식 문서", exact: true })).toBeVisible();
+  expect(await official.evaluate((section) => section.scrollWidth <= section.clientWidth)).toBe(true);
+
+  await page.goto("/environments/prod");
+  await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();
+  await expect(official.getByRole("link")).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=prod");
+});
+
+test("organization catalog remains visible when the installation list is unavailable", async ({ page }) => {
+  await setup(page, "console");
+  await page.route("**/api/v1/runtime/installations", (route) => route.fulfill({ status: 503, json: {} }));
+  await page.route("**/api/v1/apps?*", (route) => route.fulfill({ json: {
+    apps: [{ id: "inventory", name: "재고 관리", distribution: "organization" }], nextCursor: null,
+  } }));
+  await page.goto("/");
+  const catalog = page.getByRole("region", { name: "등록된 담당 앱" });
+  await expect(catalog).toContainText("재고 관리");
+  await expect(catalog).toContainText("설치 상태를 확인할 수 없습니다.");
 });
 
 // Legacy /apps paths are dev apps (dev portal); prod apps open on the prod portal.
@@ -405,4 +469,76 @@ test("retired legacy CLI approval shows an upgrade notice and never posts an app
   await expect(page.getByText("miy auth login", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /승인/ })).toHaveCount(0);
   expect(approvals).toEqual([]);
+});
+
+test("portal root offers only authorized workspaces and keeps the scoped console distinct", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
+  let access = { dev: true, console: "prod" as string | null, codexOrigin: null as string | null };
+  await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: access }));
+  await page.goto("/");
+  const choices = page.getByRole("navigation", { name: "업무공간 선택" });
+  await expect(choices.getByRole("link")).toHaveCount(3);
+  await expect(choices.getByRole("link", { name: /담당 앱 관리/ })).toHaveAttribute("href", "https://console.example.test/environments/prod");
+  await expect(choices.getByRole("link", { name: /개발 중인 앱 테스트/ })).toHaveAttribute("href", "https://dev-portal.example.test");
+  access = { dev: true, console: "admin", codexOrigin: "https://codex.example.test" };
+  await page.reload();
+  await expect(choices.getByRole("link")).toHaveCount(4);
+  await expect(choices.getByRole("link", { name: /사용자·권한 관리/ })).toHaveAttribute("href", "https://console.example.test/admin/users");
+  await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("href", "https://codex.example.test");
+  await choices.getByRole("link", { name: "내 업무 앱" }).click();
+  await expect(page).toHaveURL(/\/environments\/prod$/);
+  access = { dev: false, console: null, codexOrigin: null };
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/environments\/prod$/);
+  await expect(page.getByRole("heading", { name: "운영 앱", exact: true })).toBeVisible();
+});
+
+test("a signed-out portal app link resumes with its query and fragment after sign-in", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
+  let signedIn = false;
+  await page.route("**/api/v1/me", r => signedIn ? r.fulfill({ json: browserUser(r, user) }) : r.fulfill({ status: 401 }));
+  await page.route("**/auth/login", async r => {
+    signedIn = true;
+    await r.fulfill({ status: 302, headers: { location: "/" } });
+  });
+  const direct = "/environments/prod/apps/ledger/overview?view=open#today";
+  await page.goto(direct);
+  await page.locator('a[href="/auth/login"]').click();
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === direct);
+  await expect(page.getByRole("navigation", { name: "업무공간 선택" })).toHaveCount(0);
+});
+
+test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {
+  await setup(page, "console");
+  const jobs = [
+    { id: "a3c90000-0000-4000-8000-000000000001", name: "테트리스", kind: "build", status: "queued", step: "queued", canCancel: true },
+    { id: "a3c90000-0000-4000-8000-000000000002", name: "퍼즐", kind: "deployment", status: "queued", step: "queued", canCancel: true },
+  ];
+  await page.route("**/api/v1/dev/jobs", route => route.fulfill({ json: { jobs } }));
+  await page.route("**/api/v1/dev/jobs/*/cancel", async route => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().headers()["x-miy-csrf"]).toBe(user.csrf);
+    const job = jobs.find(job => route.request().url().endsWith(`/${job.id}/cancel`))!;
+    job.canCancel = false;
+    if (job.kind === "build") {
+      job.step = "cancelled";
+      job.status = "failed";
+      return route.fulfill({ json: { id: job.id, status: "cancelled" } });
+    }
+    job.step = "prepare_image";
+    job.status = "running";
+    return route.fulfill({ status: 409, json: { error: { code: "job_not_cancellable" } } });
+  });
+  await page.goto("/environments/dev");
+  const region = page.getByRole("region", { name: "내 dev 빌드·배포" });
+  const build = region.getByRole("listitem").filter({ hasText: "테트리스" });
+  const deployment = region.getByRole("listitem").filter({ hasText: "퍼즐" });
+  await build.getByRole("button", { name: "작업 취소" }).click();
+  await expect(build).toContainText("취소됨");
+  await deployment.getByRole("button", { name: "작업 취소" }).click();
+  await expect(region.getByRole("status")).toContainText("이미 처리된");
+  await expect(deployment).toContainText("prepare_image");
+  await expect(region.getByRole("button", { name: "작업 취소" })).toHaveCount(0);
 });

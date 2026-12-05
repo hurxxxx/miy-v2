@@ -110,8 +110,8 @@ pub async fn check_release(
     let fingerprint =
         fingerprint.ok_or_else(|| ApiError::conflict("database_schema_unverified"))?;
     let mut tx = policy::Write::begin(&state.pool).await?;
-    sqlx::query("INSERT INTO release_checks(release_id,installation_id,actor,note,checks,schema_fingerprint) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(release_id) DO UPDATE SET actor=excluded.actor,note=excluded.note,checks=excluded.checks,schema_fingerprint=excluded.schema_fingerprint,checked_at=now()")
-        .bind(v.release_id).bind(row.get::<Uuid,_>("id")).bind(&p.id).bind(v.note.trim()).bind(json!(v.checks)).bind(fingerprint).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO release_checks(release_id,installation_id,actor,note,checks,schema_fingerprint,accepted_icon_key) VALUES($1,$2,$3,$4,$5,$6,(SELECT dev_icon_key FROM apps WHERE id=$7)) ON CONFLICT(release_id) DO UPDATE SET actor=excluded.actor,note=excluded.note,checks=excluded.checks,accepted_icon_key=excluded.accepted_icon_key,schema_fingerprint=excluded.schema_fingerprint,checked_at=now()")
+        .bind(v.release_id).bind(row.get::<Uuid,_>("id")).bind(&p.id).bind(v.note.trim()).bind(json!(v.checks)).bind(fingerprint).bind(app).execute(&mut *tx).await?;
     // Decide again after waiting for the runtime lock and the health check, while a
     // denial still rolls the record back, as runtime admission does.
     tx.decide(p, app, "dev", decision).await?.commit().await?;
@@ -516,12 +516,13 @@ pub async fn tick(pool: &sqlx::PgPool) -> Result<bool> {
             .execute(&mut **guard)
             .await?;
     }
-    sqlx::query(
-        "UPDATE runtime_jobs SET status='running',error_code=NULL,updated_at=now() WHERE id=$1",
+    // Recheck under the target lock. A cancellation or another worker may have won since selection.
+    let Some(job) = sqlx::query(
+        "UPDATE runtime_jobs SET status='running',step=CASE WHEN step='queued' THEN 'claiming' ELSE step END,error_code=NULL,updated_at=now() WHERE id=$1 AND status='queued' RETURNING *",
     )
     .bind(id)
-    .execute(pool)
-    .await?;
+    .fetch_optional(&mut *lock)
+    .await? else { return Ok(false); };
     let result = execute(pool, &job).await;
     if let Err(error) = result {
         let failure = crate::runtime_contract::classify_failure(&error);
@@ -1160,10 +1161,10 @@ async fn deploy_installation(
         pool,
         installation,
         release,
-        image,
-        image,
+        (image, image),
         port,
         guard_enabled,
+        job_row.get::<&str, _>("action") == "promote",
     )
     .await?;
     if let Err(_error) = remove_owned_container(&previous, installation).await {

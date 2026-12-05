@@ -1,3 +1,4 @@
+import { recordVisit } from '../api/pms-api';
 import { LinkedResources } from './LinkedResources';
 import {
   useCallback,
@@ -198,6 +199,7 @@ function useSpaceOverviewViewElement({
     collapsedFolderIds,
     refreshSeq,
   } = state;
+  const visited = useRef(false);
   const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
@@ -214,6 +216,10 @@ function useSpaceOverviewViewElement({
     ])
       .then(([listRes, folderRes, memberRes, spaces]) => {
         if (cancelled) return;
+        if (!visited.current) {
+          visited.current = true;
+          recordVisit(api, "space", spaceId);
+        }
         dispatch(
           buildSpaceOverviewLoadSuccess({
             lists: listRes.items,

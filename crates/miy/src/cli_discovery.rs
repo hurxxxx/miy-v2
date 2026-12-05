@@ -531,6 +531,9 @@ fn data_schema(command: &str) -> Value {
             json!({"type":"object","required":["app","installations"],"properties":{
             "app":{"type":"object","additionalProperties":true},"installations":{"type":"array","items":{"type":"object","additionalProperties":true}}},"additionalProperties":true})
         }
+        "job cancel" => {
+            json!({"type":"object","required":["id","kind","appId","environment","status","step"],"properties":{"id":{"type":"string","format":"uuid"},"appId":{"type":"string"},"kind":{"enum":["build","deployment"]},"environment":{"const":"dev"},"status":{"const":"cancelled"},"step":{"const":"cancelled"}}})
+        }
         "job get" => job_schema(),
         "job watch" => {
             json!({"oneOf":[job_schema(),{"type":"object","required":["cursor","sequence","createdAt","job"],
@@ -746,6 +749,7 @@ fn examples(command: &str, path: &[String]) -> Value {
             "--after",
             "<EVENT_CURSOR>",
         ],
+        "job cancel" => &["job", "cancel", "<JOB_UUID>"],
         "job retry" => &[
             "--context",
             "work",
@@ -1074,8 +1078,9 @@ fn policy(command: &str, group: bool) -> Policy {
         }
         "app register" => {
             policy.permissions = "Enabled user with an undelegated miy.dev credential.";
-            policy.remote_effects =
-                &["Registers the app and grants its creator development access in dev."];
+            policy.remote_effects = &[
+                "Registers the app and grants the creator dev build and deployment access without administrator approval. Choose --dev-visibility private or shared before first registration. Shared grants dev use to signed-in staff. After registration, change the audience in My apps → App settings in the console.",
+            ];
         }
         "app registrations" | "registration list" => {
             policy.permissions =
@@ -1171,6 +1176,13 @@ fn policy(command: &str, group: bool) -> Policy {
             ];
             policy.remote_effects = &[
                 "List returns runtime jobs; get/watch also accept server builds. Logs reads bounded build log entries. Timeout/Ctrl-C stops local observation without cancelling accepted work.",
+            ];
+        }
+        "job cancel" => {
+            policy.source = "crates/miy/src/dev_jobs.rs";
+            policy.permissions = "Original requester with current dev build or deployment permission. A delegated credential must match the original delegation.";
+            policy.remote_effects = &[
+                "Withdraws a queued dev build or deployment before its first worker claim. Repeating cancellation returns the same result. A conflict reports the current status and step.",
             ];
         }
         "job retry" => {

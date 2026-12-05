@@ -178,9 +178,22 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::preview_auth::viewer),
         )
         .route("/me", axum::routing::get(me))
+        .route(
+            "/me/workspaces",
+            axum::routing::get(crate::workspaces::list).layer(middleware::map_response(no_store)),
+        )
         .route("/me/preferences", axum::routing::patch(update_preferences))
         .route("/me/sessions", axum::routing::get(browser_sessions))
         .route("/live", axum::routing::get(crate::notifications::live))
+        .route(
+            "/app-instances/{id}/developer-settings",
+            axum::routing::get(crate::registration::get_settings)
+                .patch(crate::registration::update_settings),
+        )
+        .route(
+            "/me/recent-work",
+            axum::routing::get(crate::home::recent).layer(middleware::map_response(no_store)),
+        )
         .route("/home/cards", axum::routing::get(crate::home::cards))
         .route("/search", axum::routing::get(crate::search::search))
         .route(
@@ -358,6 +371,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         )
         .route("/audit", axum::routing::get(audit_list))
         .route(
+            "/admin/apps/{app}/official-release",
+            axum::routing::get(crate::read_api::official_release),
+        )
+        .route(
             "/admin/databases",
             axum::routing::get(crate::database_lifecycle::list),
         )
@@ -424,6 +441,11 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route(
             "/runtime/logs/{id}",
             axum::routing::get(crate::runtime_logs::get),
+        )
+        .route("/dev/jobs", axum::routing::get(crate::dev_jobs::recent))
+        .route(
+            "/dev/jobs/{id}/cancel",
+            axum::routing::post(crate::dev_jobs::withdraw),
         )
         .route("/runtime/jobs", axum::routing::get(crate::read_api::jobs))
         .route(
@@ -916,6 +938,7 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
             "/contracts/validate"
             | "/apps/{app}/runtime"
             | "/apps/{app}/runtime/preflight"
+            | "/dev/jobs/{id}/cancel"
             | "/runtime/jobs/{id}/retry"
             | "/apps/{app}/logs"
             | "/apps/{app}/builds"
@@ -980,6 +1003,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "auth.sessions.v1",
         "auth.device.v1",
         "runtime.jobs.v1",
+        "dev.jobs.cancel.v1",
         "runtime.events.v1",
         "runtime.retry.v1",
         "runtime.logs.v1",
@@ -1462,6 +1486,7 @@ async fn login_options(
             // administrator can issue invitation and password reset links here.
             "passwordUrl":format!("{}/auth/password",s.auth.browser_origin(purpose)),
             "accountLinks":s.auth.accounts.is_some(),
+            "workspaceLauncher":purpose == BrowserPurpose::Portal,
             "surface":purpose,"portalOrigin":s.auth.origin,"consoleOrigin":s.auth.console_origin,
             "devPortalOrigin":s.auth.dev_portal_origin}))
 }

@@ -494,7 +494,7 @@ def identity_sync(state, previous_origin=None, operator_policy=None):
     # operator already chose are not sent, so they stay as they are.
     managed = {key: realm[key] for key in PROTECTIONS}
     require(managed['bruteForceProtected'] is True and managed['defaultLocale'] == 'ko'
-            and managed['passwordPolicy'].startswith('length(10)'),
+            and managed['passwordPolicy'] == 'length(8) and notUsername(undefined)',
             'New realms lack lockout, a password policy or the Korean sign-in page')
     expected = {} if operator_policy else managed
     require(updates == [{'sslRequired': 'none', 'attributes': {

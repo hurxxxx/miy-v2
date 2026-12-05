@@ -486,7 +486,8 @@ for (const target of ["app"] as const) {
     const harness = await appHarness(page);
     const pending = await harness.holdNextPoll();
     const next = harness.second;
-    await page.getByRole("link", { name: "두 번째 앱", exact: true }).click();
+    await page.getByRole("button", {name:"앱 런처"}).click();
+    await page.getByRole("menuitem", { name: "두 번째 앱 열기", exact: true }).click();
     await expect(app(page).getByTestId("installation")).toHaveText(next.id);
     harness.first.health = {
       ...harness.first.health!,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { ShortcutButton } from "./ShortcutButton";
 import { Dialog, cn } from "@miy/ui";
 import { platformShortcut } from "@miy/frame-protocol";
 
@@ -13,6 +14,7 @@ export type Command = {
   label: string;
   /** Shown after the label, e.g. the app ID or "설정". */
   hint?: string;
+  appId?: string;
   run: () => void;
 };
 
@@ -57,7 +59,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
-  const shown = useMemo(() => {
+  const shown = useMemo<Command[]>(() => {
     const found = commands.filter((command) => matches(command, query));
     const text = query.trim();
     return onSearch && text
@@ -89,6 +91,7 @@ export function CommandPalette({
     }
   }
 
+  const selected = shown[active];
   return (
     <Dialog
       open={open}
@@ -137,6 +140,7 @@ export function CommandPalette({
           </li>
         ) : null}
       </ul>
+      {selected?.appId && <ShortcutButton appId={selected.appId} title={selected.label} showLabel />}
     </Dialog>
   );
 }

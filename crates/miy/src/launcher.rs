@@ -110,7 +110,24 @@ async fn read(connection: &mut PgConnection) -> ApiResult<LauncherCategoryPage> 
 pub async fn list(state: &State, p: &Principal) -> ApiResult<LauncherCategoryPage> {
     crate::delegations::unrestricted(p)?;
     let mut connection = state.pool.acquire().await?;
-    read(&mut connection).await
+    let mut page = read(&mut connection).await?;
+    if let Some(env) = p.browser_purpose.and_then(|purpose| purpose.environment()) {
+        let visible: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT i.app_id FROM installations i
+            WHERE i.environment=$2 AND i.runtime_status<>'removed' AND {}",
+            crate::policy::may_use_sql("$1", "i.app_id", "i.environment")
+        ))
+        .bind(&p.id)
+        .bind(env)
+        .fetch_all(&mut *connection)
+        .await?;
+        let visible: std::collections::HashSet<_> = visible.into_iter().collect();
+        for category in &mut page.categories {
+            category.app_ids.retain(|id| visible.contains(id));
+        }
+        page.revision = crate::contract::hash(serde_json::to_vec(&page.categories)?);
+    }
+    Ok(page)
 }
 
 /// Category changes are serialized so positions and app assignments stay whole.

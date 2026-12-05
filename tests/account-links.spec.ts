@@ -35,7 +35,7 @@ async function mock(
       return link
         ? route.fulfill({
             status: 200,
-            json: { ...link, expiresAt: "2026-11-27T01:00:00Z", passwordMinLength: 10, portalOrigin: "https://portal.example.test" },
+            json: { ...link, expiresAt: "2026-11-27T01:00:00Z", passwordMinLength: 8, portalOrigin: "https://portal.example.test" },
           })
         : route.fulfill({ status: 404, json: { error: { code: "account_link_invalid" } } });
     if (path === "/api/v1/account-links/complete") return route.fulfill(complete());
@@ -59,21 +59,21 @@ test("an invited person creates their account; the link secret leaves the addres
   await expect(field(page, "name")).toHaveValue("새 팀원");
   for (const label of ["아이디", "이름", "이메일", "비밀번호", "비밀번호 확인"])
     await expect(page.locator(".ui-field-label", { hasText: new RegExp(`^${label}$`) })).toBeVisible();
-  await expect(page.getByText("10자 이상. 아이디와 같을 수 없습니다.")).toBeVisible();
+  await expect(page.getByText("8자 이상. 아이디와 같을 수 없습니다.")).toBeVisible();
 
   await field(page, "username").fill("new.member");
   await field(page, "email").fill("new.member@example.com");
-  await field(page, "password").fill("correct-horse-1");
-  await field(page, "confirm").fill("correct-horse-2");
+  await field(page, "password").fill("example8");
+  await field(page, "confirm").fill("example9");
   await page.getByRole("button", { name: "계정 만들기" }).click();
   await expect(page.getByRole("alert")).toHaveText("비밀번호와 비밀번호 확인이 서로 다릅니다.");
   expect(sent).toHaveLength(1);
-  await field(page, "confirm").fill("correct-horse-1");
+  await field(page, "confirm").fill("example8");
   await page.getByRole("button", { name: "계정 만들기" }).click();
   await expect(page.getByRole("heading", { name: "계정을 만들었습니다" })).toBeVisible();
   expect(sent[1]).toMatchObject({
     path: "/api/v1/account-links/complete",
-    body: { token, username: "new.member", name: "새 팀원", email: "new.member@example.com", password: "correct-horse-1" },
+    body: { token, username: "new.member", name: "새 팀원", email: "new.member@example.com", password: "example8" },
     csrf: null,
   });
   await expect(page.getByRole("link", { name: "로그인하러 가기" })).toHaveAttribute("href", "https://portal.example.test/");
@@ -94,8 +94,8 @@ test("the browser checks the sign-in name and password length before anything is
   await page.getByRole("button", { name: "계정 만들기" }).click();
   expect(await field(page, "username").evaluate((input: HTMLInputElement) => input.validity.patternMismatch)).toBe(true);
   await field(page, "username").fill("hong");
-  await field(page, "password").fill("short");
-  await field(page, "confirm").fill("short");
+  await field(page, "password").fill("seven-7");
+  await field(page, "confirm").fill("seven-7");
   await page.getByRole("button", { name: "계정 만들기" }).click();
   expect(await field(page, "password").evaluate((input: HTMLInputElement) => input.validity.tooShort)).toBe(true);
   expect(sent.filter((item) => item.path.endsWith("/complete"))).toEqual([]);

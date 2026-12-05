@@ -80,6 +80,9 @@ pub enum AppCommand {
     Bind,
     /// Register this project in your development namespace and bind its app instance.
     Register {
+        /// Who can test after dev deployment: private (owner and existing grants) or shared (all signed-in staff).
+        #[arg(long, value_enum)]
+        dev_visibility: Option<crate::api_contract::DevVisibility>,
         /// Acknowledge the most recently retired instance before reusing its key.
         #[arg(long)]
         previous_app_instance_id: Option<uuid::Uuid>,
@@ -639,10 +642,11 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
         }
         AppCommand::Bind => return Ok(Outcome::Data(crate::cli_app_instance::bind().await?)),
         AppCommand::Register {
+            dev_visibility,
             previous_app_instance_id,
         } => {
             return Ok(Outcome::Data(
-                crate::cli_app_instance::register(previous_app_instance_id).await?,
+                crate::cli_app_instance::register(previous_app_instance_id, dev_visibility).await?,
             ));
         }
     }

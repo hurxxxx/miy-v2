@@ -84,6 +84,8 @@ mod delegation_regression;
 #[cfg(feature = "server")]
 mod delegations;
 #[cfg(feature = "server")]
+mod dev_jobs;
+#[cfg(feature = "server")]
 mod development;
 mod development_client;
 #[cfg(feature = "server")]
@@ -182,6 +184,8 @@ mod user_admin;
 mod user_switch;
 #[cfg(feature = "server")]
 mod worker;
+#[cfg(feature = "server")]
+mod workspaces;
 
 use anyhow::Result;
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};

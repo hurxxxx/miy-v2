@@ -85,15 +85,18 @@ def is_uuid(value):
 
 
 class Client:
-    def __init__(self, executable, context):
+    def __init__(self, executable, context, instance=None):
         self.executable = shutil.which(executable)
         self.context = context
+        self.instance = instance
         self.origin = None
 
     def call(self, app_id, command, *, directory=None, body=None, confirm=False, group="app"):
         require(self.executable, "miy_cli_not_found")
+        # source-pin reads the local manifest and has no remote instance target.
+        target = ["--app", app_id] if command == ["source-pin"] else target_args(self, app_id)
         argv = [str(Path(self.executable).resolve()), "--context", self.context,
-                "--app", app_id, "--no-input", "--output", "json"]
+                *target, "--no-input", "--output", "json"]
         if confirm:
             argv.append("--yes")
         result = subprocess.run(argv + [group, *command], cwd=directory, text=True, encoding="utf-8",
@@ -119,7 +122,7 @@ class Client:
                     and all(isinstance(arg, str) for arg in recovery["args"])):
                 args = recovery["args"]
                 if args[0] != "--context":
-                    args = ["--context", self.context, "--app", app_id, *args]
+                    args = ["--context", self.context, *target_args(self, app_id), *args]
                 refs["recoveryCommand"] = {"executable": self.executable, "args": args}
                 refs["recovery"] = display_command([self.executable, *args])
             elif refs and group == "app":
@@ -146,6 +149,8 @@ def status(client, product):
             and type(app.get("disabled")) is bool, "official_catalog_sync_required")
     require((app["distribution"] == "default_official") == product["defaultInstall"],
             "catalog_install_policy_mismatch")
+    if client.instance:
+        require(app.get("appInstanceId") == client.instance, "official_instance_mismatch")
     installations = {}
     for row in detail["installations"]:
         env = row["environment"]
@@ -163,8 +168,12 @@ def display_command(argv):
     return shlex.join(argv)
 
 
+def target_args(client, app_id):
+    return ["--app-instance", client.instance] if client.instance else ["--app", app_id]
+
+
 def cli_command(client, app_id, command):
-    return display_command([client.executable or "miy", "--context", client.context, "--app", app_id, *command])
+    return display_command([client.executable or "miy", "--context", client.context, *target_args(client, app_id), *command])
 
 
 def installation_state(client, app_id, row, release=None):
@@ -350,6 +359,7 @@ def arguments():
         if command != "promote":
             cmd.add_argument("--version", help="Exact version for one selected app (default: newest)")
         if command != "plan":
+            cmd.add_argument("--app-instance", help="Immutable site UUID for one explicitly selected official app")
             cmd.add_argument("--context", required=True)
             cmd.add_argument("--miy", default="miy", help="Path or name of the matching CLI")
         if command in ("install", "update"):
@@ -367,6 +377,9 @@ def main(args):
     catalog = products(args.catalog)
     ids = args.app or [key for key, app in catalog.items() if app["defaultInstall"]]
     require(len(ids) == len(set(ids)) and all(key in catalog for key in ids), "unknown_or_duplicate_app")
+    instance = getattr(args, "app_instance", None)
+    if instance is not None:
+        require(is_uuid(instance) and args.app and len(ids) == 1, "one_official_app_and_instance_required")
     if getattr(args, "version", None) or getattr(args, "source", None) or args.command == "promote":
         require(args.app and len(ids) == 1, "one_explicit_app_required")
     if args.command == "promote":
@@ -377,7 +390,7 @@ def main(args):
     if args.app and args.command in ("install", "update"):
         for app_id, pin in pins.items():
             require(pin, f"{app_id}: requested_app_unreleased")
-    client = Client(args.miy, args.context) if args.command != "plan" else None
+    client = Client(args.miy, args.context, instance) if args.command != "plan" else None
     for app_id in ids:
         app = catalog[app_id]
         try:

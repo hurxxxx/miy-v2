@@ -272,7 +272,10 @@ pub(crate) async fn bind() -> Result<Value> {
     store(Path::new("."), &target, None)?;
     Ok(json!(target))
 }
-pub(crate) async fn register(previous: Option<Uuid>) -> Result<Value> {
+pub(crate) async fn register(
+    previous: Option<Uuid>,
+    visibility: Option<crate::api_contract::DevVisibility>,
+) -> Result<Value> {
     let m = app_cli::manifest()?;
     let s = app_cli::session()?;
     let saved = local(Path::new("."))?;
@@ -308,9 +311,27 @@ pub(crate) async fn register(previous: Option<Uuid>) -> Result<Value> {
                     Binding::from_response(&s.origin, existing, "appId")? == target,
                     mismatch()
                 );
+                if let Some(choice) = visibility {
+                    ensure!(
+                        existing["devVisibility"] == json!(choice),
+                        CliError::new(
+                            Category::Conflict,
+                            "app_dev_visibility_conflict",
+                            "This app already has a different dev audience. To change it, open My apps → App settings in the console."
+                        )
+                    );
+                }
                 return Ok(existing.clone());
             }
         }
+        ensure!(
+            visibility.is_none(),
+            CliError::new(
+                Category::Conflict,
+                "app_already_bound",
+                "This checkout is bound to an existing app."
+            )
+        );
         let mut bound = snapshot["target"].clone();
         bound["status"] = json!("bound");
         return Ok(bound);
@@ -322,14 +343,43 @@ pub(crate) async fn register(previous: Option<Uuid>) -> Result<Value> {
             .is_none_or(|k| *k == m.id),
         mismatch()
     );
+    let visibility = if visibility.is_none() && cli_config::interactive() {
+        use std::io::Write;
+        loop {
+            eprint!(
+                "Who can test the dev app? Enter private (you and existing authorized users) or shared (all signed-in staff): "
+            );
+            std::io::stderr().flush()?;
+            let mut answer = String::new();
+            std::io::stdin().read_line(&mut answer)?;
+            match answer.trim() {
+                "private" => break Some(crate::api_contract::DevVisibility::Private),
+                "shared" => break Some(crate::api_contract::DevVisibility::Shared),
+                "" => {
+                    return Err(CliError::new(
+                        Category::Interrupted,
+                        "registration_cancelled",
+                        "Registration cancelled.",
+                    )
+                    .into());
+                }
+                _ => continue,
+            }
+        }
+    } else {
+        visibility
+    };
     let reply = app_cli::api(
         &s,
         "/api/v1/app-registrations",
-        Some(if let Some(id) = previous {
-            json!({"appKey":m.id,"name":m.name,"previousAppInstanceId":id})
-        } else {
-            json!({"appKey":m.id,"name":m.name})
-        }),
+        Some(serde_json::to_value(
+            crate::api_contract::OwnerAppRegistration {
+                app_key: m.id.clone(),
+                name: m.name,
+                previous_app_instance_id: previous,
+                dev_visibility: visibility,
+            },
+        )?),
     )
     .await?;
     if reply["status"] != "approved" {

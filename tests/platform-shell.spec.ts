@@ -1,4 +1,4 @@
-import { browserUser, mockSurface } from "./browser-surface";
+import { defaultPreferences, browserUser, mockSurface } from "./browser-surface";
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 import type { Installation } from "../packages/sdk/src/index";
 import { openNewTab } from "./new-tab";
@@ -8,7 +8,7 @@ import { mockFrames } from "./frame-mock";
 // These checks cover presentation only; they are not evidence for server auth.
 test.beforeEach(async ({ page }) => { await mockSurface(page); });
 
-const user = { id: "fixture", name: "셸 검증 사용자", admin: false, csrf: "fixture" };
+const user = { preferences: {...defaultPreferences, pinnedApps:["shell-app","docs","inquiry","long"]}, id: "fixture", name: "셸 검증 사용자", admin: false, csrf: "fixture" };
 const app: Installation = {
   id: "40000000-0000-4000-8000-000000000001",
   appId: "shell-app",
@@ -108,6 +108,7 @@ test("installation polling settles when every response is slower than the pollin
     if (path === "/api/v1/notifications/unread-count") return route.fulfill({ json: { unread: 0 } });
     // The home reads the apps' summary cards.
     if (path === "/api/v1/home/cards") return route.fulfill({ json: { cards: [] } });
+    if (path === "/api/v1/me/recent-work") return route.fulfill({json:{apps:[],items:[]}});
     expect(path).toBe("/api/v1/installations");
     // A healthy but slow API must not leave the screen loading forever because
     // each three-second poll supersedes the previous request before it finishes.
@@ -150,6 +151,7 @@ test("one shared poll observes permission revocation across navigation", async (
     if (path === "/api/v1/notifications/unread-count") return route.fulfill({ json: { unread: 0 } });
     // The home reads the apps' summary cards.
     if (path === "/api/v1/home/cards") return route.fulfill({ json: { cards: [] } });
+    if (path === "/api/v1/me/recent-work") return route.fulfill({json:{apps:[],items:[]}});
     expect(path).toBe("/api/v1/installations");
     const id = ++reads;
     if (id === 2) {

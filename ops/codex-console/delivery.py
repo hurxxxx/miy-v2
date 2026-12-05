@@ -1,6 +1,7 @@
 """MIY web review stays in the broker. Workers use app-specific dev grants."""
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -16,6 +17,13 @@ from pathlib import Path
 from artifacts import Files
 from native import Failure
 from sandbox import capture, private
+
+EXECUTION_ACTIONS = ("read", "build", "dev_session", "deploy")
+
+
+def execution_context(grant_id):
+    # The CLI keys its build and deployment recovery journals by context.
+    return "codex-grant-" + grant_id
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -258,6 +266,8 @@ class Delivery:
                 try:
                     entry = json.load(e)["error"]
                     reason = entry["code"]
+                    if reason == "app_dev_visibility_conflict":
+                        raise Failure("이 키로 등록된 앱의 개발 테스트 범위가 다릅니다. 기존 앱을 선택해 현재 설정으로 계속하거나, 콘솔의 내 앱 → 앱 설정에서 dev 테스트 대상을 변경해 주세요.", 409)
                     if reason == "app_reregistration_required":
                         previous = str(uuid.UUID(entry["details"]["previousAppInstanceId"]))
                         raise RetiredApp(previous)
@@ -406,10 +416,13 @@ class Delivery:
             raise Failure("작업공간 기준 커밋 확인 실패")
         return commit.decode().strip()
 
-    async def register(self, owner, app, name, previous=None):
-        registration = await self.api(
-            owner, "/api/v1/app-registrations", {"appKey": app, "name": name, **({"previousAppInstanceId": previous} if previous else {})}
-        )
+    async def register(self, owner, app, name, previous=None, *, visibility=None):
+        body = {"appKey": app, "name": name}
+        if previous:
+            body["previousAppInstanceId"] = previous
+        if visibility is not None:
+            body["devVisibility"] = visibility
+        registration = await self.api(owner, "/api/v1/app-registrations", body)
         if (registration.get("appKey") != app or registration.get("requestedBy") != owner
                 or registration.get("ownerSubject") != owner):
             raise Failure("앱 등록 계정을 확인해 주세요.")
@@ -460,6 +473,7 @@ class Delivery:
 
     async def grant(self, owner, room, app, *, planning=False, instance=None):
         await self.verify(owner)
+        actions = ("read",) if planning else EXECUTION_ACTIONS
         with tempfile.TemporaryDirectory(dir=self.folder(owner)) as tmp:
             export = Path(tmp) / "delegation.json"
             result = await self.operator(
@@ -470,9 +484,7 @@ class Delivery:
                 *(["--app-instance", instance] if instance else ["--app", app]),
                 "--environment",
                 "dev",
-                "--action",
-                "read",
-                *([] if planning else ["--action", "build", "--action", "dev_session"]),
+                *(arg for action in actions for arg in ("--action", action)),
                 "--name",
                 "codex-" + room[:8],
                 "--expires-in",
@@ -484,19 +496,33 @@ class Delivery:
             worker = self.linux.worker(room, planning=planning, initialize_home=planning)
             try:
                 scope = result["delegation"]
-                expected = {"read"} if planning else {"read", "build", "dev_session"}
                 if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
-                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != expected):
+                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
                     raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
+                import_command = ["python3", "/tools/import_grant.py"]
                 if planning:
                     await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
+                else:
+                    platform = worker + ["/usr/local/bin/miy-platform", "--output", "json", "--no-input"]
+                    previous = (await cli(platform + ["context", "show"]))["name"]
+                    context = execution_context(grant_id)
+                    await cli(platform + ["context", "add", context, "--url", self.portal])
+                    await cli(platform + ["auth", "logout", "--local-only"])
+                    import_command = ["env", "MIY_CONTEXT=" + context, *import_command]
                 await cli(
-                    worker + ["python3", "/tools/import_grant.py"],
+                    worker + import_command,
                     stdin=export.read_bytes(),
                 )
                 if instance and not planning:
-                    await cli(worker + ["/usr/local/bin/miy-platform", "--no-input", "--output", "json",
-                                        "--app-instance", instance, "app", "bind"])
+                    await cli(platform + ["--context", context, "--app-instance", instance, "app", "bind"])
+                if not planning:
+                    marker = self.linux.root / "rooms" / room / "execution-context"
+                    pending = marker.with_suffix(".new")
+                    pending.write_text(context)
+                    pending.replace(marker)
+                    if previous.startswith("codex-grant-"):
+                        with contextlib.suppress(Failure):
+                            await cli(platform + ["--yes", "context", "remove", previous])
             except BaseException:
                 await self.operator(owner, "--yes", "auth", "delegations", "revoke", grant_id)
                 raise

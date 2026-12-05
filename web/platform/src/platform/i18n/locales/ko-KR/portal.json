@@ -1,4 +1,13 @@
 {
+  "workspaceLauncher": {
+    "title": "업무공간 선택",
+    "portal": "내 업무 앱",
+    "codex": "AI로 앱 만들기",
+    "dev": "개발 중인 앱 테스트",
+    "admin": "사용자·권한 관리",
+    "apps": "담당 앱 관리",
+    "failed": "업무공간 권한을 확인할 수 없습니다."
+  },
   "previewLogin": {
     "working": "로컬 미리보기로 돌아가는 중입니다.",
     "forbidden": "이 계정에는 앱의 dev 미리보기 권한이 없습니다.",
@@ -83,6 +92,8 @@
     }
   },
   "home": {
+    "privateDevApp": "개인용",
+    "sharedDevApp": "공용",
     "prodApps": "운영 앱",
     "devApps": "테스트 앱",
     "lead": "접근할 수 있는 업무 앱을 선택하세요.",
@@ -189,6 +200,20 @@
     "retired": "이 로그인 요청은 0.5 이전 CLI의 방식이라 더 이상 승인하지 않습니다. 직접 시작하지 않은 요청이라면 이 창을 닫으세요.",
     "upgrade": "최신 CLI로 업그레이드한 뒤 터미널에서 <code>miy auth login</code>을 다시 실행하세요. 새 로그인은 터미널에 표시된 코드를 이 콘솔에 입력해 승인합니다."
   },
+  "cliAppRegistration": {
+    "title": "개인 CLI용 개발 앱 등록",
+    "lead": "프로젝트의 manifest.json에 사용할 앱 ID와 이름을 입력하세요. 등록하면 본인 계정으로 dev에 빌드하고 배포할 수 있습니다.",
+    "id": "앱 ID",
+    "name": "앱 이름",
+    "audience": "dev 배포 후 누가 테스트하나요?",
+    "private": "개인용 · 나와 기존 권한자",
+    "shared": "공용 · 로그인한 모든 사내 사용자",
+    "submit": "개발 앱 등록",
+    "done": "{{id}} 앱을 등록했습니다. 같은 계정과 프로젝트에서 miy app register를 실행한 뒤 dev에 배포하세요.",
+    "scopeConflict": "이미 다른 테스트 범위로 등록된 앱입니다.",
+    "keyConflict": "이 ID는 기존 앱에 연결되어 있습니다. 프로젝트의 ID와 이름을 확인하세요.",
+    "failed": "앱을 등록할 수 없습니다. 로그인 상태와 입력값을 확인하세요."
+  },
   "cliInstall": {
     "copied": "복사했습니다.",
     "copyManually": "내용을 선택해 직접 복사해 주세요.",
@@ -256,6 +281,7 @@
     "usageExisting": "기존 앱에서 시작",
     "usageExistingBody": "앱 저장소를 받은 뒤 프로젝트 루트에서 전역 CLI로 실행하세요. 현재 번들과 호환되는 프로젝트 실행 파일, 코딩 지침, MCP 설정을 준비합니다. 이미 앱이 있다면 다음의 새 앱 생성 단계는 건너뛰세요.",
     "usageNew": "새 앱에서 시작",
+    "usageAudience": "첫 등록에서 개인용 또는 공용을 선택하세요. 자동화할 때는 <code>--dev-visibility private</code> 또는 <code>--dev-visibility shared</code>를 지정하세요. 공용 앱을 dev에 배포하면 로그인한 사내 사용자가 테스트할 수 있습니다.",
     "usageNewBody": "새 앱이라면 상위 폴더에서 예제의 경로, 앱 ID, 표시 이름을 정한 값으로 바꿔 실행하세요. 생성된 폴더로 이동한 뒤 이후 명령을 실행합니다.",
     "usageCheck": "개발 준비 상태 확인",
     "usageCheckBody": "공용 컴포넌트를 동기화하고 프로젝트의 관리 파일과 앱 통합 규칙을 검사합니다. 마지막 진단은 프로젝트의 MCP 설정과 개발 도구를 검사합니다. 실패 항목이 있으면 해당 항목의 안내를 따른 뒤 다시 실행하세요.",
@@ -409,20 +435,45 @@
     "doneResetLead": "새 비밀번호로 다시 로그인하세요. 이전에 로그인한 브라우저는 로그아웃됩니다.",
     "goToLogin": "로그인하러 가기"
   },
+  "devJobs": {
+    "title": "내 dev 빌드·배포",
+    "refresh": "새로고침",
+    "build": "빌드",
+    "deployment": "배포",
+    "cancel": "작업 취소",
+    "empty": "요청한 dev 빌드나 배포가 없습니다.",
+    "cancelled": "{{name}} 작업을 취소했습니다.",
+    "claimed": "이미 처리된 작업입니다. 목록에서 현재 단계를 확인하세요.",
+    "cancelFailed": "작업을 취소하지 못했습니다.",
+    "loadFailed": "작업 목록을 불러오지 못했습니다.",
+    "states": {
+      "cancelled": "취소됨",
+      "queued": "대기 중",
+      "running": "실행 중",
+      "receiving": "소스 수신 중",
+      "succeeded": "완료",
+      "failed": "실패"
+    }
+  },
   "managedApps": {
     "title": "내가 관리하는 앱",
-    "descriptionProd": "운영 환경의 실행 상태를 확인하고 허용된 작업을 수행합니다.",
-    "descriptionDev": "테스트 환경의 실행 상태를 확인하고 허용된 작업을 수행합니다.",
+    "installationsProd": "운영 환경 설치",
+    "installationsDev": "테스트 환경 설치",
     "loadFailed": "관리할 앱 목록을 불러오지 못했습니다.",
     "loading": "앱 목록을 불러오는 중…",
     "emptyTitle": "이 환경에서 관리할 설치가 없습니다.",
-    "emptyHint": "앱·환경 권한이 필요하면 관리자에게 요청하세요.",
     "disabled": "회사 사용 중지",
     "recoveryRequired": "복구 필요",
     "lastGood": "마지막 정상",
     "openInPortal": "포털에서 앱 열기",
     "disabledNotice": "회사 사용 중지 중입니다. 허용된 관리 작업은 계속할 수 있습니다.",
     "cannotOpen": "이 앱의 사용 권한이 없거나 현재 열 수 없습니다.",
+    "officialTitle": "공식 앱",
+    "runtimeRemoved": "런타임 제거됨",
+    "installationsUnknown": "설치 상태를 확인할 수 없습니다.",
+    "officialGuide": "앱을 선택하면 설치 방법과 릴리스를 확인할 수 있습니다.",
+    "catalogInstalled": "설치됨",
+    "catalogNotInstalled": "미설치",
     "catalogTitle": "등록된 담당 앱",
     "catalogLead": "설치 전 앱을 포함한 담당 앱 목록입니다. 설치와 배포는 기존 CLI 흐름을 사용하세요.",
     "catalogLoadFailed": "등록된 담당 앱을 불러오지 못했습니다.",
@@ -503,5 +554,42 @@
     "submit": "가입 신청하기",
     "busy": "현재 신청이 많습니다. 잠시 후 다시 시도해 주세요.",
     "failed": "가입 신청을 접수하지 못했습니다. 잠시 후 다시 시도해 주세요."
+  },
+  "shortcuts": {
+    "title": "내 바로가기",
+    "browse": "바로가기 추가",
+    "empty": "전체 앱에서 자주 쓰는 앱을 골라 보세요.",
+    "add": "{{title}} 바로가기 추가",
+    "remove": "{{title}} 바로가기 해제",
+    "more": "더 보기",
+    "resume": "이어서 작업",
+    "recentApps": "최근 앱",
+    "settings": "앱 설정",
+    "back": "내 앱으로",
+    "audience": "dev 테스트 대상",
+    "privateAudience": "개인용 · 소유자와 별도 권한을 받은 사용자",
+    "sharedAudience": "공용 · 로그인한 모든 사내 사용자",
+    "icon": "앱 아이콘",
+    "defaultIcon": "기본 아이콘",
+    "iconHelp": "개발 포털에는 즉시 적용됩니다. 업무 포털에는 검증한 릴리스를 운영에 승격할 때 적용됩니다.",
+    "save": "저장",
+    "saved": "저장했습니다.",
+    "saveError": "저장하지 못했습니다. 다시 시도해 주세요.",
+    "loadError": "설정을 읽을 수 없습니다. 접근 권한을 확인해 주세요.",
+    "conflict": "다른 곳에서 변경한 최신 설정을 불러왔습니다."
+  },
+  "appIcons": {
+    "book-open": "책",
+    "briefcase": "서류 가방",
+    "calendar": "달력",
+    "chart-bar-increasing": "차트",
+    "clipboard-list": "체크리스트",
+    "folder": "폴더",
+    "folder-code": "코드 폴더",
+    "layout-grid": "격자",
+    "message-square": "대화",
+    "palette": "팔레트",
+    "puzzle": "퍼즐",
+    "wrench": "도구"
   }
 }

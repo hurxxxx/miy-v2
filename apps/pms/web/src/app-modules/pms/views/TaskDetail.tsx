@@ -1,3 +1,4 @@
+import { recordVisit } from '../api/pms-api';
 import { useState, useCallback, useEffect } from 'react';
 import {
   X,
@@ -120,6 +121,7 @@ function TaskDetailContent({
   const { workspaceSlug: routeWorkspaceSlug } = useParams();
   const workspaceSlug = workspaceSlugProp ?? routeWorkspaceSlug ?? null;
   const api = useAppApi();
+  useEffect(() => { if (api) recordVisit(api, "task", task.id); }, [api, task.id]);
   const user = usePmsCurrentUser();
   const { t } = useTranslation('apps');
   const fileApi = useAppFileApi();

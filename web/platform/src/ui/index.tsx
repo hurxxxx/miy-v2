@@ -1,3 +1,4 @@
+import { launcherIconForKey } from "../layout/launcher-icons";
 /*
  * Platform-internal controls. Remote apps keep their own published `ui`
  * component; these are never shared with apps.
@@ -127,10 +128,25 @@ export function monogramColor(key: string) {
   return MONOGRAM_COLORS[hash % MONOGRAM_COLORS.length]!;
 }
 
-export function AppMark({ mark, colorKey, size = "md" }: { mark: string; colorKey: string; size?: "sm" | "md" | "lg" }) {
+const officialIcons: Record<string, string> = {
+  docs: "book-open",
+  pms: "clipboard-list",
+  planner: "calendar",
+  plm: "briefcase",
+  board: "layout-grid",
+  drive: "folder",
+  messenger: "message-square",
+  whiteboard: "palette",
+};
+export function appIconKey(app: { appId: string; distribution?: string; iconKey?: string | null }) {
+  return app.iconKey ?? (app.distribution?.endsWith("_official") ? officialIcons[app.appId] : undefined);
+}
+
+export function AppMark({ mark, colorKey, iconKey, size = "md" }: { iconKey?: string | null; mark: string; colorKey: string; size?: "sm" | "md" | "lg" }) {
+  const Icon = iconKey ? launcherIconForKey(iconKey) : null;
   return (
     <span className={`app-mark app-mark-${size}`} style={{ background: monogramColor(colorKey) }} aria-hidden="true">
-      {mark}
+      {Icon ? <Icon size={size === "sm" ? 16 : 20} /> : mark}
     </span>
   );
 }

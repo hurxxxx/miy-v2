@@ -536,10 +536,11 @@ async fn delete_app(pool: &PgPool, instance: Uuid, actor: &str, job: Uuid) -> Re
             .execute(&mut *tx)
             .await?;
     }
-    sqlx::query("UPDATE user_preferences SET pinned_apps=array_remove(array_remove(pinned_apps,$1),$2),
-        pinned_panels=ARRAY(SELECT p FROM unnest(pinned_panels) p WHERE split_part(p,'/',1)<>ALL($3::text[]))
-        WHERE $1=ANY(pinned_apps) OR $2=ANY(pinned_apps) OR EXISTS(SELECT FROM unnest(pinned_panels) p WHERE split_part(p,'/',1)=ANY($3))")
-        .bind(&internal).bind(instance.to_string()).bind(vec![internal.clone(),instance.to_string()]).execute(&mut *tx).await?;
+    // Shortcut rows reference the immutable app instance and cascade on deletion.
+    sqlx::query("UPDATE user_preferences SET
+        pinned_panels=ARRAY(SELECT p FROM unnest(pinned_panels) p WHERE split_part(p,'/',1)<>ALL($1::text[]))
+        WHERE EXISTS(SELECT FROM unnest(pinned_panels) p WHERE split_part(p,'/',1)=ANY($1))")
+        .bind(vec![internal.clone(),instance.to_string()]).execute(&mut *tx).await?;
     crate::audit::record(&mut tx, actor, "app.deleted", &instance.to_string())
         .await
         .map_err(|e| anyhow::anyhow!(e.code))?;

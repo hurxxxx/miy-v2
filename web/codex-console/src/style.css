@@ -2299,6 +2299,18 @@ tr.meta td {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
+.dev-visibility {
+  display: grid;
+  gap: 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 9px 12px 12px;
+}
+.dev-visibility legend { padding: 0 4px; font-weight: 600; }
+.dev-visibility label { cursor: pointer; }
+.dev-visibility label span { display: flex; align-items: center; gap: 6px; }
+.form .dev-visibility input { width: 16px; height: 16px; padding: 0; accent-color: var(--accent); }
+.dev-visibility small { font-weight: 400; }
 .form-actions {
   display: flex;
   justify-content: flex-end;

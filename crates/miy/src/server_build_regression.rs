@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc, time::Duration};
 use uuid::Uuid;
 
+mod queued_cancel;
+
 const APP: &str = "build-audit";
 struct Actor {
     id: String,
@@ -311,6 +313,20 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
         .execute(pool)
         .await?;
     ensure!(!crate::runtime::server_built(pool, PRODUCT, &image).await?);
+    let catalog_path = format!("/api/v1/admin/apps/{PRODUCT}/official-release");
+    let pending = response(
+        h.request(&admin, Method::GET, &catalog_path).send().await?,
+        200,
+    )
+    .await?;
+    ensure!(pending["version"] == "1.0.0" && pending["imageId"].is_null());
+    ensure!(
+        h.request(employee, Method::GET, &catalog_path)
+            .send()
+            .await?
+            .status()
+            == 403
+    );
     sqlx::query("UPDATE app_builds SET status='succeeded',version='2.0.0' WHERE id=$1")
         .bind(build)
         .execute(pool)
@@ -321,6 +337,31 @@ async fn catalog_admission(h: &Harness, employee: &Actor) -> Result<()> {
         .execute(pool)
         .await?;
     ensure!(crate::runtime::server_built(pool, PRODUCT, &image).await?);
+    let ready = response(
+        h.request(&admin, Method::GET, &catalog_path).send().await?,
+        200,
+    )
+    .await?;
+    ensure!(ready["canDeploy"] == true && ready["canPromote"] == true);
+    let maintainer = h.actor("develop").await?;
+    sqlx::query(
+        "INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop')",
+    )
+    .bind(&maintainer.id)
+    .bind(PRODUCT)
+    .execute(pool)
+    .await?;
+    let scoped = response(
+        h.request(&maintainer, Method::GET, &catalog_path)
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(scoped["canDeploy"] == true && scoped["canPromote"] == false);
+    if crate::runtime_platform::server().as_deref() == Some("linux/amd64") {
+        ensure!(ready["imageId"] == image);
+    }
     ensure!(!crate::runtime::server_built(pool, APP, &image).await?);
     catalog_promotion(h, PRODUCT, &admin, employee, &image, &commit, &archive).await?;
     catalog_registration_race(h, employee).await?;
@@ -536,7 +577,7 @@ async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value
         .json(&json!({"appId":registration["appId"],"environment":"dev","name":"workspace","actions":actions,"expiresIn":180}))
     };
     let execute = response(
-        delegate(vec!["read", "build", "dev_session"])
+        delegate(vec!["read", "build", "dev_session", "deploy"])
             .send()
             .await?,
         200,
@@ -569,16 +610,30 @@ async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value
             .get(format!("{route}/development-context"))
             .bearer_auth(bearer)
     };
+    let plan_context = response(context(token(&plan)?).send().await?, 200).await?;
     ensure!(
-        response(context(token(&plan)?).send().await?, 200).await?["actions"]["dev_session"]
-            == false
+        plan_context["actions"]["dev_session"] == false
+            && plan_context["actions"]["deploy"] == false
     );
+    let deployment = |bearer: String| {
+        h.client
+            .post(format!("{route}/runtime/preflight"))
+            .bearer_auth(bearer)
+            .json(
+                &json!({"target":{"appId":registration["appId"],"environment":"dev"},
+                "action":"deploy","imageId":format!("sha256:{}", "a".repeat(64))}),
+            )
+    };
+    // A missing build can block submission, but an authorized agent can review the deployment.
+    response(deployment(token(&execute)?).send().await?, 200).await?;
+    ensure!(deployment(token(&plan)?).send().await?.status() == 403);
     ensure!(create(token(&plan)?).send().await?.status() == 403);
     let opened = response(create(token(&execute)?).send().await?, 200).await?;
     ensure!(opened["status"] == "queued");
     let owner = response(context(token(&execute)?).send().await?, 200).await?;
     ensure!(
-        owner["preview"]["status"] == "owned"
+        owner["actions"]["deploy"] == true
+            && owner["preview"]["status"] == "owned"
             && owner["preview"]["sessionId"] == opened["id"]
             && owner["database"]["databaseId"] == opened["databaseId"]
     );
@@ -611,7 +666,32 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             && receipt["requestedBy"] == member.id
             && receipt["decidedBy"].is_null()
     );
+    ensure!(receipt["devVisibility"] == "private");
     ensure!(response(second?, 200).await? == receipt);
+    let shared = |choice: &str| {
+        h.request(&member, Method::POST, "/api/v1/app-registrations")
+            .json(&json!({"appKey":"member-shared","name":"Shared", "devVisibility":choice}))
+    };
+    let audience = response(shared("shared").send().await?, 200).await?;
+    ensure!(audience["devVisibility"] == "shared");
+    ensure!(response(shared("shared").send().await?, 200).await? == audience);
+    error(
+        shared("private").send().await?,
+        409,
+        "app_dev_visibility_conflict",
+    )
+    .await?;
+    let peer_rights: Vec<(String, String)> = sqlx::query_as(
+        "SELECT environment,permission FROM effective_grants WHERE app_id=$1 AND user_id=$2",
+    )
+    .bind(audience["appId"].as_str().unwrap())
+    .bind(&other.id)
+    .fetch_all(pool)
+    .await?;
+    ensure!(peer_rights == vec![("dev".into(), "use".into())]);
+    passed(
+        "a non-admin creator chooses the dev audience, a peer gets dev use only, retries preserve policy",
+    );
     let peer = response(register(other, app).send().await?, 200).await?;
     let internal = receipt["appId"].as_str().context("internal app ID")?;
     let instance = receipt["appInstanceId"]
@@ -628,6 +708,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
             result["target"]["appInstanceId"] == instance
                 && result["target"]["appKey"] == app
                 && result["actions"]["build"] == true
+                && result["actions"]["deploy"] == true
         );
     }
     ensure!(
@@ -662,7 +743,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
     ensure!(grants == vec![(member.id.clone(), "dev".into(), "develop".into())]);
     let delegate = |actor: &Actor, env: &str| {
         h.request(actor, Method::POST, "/api/v1/delegations")
-        .json(&json!({"appId":internal,"environment":env,"actions":["read","build"],"expiresIn":120,"name":"test"}))
+        .json(&json!({"appId":internal,"environment":env,"actions":["read","build","deploy"],"expiresIn":120,"name":"test"}))
     };
     response(delegate(&member, "dev").send().await?, 200).await?;
     error(delegate(&member, "prod").send().await?, 403, "forbidden").await?;
@@ -808,13 +889,7 @@ async fn legacy_registration(h: &Harness, peer: &Actor) -> Result<()> {
     Ok(())
 }
 
-/// Run an explicitly supplied, already-published binary against this exact server.
-/// Only the disposable CLI session and isolated HOME below are visible to it.
-async fn legacy_binary(h: &Harness) -> Result<()> {
-    let Some(binary) = std::env::var_os("MIY_TEST_LEGACY_CLI") else {
-        return Ok(());
-    };
-    let actor = h.actor("use").await?;
+async fn fixture_session(h: &Harness, actor: &Actor) -> Result<(Uuid, Value)> {
     let client = Uuid::new_v4();
     let session = Uuid::new_v4();
     let mut tx = h.state.pool.begin().await?;
@@ -825,15 +900,63 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         .await
         .map_err(|err| anyhow::anyhow!("fixture credential issuance: {}", err.code))?;
     tx.commit().await?;
+    Ok((client, grant))
+}
+
+/// Run an explicitly supplied, already-published binary against this exact server.
+/// Only disposable sessions and the isolated HOME below are visible to it.
+async fn legacy_binary(h: &Harness) -> Result<()> {
+    let Some(binary) = std::env::var_os("MIY_TEST_LEGACY_CLI") else {
+        return Ok(());
+    };
+    let actor = h.actor("use").await?;
+    let (client, grant) = fixture_session(h, &actor).await?;
+    // A tester of the shared owner app also has a running deployment of their own on APP.
+    let tester = h.actor("develop").await?;
+    let (_, tester_grant) = fixture_session(h, &tester).await?;
+    let running = Uuid::new_v4();
+    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,idempotency_key,input_hash,status) VALUES($1,$2,'dev',$3,'deploy','claimed-fixture','fixture','running')")
+        .bind(running).bind(APP).bind(&tester.id).execute(&h.state.pool).await?;
     let root = tempfile::tempdir()?;
     let path = root.path().join("fixture.json");
     crate::platform::write_private(
         &path,
         &serde_json::to_vec(&json!({
-            "origin":h.origin, "clientId":client, "grant":grant
+            "origin":h.origin, "clientId":client, "grant":grant,
+            "testerAccess":tester_grant["accessToken"], "runningJob":running
         }))?,
     )?;
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../scripts/check-cli-build.py");
+    // This fixture has no Docker worker. Finish only this developer's test build
+    // and retire its CLI job so MCP can submit a second independent deployment.
+    let pool = h.state.pool.clone();
+    let fixture_actor = actor.id.clone();
+    let worker = tokio::spawn(async move {
+        loop {
+            sqlx::query("UPDATE app_builds SET status='succeeded',step='completed',version='0.1.0',bundle_version='0.17.1',finished_at=now(),image_id='sha256:'||repeat('b',64) WHERE actor=$1 AND app_id='published-cli-app' AND status='queued'")
+                .bind(&fixture_actor).execute(&pool).await?;
+            let mut tx = pool.begin().await?;
+            let first: Option<Uuid> = sqlx::query_scalar("SELECT id FROM runtime_jobs WHERE actor=$1 AND app_id='published-cli-app' AND action='deploy' AND status='queued' FOR UPDATE")
+                .bind(&fixture_actor).fetch_optional(&mut *tx).await?;
+            if let Some(job) = first {
+                // Model the worker's completed dev installation so the actual removal API
+                // can check the installation, confirmation, deployment state and permissions.
+                let release = Uuid::new_v4();
+                let installation = Uuid::new_v4();
+                sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id) VALUES($1,'published-cli-app','0.1.0',repeat('b',64),'{}','sha256:'||repeat('b',64))")
+                    .bind(release).execute(&mut *tx).await?;
+                sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_image) VALUES($1,'published-cli-app','dev',$2,'ready','running','running','sha256:'||repeat('b',64))")
+                    .bind(installation).bind(release).execute(&mut *tx).await?;
+                sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='complete',installation_id=$2,release_id=$3 WHERE id=$1")
+                    .bind(job).bind(installation).bind(release).execute(&mut *tx).await?;
+                tx.commit().await?;
+                break;
+            }
+            tx.commit().await?;
+            tokio::time::sleep(Duration::from_millis(30)).await;
+        }
+        Ok::<(), sqlx::Error>(())
+    });
     let result = tokio::process::Command::new("python3")
         .arg("-B")
         .arg(script)
@@ -844,13 +967,18 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
         .env("HOME", root.path())
         .output()
         .await?;
+    worker.abort();
+    sqlx::query("DELETE FROM runtime_jobs WHERE id=$1")
+        .bind(running)
+        .execute(&h.state.pool)
+        .await?;
     ensure!(
         result.status.success(),
         "published CLI regression: {}",
         String::from_utf8_lossy(&result.stderr)
     );
     passed(
-        "installed 0.25 registers a new app, reads existing app, pins source, uploads build, resumes job and validates dev context",
+        "installed 0.25 submits dev deployment; HTTP MCP cancels queued jobs, rejects claimed work, and admits only confirmed owner dev removals",
     );
     Ok(())
 }
@@ -1672,13 +1800,17 @@ async fn durable_server_build_api() -> Result<()> {
         untouched == (0, 0),
         "build admission mutated runtime lifecycle state"
     );
+    queued_cancel::run(&h)
+        .await
+        .context("queued dev job cancellation")?;
     personal_registration(&h, &actor).await?;
     legacy_registration(&h, &actor).await?;
     legacy_binary(&h).await?;
     catalog_admission(&h, &actor)
         .await
         .context("official app build admission")?;
-    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":12,"dockerBuildExecuted":false,"runtimeJobsUnchanged":true});
+    let legacy_cli = std::env::var_os("MIY_TEST_LEGACY_CLI").is_some();
+    let summary = json!({"passed":true,"suite":"server-build-api","storage":"owned disposable PostgreSQL","transport":"real loopback HTTP","groups":16 + u8::from(legacy_cli),"dockerBuildExecuted":false,"buildAdmissionPreservesRuntime":true,"queuedDevCancellation":true,"publishedCli":legacy_cli});
     std::fs::write(
         root.join("summary.json"),
         serde_json::to_vec_pretty(&summary)?,

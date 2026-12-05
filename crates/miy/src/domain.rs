@@ -72,18 +72,36 @@ pub async fn me(state: &State, p: &Principal) -> ApiResult<Value> {
             || grants
                 .iter()
                 .any(|grant| matches!(grant["permission"].as_str(), Some("develop" | "deploy"))));
+    let developer_settings_apps: Vec<Uuid> = if can_manage_console {
+        sqlx::query_scalar(
+            "SELECT app_instance_id FROM apps a WHERE a.owner_subject=$1
+            AND ($2 OR EXISTS (SELECT FROM effective_grants g WHERE g.user_id=$1 AND g.app_id=a.id
+                AND g.environment='dev' AND g.permission='develop')) ORDER BY a.app_instance_id",
+        )
+        .bind(&p.id)
+        .bind(administrator)
+        .fetch_all(&state.pool)
+        .await?
+    } else {
+        Vec::new()
+    };
     let grants: Vec<Value> = grants
         .into_iter()
         .filter(|grant| !portal || grant["permission"] == "use")
         .collect();
-    let preferences = crate::preferences::read(&state.pool, &p.id).await?;
+    let preferences = crate::preferences::read(
+        &state.pool,
+        &p.id,
+        p.browser_purpose.and_then(|purpose| purpose.environment()),
+    )
+    .await?;
     Ok(json!({
         "id":p.id,"name":row.get::<String,_>("name"),"admin":administrator && !portal,
         "preferences":preferences,
         "grants":grants,"csrf":p.csrf,"development":p.development,"delegation":delegation,
         "browserPurpose":p.browser_purpose.map(|purpose| purpose.as_str()),
         "portalOrigin":state.auth.origin,"consoleOrigin":state.auth.console_origin,"devPortalOrigin":state.auth.dev_portal_origin,
-        "canManageConsole":can_manage_console,
+        "canManageConsole":can_manage_console,"developerSettingsApps":developer_settings_apps,
     }))
 }
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -268,7 +286,7 @@ async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiRe
 /// One installation for [`installation_view`]; every installation list selects it
 /// over `installations t JOIN releases r JOIN apps a`. The display values are set
 /// from the policy afterwards.
-pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'id',t.id,'appId',t.app_id,'name',a.name,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
+pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'devVisibility',CASE WHEN t.environment='dev' AND a.owner_subject IS NOT NULL THEN CASE WHEN EXISTS(SELECT FROM app_admission adm WHERE adm.app_id=t.app_id AND adm.environment='dev' AND adm.mode='all') THEN 'shared' ELSE 'private' END END,'id',t.id,'appId',t.app_id,'name',a.name,'iconKey',CASE WHEN t.environment='dev' THEN a.dev_icon_key ELSE t.promoted_icon_key END,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
     COALESCE((SELECT CASE WHEN o.default_install THEN 'default_official' ELSE 'optional_official' END
                 FROM official_apps o WHERE o.app_id=t.app_id AND o.app_id=r.app_id AND r.official_version=r.version), 'organization'),
     'kind',CASE WHEN r.image_id IS NULL THEN 'validation_fixture' ELSE 'docker_app' END,'imageId',r.image_id,'sourceCommit',r.source_commit,'dbStatus',t.db_status,'runtimeStatus',t.runtime_status,'desiredState',t.desired_state,'generation',t.control_generation,'health',jsonb_build_object('status',t.health_status,'consecutiveFailures',t.health_failures,'checkedAt',t.health_checked_at,'errorCode',t.health_error),'ui',jsonb_build_object('entry','/artifacts/'||r.artifact_hash||'/ui/'||(r.manifest->'ui'->>'moduleEntry'),'export',r.manifest->'ui'->>'moduleExport','contractVersion',r.manifest->'ui'->>'contractVersion'),'lastOperation',(SELECT jsonb_build_object('id',j.id,'releaseId',j.release_id,'action',j.action,'status',j.status,'step',j.step,'errorCode',j.error_code,'retryable',j.retryable) FROM runtime_jobs j WHERE j.app_id=t.app_id AND j.environment=t.environment ORDER BY j.created_at DESC,j.id DESC LIMIT 1),'acceptance',(SELECT jsonb_build_object('recordedBy',c.actor,'note',c.note,'checks',c.checks,'structured',jsonb_array_length(c.checks)>0,'checkedAt',c.checked_at) FROM release_checks c WHERE c.release_id=r.id),'appDisabled',EXISTS(SELECT 1 FROM app_controls c WHERE c.app_id=t.app_id AND c.disabled),'canOpen',false,'canManage',false,'canPromote',false,'panels',CASE WHEN jsonb_typeof(r.manifest->'panels')='array' THEN r.manifest->'panels' ELSE '[]'::jsonb END)";
@@ -507,7 +525,7 @@ pub fn catalog() -> Value {
         {"id":"preview_app_update","method":"PATCH","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"preview_app_delete","method":"DELETE","path":"/api/v1/preview/apps/{app}/connections/{target}/api/{path}","permission":"scoped preview grant, use on source and target/dev, current release approval","description":"Local-preview dev connection; target business authorization applies"},
         {"id":"rename_app","method":"POST","path":"/api/v1/apps/{app}/name","permission":"admin","description":"Update platform display name explicitly; deployment never renames apps or changes manifest names","input":schemars::schema_for!(crate::registration::DisplayName)},
-        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Register an owner-scoped app with appKey and name. Legacy CLI clients register an available global id and retain its original API paths. To reuse a retired key, confirm its previous UUID.","input":schemars::schema_for!(crate::registration::Registration)},
+        {"id":"request_registration","method":"POST","path":"/api/v1/app-registrations","permission":"active undelegated user with miy.dev","description":"Ask for devVisibility (private or shared) before registering. The creator gets dev build/deploy immediately without administrator approval. Shared grants signed-in staff dev use after deployment. CLI 0.25 users can choose at /cli/apps/new before miy app register. Register an owner-scoped app with appKey and name. Legacy CLI clients register an available global id and retain its original API paths. To reuse a retired key, confirm its previous UUID.","input":schemars::schema_for!(crate::registration::Registration)},
         {"id":"list_registrations","method":"GET","path":"/api/v1/app-registrations","permission":"requester sees own, admin sees all","description":"List registration requests"},
         {"id":"decide_registration","method":"POST","path":"/api/v1/app-registrations/{id}/decision","permission":"admin","description":"Approve and grant requester develop access in dev, or reject","input":schemars::schema_for!(crate::registration::Decision)},
         {"id":"list_users","method":"GET","path":"/api/v1/users","permission":"admin","description":"List user IDs for permission management"},
@@ -518,12 +536,13 @@ pub fn catalog() -> Value {
         {"id":"get_contract","method":"GET","path":"/api/v1/contracts","permission":"authenticated","description":"App/UI contract and standalone JSON Schema"},
         {"id":"catalog","method":"GET","path":"/api/v1/catalog","permission":"authenticated","description":"All implemented public V0-V1 JSON APIs"},
         {"id":"openapi","method":"GET","path":"/api/v1/openapi.json","permission":"authenticated","description":"OpenAPI specification for the implemented V0-V1 API scope"},
+        {"id":"workspace_launcher","method":"GET","path":"/api/v1/me/workspaces","permission":"active prod portal browser session","description":"Destinations available to the signed-in user. Each destination checks access on entry."},
         {"id":"me","method":"GET","path":"/api/v1/me","permission":"authenticated","description":"Current user, personal preferences and effective app/environment grants"},
         {"id":"installations","method":"GET","path":"/api/v1/installations","permission":"use or develop","description":"Visible app installations and runtime UI metadata"},
         {"id":"validate_manifest","method":"POST","path":"/api/v1/contracts/validate","permission":"authenticated","description":"Validate manifest against pinned contract","input":schemars::schema_for!(Manifest)},
         {"id":"prepare_database","method":"POST","path":"/api/v1/database/prepare","permission":"develop on installation","description":"Prepare one installation DB and apply a registered release's migrations","input":schemars::schema_for!(Prepare)},
         {"id":"get_job","method":"GET","path":"/api/v1/jobs/{id}","permission":"management read on installation","description":"Read persistent database job state; app use alone cannot read operating records"},
-        {"id":"runtime_request","method":"POST","path":"/api/v1/apps/{app}/runtime","permission":"dev/develop or prod/deploy; administrator implicit","description":"Deploy this app's succeeded server build or reuse its registered official releaseId in dev. Promote a dev-accepted release unchanged to prod (otherwise 409 server_build_required); start/stop/restart/remove without restarting the platform. Remove preserves database.","input":schemars::schema_for!(crate::runtime::RuntimeRequest)},
+        {"id":"runtime_request","method":"POST","path":"/api/v1/apps/{app}/runtime","permission":"dev/develop or prod/deploy; administrator implicit","description":"For dev use miy app build, miy app deploy --environment dev --dry-run, then miy app deploy --environment dev and miy app status --environment dev. HTTP MCP offers preview_dev_deployment, deploy_dev_build and get_dev_deployment. Deploy this app's succeeded server build or reuse its registered official releaseId in dev. Promote a dev-accepted release unchanged to prod (otherwise 409 server_build_required); start/stop/restart/remove without restarting the platform. Remove preserves database.","input":schemars::schema_for!(crate::runtime::RuntimeRequest)},
         {"id":"runtime_job","method":"GET","path":"/api/v1/runtime/jobs/{id}","permission":"management read on app/environment","description":"Read deployment or lifecycle job state, including company-disabled apps; app use alone is insufficient"},
         {"id":"runtime_installations","method":"GET","path":"/api/v1/runtime/installations","permission":"per-app management read with miy.dev","description":"Installations this developer, deployer or administrator may manage, including company-disabled apps. canOpen is portal admission; console credentials cannot run app UI/API."},
         {"id":"app_api_get","method":"GET","path":"/api/v1/installations/{id}/api/{path}","permission":"use or develop on installation","description":"Forward app-relative API path with verified signed identity. App enforces record ownership."},
@@ -534,6 +553,7 @@ pub fn catalog() -> Value {
     // Personal settings and sessions (kept out of the literal above, which is at
     // the json! macro recursion limit).
     let personal = [
+        json!({"id":"get_official_release","method":"GET","path":"/api/v1/admin/apps/{app}/official-release","permission":"app management read","description":"Read the latest published version on this site, its matching successful server build, and the caller's environment permissions."}),
         json!({"id":"list_database_inventory","method":"GET","path":"/api/v1/admin/databases","permission":"enabled administrator","description":"Reconcile registered resources, physical databases, verified archives and recent single-target jobs."}),
         json!({"id":"preflight_database_operation","method":"POST","path":"/api/v1/admin/databases/preflight","permission":"enabled administrator","description":"Inspect the named database or app UUID, blockers and exact operation fingerprint.","input":schemars::schema_for!(crate::database_lifecycle::Target)}),
         json!({"id":"submit_database_operation","method":"POST","path":"/api/v1/admin/databases/jobs","permission":"enabled administrator","description":"Submit a confirmed archive, verification, restore, physical purge or application retirement using its reviewed snapshot.","input":schemars::schema_for!(crate::database_lifecycle::Submit)}),
@@ -560,6 +580,11 @@ pub fn catalog() -> Value {
                 {"name":"id","in":"query","schema":{"type":"string","format":"uuid"}}
             ]
         }),
+        json!({"id":"list_own_dev_jobs","method":"GET","path":"/api/v1/dev/jobs","permission":"undelegated developer","description":"List recent own dev builds and deployments, including whether they can still be cancelled."}),
+        json!({"id":"cancel_dev_job","method":"POST","path":"/api/v1/dev/jobs/{id}/cancel","permission":"job owner with current dev build or deployment permission","description":"Cancel a queued dev build or deployment before the first worker claim. Use miy job cancel ID or HTTP MCP cancel_dev_job. A 409 includes the current step."}),
+        json!({"id":"recent_work","method":"GET","path":"/api/v1/me/recent-work","permission":"signed-in portal user","description":"Recently opened apps and readable visited documents, PMS spaces and tasks in this environment"}),
+        json!({"id":"get_developer_settings","method":"GET","path":"/api/v1/app-instances/{id}/developer-settings","permission":"owner with current dev/develop","description":"Read the current dev test audience and icon choices for your app instance"}),
+        json!({"id":"update_developer_settings","method":"PATCH","path":"/api/v1/app-instances/{id}/developer-settings","permission":"owner with current dev/develop","description":"Edit this instance's dev test audience and icon. Send the settings read from get_developer_settings as expected.","input":schemars::schema_for!(crate::registration::EditSettings)}),
         json!({"id":"home_cards","method":"GET","path":"/api/v1/home/cards","permission":"portal user (own apps in this environment)","description":"Summary cards from the apps' declared homeCard endpoints; an app that does not answer is marked unavailable"}),
         json!({"id":"launcher_categories","method":"GET","path":"/api/v1/launcher/categories","permission":"undelegated user","description":"Launcher categories in display order with their app IDs; grouping only, never access"}),
         json!({"id":"create_launcher_category","method":"POST","path":"/api/v1/launcher/categories","permission":"admin","description":"Add a launcher category","input":schemars::schema_for!(crate::launcher::NewCategory)}),

@@ -107,5 +107,5 @@ export function useManagedInstallations(intervalMs = 3000) {
 }
 
 export function installationsIn(items: Installation[] | null, environment: string) {
-  return (items ?? []).filter((app) => app.environment === environment);
+  return (items ?? []).filter((app) => app.environment === environment && app.runtimeStatus !== "removed");
 }

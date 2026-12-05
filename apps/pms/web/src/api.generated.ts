@@ -1261,6 +1261,22 @@ export interface paths {
         patch: operations["updatePmsViewPreferences"];
         trace?: never;
     };
+    "/v1/pms/visits/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -1521,12 +1537,14 @@ export interface components {
         };
         HomeCardRequest: {
             locale?: string | null;
+            recentWork?: boolean;
             /** @description IANA time zone. Missing and unknown values use Asia/Seoul. */
             timeZone?: string | null;
         };
         HomeCardResponse: {
             count: number;
             items: components["schemas"]["HomeCardItem"][];
+            recentWork?: components["schemas"]["Visit"][] | null;
             title: string;
         };
         IdentityErrorDetails: {
@@ -2225,6 +2243,11 @@ export interface components {
             color?: string | null;
             name?: string | null;
             sort_order?: components["schemas"]["StatusSortOrder"] | null;
+        };
+        Visit: {
+            at: string;
+            path: string;
+            title: string;
         };
         WidgetAssignedTask: components["schemas"]["TaskSummary"] & {
             workspace?: components["schemas"]["WidgetWorkspace"];
@@ -9091,6 +9114,43 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+        };
+    };
+    recordVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description space or task */
+                kind: string;
+                /** @description Opened resource */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recorded last visit */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Access denied */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown resource */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

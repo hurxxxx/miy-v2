@@ -1,4 +1,13 @@
 {
+  "workspaceLauncher": {
+    "title": "Choose a workspace",
+    "portal": "My work apps",
+    "codex": "Build an app with AI",
+    "dev": "Test apps in development",
+    "admin": "Manage users and permissions",
+    "apps": "Manage assigned apps",
+    "failed": "Could not check workspace access."
+  },
   "previewLogin": {
     "working": "Returning to local preview…",
     "forbidden": "This account cannot open this app in dev.",
@@ -83,6 +92,8 @@
     }
   },
   "home": {
+    "privateDevApp": "Private",
+    "sharedDevApp": "Shared",
     "prodApps": "Production apps",
     "devApps": "Test apps",
     "lead": "Choose a business app you can access.",
@@ -189,6 +200,20 @@
     "retired": "This sign-in request uses the method of CLIs before 0.5 and is no longer approved. If you did not start this request, close this window.",
     "upgrade": "Upgrade to the latest CLI, then run <code>miy auth login</code> again in your terminal. The new sign-in is approved by entering the code shown in the terminal in this console."
   },
+  "cliAppRegistration": {
+    "title": "Register a development app for the personal CLI",
+    "lead": "Use the ID and name from your project manifest.json. Your account can build and deploy to dev immediately after registration.",
+    "id": "App ID",
+    "name": "App name",
+    "audience": "Who can test this dev deployment?",
+    "private": "Private · you and existing authorized users",
+    "shared": "Shared · all signed-in staff",
+    "submit": "Register dev app",
+    "done": "Registered {{id}}. Run miy app register in the matching project with the same account, then deploy to dev.",
+    "scopeConflict": "This app already has a different dev audience.",
+    "keyConflict": "This ID is already bound. Check the project ID and name.",
+    "failed": "Registration failed. Check your sign-in and app details."
+  },
   "cliInstall": {
     "copied": "Copied.",
     "copyManually": "Select the text and copy it yourself.",
@@ -256,6 +281,7 @@
     "usageExisting": "Start in an existing app",
     "usageExistingBody": "Open the root of your MIY app checkout and run the installed CLI. It prepares the compatible project executable, agent instructions and MCP settings. Continue with project checks if you already have an app.",
     "usageNew": "Start a new app",
+    "usageAudience": "Choose private or shared testing at first registration. In automation, pass <code>--dev-visibility private</code> or <code>--dev-visibility shared</code>. After dev deployment, signed-in staff can test a shared app.",
     "usageNewBody": "For a new app, run this from the parent folder. Replace the example path, app ID and display name with your own. Run the remaining commands inside the generated folder.",
     "usageCheck": "Check development prerequisites",
     "usageCheckBody": "Sync shared components and check the managed files and app integration rules. The final diagnostic checks the project MCP and development tools. Follow the details for any failed check, then rerun it.",
@@ -409,20 +435,45 @@
     "doneResetLead": "Sign in again with the new password. Browsers you signed in with before are signed out.",
     "goToLogin": "Go to sign-in"
   },
+  "devJobs": {
+    "title": "My dev builds and deployments",
+    "refresh": "Refresh",
+    "build": "Build",
+    "deployment": "Deployment",
+    "cancel": "Cancel job",
+    "empty": "You have no dev builds or deployments.",
+    "cancelled": "Cancelled the job for {{name}}.",
+    "claimed": "This job has already been processed. See its current step in the list.",
+    "cancelFailed": "Could not cancel the job.",
+    "loadFailed": "Could not load your jobs.",
+    "states": {
+      "cancelled": "Cancelled",
+      "queued": "Queued",
+      "running": "Running",
+      "receiving": "Receiving source",
+      "succeeded": "Succeeded",
+      "failed": "Failed"
+    }
+  },
   "managedApps": {
     "title": "Apps I manage",
-    "descriptionProd": "Check the runtime status of the production environment and run the allowed actions.",
-    "descriptionDev": "Check the runtime status of the test environment and run the allowed actions.",
+    "installationsProd": "Production installations",
+    "installationsDev": "Test installations",
     "loadFailed": "Could not load the apps you manage.",
     "loading": "Loading apps…",
     "emptyTitle": "You have no installations to manage in this environment.",
-    "emptyHint": "Ask an administrator if you need app or environment permissions.",
     "disabled": "Disabled company-wide",
     "recoveryRequired": "Recovery required",
     "lastGood": "Last good",
     "openInPortal": "Open app in the portal",
     "disabledNotice": "The app is disabled company-wide. You can still run the allowed management actions.",
     "cannotOpen": "You do not have permission to use this app, or it cannot be opened now.",
+    "officialTitle": "Official apps",
+    "runtimeRemoved": "Runtime removed",
+    "installationsUnknown": "Installation status is unavailable.",
+    "officialGuide": "Select an app to see its installation instructions and releases.",
+    "catalogInstalled": "Installed",
+    "catalogNotInstalled": "Not installed",
     "catalogTitle": "Registered apps you own",
     "catalogLead": "Apps you own, including ones not yet installed. Use the existing CLI flow to install and deploy.",
     "catalogLoadFailed": "Could not load your registered apps.",
@@ -504,5 +555,42 @@
     "submit": "Submit request",
     "busy": "There are too many requests. Please try again later.",
     "failed": "Your request could not be submitted. Please try again."
+  },
+  "shortcuts": {
+    "title": "My shortcuts",
+    "browse": "Add shortcuts",
+    "empty": "Choose the apps you use often from All apps.",
+    "add": "Add {{title}} to shortcuts",
+    "remove": "Remove {{title}} from shortcuts",
+    "more": "More",
+    "resume": "Continue working",
+    "recentApps": "Recent apps",
+    "settings": "App settings",
+    "back": "My apps",
+    "audience": "Development test audience",
+    "privateAudience": "Private · Owner and people with explicit access",
+    "sharedAudience": "Shared · All signed-in employees",
+    "icon": "App icon",
+    "defaultIcon": "Default icon",
+    "iconHelp": "Changes appear in development immediately. The work portal uses the icon captured at acceptance when the release is promoted.",
+    "save": "Save",
+    "saved": "Saved.",
+    "saveError": "Could not save. Try again.",
+    "loadError": "Unable to load settings. Check your access.",
+    "conflict": "Settings changed elsewhere. The latest values have been loaded."
+  },
+  "appIcons": {
+    "book-open": "Book",
+    "briefcase": "Briefcase",
+    "calendar": "Calendar",
+    "chart-bar-increasing": "Chart",
+    "clipboard-list": "Checklist",
+    "folder": "Folder",
+    "folder-code": "Code folder",
+    "layout-grid": "Grid",
+    "message-square": "Message",
+    "palette": "Palette",
+    "puzzle": "Puzzle",
+    "wrench": "Tools"
   }
 }

@@ -9,7 +9,7 @@ import unittest
 import uuid
 from contextlib import closing
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 from native import Failure
 from owner import demo_authorized
@@ -780,6 +780,24 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
                 await self.console.dispatch(self.a, "create", {"app": app, "name": "테스트"})
             self.assertEqual(err.exception.status, 400)
         self.console.delivery.verify.assert_not_awaited()
+
+    async def test_new_workspace_requires_and_registers_the_selected_dev_audience(self):
+        c = self.console
+        c.delivery.verify = AsyncMock()
+        c.background = Mock()
+        data = {"app": "audience", "name": "Test"}
+        for choice in (None, "open"):
+            with self.assertRaises(Failure):
+                await c.dispatch(self.a, "create", {**data, "devVisibility": choice})
+        c.delivery.verify.assert_not_awaited()
+        for choice in ("private", "shared"):
+            rid = (await c.dispatch(self.a, "create", {**data, "devVisibility": choice}))["id"]
+            self.assertEqual(c.room(self.a, rid)["dev_visibility"], choice)
+            c.delivery.register = AsyncMock(return_value={"status": "pending", "appId": "audience",
+                "appInstanceId": str(uuid.uuid4()), "appKey": "audience", "ownerSubject": self.a, "requestedBy": self.a})
+            c.delivery.prepare = AsyncMock(return_value="commit")
+            await c.setup_project(self.a, rid)
+            c.delivery.register.assert_awaited_once_with(self.a, "audience", "Test", None, visibility=choice)
 
     async def test_prepare_rechecks_own_registration_before_issuing_grant(self):
         c, room = self.console, self.ids[0]

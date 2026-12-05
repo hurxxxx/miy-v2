@@ -106,7 +106,10 @@ fn identity(user: &str, environment: &str, installation: &str, admin: bool) -> I
             release_id: RELEASE.into(),
             environment: Some(environment.into()),
             callers: vec![],
-            effective_permissions: vec!["platform:directory:read".into()],
+            effective_permissions: vec![
+                "platform:directory:read".into(),
+                "platform:stewards:claim".into(),
+            ],
             platform: false,
             groups: None,
         },
@@ -205,7 +208,32 @@ async fn postgres_acl_end_to_end() {
         tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, origin.port().unwrap()))
             .await
             .unwrap();
+    // An acknowledgement lost after the local commit must never re-grant a removed role.
+    let acknowledgements = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let calls = acknowledgements.clone();
     let router = Router::new()
+        .route(
+            "/api/v1/installations/{installation}/platform/steward-assignment",
+            get(|| async { Json(json!({"assignmentId":GROUP})) }).post(
+                |Json(input): Json<Value>| async move {
+                    assert_eq!(input, json!({"assignmentId":GROUP,"stewards":[]}));
+                    Json(json!({"assignmentId":GROUP}))
+                },
+            ),
+        )
+        .route(
+            "/api/v1/installations/{installation}/platform/steward-assignment/applied",
+            axum::routing::post(move || {
+                let failed = calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+                async move {
+                    if failed {
+                        StatusCode::SERVICE_UNAVAILABLE.into_response()
+                    } else {
+                        Json(json!({"assignmentId":GROUP})).into_response()
+                    }
+                }
+            }),
+        )
         .route(
             "/api/v1/installations/{installation}/platform/directory",
             get(directory),
@@ -236,6 +264,53 @@ async fn postgres_acl_end_to_end() {
     let owner = identity("owner", "dev", INSTALLATION, false);
     let reader = identity("reader", "dev", INSTALLATION, false);
     let admin = identity("admin", "dev", INSTALLATION, true);
+    sqlx::raw_sql(crate::stewards::MIGRATION)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let failed = owner
+        .apply_steward_assignment_with(&pool, async |_, _| Err(sqlx::Error::RowNotFound))
+        .await;
+    assert!(failed.is_err());
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM app.miy_steward_receipts").await,
+        0
+    );
+    sqlx::query("CREATE TABLE app.fixture_accept_audit (assignment_id uuid PRIMARY KEY)")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let acknowledged = owner
+        .apply_steward_assignment_with(&pool, async |conn, id| {
+            sqlx::query("INSERT INTO app.fixture_accept_audit VALUES($1::uuid)")
+                .bind(id)
+                .execute(conn)
+                .await?;
+            Ok(())
+        })
+        .await;
+    assert!(acknowledged.is_err()); // local commit succeeded, response to acknowledgement was lost
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM app.fixture_accept_audit").await,
+        1
+    );
+    let mut tx = pool.begin().await.unwrap();
+    assert!(owner.is_installation_steward_in(&mut tx).await.unwrap());
+    assert!(!admin.is_installation_steward_in(&mut tx).await.unwrap());
+    sqlx::query("DELETE FROM app.miy_installation_stewards")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(owner.apply_steward_assignment(&pool).await.unwrap());
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM app.miy_installation_stewards").await,
+        0
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM app.miy_steward_receipts").await,
+        1
+    );
     for id in ["a-hidden", "b-shared", "c-hidden", "d-shared"] {
         create(&acl, &owner, id).await;
     }
@@ -670,6 +745,6 @@ async fn postgres_acl_end_to_end() {
     server.abort();
     pool.close().await;
     println!(
-        "ACL_POSTGRES_PASS: SQL-filtered pagination; fresh groups; direct revocation; default deny/admin; installation/environment isolation; revision conflict; canonical idempotence; result ownership; creator/active manager protection; inactive recipients; directory failure/scope mismatch; create/replace rollback; business row lock; membership ceiling"
+        "ACL_POSTGRES_PASS: SQL-filtered pagination; fresh groups; direct revocation; default deny/admin; installation/environment isolation; revision conflict; canonical idempotence; result ownership; creator/active manager protection; inactive recipients; directory failure/scope mismatch; create/replace rollback; business row lock; membership ceiling; steward audit rollback and commit; steward receipt retry after handover"
     );
 }

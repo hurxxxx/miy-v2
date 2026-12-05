@@ -141,6 +141,7 @@ pub(crate) fn router() -> (Router<sqlx::PgPool>, OpenApi) {
         ))
         .routes(routes!(notify::notification_check))
         .routes(routes!(home_card::home_card))
+        .routes(routes!(home_card::record_visit))
         .routes(routes!(search::search))
         .split_for_parts();
     spec.info = Info::new("PMS API", env!("CARGO_PKG_VERSION"));

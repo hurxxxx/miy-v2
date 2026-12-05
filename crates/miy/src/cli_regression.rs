@@ -13,6 +13,18 @@ struct Cli {
     context_env: Option<String>,
 }
 impl Cli {
+    fn isolated(root: &Path) -> Result<Self> {
+        let binary = PathBuf::from(
+            std::env::var("MIY_CLI_TEST_BINARY").context("runner must build the actual CLI")?,
+        );
+        ensure!(binary.is_file(), "CLI binary missing");
+        Ok(Self {
+            binary,
+            root: root.into(),
+            config: root.join("private-config"),
+            context_env: None,
+        })
+    }
     async fn output(&self, args: &[&str]) -> Result<std::process::Output> {
         let mut command = tokio::process::Command::new(&self.binary);
         if !args.contains(&"--output") {
@@ -66,6 +78,32 @@ impl Cli {
         );
         Ok(value)
     }
+}
+pub(super) async fn remove_dev_runtime(base: &str, instance: uuid::Uuid) -> Result<uuid::Uuid> {
+    let temp = tempfile::tempdir()?;
+    let cli = Cli::isolated(temp.path())?;
+    cli.call(&["context", "add", "audit", "--url", base], 0)
+        .await?;
+    cli.call(&["auth", "login", "--account", "developer"], 0)
+        .await?;
+    let job = cli
+        .call(
+            &[
+                "--context",
+                "audit",
+                "--app-instance",
+                &instance.to_string(),
+                "app",
+                "remove",
+                "--environment",
+                "dev",
+                "--yes",
+                "--no-wait",
+            ],
+            0,
+        )
+        .await?;
+    Ok(serde_json::from_value(job["data"]["id"].clone())?)
 }
 async fn count(s: &State, table: &str) -> Result<i64> {
     Ok(sqlx::query_scalar(&format!("SELECT count(*) FROM {table}"))
@@ -142,17 +180,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
             == "miy_audit_core",
         "Disposable regression database required"
     );
-    let binary = PathBuf::from(
-        std::env::var("MIY_CLI_TEST_BINARY").context("runner must build the actual CLI")?,
-    );
-    ensure!(binary.is_file(), "CLI binary missing");
     let temp = tempfile::tempdir()?;
-    let cli = Cli {
-        binary,
-        root: temp.path().into(),
-        config: temp.path().join("private-config"),
-        context_env: None,
-    };
+    let cli = Cli::isolated(temp.path())?;
     let suffix = &uuid::Uuid::new_v4().simple().to_string()[..12];
     let user = format!("cli-{suffix}");
     let guest = format!("guest-{suffix}");
@@ -278,7 +307,12 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         cli.call(&["user", "list", "--limit", "1", "--cursor", cursor], 0)
             .await?;
     }
-    cli.call(&["--app", "audit-runtime", "app", "show"], 0)
+    let runtime_instance: uuid::Uuid =
+        sqlx::query_scalar("SELECT app_instance_id FROM apps WHERE id='audit-runtime'")
+            .fetch_one(&s.pool)
+            .await?;
+    let runtime_instance = runtime_instance.to_string();
+    cli.call(&["--app-instance", &runtime_instance, "app", "show"], 0)
         .await?;
     cli.call(&["doctor", "--for", "operate"], 0).await?;
     let project = cli.root.join("한글 앱 with spaces");
@@ -384,8 +418,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
             &[
                 "--context",
                 "audit",
-                "--app",
-                "audit-runtime",
+                "--app-instance",
+                &runtime_instance,
                 "app",
                 "remove",
                 "--environment",
@@ -401,8 +435,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
     );
     cli.call(
         &[
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "remove",
             "--environment",
@@ -416,8 +450,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         &[
             "--context",
             "audit",
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "stop",
             "--environment",
@@ -430,8 +464,8 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         &[
             "--context",
             "audit",
-            "--app",
-            "audit-runtime",
+            "--app-instance",
+            &runtime_instance,
             "app",
             "remove",
             "--environment",
@@ -449,7 +483,16 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
     );
 
     let submitted = cli
-        .call(&["--app", "audit-runtime", "app", "stop", "--no-wait"], 0)
+        .call(
+            &[
+                "--app-instance",
+                &runtime_instance,
+                "app",
+                "stop",
+                "--no-wait",
+            ],
+            0,
+        )
         .await?;
     let id = submitted["data"]["id"]
         .as_str()
@@ -510,7 +553,16 @@ pub async fn run(s: &State, base: &str) -> Result<Vec<String>> {
         "JSONL event envelopes invalid"
     );
     let start = cli
-        .call(&["--app", "audit-runtime", "app", "start", "--no-wait"], 0)
+        .call(
+            &[
+                "--app-instance",
+                &runtime_instance,
+                "app",
+                "start",
+                "--no-wait",
+            ],
+            0,
+        )
         .await?;
     crate::runtime::tick(&s.pool).await?;
     cli.call(

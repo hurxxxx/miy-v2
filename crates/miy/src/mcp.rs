@@ -1,3 +1,9 @@
+use crate::api_contract::{
+    AppRegistrationInput, DevVisibility, LegacyAppRegistration, OwnerAppRegistration,
+};
+use crate::runtime_contract::{
+    Environment, ExpectedState, Operation, PreflightInput, RuntimeTarget,
+};
 use crate::{State, auth::Principal, contract, domain, http::ApiError};
 use axum::{
     Router,
@@ -69,8 +75,232 @@ struct PermissionSet {
     #[serde(default)]
     connection_targets: std::collections::BTreeMap<String, Uuid>,
 }
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevRegistration {
+    app_key: String,
+    name: String,
+    dev_visibility: DevVisibility,
+    /// Select this for a personal CLI 0.25 checkout that addresses apps by manifest ID.
+    #[serde(default)]
+    legacy_cli: bool,
+    previous_app_instance_id: Option<Uuid>,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevBuild {
+    /// The appId returned by registration or the development context.
+    app_id: String,
+    /// The imageId from this app's successful server build.
+    image_id: String,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevDeployment {
+    /// The input and expectedState returned by preview_dev_deployment.
+    input: PreflightInput,
+    expected_state: ExpectedState,
+    /// Use one UUID per deployment and reuse it on retry.
+    idempotency_key: Uuid,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevTarget {
+    app_id: String,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevRemoval {
+    app_id: String,
+    expected_state: ExpectedState,
+    idempotency_key: Uuid,
+    confirmed: bool,
+}
 #[tool_router]
 impl Mcp {
+    #[tool(
+        description = "Register your own app without administrator approval. Ask the user to choose private or shared dev testing first. A shared app grants signed-in staff use only after dev deployment. For the personal CLI 0.25 set legacyCli=true before running app register."
+    )]
+    async fn register_dev_app(
+        &self,
+        Parameters(v): Parameters<DevRegistration>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let p = principal(&ctx)?;
+        let input = if v.legacy_cli {
+            if v.previous_app_instance_id.is_some() {
+                return result(Err(ApiError::bad("app_instance_cli_required")));
+            }
+            AppRegistrationInput::Legacy(LegacyAppRegistration {
+                id: v.app_key,
+                name: v.name,
+                dev_visibility: Some(v.dev_visibility),
+                previous_app_instance_id: None,
+            })
+        } else {
+            AppRegistrationInput::Owner(OwnerAppRegistration {
+                app_key: v.app_key,
+                name: v.name,
+                dev_visibility: Some(v.dev_visibility),
+                previous_app_instance_id: v.previous_app_instance_id,
+            })
+        };
+        match crate::registration::request(&self.state, &p, input).await {
+            Ok(crate::registration::RegistrationResult::Registered(v)) => result(Ok(v)),
+            Ok(crate::registration::RegistrationResult::Retired(id)) => Ok(CallToolResult::error(vec![ContentBlock::text(json!({"error":{"code":"app_reregistration_required","details":{"previousAppInstanceId":id}}}).to_string())])),
+            Err(e) => result(Err(e)),
+        }
+    }
+    #[tool(
+        description = "Review dev deployment of this app's successful server build, including the checked target state. Build clean committed source with miy app build first.",
+        annotations(read_only_hint = true)
+    )]
+    async fn preview_dev_deployment(
+        &self,
+        Parameters(v): Parameters<DevBuild>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let input = PreflightInput {
+            target: RuntimeTarget {
+                app_id: v.app_id.clone(),
+                environment: Environment::Dev,
+            },
+            action: Operation::Deploy,
+            image_id: Some(v.image_id),
+            release_id: None,
+        };
+        result(
+            crate::runtime_preflight::inspect(&self.state, &principal(&ctx)?, &v.app_id, input)
+                .await
+                .map(|plan| json!(plan)),
+        )
+    }
+    #[tool(
+        description = "Submit the reviewed successful server build to dev after the user requests deployment. Pass input and expectedState from preview_dev_deployment and reuse the idempotencyKey on retry. Follow get_dev_deployment until succeeded."
+    )]
+    async fn deploy_dev_build(
+        &self,
+        Parameters(v): Parameters<DevDeployment>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        if v.input.action != Operation::Deploy
+            || v.input.target.environment != Environment::Dev
+            || v.input.target != v.expected_state.target
+            || v.input.release_id.is_some()
+            || v.input.image_id.is_none()
+        {
+            return result(Err(ApiError::bad("invalid_dev_deployment")));
+        }
+        let req = crate::runtime::RuntimeRequest {
+            action: "deploy".into(),
+            environment: "dev".into(),
+            image_id: v.input.image_id,
+            release_id: None,
+            idempotency_key: v.idempotency_key.to_string(),
+            expected_state: Some(v.expected_state),
+            confirmed: false,
+            retry_of: None,
+        };
+        result(
+            crate::runtime::request(&self.state, &principal(&ctx)?, &v.input.target.app_id, req)
+                .await,
+        )
+    }
+    #[tool(
+        description = "Cancel your own queued dev build or deployment before its first worker claim. A refusal includes the current status and step.",
+        annotations(idempotent_hint = true)
+    )]
+    async fn cancel_dev_job(
+        &self,
+        Parameters(v): Parameters<JobId>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        match crate::dev_jobs::cancel(&self.state, &principal(&ctx)?, v.id, None).await {
+            Ok(crate::dev_jobs::Cancellation::Cancelled(v)) => result(Ok(v)),
+            Ok(crate::dev_jobs::Cancellation::Conflict(v)) => {
+                Ok(CallToolResult::error(vec![ContentBlock::text(
+                    v.to_string(),
+                )]))
+            }
+            Err(e) => result(Err(e)),
+        }
+    }
+    #[tool(
+        description = "Preview removal of this app's dev runtime. Review the target, expectedState and database preservation with the user.",
+        annotations(read_only_hint = true)
+    )]
+    async fn preview_dev_removal(
+        &self,
+        Parameters(v): Parameters<DevTarget>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let input = PreflightInput {
+            target: RuntimeTarget {
+                app_id: v.app_id.clone(),
+                environment: Environment::Dev,
+            },
+            action: Operation::Remove,
+            image_id: None,
+            release_id: None,
+        };
+        result(
+            crate::runtime_preflight::inspect(&self.state, &principal(&ctx)?, &v.app_id, input)
+                .await
+                .map(|v| json!(v)),
+        )
+    }
+    #[tool(
+        description = "Remove the reviewed dev runtime, preserving app registration and its database. Pass the preview's expectedState, explicit user confirmation, and the same idempotencyKey on retries. Follow get_dev_deployment for completion.",
+        annotations(idempotent_hint = true)
+    )]
+    async fn remove_dev_deployment(
+        &self,
+        Parameters(v): Parameters<DevRemoval>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        if !v.confirmed {
+            return result(Err(ApiError::bad("confirmation_required")));
+        }
+        if v.expected_state.target.environment != Environment::Dev
+            || v.expected_state.target.app_id != v.app_id
+        {
+            return result(Err(ApiError::bad("invalid_dev_removal")));
+        }
+        let req = crate::runtime::RuntimeRequest {
+            action: "remove".into(),
+            environment: "dev".into(),
+            image_id: None,
+            release_id: None,
+            idempotency_key: v.idempotency_key.to_string(),
+            expected_state: Some(v.expected_state),
+            confirmed: true,
+            retry_of: None,
+        };
+        result(crate::runtime::request(&self.state, &principal(&ctx)?, &v.app_id, req).await)
+    }
+    #[tool(
+        description = "Read a dev deployment or removal job using its returned job ID.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_dev_deployment(
+        &self,
+        Parameters(v): Parameters<JobId>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        result(
+            crate::runtime::job(&self.state, &principal(&ctx)?, v.id)
+                .await
+                .and_then(|job| {
+                    if job["environment"] == "dev"
+                        && matches!(job["action"].as_str(), Some("deploy" | "remove"))
+                    {
+                        Ok(job)
+                    } else {
+                        Err(ApiError::not_found())
+                    }
+                }),
+        )
+    }
     #[tool(
         description = "Read CLI update instructions: selected portal installer, project app setup, agent restart and authentication diagnostics. Does not install or modify anything. HTTP MCP authentication remains separate from the local CLI.",
         annotations(read_only_hint = true)
@@ -288,7 +518,7 @@ impl ServerHandler for Mcp {
             .enable_tools()
             .enable_resources()
             .build();
-        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
+        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
     }
     async fn list_resources(
         &self,

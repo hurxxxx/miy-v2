@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useSiteName } from "../data/site-brand";
 import { Link } from "@tanstack/react-router";
 import { request } from "@miy/sdk";
-import { consoleReturnPath, previewReturnPath, surfaceUrl } from "../lib/paths";
+import { loginReturnPath, surfaceUrl } from "../lib/paths";
 import { LoginRecovery } from "./LoginRecovery";
 import { useSurface } from "../data/session";
 
@@ -13,9 +13,9 @@ export function Login() {
   const options = useSurface();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
-  const returnTo = () => options.surface === "console"
-    ? consoleReturnPath(`${window.location.pathname}${window.location.search}${window.location.hash}`, window.location.origin)
-    : options.surface === "dev_portal" ? previewReturnPath(window.location.pathname) : null;
+  const returnTo = () => loginReturnPath(
+    window.location.pathname + window.location.search + window.location.hash, window.location.origin, options.surface,
+  );
   async function enter(account: string) {
     setBusy(account);
     setError("");
@@ -59,7 +59,6 @@ export function Login() {
         <a
           className={`login-primary ${options?.developmentLogin ? "oauth-link" : ""}`}
           onClick={() => {
-            if (options.surface === "portal") return;
             const target = returnTo();
             if (target) sessionStorage.setItem("miy.returnTo", target);
             else sessionStorage.removeItem("miy.returnTo");

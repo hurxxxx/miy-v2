@@ -22,6 +22,7 @@ test("HTTP IP runtime controls create a valid request without secure-context API
       mutations.push(route.request().postDataJSON());
       return route.fulfill({ status: 409, json: { error: { code: "state_changed", message: "state_changed" } } });
     }
+    if (path === "/api/v1/dev/jobs") return route.fulfill({ json: { jobs: [] } });
     if (path === "/api/v1/apps") return route.fulfill({ json: { apps: [], nextCursor: null } });
     return route.fulfill({ json: [] });
   });

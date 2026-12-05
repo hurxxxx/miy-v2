@@ -147,10 +147,12 @@ cd ../miy-apps/my-app
 .miy-tools/miy component sync
 .miy-tools/miy doctor --for develop
 .miy-tools/miy app register
-# 다른 사람에게 dev 사용 권한을 공유할 때만 관리자 context에서 실행한다.
+# 개인용 앱을 특정 사용자에게 공유할 때 관리자 context에서 실행한다.
 miy user list
 miy --app my-app grant set --user USER_ID --permission use --environment dev
 ```
+
+miy.works의 CLI 0.27은 첫 등록에서 개인용·공용을 묻는다. 자동화는 `miy app register --dev-visibility private` 또는 `miy app register --dev-visibility shared`를 사용한다. 등록자가 dev에 배포하면 공용 앱은 로그인한 사내 사용자의 dev 목록에 표시된다.
 
 사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **플랫폼 관리 → 사용자 초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 같은 화면에서 재설정 링크를 만든다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 같은 miy 화면에서 관리자 지정, 개발자 역할, 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
 
@@ -163,6 +165,10 @@ miy --app my-app grant set --user USER_ID --permission use --environment dev
 ## 공식 앱 공급과 설치
 
 이 절은 Core·CLI **0.13.0**, core schema 25부터 적용한다. 카탈로그에 등록한 제품과 실제 배포한 릴리스는 따로 확인한다. `miy app list`와 `app status`의 `app.distribution`은 제품 분류이고, 설치 행의 `distribution`은 서버가 검증한 해당 릴리스의 분류다. 값은 `default_official`(기본 제공), `optional_official`(공식 업무), `organization`(조직 제작)이다. `kind`는 실행 형식이다. 조회는 기존 사용자·환경 권한을 따른다.
+
+관리자는 콘솔 **내가 관리하는 앱 → 공식 앱 → 설치 및 릴리스**에서 환경별 설치 버전과 사이트 카탈로그의 최신 버전을 비교한다. 공급자가 게시한 커밋·아카이브 해시·버전이 일치하는 서버 빌드를 준비하면 담당자가 **테스트 환경에 설치**하거나 **업데이트**할 수 있다. 게시 전과 빌드 준비 전에는 각각 해당 상태가 표시된다. 검증 결과를 기록한 테스트 릴리스는 운영 탭에서 대상과 버전을 확인한 뒤 승격한다. 중지·제거된 설치의 상태는 유지한다.
+
+아래 CLI 도구를 사용할 때는 UUID를 지원하는 CLI에서 `--app board --app-instance <이 사이트 게시판 UUID>`처럼 대상 공식 앱을 명시할 수 있다. UUID는 `miy --output json app list`의 공식 제품 `appInstanceId`다. 공급자는 게시할 커밋에서 `miy --output json app source-pin`으로 소스와 SDK 호환성을 검증한다. 사이트 카탈로그를 동기화한 뒤 그 커밋에서 사이트와 인스턴스를 명시해 `miy app build`를 실행하면 콘솔에서 설치할 빌드가 준비된다.
 
 1. **공급자**는 독립 앱 Git 저장소에서 릴리스할 버전을 커밋한다. 해당 앱 폴더에서 `miy --output json app source-pin`을 실행하면 실제 서버 빌드와 같은 방식으로 계산한 `data.appId`, `version`, `sourceCommit`, `archiveSha256`을 얻는다. 같은 ID의 `releases`에 뒤의 세 필드를 추가해 검토한 카탈로그를 공급한다. 앱의 manifest나 빌드 요청자가 공식 지위를 부여할 수 없다.
 2. **서버 운영자**는 신뢰한 카탈로그를 선택해 설치 호스트의 `MIY_STATE_DIR`을 지정한 셸에서 `MIY_BINARY="$MIY_STATE_DIR/bin/miy-server" bash scripts/run-service.sh catalog-sync --file /path/to/catalog.json`을 실행한다. 서버 실행 파일의 설치 경로가 다르면 해당 절대 경로를 지정한다. `scripts/up.sh`는 서버를 시작한 뒤 `registry/apps/catalog.json`을 동기화하며, 운영자가 `MIY_OFFICIAL_APP_CATALOG`로 다른 파일을 지정할 수 있다. 동기화는 제품·버전을 누적 반영하고 같은 버전의 소스 변경이나 기존 조직 앱·등록·권한 충돌은 전체 거절한다. 직원 권한, 설치 데이터, 실행 상태와 현장에서 수정한 제품 이름은 보존한다.
@@ -298,6 +304,8 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 ```
 
 [인수 기록 형식](../templates/rust-react/docs/ACCEPTANCE.md)은 정확한 dev release에 실제 scope/actor/result/evidence를 남긴다. 미검사는 이유와 `not_run`으로 기록한다. 사용자 증언과 runtime health가 업무 품질을 자동 검증한 결과는 아니다. 승격은 인수된 동일 이미지를 별도 prod 설치·DB에서 실행하며 dev 데이터를 복사하지 않는다.
+
+내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.
 
 Prod 변경과 모든 환경의 app remove는 `--context`, `--app`, `--environment`를 명시해야 한다. Dry-run도 대상을 명시하지만 확인은 생략한다. 실행·retry·미접수 원본 재전송은 대화형 확인 또는 `--yes`가 필요하고, 서버는 권한·릴리스·상태를 재검사한다. 이미 접수된 job의 조회·관찰은 새 실행 승인을 요구하지 않는다. App remove는 DB를 보존한다. Context remove와는 다른 작업이다.
 

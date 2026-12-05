@@ -7,9 +7,27 @@ name: Isolated runtime regression
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'apps/**'
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'apps/**'
+      - 'web/platform/**'
+      - 'web/codex-console/**'
+      - 'tests/**/*.ts'
+      - 'docs/**'
+      - '*.md'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -62,6 +80,16 @@ jobs:
           docker pull python:3.14-slim
       - name: Run the isolated regression
         run: python3 scripts/runtime-regression/run.py
+      - name: Preserve the regression summary on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-regression-summary
+          path: |
+            .local/evidence/runtime-regression/*/evidence/observations-summary.json
+            .local/evidence/runtime-regression/*/evidence/runner-result.json
+          include-hidden-files: true
+          if-no-files-found: ignore
       - name: Verify server builds, official release provenance and promotion
         run: python3 scripts/check-server-builds.py
       - name: Verify shared development DB and official schema ownership

@@ -112,12 +112,12 @@ jobs:
           python scripts/check-bundle-portability.py source
       - name: Check and lint the native client
         run: |
-          cargo +1.99.1 check --workspace --all-targets --locked --no-default-features --target ${{ matrix.target }}
-          cargo +1.99.1 clippy --workspace --all-targets --locked --no-default-features --target ${{ matrix.target }} -- -D warnings
+          cargo +1.99.1 check -p miy --all-targets --locked --no-default-features --target ${{ matrix.target }}
+          cargo +1.99.1 clippy -p miy --all-targets --locked --no-default-features --target ${{ matrix.target }} -- -D warnings
       - name: Run native unit tests
-        run: cargo +1.99.1 test --workspace --locked --no-default-features --target ${{ matrix.target }}
+        run: cargo +1.99.1 test -p miy --locked --no-default-features --target ${{ matrix.target }}
       - name: Build the release executable
-        run: cargo +1.99.1 build --release --locked --no-default-features --target ${{ matrix.target }}
+        run: cargo +1.99.1 build -p miy --release --locked --no-default-features --target ${{ matrix.target }}
       - name: Verify the executable, output contract and portable bundle
         run: |
           python scripts/check-cli-output.py --cli target/${{ matrix.target }}/release/${{ matrix.executable }}

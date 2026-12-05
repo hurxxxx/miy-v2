@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from artifacts import Files, native_files
-from delivery import Delivery, RetiredApp, cli
+from delivery import EXECUTION_ACTIONS, Delivery, RetiredApp, cli, execution_context
 from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
@@ -496,6 +496,7 @@ class Console:
             ("room", "app_instance", "TEXT"),
             ("room", "app_key", "TEXT"),
             ("room", "app_owner", "TEXT"),
+            ("room", "dev_visibility", "TEXT"),
             ("room", "retired_instance", "TEXT"),
             ("room", "confirmed_instance", "TEXT"),
             ("event", "native_id", "TEXT"),
@@ -1044,14 +1045,19 @@ class Console:
             "developerInstructions": (
                 "Use the assigned MIY app, its project CLI, miy_app MCP and referenced skills. "
                 "This installation grants the creator dev access upon app registration. "
-                "Use the bound app instance. Read get_development_context for this project before preview, build, or web review. "
-                "Plan mode has read access. Execution has read, build and dev_session. Use app dev --runtime native --database server or app dev-stop to control the hosted preview. "
-                "For a previous SDK use the trusted /usr/local/bin/miy-platform app dev-context, app dev, and app build commands with the bound --app-instance UUID. Use the pinned project CLI for source and harness checks. "
-                "Device credentials are issued by an authorized operator. When a build completes use job resume if a receipt is missing, "
-                "then ask the user to review the build in the console. "
+                "Use the bound app instance. Read get_development_context for this project before preview, build or deployment. "
+                "Plan mode has read access. In execution mode use app dev --runtime native --database server or app dev-stop to control this workspace's preview. "
+                "For a previous SDK use the trusted /usr/local/bin/miy-platform with the bound --app-instance UUID for dev-context, preview, build and deployment. Use the pinned project CLI for source and harness checks. "
+                "Device credentials are issued by an authorized operator. After a dev grant renews, earlier build jobs are private to the previous grant. "
+                "If actions.build and actions.deploy are true but the checkout's server receipt is unavailable or belongs to an earlier context, "
+                "build the same committed source with miy app build, then deploy the fresh receipt. Use job resume for a missing receipt from this grant. "
+                "A deployment request with no environment defaults to dev. Production promotion requires a separate workflow. "
+                "For a requested dev deployment check actions.deploy, stop an owned preview if it blocks deployment, "
+                "run miy app deploy --environment dev --dry-run, then miy app deploy --environment dev if preflight allows it. "
+                "A build or dry-run alone does not fulfill a deployment request. Poll the job to succeeded and check the running release in the dev portal before reporting its link. The console also offers manual build review and deployment. "
                 "Place downloadable deliverables in /mnt/data and link them in the final answer as [name](sandbox:/mnt/data/name). "
                 "Use /work/app for project source and relative links for project files. "
-                "Publish through the user's web review. Apply nested AGENTS.md files in their directories."
+                "Apply nested AGENTS.md files in their directories."
                 "\n\n# /work/app/AGENTS.md\n\n" + guide.decode("utf-8")
             ),
         }
@@ -1150,7 +1156,8 @@ class Console:
                     raise Failure("기존 작업공간의 앱을 확인할 수 없습니다.", 409)
             else:
                 try:
-                    app = await self.delivery.register(owner, row["app"], row["name"], row["confirmed_instance"])
+                    app = await self.delivery.register(owner, row["app"], row["name"], row["confirmed_instance"],
+                                                       visibility=row["dev_visibility"])
                 except RetiredApp as error:
                     self.db.execute("UPDATE room SET retired_instance=?,confirmed_instance=NULL WHERE id=? AND app_instance IS NULL", (error.previous, rid))
                     raise
@@ -1181,9 +1188,10 @@ class Console:
                     me = await self.delivery.project_identity(rid)
                     scope = me.get("delegation") or {}
                     if (me.get("authenticated") is True and me.get("userId") == owner
+                            and me.get("context") == execution_context(row["grant_id"])
                             and scope.get("id") == row["grant_id"] and scope.get("appId") == row["app"]
                             and scope.get("appInstanceId") == row["app_instance"]
-                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == {"read","build","dev_session"}
+                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == set(EXECUTION_ACTIONS)
                             and (epoch_ms(scope.get("expiresAt")) or 0) > now_ms() + 300_000):
                         return
                 except Failure:
@@ -1192,6 +1200,8 @@ class Console:
                 raise Failure("현재 대화 실행이 끝난 뒤 개발 권한을 다시 확인해 주세요.", 409)
             if self.previews.status(rid)["status"] in ("starting", "ready", "stopping"):
                 raise Failure("개발 권한을 갱신하려면 실행 중인 프리뷰를 먼저 중지해 주세요.", 409)
+            if rid in self.live:
+                await self.close(rid)
             grant = await self.delivery.grant(owner, rid, row["app"], instance=row["app_instance"])
             self.db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, rid))
             if row["grant_id"]:
@@ -1606,6 +1616,11 @@ class Console:
                 if not 0 < len(name.encode()) <= 120:
                     raise Failure("작업공간 이름을 확인해 주세요.", 400)
                 release = uid(data["release"]) if data.get("release") else None
+                visibility = data.get("devVisibility")
+                if not release and visibility not in ("private", "shared"):
+                    raise Failure("새 앱의 개발 테스트 범위를 선택해 주세요.", 400)
+                if release and visibility is not None:
+                    raise Failure("기존 앱의 테스트 범위는 작업공간에서 변경할 수 없습니다.", 400)
                 await self.delivery.verify(owner)
                 chosen = None
                 if release:
@@ -1615,8 +1630,8 @@ class Console:
                         raise Failure("선택한 앱과 릴리스가 일치하지 않습니다.", 409)
                 rid = str(uuid.uuid4())
                 self.db.execute(
-                    "INSERT INTO room(id,owner,app,app_key,name,release,status,created) VALUES(?,?,?,?,?,?,'new',?)",
-                    (rid, owner, app, app, name, release, now_ms()),
+                    "INSERT INTO room(id,owner,app,app_key,name,release,dev_visibility,status,created) VALUES(?,?,?,?,?,?,?,'new',?)",
+                    (rid, owner, app, app, name, release, visibility, now_ms()),
                 )
                 if chosen:
                     self.bind_room(self.room(owner, rid), chosen)

@@ -469,7 +469,7 @@ pub async fn run(
         status == 200
             && value["kind"] == "invitation"
             && value["name"] == "초대 사용자"
-            && value["passwordMinLength"] == 10
+            && value["passwordMinLength"] == 8
             && value["portalOrigin"] == h.portal,
         "invitation was not described"
     );
@@ -478,7 +478,7 @@ pub async fn run(
             person("Invited.User", "correct-horse-battery-1"),
             "invalid_username",
         ),
-        (person("invited.user", "short"), "password_policy"),
+        (person("invited.user", "abcdef7"), "password_policy"),
         (person("invited.user", "invited.user"), "password_policy"),
         (
             json!({"username": "invited.user", "name": "초대 사용자", "email": "not-an-address", "password": "correct-horse-battery-1"}),
@@ -514,7 +514,7 @@ pub async fn run(
         "a refused password left an account, a registration or a used link"
     );
     let (status, value) = h
-        .complete(&first, person("invited.user", "correct-horse-battery-1"))
+        .complete(&first, person("invited.user", "example8"))
         .await?;
     ensure!(
         status == 200
@@ -530,7 +530,7 @@ pub async fn run(
             .find(|(_, account)| {
                 account.username == "invited.user"
                     && account.email == "invited.user@accounts.invalid"
-                    && account.password == "correct-horse-battery-1"
+                    && account.password == "example8"
             })
             .map(|(id, _)| id.clone())
     });
@@ -702,7 +702,7 @@ pub async fn run(
             Account {
                 username: "invited.user".into(),
                 email: "invited.user@accounts.invalid".into(),
-                password: "correct-horse-battery-1".into(),
+                password: "example8".into(),
             },
         );
     });

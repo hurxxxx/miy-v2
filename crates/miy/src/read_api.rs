@@ -332,7 +332,7 @@ async fn page_for(
         "registrations" => (
             "app_registrations t",
             "t.id::text",
-            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'appKey',t.app_key,'ownerSubject',t.actor,'appInstanceId',t.app_instance_id,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'createdAt',t.created_at)",
+            "jsonb_build_object('id',t.id,'appId',t.app_id,'name',t.name,'appKey',t.app_key,'ownerSubject',t.actor,'appInstanceId',t.app_instance_id,'requestedBy',t.actor,'status',t.status,'decidedBy',t.decided_by,'devVisibility',CASE WHEN t.status='approved' THEN CASE WHEN EXISTS(SELECT FROM app_admission ad WHERE ad.app_id=t.app_id AND ad.environment='dev' AND ad.mode='all') THEN 'shared' ELSE 'private' END END,'createdAt',t.created_at)",
             "($2 OR t.actor=$1)",
             "t.app_id",
             "NULL::text",
@@ -459,6 +459,46 @@ pub async fn jobs(
     Query(q): Query<Page>,
 ) -> ApiResult<Json<Value>> {
     Ok(Json(page(&s, &p, "jobs", q).await?))
+}
+/// The publisher's most recent pin on this site and its matching server build.
+pub async fn official_release(
+    S(s): S<State>,
+    Extension(p): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Json<Value>> {
+    let facts = policy::Facts::load(&s.pool, &p, Some(&id)).await?;
+    if !policy::ENVIRONMENTS.iter().any(|env| {
+        facts
+            .decide(
+                &id,
+                env,
+                AppAction::Manage(crate::delegations::Action::Read),
+            )
+            .is_ok()
+    }) {
+        return Err(ApiError::forbidden());
+    }
+    let row = sqlx::query(
+        "SELECT v.version, b.image_id FROM official_apps o
+         LEFT JOIN LATERAL (SELECT version, source_commit, archive_sha256
+             FROM official_app_versions WHERE app_id=o.app_id
+             ORDER BY string_to_array(version,'.')::bigint[] DESC LIMIT 1) v ON true
+         LEFT JOIN LATERAL (SELECT image_id FROM app_builds WHERE app_id=o.app_id
+             AND version=v.version AND source_commit=v.source_commit AND archive_hash=v.archive_sha256
+             AND status='succeeded' AND platform=$2 AND image_id IS NOT NULL
+             ORDER BY finished_at DESC, id DESC LIMIT 1) b ON true WHERE o.app_id=$1",
+    )
+    .bind(&id)
+    .bind(crate::runtime_platform::server())
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    Ok(Json(json!({
+        "version": row.get::<Option<String>, _>("version"),
+        "imageId": row.get::<Option<String>, _>("image_id"),
+        "canDeploy": facts.decide(&id, "dev", AppAction::Request(crate::delegations::Action::Deploy)).is_ok(),
+        "canPromote": facts.flags(&id, "prod").can_promote,
+    })))
 }
 pub async fn app(
     S(s): S<State>,

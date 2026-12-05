@@ -4,6 +4,7 @@
 // categories from GET /api/v1/launcher/categories when the menu opens (AI-DO
 // had them in its workspace bootstrap), saves the pins with
 // PATCH /api/v1/me/preferences, and closes the menus on Escape.
+import { ApiError, request } from "@miy/sdk";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -13,11 +14,7 @@ import {
   INITIAL_APP_BAR_STATE,
   appBarReducer,
   buildAppBarItemsProjection,
-  isDefaultPinnedApps,
-  resolveDefaultDraftPinnedAppIds,
-  resolveEditorDraftPinnedAppIds,
   resolvePinnedAppIds,
-  resolveSavablePinnedAppIds,
   type AppBarAppItem,
   type AppBarTranslator,
 } from "./app-bar-model";
@@ -120,50 +117,34 @@ export function useAppBarController({
   );
   const { draftItems, pinnedEligibleAppIds, pinnedItems } = itemProjection;
 
+  const editorSnapshot = useRef<string[]>([]);
   const openAppBarEditor = useCallback(() => {
-    const isDefault = isDefaultPinnedApps(savedPinnedApps);
+    editorSnapshot.current = [...(savedPinnedApps ?? [])];
     dispatch({
       type: "patch",
       patch: {
         appBarEditorOpen: true,
-        appBarLayoutError: null,
-        draftIsDefault: isDefault,
-        draftPinnedAppIds: isDefault
-          ? resolveDefaultDraftPinnedAppIds(visibleItems)
-          : resolveEditorDraftPinnedAppIds(pinnedAppIds, pinnedEligibleAppIds),
         launcherOpen: false,
-      },
-    });
-  }, [pinnedAppIds, pinnedEligibleAppIds, savedPinnedApps, visibleItems]);
-
-  const resetDraftPinnedApps = useCallback(() => {
-    dispatch({
-      type: "patch",
-      patch: {
         appBarLayoutError: null,
-        draftIsDefault: true,
-        draftPinnedAppIds: resolveDefaultDraftPinnedAppIds(visibleItems),
+        draftPinnedAppIds: [...pinnedAppIds],
       },
     });
-  }, [visibleItems]);
-
+  }, [savedPinnedApps, pinnedAppIds]);
+  const resetDraftPinnedApps = () =>
+    dispatch({ type: "patch", patch: { draftPinnedAppIds: [], appBarLayoutError: null } });
+  useEffect(() => {
+    const open = () => dispatch({ type: "patch", patch: { launcherOpen: true, appBarEditorOpen: false } });
+    window.addEventListener("miy:open-app-library", open);
+    return () => window.removeEventListener("miy:open-app-library", open);
+  }, []);
   const saveAppBarLayout = useCallback(async () => {
-    // An empty list means "every app" to the server; unpinning everything is
-    // refused here, and the default is chosen with reset.
-    if (!state.draftIsDefault && !state.draftPinnedAppIds.some((appId) => pinnedEligibleAppIds.has(appId))) {
-      dispatch({ type: "patch", patch: { appBarLayoutError: translate("shell:appBarEditor.requirePinned") } });
-      return;
-    }
-    const nextPinnedAppIds = state.draftIsDefault
-      ? []
-      : resolveSavablePinnedAppIds(state.draftPinnedAppIds, pinnedEligibleAppIds, savedPinnedApps);
-
+    const nextPinnedAppIds = state.draftPinnedAppIds.filter((id) => pinnedEligibleAppIds.has(id));
     dispatch({
       type: "patch",
       patch: { appBarLayoutError: null, appBarLayoutSaving: true },
     });
     try {
-      const saved = await savePinnedApps(user.csrf, nextPinnedAppIds);
+      const saved = await savePinnedApps(user.csrf, nextPinnedAppIds, editorSnapshot.current);
       updateUser(user.csrf, saved, ["pinnedApps"]);
       dispatch({
         type: "patch",
@@ -171,6 +152,16 @@ export function useAppBarController({
       });
       launcherButtonRef.current?.focus();
     } catch (caughtError) {
+      if (caughtError instanceof ApiError && caughtError.code === "app_shortcuts_changed") {
+        try {
+          const latest = await request<User>("/api/v1/me");
+          updateUser(user.csrf, latest, ["pinnedApps"]);
+          editorSnapshot.current = latest.preferences.pinnedApps;
+          dispatch({ type: "patch", patch: { draftPinnedAppIds: [...editorSnapshot.current] } });
+        } catch {
+          /* The draft stays available while the portal reconnects. */
+        }
+      }
       const key = launcherErrorKey(caughtError);
       dispatch({
         type: "patch",
@@ -189,7 +180,6 @@ export function useAppBarController({
     i18n,
     pinnedEligibleAppIds,
     savedPinnedApps,
-    state.draftIsDefault,
     state.draftPinnedAppIds,
     translate,
     updateUser,

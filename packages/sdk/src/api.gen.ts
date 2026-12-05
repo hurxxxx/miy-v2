@@ -166,6 +166,9 @@ export interface DetachFile {
   reference: string;
 }
 
+/** Who can use a user-created app in the dev portal after deployment. */
+export type DevVisibility = "private" | "shared";
+
 /** An active group suitable for selection or current membership checks. */
 export interface DirectoryGroup {
   id: string;
@@ -335,12 +338,15 @@ export interface Installation {
   canPromote: boolean;
   dbStatus: string;
   desiredState: string;
+  /** Current dev admission of a user-created app, when applicable. */
+  devVisibility?: DevVisibility | null;
   /** Distribution of this installed release. Official values require verified publisher source. */
   distribution: AppDistribution;
   environment: Environment;
   /** Control generation of the current runtime container. */
   generation: number;
   health: Health;
+  iconKey?: string | null;
   id: string;
   imageId: string | null;
   kind: InstallationKind;
@@ -411,6 +417,8 @@ export interface LauncherCategoryPage {
  * new owner-scoped instance using the pre-release 0.26 request format.
  */
 export interface LegacyAppRegistration {
+  /** Older clients omit this field and register private dev apps. */
+  devVisibility?: DevVisibility | null;
   id: string;
   name: string;
   previousAppInstanceId?: string | null;
@@ -467,6 +475,8 @@ export interface NotificationSettings {
  */
 export interface OwnerAppRegistration {
   appKey: string;
+  /** Older clients omit this field and register private dev apps. */
+  devVisibility?: DevVisibility | null;
   name: string;
   previousAppInstanceId?: string | null;
 }
@@ -495,6 +505,19 @@ export interface PreviewContext {
   /** Also used for the first dev installation. Possession grants no platform permissions. */
   installationId: string;
   subjectId: string;
+}
+
+/** A document, PMS space or task the caller recently viewed and may still open. */
+export interface RecentWorkItem {
+  at: string;
+  installationId: string;
+  path: string;
+  title: string;
+}
+
+export interface RecentWorkPage {
+  apps: string[];
+  items: RecentWorkItem[];
 }
 
 /** A stored acceptance check, as the test acceptance request recorded it. */

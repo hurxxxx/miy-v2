@@ -2,10 +2,10 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Link, Outlet, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
+import { distributionLabelKeys, InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
-import { consoleReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -21,7 +21,7 @@ import { Signup } from "../pages/Signup";
 import { CliInstall } from "../pages/CliInstall";
 import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
-import { AppMark, Badge, Button, Loading, Panel, monograms } from "../ui";
+import { appIconKey, AppMark, Badge, Button, Loading, Panel, monograms } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
@@ -39,8 +39,7 @@ export function Shell() {
   useEffect(() => {
     if (state.status === "ready" && options && location.pathname === "/") {
       const saved = sessionStorage.getItem("miy.returnTo");
-      const target = options.surface === "console" ? consoleReturnPath(saved, window.location.origin)
-        : options.surface === "dev_portal" ? previewReturnPath(saved) : null;
+      const target = loginReturnPath(saved, window.location.origin, options.surface);
       sessionStorage.removeItem("miy.returnTo");
       if (target) window.location.replace(target);
     }
@@ -78,7 +77,7 @@ export function Shell() {
   if (options && ownEnvironment && requested && requested !== ownEnvironment)
     return (
       <SurfaceRedirect
-        href={surfaceUrl(environmentOrigin(options, requested), location.pathname, location.searchStr, location.hash)}
+        href={surfaceUrl(environmentOrigin(options, requested), location.pathname)}
         label={t(requested === "dev" ? "surfaces.dev_portal" : "surfaces.portal")}
       />
     );
@@ -196,6 +195,7 @@ function RailLink({
 
 function pageTitle(t: TFunction<"portal">, pathname: string, environment: Environment, appName?: string, console = false) {
   if (isAdminPath(pathname)) return t("shell.titles.admin");
+  if (pathname === "/cli/apps/new") return t("cliAppRegistration.title");
   if (pathname === "/cli/install") return t("shell.titles.cliInstall");
   if (isCliApprovalPath(pathname)) return t("shell.titles.cliApproval");
   if (pathname === "/cli/sessions") return t("shell.titles.cliSessions");
@@ -233,12 +233,22 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   useEffect(() => setMenuOpen(false), [pathname]);
   const apps = useMemo(() => installationsIn(installations.items, environment), [installations.items, environment]);
   const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
-  // The launcher (ported from AI-DO's app bar): the rail lists the pinned apps,
-  // or every app while nothing is pinned; the menu lists every app by category.
-  const appItems = useMemo<AppBarAppItem[]>(
-    () => (isConsole ? [] : apps.map((a) => ({ id: a.appId, title: a.name, mark: marks.get(a.id) ?? "?" }))),
-    [apps, isConsole, marks],
-  );
+  const appItems = useMemo<AppBarAppItem[]>(() => {
+    if (isConsole) return [];
+    const counts = new Map<string, number>();
+    for (const app of apps) counts.set(app.name, (counts.get(app.name) ?? 0) + 1);
+    return apps.map((app) => ({
+      id: app.appId,
+      title:
+        counts.get(app.name)! > 1
+          ? [app.name, app.appKey ?? app.appId, app.ownerSubject].filter(Boolean).join(" · ")
+          : app.name,
+      mark: marks.get(app.id) ?? "?",
+      iconKey: appIconKey(app),
+      distributionLabel: t(distributionLabelKeys[app.distribution ?? "organization"]),
+      settingsUrl: environment === "dev" ? developerSettingsUrl(user, app.appInstanceId) : undefined,
+    }));
+  }, [apps, isConsole, marks, environment, user, t]);
   const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems });
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
@@ -254,6 +264,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         id: `app-${item.id}`,
         label: item.title,
         hint: t("commandPalette.appHint"),
+        appId: item.id,
         run: () => routerHistory.push(appHref(item.id)),
       })),
       { id: "settings", label: t("commandPalette.settings"), run: go("/settings") },
@@ -375,15 +386,23 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               t={launcher.t}
             />
           )}
-          {launcher.pinnedItems.map((item) => (
+          {launcher.pinnedItems.slice(0, 6).map((item) => (
             <RailLink
               key={item.id}
               to={appHref(item.id)}
               label={item.title}
-              icon={<AppMark mark={item.mark} colorKey={item.id} />}
+              icon={<AppMark iconKey={item.iconKey} mark={item.mark} colorKey={item.id} />}
               active={item.id === activeAppId}
             />
           ))}
+          {launcher.pinnedItems.length > 6 && (
+            <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts">
+              <span className="rail-icon" aria-hidden>
+                …
+              </span>
+              <span className="rail-label">{t("shortcuts.more")}</span>
+            </Link>
+          )}
           {!isConsole && installations.items === null && (
             <p className="rail-note">
               {t(installations.status === "error" ? "shell.appsLoadFailed" : "shell.appsLoading")}
@@ -466,7 +485,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
               <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
             </span>
-            <p className="header-title">{pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
+            <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
           </div>
           <div className="header-account">
             {!isConsole && (

@@ -4,17 +4,24 @@ import { request, type Installation } from "@miy/sdk";
 import { Button, useConfirm } from "../ui";
 import { requestId } from "../lib/paths";
 
+type RuntimeTarget = Pick<Installation, "appId" | "environment" | "name"> & Partial<Installation>;
+type ReleaseAction = { action: "deploy"; imageId: string; label: string } | { action: "promote"; releaseId: string; label: string };
+
 export function RuntimeControls({
   app,
   csrf,
   refresh,
+  releaseAction,
 }: {
-  app: Installation;
+  app: RuntimeTarget;
+  releaseAction?: ReleaseAction;
   csrf: string;
   refresh: () => void;
 }) {
   const { t } = useTranslation("portal");
-  const label = (action: string) => t(`runtimeControls.actions.${action}`);
+  const label = (action: string) => releaseAction?.label ?? t(`runtimeControls.actions.${action}`);
+  const imageId = releaseAction?.action === "deploy" ? releaseAction.imageId : undefined;
+  const releaseId = releaseAction?.action === "promote" ? releaseAction.releaseId : undefined;
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const { confirm, dialog, cancel } = useConfirm();
@@ -36,6 +43,8 @@ export function RuntimeControls({
     app.releaseId,
     app.runtimeStatus,
     app.canManage,
+    imageId,
+    releaseId,
     cancel,
   ]);
   useEffect(() => {
@@ -67,7 +76,7 @@ export function RuntimeControls({
         csrf,
         {
           method: "POST",
-          body: JSON.stringify({ target: { appId: app.appId, environment: app.environment }, action }),
+          body: JSON.stringify({ target: { appId: app.appId, environment: app.environment }, action, imageId, releaseId }),
         },
       );
       if (!targetIsCurrent()) return;
@@ -100,6 +109,8 @@ export function RuntimeControls({
         body: JSON.stringify({
           action,
           environment: app.environment,
+          imageId,
+          releaseId,
           expectedState: plan.expectedState,
           confirmed: needsConfirmation,
           idempotencyKey: requestId(),
@@ -130,11 +141,11 @@ export function RuntimeControls({
   }
   if (app.runtimeStatus === "removed")
     return <p>{t("runtimeControls.removed")}</p>;
-  const actions = app.runtimeStatus === "recovery_required" ? ["remove"]
+  const actions = releaseAction ? [releaseAction.action] : app.runtimeStatus === "recovery_required" ? ["remove"]
     : app.runtimeStatus === "running" ? ["stop", "restart", "remove"] : ["start", "remove"];
   return (
     <div className="runtime-controls">
-      {app.imageId && <p className="runtime-image">{app.imageId.slice(0, 22)}…</p>}
+      {!releaseAction && app.imageId && <p className="runtime-image">{app.imageId.slice(0, 22)}…</p>}
       <div>
         {actions.map((action) => (
           <Button key={action} size="sm" disabled={!!busy} onClick={(event) => control(action, event.currentTarget)}>

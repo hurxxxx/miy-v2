@@ -58,6 +58,12 @@ class WriteDecisionTests(unittest.TestCase):
                 child = pathlib.Path(root) / "nested" / "handlers.rs"
                 child.parent.mkdir()
                 child.write_text(REGRESSION)
+                (pathlib.Path(root) / "main.rs").write_text(
+                    '#[cfg(all(test, feature = "server"))]\nmod isolated_tests;\nmod nested;\n'
+                )
+                fixture = pathlib.Path(root) / "isolated_tests" / "setup.rs"
+                fixture.parent.mkdir()
+                fixture.write_text(REGRESSION)
             return module.check(root)
 
     def test_raw_transactions_and_principal_pool_writes_are_reported(self):

@@ -134,6 +134,10 @@ miy app dev-context
 miy --app-instance INSTANCE_UUID grant set --user USER_ID --permission use --environment dev
 ```
 
+At first registration choose private or shared testing. In automation use `miy app register --dev-visibility private` or `--dev-visibility shared`. Shared gives signed-in staff dev access after deployment.
+
+Use `miy job cancel JOB_ID` to withdraw your queued dev build or deployment. Ctrl-C stops observation. Once the worker starts, the cancellation response names its current step. To remove a deployed dev runtime and keep the database, review `miy app remove --environment dev --dry-run` and explicitly confirm the removal. HTTP MCP provides `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment` and `get_dev_deployment`.
+
 Registration creates the owner-scoped app and grants its creator development access in dev. Production deployment uses a separate grant.
 A person can sign in only after an administrator registered their identity-provider
 account in the console (Platform management, user accounts); `user list` shows

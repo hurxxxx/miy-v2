@@ -12,9 +12,9 @@
 | 로컬 개발 스택 | `bash scripts/check.sh` | `scripts/up.sh`로 띄운 loopback 스택 | `.local`을 읽고 worker를 재시작한다. origin이 loopback이 아니면 거부한다 |
 | 운영 | [서버 운영 안내](SERVER-OPERATIONS.md)의 반영 절차와 연결 검사 | 사용자의 반영 요청 | 반영 전 백업·복원 확인, 반영 후 읽기 위주 확인 |
 
-GitHub Actions는 `cli-foundation.yml`(Linux 서버·Linux/macOS/Windows 클라이언트의 fmt·Clippy·test·CLI 검사)과 `web.yml`(정적 `scripts`·`web`)을 실행한다. 빌드 요청 복구 검사인 `check-cli-build.py`는 세 클라이언트 OS의 네이티브 바이너리에서 실행한다. 각 workflow가 실제 실행한 검사 범위를 구분하고, 이를 로컬 전체 스택·운영 검사의 통과로 옮기지 않는다.
+GitHub Actions는 PR과 main push에서 변경 경로에 맞는 검사를 실행한다. 작업 브랜치 push와 PR이 같은 검사를 중복 실행하지 않으며, PR 갱신 시 이전 실행은 취소한다. 플랫폼 UI·브라우저 테스트만 바꾸면 CLI·격리 런타임 검사는 생략한다. `cli-foundation.yml`(포맷 검사 1회, Linux 서버·Linux/macOS/Windows 클라이언트의 Clippy·test·CLI 검사)과 `web.yml`(정적 `scripts`·`web`)을 실행한다. 빌드 요청 복구 검사인 `check-cli-build.py`는 세 클라이언트 OS의 네이티브 바이너리에서 실행한다. 각 workflow가 실제 실행한 검사 범위를 구분하고, 이를 로컬 전체 스택·운영 검사의 통과로 옮기지 않는다.
 
-`official-apps.yml`은 공식 앱 파일 변경 시 각 앱을 독립적으로 검사한다. 앱마다 일회용 PostgreSQL 18.3에서 Rust 회귀를 실행하고, Rust 라우터에서 생성한 OpenAPI와 TypeScript 산출물이 일치하는지 확인한다. 고정된 pnpm 의존성으로 타입 검사·프런트엔드 테스트·Federation 빌드도 실행한다.
+`official-apps.yml`은 공식 앱 파일 변경 시 각 앱을 독립적으로 검사한다. 앱마다 일회용 PostgreSQL 18.3에서 Rust 회귀를 실행하고, Rust 라우터에서 생성한 OpenAPI와 TypeScript 산출물이 일치하는지 확인한다. 고정된 pnpm 의존성으로 타입 검사·프런트엔드 테스트·Federation 빌드도 실행한다. `apps/`의 소스만 바뀌면 플랫폼 CLI·격리 런타임 검사는 생략한다. 코어에 내장하는 `registry/apps/catalog.json`을 함께 바꾸면 두 검사도 실행한다.
 
 `runtime-regression.yml`은 main push·main 대상 PR에서 격리 Docker 회귀와 별도 서버 빌드·개발 DB 검사를 실행한다. 현재 기대값은 runtime 53·operations 5·CLI 7·auth 8·accounts 12·permissions 29·delegation 10·boundary 19·migration 3·frames 19, 총 165개 관찰이다. frames에는 콘솔 지정, 당사자 본인의 앱 프레임 수락, 활성 책임자가 있을 때의 복구 거부, 재시도와 별도 앱 입장 권한 검사가 포함된다. CLI에는 다른 프로세스가 로그인 갱신 중일 때 동시 명령이 재로그인을 요구하지 않고 그 결과를 기다려 쓰는지, runtime에는 재생성된 DB 컨테이너를 다른 런타임 작업이 대기하는 동안 실행 중인 앱의 설치 네트워크에 재연결하는지가 포함된다. accounts는 계정 링크의 발급 권한·1회 사용·취소/만료/시도 소진·발급자 권한 재확인·등록 실패 시 로그인 계정 삭제·재설정 결과 유실·세션 종료 재시도·취소 가능 링크 목록을 실제 PostgreSQL과 HTTP로 검사하며 로그인 서버 관리 호출은 기록용 대역이다. 런타임에는 실패한 승격의 기존 릴리스 복원, DB 변경 후 명시적 복구, 활성화와 상태 기록의 원자성, 재개 시 공식 앱의 회사 중지 재확인이 포함된다. 권한 스냅샷 변경 중 실제 HTTP 목록·worker 재확인과 위임 발급·사용자 비활성화의 HTTP 경합도 포함한다. 프레임 인증 뒤 본문 수집 중 릴리스가 바뀌는 handler 검사와 발급된 후속 호출의 원 프레임 결합 검사도 포함하며, 브라우저가 GET 본문을 보낸다는 전제는 쓰지 않는다. 로컬 실행의 PASS와 해당 commit의 GitHub 실행 결과는 따로 기록한다. CLI 응답 타입을 바꿀 때는 정적 검사 외에 실제 클라이언트 빌드로 출력·복구 검사까지 실행한다.
 
@@ -23,6 +23,8 @@ GitHub Actions는 `cli-foundation.yml`(Linux 서버·Linux/macOS/Windows 클라�
 코어 중지 검사는 `failed`·`inactive` 표시와 실제 프로세스 부재를 구분한다. `reset-failed` 전후의 `MainPID`·`ControlPID`, 하위 cgroup을 포함하는 cgroup v2 `populated` 값, 고정 서비스 경로를 확인한다. 잔류 프로세스·읽기 실패·판정 불가 시 배포·복구가 중단되고, 이미 중지된 코어의 rollback 유휴 검사 생략도 실제로 비어 있을 때만 허용되는지 검사한다. 범위와 실행 결과는 [서버 운영 안내](SERVER-OPERATIONS.md#7-배포-도구)와 [중지 확인 검증](releases/core-stop-quiescence-2026-11-05-validation.json)에 기록한다.
 
 모의 시험은 운영 배포를 실행하지 않는다. 실제 Vite 빌드와 실제 HTTP·PostgreSQL 위임 검증은 별도 실행으로 기록한다. `docs/releases/evidence/`의 배포별 도구 사본은 당시 기록이며 검사 대상이 아니다. 격리 runtime 도구는 CLI와 테스트 실행 파일을 검증 디렉터리에 복사해 고정하며, worker 자식도 같은 테스트 실행 파일을 사용한다. 다른 Cargo 빌드가 공유 `target`을 바꿔도 실행 중인 회귀의 자식 파일 경로가 사라지지 않게 한다.
+
+격리 런타임 회귀에서 일반 개발자가 실제 CLI로 dev 앱 제거를 요청한다. Docker가 컨테이너를 지운 직후 worker를 강제 종료하고, 재시작 후 중지된 컨테이너까지 조회해 해당 설치에 남은 컨테이너가 없는지 확인한다. 제거 후 및 재배포 후에는 설치에 매핑된 PostgreSQL DB에 새로 접속해 최초 DB 리소스 UUID, PostgreSQL OID와 테스트 행이 모두 같은지 검사한다.
 
 `scripts/test-file-routes-rollout.py`는 유지관리 프록시 도구의 검사·reload·사본 갱신·기록 저장 실패와 부분 복원 재시도를 임시 파일·모의 외부 명령으로 확인한다. 당시 `.local` 배포 도구와 백업은 수정하지 않는다. `node scripts/test-pilot-flow.mjs`는 배포 응답 유실·상태 조회 실패·진행 중 작업·중지 실패와 결과 식별자를 모의 CLI 상태로 확인하며 서버에 앱을 만들지 않는다. 둘 다 `check-static.sh scripts`에 포함한다.
 

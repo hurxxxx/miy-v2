@@ -422,6 +422,10 @@ pub async fn set_admission(
         return Err(ApiError::bad("invalid_admission_mode"));
     }
     let mut tx = crate::policy::Write::begin(&state.pool).await?;
+    sqlx::query("SELECT id FROM apps WHERE id=$1 FOR UPDATE")
+        .bind(app)
+        .fetch_optional(&mut *tx)
+        .await?;
     sqlx::query("INSERT INTO app_admission(app_id,environment,mode,changed_by) VALUES($1,$2,$3,$4) ON CONFLICT(app_id,environment) DO UPDATE SET mode=excluded.mode,changed_by=excluded.changed_by,changed_at=now()")
         .bind(app).bind(&v.environment).bind(&v.mode).bind(&p.id)
         .execute(&mut *tx).await?;

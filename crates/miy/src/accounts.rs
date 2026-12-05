@@ -29,7 +29,7 @@ use uuid::Uuid;
 
 /// The realm's managed password policy asks for at least this many characters.
 /// A stricter realm policy is still enforced by the identity provider.
-pub const PASSWORD_MIN: usize = 10;
+pub const PASSWORD_MIN: usize = 8;
 const PASSWORD_MAX: usize = 256;
 /// Completion attempts one link accepts before it stops working.
 const MAX_ATTEMPTS: i32 = 20;

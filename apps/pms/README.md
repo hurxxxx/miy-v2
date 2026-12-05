@@ -130,7 +130,8 @@ UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 
 | 메서드·경로 | 설명 |
 | --- | --- |
 | `POST /platform/notification-check` | `notificationCheck`: `{items:[{groupKey}]}` 중 지금 읽을 수 있는 태스크의 키만 `{allowed}` |
-| `POST /v1/home-card` | `homeCard` "내 업무": 본문 `timeZone` 기준 오늘 마감·지연 건수(`title`)와 최대 5개 항목(`/tasks/<id>`) |
+| `POST /v1/pms/visits/{kind}/{id}` | 현재 사용자가 스페이스나 개별 업무 상세를 연 시각을 기록한다. 서버가 읽기 권한을 확인한다. |
+| `POST /v1/home-card` | `homeCard` "내 업무": 본문 `timeZone` 기준 오늘 마감·지연 건수(`title`)와 최대 5개 항목(`/tasks/<id>`). `recentWork: true` 요청에는 현재 읽을 수 있는 내 최근 스페이스·업무를 열람 순서로 최대 6개 반환 |
 | `POST /v1/search` | `search`: 읽을 수 있는 태스크 중 제목·번호가 맞는 것(최근 수정순, 최대 `limit`), `kind` "업무" |
 
 ## 데이터

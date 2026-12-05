@@ -8819,6 +8819,45 @@
         }
       }
     },
+    "/v1/pms/visits/{kind}/{id}": {
+      "post": {
+        "tags": [
+          "PMS"
+        ],
+        "operationId": "recordVisit",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "space or task",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Opened resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Recorded last visit"
+          },
+          "403": {
+            "description": "Access denied"
+          },
+          "404": {
+            "description": "Unknown resource"
+          }
+        }
+      }
+    },
     "/v1/search": {
       "post": {
         "tags": [
@@ -9894,6 +9933,9 @@
               "null"
             ]
           },
+          "recentWork": {
+            "type": "boolean"
+          },
           "timeZone": {
             "type": [
               "string",
@@ -9921,6 +9963,15 @@
               "$ref": "#/components/schemas/HomeCardItem"
             },
             "maxItems": 5
+          },
+          "recentWork": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Visit"
+            }
           },
           "title": {
             "type": "string"
@@ -13018,6 +13069,25 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "Visit": {
+        "type": "object",
+        "required": [
+          "title",
+          "path",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },

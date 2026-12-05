@@ -7,24 +7,27 @@ pub(super) async fn activate(
     pool: &sqlx::PgPool,
     installation: Uuid,
     release: Uuid,
-    image: &str,
-    local_image: &str,
+    images: (&str, &str),
     port: i32,
     guard_enabled: bool,
+    publish_icon: bool,
 ) -> Result<()> {
     let mut tx = pool.begin().await?;
     let result = sqlx::query(
         "UPDATE installations i SET release_id=$2,runtime_image=$3,runtime_local_image=$4,
+             promoted_icon_key=CASE WHEN environment='prod' AND $7 THEN
+                 (SELECT accepted_icon_key FROM release_checks WHERE release_id=$2) ELSE promoted_icon_key END,
              runtime_port=$5,runtime_status='running',desired_state='running'
          WHERE id=$1 AND (NOT $6 OR NOT EXISTS(
              SELECT 1 FROM app_controls c WHERE c.app_id=i.app_id AND c.disabled))",
     )
     .bind(installation)
     .bind(release)
-    .bind(image)
-    .bind(local_image)
+    .bind(images.0)
+    .bind(images.1)
     .bind(port)
     .bind(guard_enabled)
+    .bind(publish_icon)
     .execute(&mut *tx)
     .await?;
     anyhow::ensure!(
@@ -157,10 +160,10 @@ async fn restore_previous(
         pool,
         id,
         active_release,
-        image,
-        local_image,
+        (image, local_image),
         port,
         may_start && guard_enabled,
+        false,
     )
     .await?;
     Ok(true)

@@ -552,6 +552,14 @@
       ],
       "type": "object"
     },
+    "DevVisibility": {
+      "description": "Who can use a user-created app in the dev portal after deployment.",
+      "enum": [
+        "private",
+        "shared"
+      ],
+      "type": "string"
+    },
     "DirectoryGroup": {
       "description": "An active group suitable for selection or current membership checks.",
       "properties": {
@@ -1097,6 +1105,17 @@
         "desiredState": {
           "type": "string"
         },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Current dev admission of a user-created app, when applicable."
+        },
         "distribution": {
           "$ref": "#/$defs/AppDistribution",
           "default": "organization",
@@ -1112,6 +1131,12 @@
         },
         "health": {
           "$ref": "#/$defs/Health"
+        },
+        "iconKey": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "format": "uuid",
@@ -1373,6 +1398,17 @@
       "additionalProperties": false,
       "description": "Register an available global ID using the original CLI contract. Its URLs\nremain bound to the first instance. An explicit previous UUID requests a\nnew owner-scoped instance using the pre-release 0.26 request format.",
       "properties": {
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
+        },
         "id": {
           "type": "string"
         },
@@ -1553,6 +1589,17 @@
         "appKey": {
           "type": "string"
         },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
+        },
         "name": {
           "type": "string"
         },
@@ -1641,6 +1688,54 @@
         "environment",
         "subjectId",
         "installationId"
+      ],
+      "type": "object"
+    },
+    "RecentWorkItem": {
+      "description": "A document, PMS space or task the caller recently viewed and may still open.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "installationId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installationId",
+        "title",
+        "path",
+        "at"
+      ],
+      "type": "object"
+    },
+    "RecentWorkPage": {
+      "properties": {
+        "apps": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RecentWorkItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apps",
+        "items"
       ],
       "type": "object"
     },

@@ -118,11 +118,11 @@ export async function listCatalogApps(): Promise<CatalogApp[]> {
   return apps;
 }
 
-/** Save the person's pinned apps; `[]` returns the rail to every app they can open. */
-export function savePinnedApps(csrf: string, pinnedApps: string[]) {
+/** Replace shortcuts in the current portal. */
+export function savePinnedApps(csrf: string, pinnedApps: string[], expectedPinnedApps: string[]) {
   return request<{ name: string; preferences: Preferences }>("/api/v1/me/preferences", csrf, {
     method: "PATCH",
-    body: JSON.stringify({ pinnedApps }),
+    body: JSON.stringify({ pinnedApps, expectedPinnedApps }),
   });
 }
 

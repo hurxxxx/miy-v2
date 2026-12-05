@@ -35,6 +35,7 @@ export type {
   HomeCard,
   HomeCardItem,
   HomeCardPage,
+  RecentWorkPage,
   Installation,
   InstallationKind,
   InstallationPage,

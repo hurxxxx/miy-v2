@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker 및 웹 Codex 0.26.0, schema 45. 앱 UUID·포털 소스 `88af5e8`, 개인 CLI 호환 및 콘솔 격리 `35f9007`. 웹 CLI는 SDK 0.17.2, 개인 게시 CLI `28af6d9`는 0.25.0/SDK 0.17.1. 프레임 런타임 `bb92db3`, 앱 카탈로그 `a45914a` |
+| 배포 소스 | Core·worker·플랫폼 웹 0.27.0 `9349519`, schema 45. 개인 CLI 0.27.0 `42d453f`, SDK 0.17.2. 웹 Codex 전용 CLI 0.26.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `9e815fb`. [게시·검증·복구 기록](releases/miy-works-0.27.0-2026-12-05.json) |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -26,6 +26,20 @@
 | Nginx | `/etc/nginx/conf.d/miy-prod.conf`, 정적 파일은 `/projects/miy-v2/prod/web/platform/dist` |
 | TLS | Let's Encrypt `*.miy.works`, `/etc/letsencrypt/live/miy.works/`, 만료 2027-02-14 |
 | 개발·빌드 작업본 | `/projects/miy-v2/dev`. 별도 플랫폼 DB·서비스 없이 코드를 개발하고 배포물을 빌드한다 |
+
+2026-12-03 20:52 KST에 계정 비밀번호 최소 길이를 8자로 변경했다. 운영 코어의 초대·재설정 경로와 Keycloak `miy` realm에 적용했고, 운영 초대 API의 7자 거절과 새 일반 사용자의 포털 로그인을 확인했다. 복원 검증한 코어·로그인 DB 백업, 이전 실행 파일, 운영 확인 결과의 위치는 `/srv/miy-prod/evidence/account-password-minimum-f24xsi3q`에 기록했다.
+
+업무 포털 첫 화면은 로그인한 계정의 업무공간을 조회한다. 직원은 운영 앱 목록으로 바로 들어가고, 테스트 앱 사용·앱 관리·Codex 접근 권한이 있으면 선택 화면이 열린다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
+
+사내 개인 CLI 0.27은 앱 첫 등록에서 개인용·공용을 묻는다. 콘솔의 dev 관리 화면이나 `miy job cancel JOB_ID`에서 내가 요청한 대기 중 dev 작업을 취소할 수 있다. HTTP MCP의 `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment`도 현재 사용자 개발 권한을 확인한다. 배포를 내리면 dev DB를 유지한다.
+
+사내 개인 CLI 0.25에서는 [CLI 개발 앱 등록](https://console.miy.works/cli/apps/new)에서 manifest ID와 이름에 개인용·공용을 선택한다. 같은 계정에서 `miy app register` 후 서버 빌드와 dev 배포를 진행한다. 웹 Codex는 새 작업공간에서 범위를 선택한다. HTTP MCP는 `register_dev_app`, `preview_dev_deployment`, `deploy_dev_build`, `get_dev_deployment`를 제공한다. 공용 dev 사용은 로그인한 활성 사용자에게 부여되며 실행 링크는 dev 포털의 앱 UUID를 사용한다.
+
+2026-12-03 14:35 KST에 포털 실시간 알림 구독을 복구할 때 읽지 않은 개수를 다시 조회하는 코어와 워커를 배포했다. 운영에서 두 프로세스의 실행 파일 해시와 업무·관리·개발 포털의 상태 응답을 확인했다. 이전 바이너리와 배포 기록은 `/srv/miy-prod/evidence/portal-notifications-23ph7b9_`에 있다. 알림 구독 재연결은 [같은 커밋의 격리 PostgreSQL 검사](https://github.com/hurxxxx/miy-v2/actions/runs/46992588915)에서 검증했다.
+
+2026-12-02 19:15 KST에 공식 앱 설치·업데이트 콘솔을 반영했다. SDK 0.17.2로 빌드한 공식 앱 7개의 테스트 릴리스를 인수하고 기존 운영 설치 4개를 갱신했다. 사이트별 버전·권한·복구점은 [공식 앱 반영 기록](releases/miy-works-official-apps-2026-12-02.md)에 있다.
+
+2026-12-02 18:07 KST에 [PR #6](https://github.com/hurxxxx/miy-v2/pull/6)의 공식 앱 카탈로그와 환경별 설치 안내를 운영에 배포했다. PR 검사 7개가 통과했다. 운영 콘솔에서 API 응답을 대체한 브라우저 시나리오 5개를 실행했고, 업무·관리·개발 포털에서 실제 진입 문서와 자산 해시 및 상태 응답을 확인했다. 이력·이전 바이너리·웹 복구본은 `/srv/miy-prod/evidence/pr6-official-apps.K67MLyNV`, 복원 검증한 변경 전 백업은 `/srv/miy-backups/online/20261202T083957Z`에 있다.
 
 2026-12-01에 앱 UUID, 웹 프리뷰 및 DB 보관 원장을 운영에 반영했다. 웹 컨트롤러와 개인 CLI의 인증·배포 경로는 [운영 배포 및 격리 검증](releases/miy-works-codex-isolation-2026-12-01.md)에 기록했다.
 

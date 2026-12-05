@@ -448,6 +448,10 @@ try {
     if (invalid.includes("_")) await form.getByText(/밑줄\(_\)은 사용할 수 없습니다/).waitFor();
   }
   await idField.fill("stock-v2");
+  assert.equal(await create.isDisabled(), true);
+  await form.getByRole("radio", {name:/개인용/}).check();
+  assert.equal(await create.isEnabled(), true);
+  await form.getByRole("radio", {name:/공용/}).check();
   assert.equal(await create.isEnabled(), true);
   console.log("PASS invalid app IDs are blocked with inline guidance");
 } finally {

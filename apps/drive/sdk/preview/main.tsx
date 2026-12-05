@@ -15,6 +15,8 @@ import {
   type AppSettings,
   type LiveConnection,
   type LiveHandlers,
+  connectBinary,
+  type BinaryHandlers,
   type NavigationState,
 } from "../browser";
 // Preview has no portal settings: it follows this browser. A deployed app
@@ -34,7 +36,7 @@ function previewLive(handlers: LiveHandlers): LiveConnection {
   const open = () => {
     if (closed) return;
     const url = new URL("/__miy/live", window.location.href);
-    url.protocol = "ws:";
+    url.protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const current = new WebSocket(url.href);
     socket = current;
     let ready = false;
@@ -107,13 +109,14 @@ history.block({
 type PreviewContext = {
   csrf: string;
   appId: string;
+  basePath?: string;
   installationId: string;
   releaseId: string;
   user: { name: string };
 };
 
 function previewSession(context: PreviewContext) {
-  const basePath = "/apps/" + context.appId;
+  const basePath = context.basePath ?? "/apps/" + context.appId;
   return {
     appId: context.appId,
     installationId: context.installationId,
@@ -155,6 +158,11 @@ function previewSession(context: PreviewContext) {
         init,
       ),
     live: previewLive,
+    liveBinary: (handlers: BinaryHandlers) => connectBinary(handlers, async () => {
+      const url = new URL("/__miy/live", window.location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      return { url: url.href };
+    }, () => false, () => {}),
     setNavigationState: (state) => {
       navigationState = state;
     },

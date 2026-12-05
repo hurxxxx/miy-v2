@@ -25,6 +25,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 import uuid
+import time
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('cli_output_contract', Path(__file__).with_name('check-cli-output.py'))
@@ -112,7 +113,24 @@ def check_legacy_core(cli, session_file):
 
         app = 'published-cli-app'
         call('app', 'init', str(project), '--id', app, '--name', 'Published CLI', cwd=root)
+        def mcp_tool(name, args, fail=False, token=grant['accessToken']):
+            payload = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call',
+                       'params': {'name': name, 'arguments': args}}
+            req = Request(origin + '/mcp', data=json.dumps(payload).encode(), headers={
+                'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json',
+                'Accept': 'application/json, text/event-stream', 'MCP-Protocol-Version': '2025-11-25'})
+            with urlopen(req, timeout=15) as resp:
+                result = json.load(resp)['result']
+            require(bool(result.get('isError')) == fail, f'{name} returned an unexpected MCP result: {result}')
+            return json.loads(result['content'][0]['text'])
+        opened = mcp_tool('register_dev_app', {'appKey': app, 'name': 'Published CLI', 'devVisibility': 'shared', 'legacyCli': True})
+        guide = project_mcp_tool(project / '.miy-tools' / cli.name, project, env, 'get_api', {'id': 'runtime_request'})
+        require('miy app deploy --environment dev' in guide['description'] and 'deploy_dev_build' in guide['description'],
+                'The installed project MCP must discover the live dev deployment procedure')
         first = call('app', 'register')
+        require(opened['devVisibility'] == 'shared' and first['appInstanceId'] == opened['appInstanceId'],
+                'The old CLI must keep the explicitly selected shared app')
+
         require(first['appId'] == app and call('app', 'register') == first, 'Legacy registration changed target')
         call('app', 'status', '--environment', 'dev')
         call('--app', 'build-audit', 'app', 'status', '--environment', 'dev', cwd=root)
@@ -126,6 +144,60 @@ def check_legacy_core(cli, session_file):
                 and build['archiveHash'] == pin['archiveSha256'], 'Legacy source or receipt identity changed')
         require(call('job', 'resume', build['requestId'], '--no-wait')['id'] == build['id']
                 and call('job', 'get', build['id'])['id'] == build['id'], 'Legacy journal resumed a different build')
+        completed = call('job', 'resume', build['id'], '--environment', 'dev')
+        image = completed['imageId']
+        target = {'appId': app, 'imageId': image}
+        plan = mcp_tool('preview_dev_deployment', target)
+        require(plan['canSubmit'] and plan['expectedState']['target']['environment'] == 'dev', 'Developer cannot deploy')
+        denied = mcp_tool('deploy_dev_build', {'input': {**plan['input'], 'action':'promote'},
+                          'expectedState': plan['expectedState'], 'idempotencyKey':str(uuid.uuid4())}, fail=True)
+        require(denied['error']['code'] == 'invalid_dev_deployment', 'MCP accepted non-dev input')
+        call('app', 'deploy', '--environment', 'dev', '--dry-run')
+        cli_job = call('app', 'deploy', '--environment', 'dev', '--no-wait')
+        cli_id = cli_job['id']
+        for _ in range(30):
+            if mcp_tool('get_dev_deployment', {'id':cli_id})['status'] == 'succeeded':
+                break
+            time.sleep(.1)
+        plan = mcp_tool('preview_dev_deployment', target)
+        require(plan['canSubmit'], 'CLI fixture job did not finish')
+        reviewed = {'input': plan['input'], 'expectedState': plan['expectedState'], 'idempotencyKey':str(uuid.uuid4())}
+        submitted = mcp_tool('deploy_dev_build', reviewed)
+        require(submitted['id'] != cli_id and mcp_tool('deploy_dev_build', reviewed)['id'] == submitted['id'],
+                'MCP failed to submit a separate, idempotent job')
+        require(mcp_tool('get_dev_deployment', {'id':submitted['id']})['status'] == 'queued', 'MCP job missing')
+        tester = fixture['testerAccess']
+        require(mcp_tool('cancel_dev_job', {'id': submitted['id']}, fail=True, token=tester)['error']['code']
+                in ('forbidden', 'not_found'), 'Shared use granted job cancellation')
+        cancelled = mcp_tool('cancel_dev_job', {'id': submitted['id']})
+        require(cancelled['status'] == 'cancelled', 'Queued dev deployment did not cancel')
+        cancelled_job = mcp_tool('get_dev_deployment', {'id': submitted['id']})
+        require((cancelled_job['status'], cancelled_job['step'], cancelled_job['errorCode'])
+                == ('failed', 'cancelled', 'job_cancelled'), 'Legacy observers lost the cancellation outcome')
+        running = {'id': fixture['runningJob']}
+        refused = mcp_tool('cancel_dev_job', running, fail=True, token=tester)
+        require(refused['error']['code'] == 'job_not_cancellable'
+                and mcp_tool('get_dev_deployment', running, token=tester)['status'] == 'running',
+                'Claimed job changed when its owner asked to cancel')
+
+        remove_plan = mcp_tool('preview_dev_removal', {'appId': app})
+        require(remove_plan['canSubmit'] and remove_plan['requiresConfirmation'] and remove_plan['preservesDatabase'],
+                'Removal preview must require confirmation and preserve the dev database')
+        removal = {'appId': app, 'expectedState': remove_plan['expectedState'],
+                   'idempotencyKey': str(uuid.uuid4()), 'confirmed': True}
+        denied = mcp_tool('remove_dev_deployment', {**removal, 'confirmed': False}, fail=True)
+        require(denied['error']['code'] == 'confirmation_required', 'MCP accepted an unconfirmed removal')
+        wrong_env = {**removal['expectedState'], 'target': {'appId': app, 'environment': 'prod'}}
+        denied = mcp_tool('remove_dev_deployment', {**removal, 'expectedState': wrong_env}, fail=True)
+        require(denied['error']['code'] == 'invalid_dev_removal', 'MCP accepted a prod removal target')
+        for tool, args in [('preview_dev_removal', {'appId': app}), ('remove_dev_deployment', removal)]:
+            denied = mcp_tool(tool, args, fail=True, token=tester)
+            require(denied['error']['code'] in ('forbidden', 'not_found'), 'Shared use granted dev removal')
+        queued = mcp_tool('remove_dev_deployment', removal)
+        require(mcp_tool('remove_dev_deployment', removal)['id'] == queued['id'], 'Removal retry created a second job')
+        observed = mcp_tool('get_dev_deployment', {'id': queued['id']})
+        require((observed['appId'], observed['environment'], observed['action'], observed['status'])
+                == (app, 'dev', 'remove', 'queued'), 'MCP removal job did not match the reviewed target')
         context = Request(origin + '/api/v1/apps/' + app + '/development-context',
                           headers={'Authorization': 'Bearer ' + grant['accessToken']})
         with urlopen(context, timeout=15) as result:
@@ -135,7 +207,7 @@ def check_legacy_core(cli, session_file):
         return {'passed': True, 'version': version}
 
 
-def mcp_development_context(binary, project, env):
+def project_mcp_tool(binary, project, env, tool_name, arguments):
     """Exercise the project-pinned executable over the same stdio transport as a coding agent."""
     process = subprocess.Popen([str(binary), '--context', 'fixture', 'mcp'], cwd=project, env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -156,9 +228,9 @@ def mcp_development_context(binary, project, env):
                                       'clientInfo': {'name': 'build-fixture', 'version': '1'}})
             send({'method': 'notifications/initialized'})
             catalog = request(2, 'tools/list', {})
-            require(any(tool['name'] == 'get_development_context' for tool in catalog['tools']), 'Missing dev-context MCP tool')
-            tool = request(3, 'tools/call', {'name': 'get_development_context', 'arguments': {}})
-            require(not tool.get('isError'), 'MCP dev-context returned an error')
+            require(any(tool['name'] == tool_name for tool in catalog['tools']), f'Missing {tool_name} MCP tool')
+            tool = request(3, 'tools/call', {'name': tool_name, 'arguments': arguments})
+            require(not tool.get('isError'), f'Project MCP {tool_name} returned an error')
             return json.loads(tool['content'][0]['text'])
         finally:
             process.stdin.close()
@@ -293,7 +365,7 @@ def check(cli):
                                              'disabled': False}, 'installations': []})
                 elif path == '/api/v1/app-registrations':
                     require(query.get('appId') == [APP], 'Registration results must be scoped to the bound storage ID')
-                    self.reply(200, {'registrations': [{**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER}], 'nextCursor': None})
+                    self.reply(200, {'registrations': [state['registration']], 'nextCursor': None})
                 elif path == f'/api/v1/apps/{APP}':
                     self.reply(200, {'app': {**TARGET, 'id': APP}, 'installations': []})
                 elif path.startswith(f'/api/v1/apps/{APP}/build-requests/'):
@@ -369,7 +441,9 @@ def check(cli):
                         code = 'stale_app_generation' if 'previousAppInstanceId' in registration else 'app_reregistration_required'
                         self.reply(409, {'error': {'code': code, 'details': {'previousAppInstanceId': retired, 'secret': SECRET}}})
                     else:
-                        self.reply(200, {**TARGET, 'id': registration_id, 'status': 'approved', 'requestedBy': USER})
+                        state['registration'] = {**TARGET, 'id': registration_id, 'status': 'approved',
+                                                 'requestedBy': USER, 'devVisibility': registration.get('devVisibility', 'private')}
+                        self.reply(200, state['registration'])
                     return
                 if self.path == f'/api/v1/apps/{APP}/builds':
                     self.authenticated()
@@ -479,16 +553,22 @@ def check(cli):
             call(['context', 'add', 'fixture', '--url', origin], cwd=root)
             call(['--context', 'fixture', 'auth', 'login', '--account', 'developer'], cwd=root)
             call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP_KEY, '--name', 'Remote build fixture'], cwd=root)
-            registered = call(['--context', 'fixture', 'app', 'register'])['data']
+            info = call(['describe', '--command', 'app register'])['data']['command']
+            option = next(arg for arg in info['arguments'] if arg['long'] == 'dev-visibility')
+            require(set(option['schema']['enum']) == {'private', 'shared'}, 'CLI help lacks the first-registration choices')
+            registered = call(['--context', 'fixture', 'app', 'register', '--dev-visibility', 'shared'])['data']
+            require(registered['devVisibility'] == 'shared', 'CLI did not send the explicit shared audience')
             repeated = call(['--context', 'fixture', 'app', 'register'])['data']
             require(repeated == registered, 'Registration retry lost the original registration receipt')
+            conflict = call(['--context', 'fixture', 'app', 'register', '--dev-visibility', 'private'], expected=6)
+            require(conflict['error']['code'] == 'app_dev_visibility_conflict', 'Retry silently changed the dev audience')
             require(registered['appInstanceId'] == str(INSTANCE), 'Registered the wrong instance')
             binding = call(['--context', 'fixture', '--app-instance', str(INSTANCE), 'app', 'bind'])['data']
             require(binding['appId'] == APP and binding['appKey'] == APP_KEY, 'Binding conflated app key and storage ID')
             context = call(['--context', 'fixture', 'app', 'dev-context'])['data']
             require(context['target']['appInstanceId'] == str(INSTANCE) and context['actions']['dev_session']
                     and context['localBuild']['status'] == 'missing', 'Development state differs from the bound project')
-            tool_context = mcp_development_context(project / '.miy-tools' / cli.name, project, env)
+            tool_context = project_mcp_tool(project / '.miy-tools' / cli.name, project, env, 'get_development_context', {})
             require(tool_context == context, 'CLI and project MCP displayed different targets or actions')
             call(['--context', 'fixture', '--app-instance', str(PEER_INSTANCE), 'app', 'bind'], expected=6)
             state['scope'] = {**TARGET, 'actions': ['read'], 'environment': 'dev', 'expiresAt': '2030-01-01T00:00:00Z',

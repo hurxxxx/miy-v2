@@ -32,6 +32,7 @@ export type LoginOptions = {
   passwordUrl?: string;
   /** An administrator can issue invitation and password reset links on this server. */
   accountLinks?: boolean;
+  workspaceLauncher?: boolean;
 };
 /** A person's own settings (GET /api/v1/me `preferences`). Presentation only. */
 export type Preferences = {
@@ -55,6 +56,7 @@ export type User = {
   devPortalOrigin: string;
   consoleOrigin: string;
   canManageConsole: boolean;
+  developerSettingsApps?: string[];
 };
 
 export function surfaceOrigin(
