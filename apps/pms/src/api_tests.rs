@@ -2589,6 +2589,63 @@ async fn platform_endpoints_answer_platform_calls_only() {
 
 #[tokio::test]
 #[ignore = "needs PMS_TEST_DATABASE_URL"]
+async fn recent_work_is_opened_by_this_person_and_still_readable() {
+    let f = fixture().await;
+    let task = create_task(&f.owner, &f.list, json!({"title":"Recent task"})).await;
+    let task = task["id"].as_str().unwrap();
+    for path in [
+        format!("/v1/pms/visits/space/{}", f.space),
+        format!("/v1/pms/visits/task/{task}"),
+    ] {
+        assert_eq!(
+            call(&f.owner, Method::POST, &path, None).await.status(),
+            204
+        );
+    }
+    let recent = |who: String| async move {
+        send(
+            &who,
+            false,
+            true,
+            Method::POST,
+            "/v1/home-card",
+            Some(json!({"recentWork":true})),
+        )
+        .await
+        .json::<Value>()
+        .await
+        .unwrap()
+    };
+    let rows = recent(f.owner.clone()).await;
+    assert_eq!(rows["recentWork"][0]["path"], format!("/tasks/{task}"));
+    assert_eq!(
+        rows["recentWork"][1]["path"],
+        format!("/spaces/{}", f.space)
+    );
+    let stranger = new_user("Reader");
+    assert_eq!(recent(stranger.clone()).await["recentWork"], json!([]));
+    assert_eq!(
+        call(
+            &stranger,
+            Method::POST,
+            &format!("/v1/pms/visits/task/{task}"),
+            None
+        )
+        .await
+        .status(),
+        403
+    );
+    sqlx::query("DELETE FROM pms_space_members WHERE space_id=$1 AND user_id=$2")
+        .bind(&f.space)
+        .bind(&f.owner)
+        .execute(&server().1)
+        .await
+        .unwrap();
+    assert_eq!(recent(f.owner).await["recentWork"], json!([]));
+}
+
+#[tokio::test]
+#[ignore = "needs PMS_TEST_DATABASE_URL"]
 async fn assigned_views_hide_a_task_when_its_space_membership_is_removed() {
     let f = fixture().await;
     let member = new_user("Member");

@@ -38,6 +38,7 @@ vi.mock('@miy/ui', async (original) => ({
   usePrompt: () => ({ prompt: vi.fn(), promptDialog: null }),
 }));
 vi.mock('../api/pms-api', () => ({
+  recordVisit: vi.fn(),
   deleteSpace: mocks.deleteSpace,
   listAllPmsTaskLists: async () => ({ items: [] }),
   listFolders: async () => ({ items: [] }),

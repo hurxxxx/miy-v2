@@ -1098,6 +1098,11 @@ export function createTaskListTask(
   );
 }
 
+/** Visit telemetry is best effort and must not prevent opening the resource. */
+export function recordVisit(api: AppApi, kind: 'space' | 'task', id: string) {
+  void api('/v1/pms/visits/' + kind + '/' + encodeURIComponent(id), { method: 'POST' }).catch(() => {});
+}
+
 export function getTaskDetail(
   api: AppApi,
   taskId: string,

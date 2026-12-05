@@ -38,6 +38,6 @@
     "moduleEntry": "mf-manifest.json",
     "moduleExport": "./AppRoot"
   },
-  "version": "0.1.2",
+  "version": "0.1.3",
   "apiContract": "openapi-v1"
 }

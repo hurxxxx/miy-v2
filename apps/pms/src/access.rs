@@ -252,7 +252,7 @@ pub async fn load_task_for_update(conn: &mut PgConnection, task_id: &str) -> Api
 
 // The queried task is `t`. Bind the viewer and valid space roles as $2/$3.
 // A task-specific grant never confers access to another task in its hierarchy.
-const TASK_READABLE: &str = "EXISTS ( \
+pub(crate) const TASK_READABLE: &str = "EXISTS ( \
     SELECT 1 FROM pms_task_lists l JOIN pms_spaces s ON s.id = l.team_id AND s.active \
     WHERE l.id = t.list_id AND ( \
         EXISTS (SELECT 1 FROM pms_space_members m WHERE m.space_id = s.id \

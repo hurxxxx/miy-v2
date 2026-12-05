@@ -22,6 +22,8 @@ pub struct HomeCardRequest {
     time_zone: Option<String>,
     #[serde(default)]
     locale: Option<String>,
+    #[serde(default)]
+    recent_work: bool,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -30,6 +32,8 @@ pub struct HomeCardResponse {
     count: usize,
     #[schema(max_items = 5)]
     items: Vec<HomeCardItem>,
+    #[serde(rename = "recentWork", skip_serializing_if = "Option::is_none")]
+    recent_work: Option<Vec<Visit>>,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -37,6 +41,45 @@ struct HomeCardItem {
     title: String,
     subtitle: String,
     path: String,
+}
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct Visit {
+    title: String,
+    path: String,
+    at: String,
+}
+
+#[utoipa::path(post,path="/v1/pms/visits/{kind}/{id}", operation_id="recordVisit", tag="PMS",
+  params(("kind"=String,Path,description="space or task"),("id"=String,Path,description="Opened resource")),
+  responses((status=204,description="Recorded last visit"),(status=403,description="Access denied"),(status=404,description="Unknown resource")))]
+pub async fn record_visit(
+    State(pool): State<PgPool>,
+    Extension(identity): Extension<Identity>,
+    axum::extract::Path((kind, id)): axum::extract::Path<(String, String)>,
+) -> ApiResult<axum::http::StatusCode> {
+    let mut tx = pool.begin().await?;
+    let query = match kind.as_str() {
+        "space" => {
+            crate::access::ensure_space_access(&mut tx, &identity.user_id, &id).await?;
+            "INSERT INTO pms_space_visits(user_id,space_id) VALUES ($1,$2) ON CONFLICT(user_id,space_id) DO UPDATE SET visited_at=GREATEST(pms_space_visits.visited_at,excluded.visited_at)"
+        }
+        "task" => {
+            let task = crate::access::ensure_task_readable(&mut tx, &identity.user_id, &id).await?;
+            if task.archived {
+                return Err(crate::error::ApiError::not_found("pms.task_not_found"));
+            }
+            "INSERT INTO pms_task_visits(user_id,task_id) VALUES ($1,$2) ON CONFLICT(user_id,task_id) DO UPDATE SET visited_at=GREATEST(pms_task_visits.visited_at,excluded.visited_at)"
+        }
+        _ => return Err(crate::error::ApiError::not_found("pms.task_not_found")),
+    };
+    sqlx::query(query)
+        .bind(&identity.user_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// Today in the person's zone (`Asia/Seoul` for a missing or unknown name).
@@ -85,6 +128,7 @@ pub fn card(tasks: &[CardTask], today: NaiveDate, english: bool) -> HomeCardResp
     HomeCardResponse {
         title,
         count: tasks.len(),
+        recent_work: None,
         items,
     }
 }
@@ -114,6 +158,31 @@ pub async fn home_card(
         return Err(platform_only());
     }
     let request = body.map(|Json(body)| body).unwrap_or_default();
+    if request.recent_work {
+        let rows: Vec<(String,String,chrono::DateTime<Utc>)> = sqlx::query_as(&format!(
+          "SELECT title,path,visited_at FROM (
+             SELECT s.name AS title, '/spaces/' || s.id AS path, v.visited_at FROM pms_space_visits v
+             JOIN pms_spaces s ON s.id=v.space_id AND s.active JOIN pms_space_members m ON m.space_id=s.id AND m.user_id=v.user_id
+             WHERE v.user_id=$2 AND lower(trim(m.role))=ANY($3)
+             UNION ALL SELECT t.title, '/tasks/' || t.id, v.visited_at FROM pms_task_visits v
+             JOIN pms_tasks t ON t.id=v.task_id AND NOT t.archived
+             WHERE v.user_id=$2 AND {}) recent ORDER BY visited_at DESC,path LIMIT $1",crate::access::TASK_READABLE))
+          .bind(6i64).bind(&identity.user_id).bind(crate::access::ROLES).fetch_all(&pool).await?;
+        return Ok(Json(HomeCardResponse {
+            title: String::new(),
+            count: 0,
+            items: vec![],
+            recent_work: Some(
+                rows.into_iter()
+                    .map(|(title, path, at)| Visit {
+                        title,
+                        path,
+                        at: at.to_rfc3339(),
+                    })
+                    .collect(),
+            ),
+        }));
+    }
     let today = local_today(request.time_zone.as_deref());
     let mut conn = pool.acquire().await?;
     let (tasks, context) = assigned_open_tasks(&mut conn, &identity.user_id, Some(today)).await?;
