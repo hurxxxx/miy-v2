@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { distributionLabelKeys, InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
-import { loginReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -251,8 +251,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       mark: marks.get(app.id) ?? "?",
       iconKey: appIconKey(app),
       distributionLabel: t(distributionLabelKeys[app.distribution ?? "organization"]),
+      settingsUrl: environment === "dev" ? developerSettingsUrl(user, app.appInstanceId) : undefined,
     }));
-  }, [apps, isConsole, marks, t]);
+  }, [apps, environment, isConsole, marks, t, user]);
   const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems });
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();

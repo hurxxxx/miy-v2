@@ -255,6 +255,91 @@ impl Harness<'_> {
     }
 }
 
+/// Exercise the 64-slot limit through both preference writes. The first app
+/// is already pinned and the second is a visible app available to add.
+async fn shortcut_capacity(
+    h: &Harness<'_>,
+    user: &Browser,
+    pinned: &str,
+    extra: &str,
+) -> Result<()> {
+    let pool = &h.state.pool;
+    let prefix = format!("pin-{}", Uuid::new_v4().simple());
+    let ids: Vec<_> = (0..65).map(|i| format!("{prefix}-{i}")).collect();
+    sqlx::query("INSERT INTO apps(id,name) SELECT id,id FROM unnest($1::text[]) AS id")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
+    let seed = |ids: Vec<String>| {
+        sqlx::query(
+            "INSERT INTO app_shortcuts(user_id,environment,app_instance_id,position)
+         SELECT $1,'prod',a.app_instance_id,p.ord FROM unnest($2::text[]) WITH ORDINALITY p(id,ord)
+         JOIN apps a ON a.id=p.id",
+        )
+        .bind(&user.user)
+        .bind(ids)
+        .execute(pool)
+    };
+    seed(ids[..63].to_vec()).await?;
+    let patch = |body: Value| {
+        h.browser_request(user, Method::PATCH, "/api/v1/me/preferences")
+            .json(&body)
+    };
+    for body in [
+        json!({"appPin":{"id":extra,"pinned":true}}),
+        json!({"pinnedApps":[pinned,extra]}),
+    ] {
+        let error = json_response(patch(body).send().await?, 400).await?;
+        ensure!(
+            error["error"]["code"] == "app_shortcut_limit",
+            "hidden pins did not occupy slots"
+        );
+    }
+    // Replacing one visible app at capacity fits, even with 63 hidden rows.
+    json_response(
+        patch(json!({"pinnedApps":[extra], "expectedPinnedApps":[pinned]}))
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    // Simulate an old saved list whose 65 hidden apps all become available.
+    seed(ids[63..].to_vec()).await?;
+    sqlx::query("WITH r AS (INSERT INTO releases(id,app_id,version,artifact_hash,manifest)
+        SELECT gen_random_uuid(),id,'1.0.0','fixture','{}'::jsonb FROM unnest($1::text[]) AS id RETURNING id,app_id)
+        INSERT INTO installations(id,environment,app_id,release_id) SELECT gen_random_uuid(),'prod',app_id,id FROM r")
+        .bind(&ids).execute(pool).await?;
+    sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) SELECT $1,id,'prod','use' FROM unnest($2::text[]) AS id")
+        .bind(&user.user).bind(&ids).execute(pool).await?;
+    let removed = json_response(
+        patch(json!({"appPin":{"id":extra,"pinned":false}}))
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        removed["preferences"]["pinnedApps"]
+            .as_array()
+            .map(Vec::len)
+            == Some(65),
+        "could not unpin one of 66 visible apps"
+    );
+    json_response(patch(json!({"pinnedApps":ids[..64]})).send().await?, 200).await?;
+    for table in ["grants", "installations", "releases"] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE app_id=ANY($1)"))
+            .bind(&ids)
+            .execute(pool)
+            .await?;
+    }
+    sqlx::query("DELETE FROM apps WHERE id=ANY($1)")
+        .bind(&ids)
+        .execute(pool)
+        .await?;
+    json_response(patch(json!({"pinnedApps":[pinned]})).send().await?, 200).await?;
+    Ok(())
+}
+
 pub async fn run(
     state: &State,
     client: &Client,
@@ -539,6 +624,7 @@ pub async fn run(
         pins(&while_hidden) == json!([]) && pins(&returned) == json!([hidden_app]),
         "editing shortcuts dropped the shortcut of an app the person could not open for now"
     );
+    shortcut_capacity(&h, &portal_user, &hidden_app, &shortcut_app).await?;
     let reset = json_response(pin(json!({"resetAppShortcuts":true})).send().await?, 200).await?;
     let stored: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM app_shortcuts WHERE user_id=$1 AND environment='prod')

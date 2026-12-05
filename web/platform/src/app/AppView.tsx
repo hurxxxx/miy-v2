@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { UI_CONTRACT, createNavigationGuards, type Installation } from "@miy/sdk";
 import { Button, Loading, Notice, Panel } from "../ui";
-import { useInstallations } from "../data/installations";
+import { runtimeAvailable, useInstallations } from "../data/installations";
 import { useUser } from "../data/session";
 import { environmentPath, isAppPath } from "../lib/paths";
 import { activeGuards } from "../lib/navigation-guards";
@@ -33,7 +33,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
   const routeBase = parts[1] === "environments" ? parts.slice(0, 5).join("/") : parts.slice(0, 3).join("/");
   const base = requested ? environmentPath(environment, requested) : "";
   const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
-  const available = requested && (requested.kind !== "docker_app" || requested.runtimeStatus === "running") && requested.ui.contractVersion === UI_CONTRACT;
+  const available = requested && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [limit, setLimit] = useState(false);
   const [previous, setPrevious] = useState<string>();
@@ -64,7 +64,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
     setTabs(old => {
       const next = old.filter(tab => {
         const current = installs.items!.find(a => a.id === tab.app.id);
-        const keep = current && (current.kind !== "docker_app" || current.runtimeStatus === "running") &&
+        const keep = current && runtimeAvailable(current) &&
           (tab.admitted || current.id === requested?.id);
         if (!keep) paths.delete(environmentPath(environment, tab.app));
         return keep;
@@ -109,7 +109,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
       : <Panel title={t(!requested ? "appView.noAccessTitle" : requested.ui.contractVersion !== UI_CONTRACT ? "appView.unsupportedTitle" : "appView.notRunningTitle")} />)}
     {tabs.map(tab => {
       const current = installs.items?.find(a => a.id === tab.app.id);
-      if (!current || (current.kind === "docker_app" && current.runtimeStatus !== "running")) return null;
+      if (!current || !runtimeAvailable(current)) return null;
       const canonical = environmentPath(environment, tab.app);
       const shown = active === current.id || (!active && selected === tab);
       const saved = paths.get(canonical) ?? tab.basePath;

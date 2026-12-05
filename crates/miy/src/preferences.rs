@@ -175,12 +175,11 @@ fn panel_key(entry: &str) -> bool {
     })
 }
 
-fn pinned_apps(value: &[String]) -> bool {
+fn valid_app_ids(value: &[String]) -> bool {
     let mut seen = HashSet::new();
-    value.len() <= MAX_PINNED_APPS
-        && value
-            .iter()
-            .all(|app| crate::contract::valid_id(app) && seen.insert(app))
+    value
+        .iter()
+        .all(|app| crate::contract::valid_id(app) && seen.insert(app))
 }
 
 pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value> {
@@ -196,13 +195,6 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
         .is_some_and(|zone| !crate::app_frames::time_zone_name(zone))
     {
         return Err(ApiError::bad("invalid_time_zone"));
-    }
-    if input
-        .pinned_apps
-        .as_deref()
-        .is_some_and(|apps| !pinned_apps(apps))
-    {
-        return Err(ApiError::bad("invalid_pinned_apps"));
     }
     if input
         .pinned_panels
@@ -255,7 +247,10 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
             _ => return Err(ApiError::bad("invalid_pinned_apps")),
         };
         if let Some(pins) = pins {
-            if !pinned_apps(&pins) {
+            if pins.len() > MAX_PINNED_APPS.max(current.len()) {
+                return Err(ApiError::bad("app_shortcut_limit"));
+            }
+            if !valid_app_ids(&pins) {
                 return Err(ApiError::bad("invalid_pinned_apps"));
             }
             // Rewrite only the rows this person sees now: a shortcut to an app
@@ -276,6 +271,22 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
                 .bind(&p.id).bind(env).bind(&pins).execute(&mut *tx).await?;
             if inserted.rows_affected() != pins.len() as u64 {
                 return Err(ApiError::conflict("app_shortcuts_changed"));
+            }
+            // Hidden shortcuts still occupy a slot. Lists saved by earlier versions
+            // can already exceed the cap. Keep removals and reorders available.
+            let previous: HashSet<_> = current.iter().collect();
+            if pins.iter().any(|id| !previous.contains(id)) {
+                let over_limit: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT FROM app_shortcuts WHERE user_id=$1 AND environment=$2 OFFSET $3)",
+                )
+                .bind(&p.id)
+                .bind(env)
+                .bind(MAX_PINNED_APPS as i64)
+                .fetch_one(&mut *tx)
+                .await?;
+                if over_limit {
+                    return Err(ApiError::bad("app_shortcut_limit"));
+                }
             }
             sqlx::query(
                 "INSERT INTO app_shortcut_lists(user_id,environment) VALUES($1,$2)
@@ -381,12 +392,9 @@ mod tests {
     #[test]
     fn pins_are_app_ids_without_repeats() {
         let ids = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
-        assert!(pinned_apps(&ids(&["planner", "messenger"])));
-        assert!(pinned_apps(&[]));
-        assert!(!pinned_apps(&ids(&["planner", "planner"])));
-        assert!(!pinned_apps(&ids(&["Planner"])));
-        let many: Vec<String> = (0..65).map(|i| format!("app-{i}")).collect();
-        assert!(pinned_apps(&many[..64]));
-        assert!(!pinned_apps(&many));
+        assert!(valid_app_ids(&ids(&["planner", "messenger"])));
+        assert!(valid_app_ids(&[]));
+        assert!(!valid_app_ids(&ids(&["planner", "planner"])));
+        assert!(!valid_app_ids(&ids(&["Planner"])));
     }
 }

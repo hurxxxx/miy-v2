@@ -504,6 +504,8 @@ test("the start page opens recently used apps directly and falls back to shortcu
   await setup(page, "portal");
   await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
   await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: { dev: true, console: null, codexOrigin: null } }));
+  const stopped = { ...app, id: "stopped-installation", appId: "stopped", name: "Stopped", runtimeStatus: "stopped" };
+  await page.route("**/api/v1/installations", r => r.fulfill({ json: [app, stopped] }));
   let pinnedApps: string[] = [];
   let recent: string[] = [];
   await page.route("**/api/v1/me", r => r.fulfill({ json: browserUser(r, { ...user, preferences: { ...defaultPreferences, pinnedApps } }) }));
@@ -512,12 +514,15 @@ test("the start page opens recently used apps directly and falls back to shortcu
   const myApps = page.locator(".start-primary");
   await expect(myApps.getByRole("link", { name: "내 업무 앱", exact: true })).toBeVisible();
   await expect(myApps.getByRole("list")).toHaveCount(0);
-  pinnedApps = ["ledger"];
+  pinnedApps = ["stopped", "ledger"];
+  recent = [stopped.id];
   await page.reload();
   await expect(myApps.getByRole("heading", { name: "내 바로가기" })).toBeVisible();
-  recent = [app.id];
+  await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
+  recent = [stopped.id, app.id];
   await page.reload();
   await expect(myApps.getByRole("heading", { name: "최근 사용한 앱" })).toBeVisible();
+  await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
   await myApps.getByRole("link", { name: `${app.name} 열기`, exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod\/apps\/ledger$/);
 });

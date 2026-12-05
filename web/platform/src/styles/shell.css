@@ -531,7 +531,7 @@ button.shortcut-tile-link:focus-visible {
   display: flex;
   gap: 2px;
 }
-.shortcut-tile-actions .new-tab-indicator {
+.shortcut-icon-link .new-tab-indicator {
   display: none;
 }
 .home-empty-hint {
@@ -583,6 +583,11 @@ button.shortcut-tile-link:focus-visible {
 }
 .shortcut-choice {
   position: relative;
+}
+.shortcut-choice > .shortcut-icon-link {
+  position: absolute;
+  top: 2px;
+  left: 2px;
 }
 .shortcut-choice > .shortcut-toggle {
   position: absolute;

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Star } from "lucide-react";
-import { request } from "@miy/sdk";
+import { ApiError, request } from "@miy/sdk";
 import { useTranslation } from "react-i18next";
 import { useSession, useUser, type Preferences } from "../data/session";
 
@@ -22,10 +22,10 @@ export function ShortcutButton({
   const { updateUser } = useSession();
   const pinned = user.preferences?.pinnedApps?.includes(appId) ?? false;
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [errorKey, setErrorKey] = useState<"shortcuts.saveError" | "launcher:errors.app_shortcut_limit">();
   async function toggle() {
     setBusy(true);
-    setFailed(false);
+    setErrorKey(undefined);
     try {
       const saved = await request<{ name: string; preferences: Preferences }>(
         "/api/v1/me/preferences",
@@ -36,8 +36,8 @@ export function ShortcutButton({
         },
       );
       updateUser(user.csrf, saved, ["pinnedApps"]);
-    } catch {
-      setFailed(true);
+    } catch (error) {
+      setErrorKey(error instanceof ApiError && error.code === "app_shortcut_limit" ? "launcher:errors.app_shortcut_limit" : "shortcuts.saveError");
     } finally {
       setBusy(false);
     }
@@ -57,9 +57,9 @@ export function ShortcutButton({
         <Star size={16} aria-hidden fill={pinned ? "currentColor" : "none"} />
         {showLabel && <span>{t(pinned ? "shortcuts.removeShort" : "shortcuts.addShort")}</span>}
       </button>
-      {failed && (
+      {errorKey && (
         <span role="alert" className="shortcut-error">
-          {t("shortcuts.saveError")}
+          {t(errorKey)}
         </span>
       )}
     </>

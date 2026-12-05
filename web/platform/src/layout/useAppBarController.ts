@@ -142,34 +142,15 @@ export function useAppBarController({
     window.addEventListener("miy:edit-shortcuts", openAppBarEditor);
     return () => window.removeEventListener("miy:edit-shortcuts", openAppBarEditor);
   }, [openAppBarEditor]);
-  const restoreDefaults = useCallback(async () => {
-    dispatch({ type: "patch", patch: { appBarLayoutError: null, appBarLayoutSaving: true } });
-    try {
-      const saved = await restoreDefaultShortcuts(user.csrf, editorSnapshot.current);
-      updateUser(user.csrf, saved, ["pinnedApps"]);
-      editorSnapshot.current = saved.preferences.pinnedApps;
-      dispatch({ type: "patch", patch: { draftPinnedAppIds: [...saved.preferences.pinnedApps] } });
-    } catch (caughtError) {
-      const key = launcherErrorKey(caughtError);
-      dispatch({
-        type: "patch",
-        patch: {
-          appBarLayoutError:
-            key && i18n.exists(key) ? translate(key) : translate("shell:appBarEditor.saveFailed"),
-        },
-      });
-    } finally {
-      dispatch({ type: "patch", patch: { appBarLayoutSaving: false } });
-    }
-  }, [i18n, translate, updateUser, user.csrf]);
-  const saveAppBarLayout = useCallback(async () => {
-    const nextPinnedAppIds = state.draftPinnedAppIds.filter((id) => pinnedEligibleAppIds.has(id));
+  const saveAppBarLayout = useCallback(async (restoreDefaults: boolean) => {
     dispatch({
       type: "patch",
       patch: { appBarLayoutError: null, appBarLayoutSaving: true },
     });
     try {
-      const saved = await savePinnedApps(user.csrf, nextPinnedAppIds, editorSnapshot.current);
+      const saved = restoreDefaults
+        ? await restoreDefaultShortcuts(user.csrf, editorSnapshot.current)
+        : await savePinnedApps(user.csrf, state.draftPinnedAppIds.filter((id) => pinnedEligibleAppIds.has(id)), editorSnapshot.current);
       updateUser(user.csrf, saved, ["pinnedApps"]);
       dispatch({
         type: "patch",
@@ -204,7 +185,6 @@ export function useAppBarController({
   }, [
     i18n,
     pinnedEligibleAppIds,
-    savedPinnedApps,
     state.draftPinnedAppIds,
     translate,
     updateUser,
@@ -226,10 +206,10 @@ export function useAppBarController({
     onOpenEditor: openAppBarEditor,
     onResetDraft: resetDraftPinnedApps,
     onRestoreDefaults: () => {
-      void restoreDefaults();
+      void saveAppBarLayout(true);
     },
     onSaveLayout: () => {
-      void saveAppBarLayout();
+      void saveAppBarLayout(false);
     },
     onToggleLauncher: () => dispatch({ type: "toggleLauncher" }),
     onTogglePinnedApp: (appId: string, checked: boolean) => {

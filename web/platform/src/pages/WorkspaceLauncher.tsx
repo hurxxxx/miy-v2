@@ -7,7 +7,7 @@ import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
 import { useRecentWork } from "../components/home/RecentWork";
 import { useTabPath } from "../app/tab-paths";
-import { installationsIn, useInstallations } from "../data/installations";
+import { installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, useUser } from "../data/session";
 import { useSiteName } from "../data/site-brand";
 import { appIconKey, AppMark, Loading, monograms } from "../ui";
@@ -123,7 +123,7 @@ function MyApps() {
   const installations = useInstallations();
   const recent = useRecentWork();
   const user = useUser();
-  const apps = useMemo(() => installationsIn(installations.items, "prod"), [installations.items]);
+  const apps = useMemo(() => installationsIn(installations.items, "prod").filter(runtimeAvailable), [installations.items]);
   const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
   const byInstallation = new Map(apps.map((app) => [app.id, app]));
   const byApp = new Map(apps.map((app) => [app.appId, app]));

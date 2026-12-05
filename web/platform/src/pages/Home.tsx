@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Plus, Settings2 } from "lucide-react";
 import type { Installation } from "@miy/sdk";
-import { installationsIn, useInstallations } from "../data/installations";
+import { installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { currentEnvironment, developerSettingsUrl, portalEnvironment } from "../lib/paths";
 import { useSurface, useUser } from "../data/session";
 import { LoadError, StaleNotice } from "../components/LoadState";
@@ -128,7 +128,7 @@ function ShortcutTile({
   const user = useUser();
   const settingsUrl = environment === "dev" ? developerSettingsUrl(user, a.appInstanceId) : undefined;
   const href = useTabPath(environment, a);
-  const openable = a.kind !== "docker_app" || a.runtimeStatus === "running";
+  const openable = runtimeAvailable(a);
   const meta = !openable
     ? t("home.unavailable")
     : showIdentity

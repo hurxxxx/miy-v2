@@ -106,6 +106,10 @@ export function useManagedInstallations(intervalMs = 3000) {
   return value;
 }
 
+export function runtimeAvailable(app: Installation) {
+  return app.kind !== "docker_app" || app.runtimeStatus === "running";
+}
+
 export function installationsIn(items: Installation[] | null, environment: string) {
   return (items ?? []).filter((app) => app.environment === environment && app.runtimeStatus !== "removed");
 }

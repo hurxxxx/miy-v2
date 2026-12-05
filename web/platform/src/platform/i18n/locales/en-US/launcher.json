@@ -78,6 +78,7 @@
     "not_found": "The category was not found. Another administrator may have deleted it.",
     "forbidden": "You do not have permission to do this.",
     "unauthorized": "Your sign-in has expired. Please sign in again.",
+    "app_shortcut_limit": "You can save up to 64 shortcuts, including temporarily hidden apps. Remove a shortcut before adding another.",
     "invalid_pinned_apps": "The list of pinned apps is not valid.",
     "app_shortcuts_changed": "Shortcuts changed. Review the current list and save again."
   }

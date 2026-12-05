@@ -35,7 +35,7 @@ const categories = [
 
 type Sent = { method: string; path: string; body: unknown; csrf: string | null };
 
-async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?: string; apps?: Installation[] } = {}) {
+async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?: string; apps?: Installation[]; developerSettingsApps?: string[] } = {}) {
   await mockSurface(page);
   const patches: Sent[] = [];
   let categoryReads = 0;
@@ -45,7 +45,7 @@ async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?:
     const path = new URL(request.url()).pathname;
     if (path === "/api/v1/me")
       return route.fulfill({
-        json: browserUser(route, { id: "launcher-user", name: "런처 사용자", admin: false, csrf: "launcher-csrf", preferences }),
+        json: browserUser(route, { id: "launcher-user", name: "런처 사용자", admin: false, csrf: "launcher-csrf", developerSettingsApps: options.developerSettingsApps, preferences }),
       });
     if (path === "/api/v1/installations") return route.fulfill({ json: options.apps ?? installations });
     if (path === "/api/v1/launcher/categories" && request.method() === "GET") {
@@ -298,11 +298,25 @@ test("the editor restores the default shortcuts", async ({ page }) => {
   await page.getByRole("button", { name: "내 바로가기 편집" }).click();
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await editor.getByRole("button", { name: "기본 바로가기로" }).click();
-  await expect(editor).toContainText("내 바로가기 1개");
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "앱 런처" })).toBeFocused();
   expect(patches.map((patch) => patch.body)).toEqual([
     { resetAppShortcuts: true, expectedPinnedApps: ["wiki", "chat"] },
   ]);
   await expect.poll(() => railApps(page)).toEqual(["홈", "문서 관리"]);
+});
+
+test("an owner can open settings from all dev apps before pinning", async ({ page }) => {
+  const owned = { ...base, appInstanceId: base.id };
+  const other = { ...installations[1]!, appInstanceId: installations[1]!.id };
+  await openPortal(page, { apps: [owned, other], developerSettingsApps: [owned.appInstanceId] });
+  await page.getByRole("button", { name: "앱 런처" }).click();
+  const menu = page.getByRole("menu");
+  const settings = menu.getByRole("menuitem", { name: /장부 앱 설정/ });
+  await expect(settings).toHaveAttribute("href", "https://console.example.test/developer/apps/" + owned.appInstanceId + "/settings");
+  await expect(settings).toHaveAttribute("target", "_blank");
+  await expect(menu.getByRole("menuitem", { name: /문서 관리 앱 설정/ })).toHaveCount(0);
+  await expect(menu.getByRole("button", { name: "장부 바로가기 추가" })).toHaveAttribute("aria-pressed", "false");
 });
 
 test("an owner edits the test audience and dev icon together in app settings", async ({ page }) => {

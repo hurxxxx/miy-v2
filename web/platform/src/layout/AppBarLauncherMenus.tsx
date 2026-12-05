@@ -5,11 +5,12 @@
 // already lists the pinned apps, so one launcher button opens a single menu of
 // every app the person can open, grouped by the administrator's categories,
 // with the editor reached from it as in AI-DO's favourites menu.
-import { Check, LayoutGrid, Search, SlidersHorizontal } from "lucide-react";
+import { Check, LayoutGrid, Search, Settings2, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@miy/ui";
 
+import { NewTabLink } from "../components/NewTabLink";
 import { ShortcutButton } from "../components/ShortcutButton";
 import { AppMark } from "../ui";
 import { launcherIconForKey } from "./launcher-icons";
@@ -164,6 +165,17 @@ export function AppBarLauncherMenu({
                             to={link}
                             t={t}
                           />
+                          {item.settingsUrl && (
+                            <NewTabLink
+                              className="shortcut-icon-link"
+                              href={item.settingsUrl}
+                              role="menuitem"
+                              aria-label={t("portal:shortcuts.settingsFor", { name: item.title })}
+                              title={t("portal:shortcuts.settingsFor", { name: item.title })}
+                            >
+                              <Settings2 size={15} aria-hidden="true" />
+                            </NewTabLink>
+                          )}
                           <ShortcutButton appId={item.id} title={item.title} />
                         </div>
                       );

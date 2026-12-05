@@ -12,6 +12,7 @@ export type AppBarAppItem = {
   iconKey?: string | null;
   /** Supply class (default official, official or organization), shown under the name. */
   distributionLabel?: string;
+  settingsUrl?: string;
 };
 
 export type AppBarState = {
