@@ -677,7 +677,7 @@ pub async fn run(
     }
     let arranged = json_response(
         h.browser_request(&console_admin, Method::PUT, "/api/v1/launcher/categories/layout")
-            .json(&json!({"expectedRevision":created["revision"],"categories":[{"id":id,"title":"업무 지원","iconKey":"briefcase","appIds":["boundary-notes","boundary-ledger"]}]}))
+            .json(&json!({"expectedRevision":created["revision"],"categories":[{"id":id,"title":"업무 지원","iconKey":"briefcase","appIds":["boundary-notes",shortcut_app,"boundary-ledger"]}]}))
             .send()
             .await?,
         200,
@@ -702,12 +702,25 @@ pub async fn run(
         200,
     )
     .await?;
+    let saved = json_response(
+        h.cookie_request(&console_admin, Method::GET, "/api/v1/launcher/categories")
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
     ensure!(
-        arranged == seen
-            && seen["categories"].as_array().map(Vec::len) == Some(1)
-            && seen["categories"][0]["appIds"] == json!(["boundary-notes", "boundary-ledger"])
+        arranged == saved
+            && saved["categories"][0]["appIds"]
+                == json!(["boundary-notes", shortcut_app, "boundary-ledger"]),
+        "the console did not preserve the ordered launcher arrangement"
+    );
+    ensure!(
+        seen["categories"].as_array().map(Vec::len) == Some(1)
+            && seen["categories"][0]["id"] == id
+            && seen["categories"][0]["appIds"] == json!([shortcut_app])
             && seen["categories"][0]["iconKey"] == "briefcase",
-        "the launcher arrangement did not persist as laid out"
+        "the portal did not restrict the launcher category to accessible installations"
     );
     let removed = json_response(
         h.browser_request(
@@ -730,7 +743,7 @@ pub async fn run(
         removed["categories"].as_array().map(Vec::len) == Some(0) && audited == 3,
         "a launcher change was not applied or not audited"
     );
-    passed.push("launcher categories: every surface reads the arrangement, only a console administrator changes it, unknown or repeated apps and empty titles are refused, the layout persists in order and each change is audited".into());
+    passed.push("launcher categories: the portal reads only accessible installations, only a console administrator changes the arrangement, unknown or repeated apps and empty titles are refused, the layout persists in order and each change is audited".into());
 
     // Notification inbox: each portal reads its own environment's notifications
     // of apps the person may use now; the console has no inbox.
