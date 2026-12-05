@@ -57,6 +57,7 @@ HTTP IP 검사의 기본 포트를 호스트 서비스가 사용 중이어서 �
 | FAIL → PASS | `scripts/check-static.sh web`의 출처 경계 검사 | 첫 실행에서 2개가 실패했다. 홈의 앱 추가 버튼 이름이 바뀌었고, 전체 앱 메뉴에서 공급 구분 표시를 뺀 것이 원인이었다. 공급 구분은 제품 규칙이므로 한 줄 표시로 되살렸고, 테스트에는 새 버튼 이름을 반영했다. 재실행 결과는 아래 시작 화면 절에 있다. |
 | PASS | 일회용 `postgres:18.3`에 migration 0001~0047 적용 후 기본·저장 목록 조회와 0047 채움을 실행 | 기본 설치 공식 앱만 기본값이 됐다(dev는 본인 앱 포함). 저장 순서가 유지됐고, 제거 상태의 앱은 숨겨졌다. 다른 앱을 해제한 뒤에도 그 앱은 남아 있다가 복구 후 다시 나타났다. 0047은 행이 있는 목록만 저장 목록으로 표시했다. |
 | NOT_RUN | `browser_boundary_regression`(실제 코어·PostgreSQL) | 로컬에서는 실행하지 않았다. 숨은 바로가기 보존과 기본값 복원 단언을 추가했고, push 후 GitHub 격리 회귀 검사에서 확인한다. |
+| PASS | GitHub `Isolated runtime regression` [47494866618](https://github.com/hurxxxx/miy-v2/actions/runs/47494866618) | `3a263a5`에서 관찰 165개, 실패와 개수 불일치는 0건이었다. 숨은 바로가기 보존과 기본값 복원을 포함한 출처 경계 검사 19개가 통과했다. |
 | NOT_RUN | miy.works 반영과 실제 직원 비교 | 반영은 요청 시 진행한다. 0047은 행 추가와 표 생성만 하며 기존 바로가기를 바꾸지 않는다. |
 
 0046 이관은 당시 사용할 수 없던 앱과 비활성 계정의 바로가기를 옮기지 않았다. 0047은 이 값을 되살리지 않는다. 변경 직전 값은 위 증거 경로에 있다. 이어서 작업을 제공하는 앱(`docs`·`pms`)은 아직 코어에 고정되어 있다.
@@ -70,4 +71,5 @@ HTTP IP 검사의 기본 포트를 호스트 서비스가 사용 중이어서 �
 | PASS | `pnpm typecheck`, `node scripts/check-i18n.mjs`, `node scripts/check-hardcoded-colors.mjs`, `python3 scripts/check-doc-links.py` | 새 문구의 한·영 키, 색상 토큰과 문서 링크를 확인했다. |
 | PASS | `scripts/check-static.sh web` 중 공통 UI, 제품 UI, CLI 화면, 출처 경계 검사 | 공통 UI 78개(선택 검사 3개 제외), 제품 UI 149개, CLI 화면 17개, 출처 경계 26개가 통과했다. 출처 경계에는 권한별 시작 화면 카드·주소와 최근 사용 앱 또는 바로가기에서 앱을 바로 여는 검사가 있다. 위의 바로가기 수정도 같은 작업본에서 함께 검사했다. |
 | NOT_RUN | `scripts/check-static.sh web`의 HTTP IP 검사(`http-ui.config.ts`) | 이 호스트에서는 웹 Codex 콘솔이 고정 포트 18149를 사용해 테스트 서버를 시작하지 못했다. push 후 GitHub `Web and scripts` 검사에서 확인한다. |
+| PASS | GitHub `Web and scripts` [47494866623](https://github.com/hurxxxx/miy-v2/actions/runs/47494866623), `CLI foundation` [47494866625](https://github.com/hurxxxx/miy-v2/actions/runs/47494866625) | `3a263a5`에서 `check-static.sh scripts`와 `web` 전체가 통과했다. 여기에는 HTTP IP 검사 1개가 포함된다. CLI 기반 검사도 통과했다. |
 | PASS | 데스크톱(1440px)·모바일(390px)·다크 모드 화면 확인 | 권한 조합별로 카드 배치, 강조 카드 대비와 모바일 한 열 배치를 확인했다. |
