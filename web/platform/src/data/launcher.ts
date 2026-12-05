@@ -126,6 +126,14 @@ export function savePinnedApps(csrf: string, pinnedApps: string[], expectedPinne
   });
 }
 
+/** Return the current portal's shortcuts to the defaults (default official apps, own dev apps). */
+export function restoreDefaultShortcuts(csrf: string, expectedPinnedApps: string[]) {
+  return request<{ name: string; preferences: Preferences }>("/api/v1/me/preferences", csrf, {
+    method: "PATCH",
+    body: JSON.stringify({ resetAppShortcuts: true, expectedPinnedApps }),
+  });
+}
+
 /** Translation key of a server error code the launcher screens explain, if any. */
 export function launcherErrorKey(error: unknown): string | null {
   return error instanceof ApiError && /^[a-z_]+$/.test(error.code) ? `launcher:errors.${error.code}` : null;

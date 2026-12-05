@@ -363,7 +363,7 @@ pub async fn get_settings(
         .commit()
         .await?;
     Ok(axum::Json(
-        json!({"settings":settings,"icons":APP_ICONS,"name":name}),
+        json!({"settings":settings,"icons":APP_ICONS,"name":name,"appId":app}),
     ))
 }
 
@@ -418,6 +418,6 @@ pub async fn update_settings(
     .await?;
     tx.commit().await?;
     Ok(axum::Json(
-        json!({"settings":input.settings,"icons":APP_ICONS,"name":name}),
+        json!({"settings":input.settings,"icons":APP_ICONS,"name":name,"appId":app}),
     ))
 }

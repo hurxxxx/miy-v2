@@ -4,6 +4,10 @@ import { request } from "@miy/sdk";
 import { useTranslation } from "react-i18next";
 import { useSession, useUser, type Preferences } from "../data/session";
 
+/**
+ * Adds or removes one app from the person's shortcuts in this portal. The server
+ * applies the change to the latest list, so another tab's changes stay.
+ */
 export function ShortcutButton({
   appId,
   title,
@@ -43,7 +47,7 @@ export function ShortcutButton({
     <>
       <button
         type="button"
-        className="shortcut-toggle"
+        className={showLabel ? "shortcut-toggle shortcut-toggle-labelled" : "shortcut-toggle"}
         aria-label={label}
         title={label}
         aria-pressed={pinned}
@@ -51,9 +55,13 @@ export function ShortcutButton({
         onClick={toggle}
       >
         <Star size={16} aria-hidden fill={pinned ? "currentColor" : "none"} />
-        {showLabel && <span>{label}</span>}
+        {showLabel && <span>{t(pinned ? "shortcuts.removeShort" : "shortcuts.addShort")}</span>}
       </button>
-      {failed && <span role="alert">{t("shortcuts.saveError")}</span>}
+      {failed && (
+        <span role="alert" className="shortcut-error">
+          {t("shortcuts.saveError")}
+        </span>
+      )}
     </>
   );
 }

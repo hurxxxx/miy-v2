@@ -163,13 +163,21 @@ pub async fn recent(
             .map(|(id, _)| platform_calls::call(&s, &p, *id, Endpoint::HomeCard, &body)),
     )
     .await;
-    let responses = providers
+    let responses: Vec<_> = providers
         .into_iter()
         .zip(answers)
-        .filter_map(|((id, app), answer)| Some((id, app, answer.ok()?)));
+        .filter_map(|((id, app), answer)| Some((id, app, answer.ok()?)))
+        .collect();
+    // The docs card is its visit history; PMS answers with a separate list.
+    let covered_home_cards = responses
+        .iter()
+        .filter(|(_, app, _)| app == "docs")
+        .map(|(id, _, _)| *id)
+        .collect();
     Ok(Json(RecentWorkPage {
         apps,
         items: recent_items(responses),
+        covered_home_cards,
     }))
 }
 

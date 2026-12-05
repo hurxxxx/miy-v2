@@ -1726,6 +1726,15 @@
           },
           "type": "array"
         },
+        "coveredHomeCards": {
+          "default": [],
+          "description": "Installations whose home summary card lists the same visits as `items`;\nthe home shows them once, here.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
         "items": {
           "items": {
             "$ref": "#/$defs/RecentWorkItem"
@@ -1735,7 +1744,8 @@
       },
       "required": [
         "apps",
-        "items"
+        "items",
+        "coveredHomeCards"
       ],
       "type": "object"
     },

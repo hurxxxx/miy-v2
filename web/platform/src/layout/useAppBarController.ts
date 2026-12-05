@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "r
 import { useTranslation } from "react-i18next";
 
 import { useSession, type User } from "../data/session";
-import { launcherErrorKey, listLauncherCategories, savePinnedApps, type LauncherCategory } from "../data/launcher";
+import { launcherErrorKey, listLauncherCategories, restoreDefaultShortcuts, savePinnedApps, type LauncherCategory } from "../data/launcher";
 import {
   INITIAL_APP_BAR_STATE,
   appBarReducer,
@@ -137,6 +137,31 @@ export function useAppBarController({
     window.addEventListener("miy:open-app-library", open);
     return () => window.removeEventListener("miy:open-app-library", open);
   }, []);
+  // The home's "edit" opens the same editor as the launcher.
+  useEffect(() => {
+    window.addEventListener("miy:edit-shortcuts", openAppBarEditor);
+    return () => window.removeEventListener("miy:edit-shortcuts", openAppBarEditor);
+  }, [openAppBarEditor]);
+  const restoreDefaults = useCallback(async () => {
+    dispatch({ type: "patch", patch: { appBarLayoutError: null, appBarLayoutSaving: true } });
+    try {
+      const saved = await restoreDefaultShortcuts(user.csrf, editorSnapshot.current);
+      updateUser(user.csrf, saved, ["pinnedApps"]);
+      editorSnapshot.current = saved.preferences.pinnedApps;
+      dispatch({ type: "patch", patch: { draftPinnedAppIds: [...saved.preferences.pinnedApps] } });
+    } catch (caughtError) {
+      const key = launcherErrorKey(caughtError);
+      dispatch({
+        type: "patch",
+        patch: {
+          appBarLayoutError:
+            key && i18n.exists(key) ? translate(key) : translate("shell:appBarEditor.saveFailed"),
+        },
+      });
+    } finally {
+      dispatch({ type: "patch", patch: { appBarLayoutSaving: false } });
+    }
+  }, [i18n, translate, updateUser, user.csrf]);
   const saveAppBarLayout = useCallback(async () => {
     const nextPinnedAppIds = state.draftPinnedAppIds.filter((id) => pinnedEligibleAppIds.has(id));
     dispatch({
@@ -200,6 +225,9 @@ export function useAppBarController({
     onMovePinnedApp: (appId: string, direction: -1 | 1) => dispatch({ type: "moveDraftPinned", appId, direction }),
     onOpenEditor: openAppBarEditor,
     onResetDraft: resetDraftPinnedApps,
+    onRestoreDefaults: () => {
+      void restoreDefaults();
+    },
     onSaveLayout: () => {
       void saveAppBarLayout();
     },

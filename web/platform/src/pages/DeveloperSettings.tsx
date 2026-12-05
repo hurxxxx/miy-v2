@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { ApiError, request } from "@miy/sdk";
 import { useUser } from "../data/session";
-import { Button, Loading, AppMark } from "../ui";
+import { Button, Loading, AppMark, Panel, monograms } from "../ui";
 import { LoadError } from "../components/LoadState";
 
 type Settings = { devVisibility: "private" | "shared"; iconKey: string | null };
-type Page = { settings: Settings; icons: string[]; name: string };
+type Page = { settings: Settings; icons: string[]; name: string; appId?: string };
 
 export function DeveloperSettings() {
   const { appInstanceId } = useParams({ strict: false });
@@ -36,6 +36,12 @@ function SettingsForm({ instance }: { instance: string }) {
       });
     return () => controller.abort();
   }, [path, attempt]);
+  // The portal colours and letters an app by its app ID and name; preview the same.
+  const colorKey = page?.appId ?? instance;
+  const mark = useMemo(
+    () => (page ? monograms([{ key: colorKey, name: page.name }]).get(colorKey) ?? "?" : "?"),
+    [page, colorKey],
+  );
   async function save() {
     setStatus("busy");
     try {
@@ -55,15 +61,19 @@ function SettingsForm({ instance }: { instance: string }) {
       }
     }
   }
+  const unchanged =
+    !!page && !!draft && draft.iconKey === page.settings.iconKey && draft.devVisibility === page.settings.devVisibility;
   return (
     <section className="developer-settings">
-      <Link to="/environments/$environment" params={{ environment: "dev" }}>
+      <Link className="developer-settings-back" to="/environments/$environment" params={{ environment: "dev" }}>
         {t("shortcuts.back")}
       </Link>
-      <h1>
-        {page?.name && page.name + " · "}
-        {t("shortcuts.settings")}
-      </h1>
+      <div className="page-header">
+        <div>
+          <h1>{page?.name ? t("shortcuts.settingsTitle", { name: page.name }) : t("shortcuts.settings")}</h1>
+          <p>{t("shortcuts.settingsLead")}</p>
+        </div>
+      </div>
       {!page || !draft ? (
         status === "failed" ? (
           <LoadError
@@ -83,61 +93,73 @@ function SettingsForm({ instance }: { instance: string }) {
             void save();
           }}
         >
-          <fieldset disabled={status === "busy"}>
-            <legend>{t("shortcuts.audience")}</legend>
-            {(["private", "shared"] as const).map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="audience"
-                  checked={draft.devVisibility === value}
-                  onChange={() => {
-                    setDraft({ ...draft, devVisibility: value });
-                    setStatus("idle");
-                  }}
-                />
-                {t(value === "private" ? "shortcuts.privateAudience" : "shortcuts.sharedAudience")}
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            {t("shortcuts.icon")}{" "}
-            <AppMark mark={page.name?.slice(0, 1) || "?"} colorKey={instance} iconKey={draft.iconKey} />
-            <select
-              value={draft.iconKey ?? ""}
-              disabled={status === "busy"}
-              onChange={(e) => {
-                setDraft({ ...draft, iconKey: e.target.value || null });
-                setStatus("idle");
-              }}
-            >
-              <option value="">{t("shortcuts.defaultIcon")}</option>
-              {page.icons.map((key) => (
-                <option key={key} value={key}>
-                  {t(`appIcons.${key}`)}
-                </option>
+          <Panel title={t("shortcuts.audience")}>
+            <fieldset disabled={status === "busy"}>
+              <legend className="visually-hidden">{t("shortcuts.audience")}</legend>
+              {(["private", "shared"] as const).map((value) => (
+                <label key={value} className="setting-option">
+                  <input
+                    type="radio"
+                    name="audience"
+                    checked={draft.devVisibility === value}
+                    onChange={() => {
+                      setDraft({ ...draft, devVisibility: value });
+                      setStatus("idle");
+                    }}
+                  />
+                  <span>
+                    <strong>{t(value === "private" ? "shortcuts.privateAudienceTitle" : "shortcuts.sharedAudienceTitle")}</strong>
+                    <small>{t(value === "private" ? "shortcuts.privateAudienceHelp" : "shortcuts.sharedAudienceHelp")}</small>
+                  </span>
+                </label>
               ))}
-            </select>
-          </label>
-          <p>{t("shortcuts.iconHelp")}</p>
-          <Button
-            type="submit"
-            disabled={
-              status === "busy" ||
-              (draft.iconKey === page.settings.iconKey && draft.devVisibility === page.settings.devVisibility)
-            }
-          >
-            {t("shortcuts.save")}
-          </Button>
-          <p role="status">
-            {status === "saved"
-              ? t("shortcuts.saved")
-              : status === "failed"
-                ? t("shortcuts.saveError")
-                : status === "conflict"
-                  ? t("shortcuts.conflict")
-                  : ""}
-          </p>
+            </fieldset>
+          </Panel>
+          <Panel title={t("shortcuts.icon")}>
+            <fieldset disabled={status === "busy"}>
+              <legend className="visually-hidden">{t("shortcuts.icon")}</legend>
+              <div className="developer-settings-preview">
+                <AppMark size="lg" mark={mark} colorKey={colorKey} iconKey={draft.iconKey} />
+                <span>
+                  <strong>{page.name}</strong>
+                  <br />
+                  <small className="developer-settings-help">{t("shortcuts.iconPreview")}</small>
+                </span>
+              </div>
+              <div className="icon-picker">
+                {[null, ...page.icons].map((key) => (
+                  <label key={key ?? "default"} className="icon-choice">
+                    <input
+                      type="radio"
+                      name="icon"
+                      checked={draft.iconKey === key}
+                      onChange={() => {
+                        setDraft({ ...draft, iconKey: key });
+                        setStatus("idle");
+                      }}
+                    />
+                    <AppMark size="sm" mark={mark} colorKey={colorKey} iconKey={key} />
+                    <span>{key ? t(`appIcons.${key}`) : t("shortcuts.defaultIcon")}</span>
+                  </label>
+                ))}
+              </div>
+              <p className="developer-settings-help">{t("shortcuts.iconHelp")}</p>
+            </fieldset>
+          </Panel>
+          <div className="developer-settings-actions">
+            <Button type="submit" variant="primary" disabled={status === "busy" || unchanged}>
+              {t("shortcuts.save")}
+            </Button>
+            <p role="status" className="developer-settings-help">
+              {status === "saved"
+                ? t("shortcuts.saved")
+                : status === "failed"
+                  ? t("shortcuts.saveError")
+                  : status === "conflict"
+                    ? t("shortcuts.conflict")
+                    : ""}
+            </p>
+          </div>
         </form>
       )}
     </section>

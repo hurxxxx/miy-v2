@@ -24,6 +24,7 @@ export function AppBarEditor({
   onClose,
   onMovePinnedApp,
   onReset,
+  onRestoreDefaults,
   onSave,
   onTogglePinnedApp,
   pinnedEligibleAppIds,
@@ -38,6 +39,7 @@ export function AppBarEditor({
   onClose: () => void;
   onMovePinnedApp: (appId: string, direction: -1 | 1) => void;
   onReset: () => void;
+  onRestoreDefaults: () => void;
   onSave: () => void;
   onTogglePinnedApp: (appId: string, checked: boolean) => void;
   pinnedEligibleAppIds: ReadonlySet<string>;
@@ -176,14 +178,24 @@ export function AppBarEditor({
       ) : null}
 
       <div className="mt-3 flex shrink-0 items-center justify-between gap-2 border-t border-app-border pt-3">
-        <button
-          className="app-text-body-sm inline-flex items-center gap-2 rounded-xl px-3 py-2 text-app-ink/55 transition-colors hover:bg-app-surface-hover hover:text-app-ink"
-          onClick={onReset}
-          type="button"
-        >
-          <RotateCcw size={15} />
-          <span>{t("shell:appBarEditor.reset")}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            className="app-text-body-sm inline-flex items-center gap-2 rounded-xl px-3 py-2 text-app-ink/55 transition-colors hover:bg-app-surface-hover hover:text-app-ink disabled:opacity-60"
+            disabled={appBarLayoutSaving}
+            onClick={onRestoreDefaults}
+            type="button"
+          >
+            <RotateCcw size={15} />
+            <span>{t("shell:appBarEditor.restoreDefaults")}</span>
+          </button>
+          <button
+            className="app-text-body-sm inline-flex items-center gap-2 rounded-xl px-3 py-2 text-app-ink/55 transition-colors hover:bg-app-surface-hover hover:text-app-ink"
+            onClick={onReset}
+            type="button"
+          >
+            <span>{t("shell:appBarEditor.reset")}</span>
+          </button>
+        </div>
         <button
           className="app-text-body-sm inline-flex items-center gap-2 rounded-xl bg-app-accent px-3 py-2 font-semibold text-app-accent-fg transition-opacity disabled:cursor-wait disabled:opacity-60"
           disabled={appBarLayoutSaving}

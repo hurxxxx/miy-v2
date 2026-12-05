@@ -407,20 +407,374 @@ button.rail-item {
   }
 }
 
-.home-shortcuts-heading, .recent-links, .developer-settings label {
+/* Home: my shortcuts as icon tiles, then resume links and recent apps. */
+.home-section {
+  margin-top: var(--shell-space-8);
+}
+.home-section:first-of-type {
+  margin-top: 0;
+}
+.home-section-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-3);
+}
+.home-section-header h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.home-section-header p {
+  margin: 2px 0 0;
+  color: var(--ui-color-ink-subtle);
+  font-size: 13px;
+}
+.home-section-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shortcut-tile {
+  position: relative;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .shortcut-grid {
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: var(--ui-space-2);
+  }
+  .shortcut-tile-link {
+    min-height: 104px;
+    padding-top: var(--ui-space-3);
+  }
+}
+.shortcut-tile-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: 116px;
+  padding: var(--ui-space-4) var(--ui-space-2) var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-ink);
+  text-align: center;
+  text-decoration: none;
+  transition: border-color var(--ui-motion-base), box-shadow var(--ui-motion-base);
+}
+a.shortcut-tile-link:hover {
+  border-color: var(--ui-color-border-strong);
+  box-shadow: var(--ui-shadow-sm);
+}
+a.shortcut-tile-link:focus-visible,
+button.shortcut-tile-link:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.shortcut-tile-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+.shortcut-tile-meta {
+  color: var(--ui-color-ink-subtle);
+  font-size: 11px;
+}
+.shortcut-tile-unavailable .shortcut-tile-link {
+  background: var(--ui-color-surface-subtle);
+  color: var(--ui-color-ink-subtle);
+}
+.shortcut-tile-unavailable .app-mark {
+  opacity: 0.55;
+}
+.shortcut-tile-add {
+  width: 100%;
+  border-style: dashed;
+  background: transparent;
+  color: var(--ui-color-ink-subtle);
+  font: inherit;
+  cursor: pointer;
+}
+.shortcut-tile-add:hover {
+  border-color: var(--ui-color-accent);
+  color: var(--ui-color-accent);
+}
+.shortcut-add-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px dashed currentColor;
+  border-radius: 12px;
+}
+.shortcut-tile-actions {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  gap: 2px;
+}
+.shortcut-tile-actions .new-tab-indicator {
+  display: none;
+}
+.home-empty-hint {
+  margin: 0 0 var(--ui-space-3);
+  color: var(--ui-color-ink-subtle);
+}
+
+/* Star toggles: filled when saved; an unsaved star appears on hover or focus
+   where a pointer can hover, and always on touch screens. */
+.shortcut-toggle,
+.shortcut-icon-link {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  background: transparent;
+  color: var(--ui-color-ink-subtle);
+  cursor: pointer;
+}
+.shortcut-toggle:hover,
+.shortcut-icon-link:hover {
+  background: var(--ui-color-surface-hover);
+  color: var(--ui-color-ink);
+}
+.shortcut-toggle:focus-visible,
+.shortcut-icon-link:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.shortcut-toggle[aria-pressed="true"] {
+  color: var(--ui-color-warning);
+}
+.shortcut-toggle-labelled {
+  display: inline-flex;
+  gap: var(--ui-space-2);
+  width: auto;
+  padding: 0 var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  font: inherit;
+  font-size: 13px;
+  color: var(--ui-color-ink);
+}
+.shortcut-error {
+  color: var(--ui-color-danger-text);
+  font-size: 12px;
+}
+.shortcut-choice {
+  position: relative;
+}
+.shortcut-choice > .shortcut-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+@media (hover: hover) {
+  .shortcut-choice > .shortcut-toggle[aria-pressed="false"],
+  .shortcut-tile .shortcut-tile-actions {
+    opacity: 0;
+    transition: opacity var(--ui-motion-base);
+  }
+  .shortcut-choice:hover > .shortcut-toggle,
+  .shortcut-choice:focus-within > .shortcut-toggle,
+  .shortcut-tile:hover .shortcut-tile-actions,
+  .shortcut-tile:focus-within .shortcut-tile-actions {
+    opacity: 1;
+  }
+}
+
+/* Resume work and recently opened apps. */
+.home-recent {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--ui-space-4);
+  margin-top: var(--shell-space-8);
+}
+.home-recent > section:only-child {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .home-recent {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.recent-list {
+  margin: 0;
+  padding: var(--ui-space-1);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface);
+  list-style: none;
+}
+.recent-row {
   display: flex;
   align-items: center;
   gap: var(--ui-space-3);
-  flex-wrap: wrap;
+  padding: var(--ui-space-2) var(--ui-space-3);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-color-ink);
+  text-decoration: none;
 }
-.home-shortcuts-heading { justify-content: space-between; }
-.shortcut-choice { position: relative; }
-.shortcut-choice > .shortcut-toggle { position: absolute; top: 0; right: 0; }
-.shortcut-toggle { display: inline-grid; place-items: center; padding: .45rem; border-radius: var(--ui-radius-md); }
-.shortcut-toggle[aria-pressed=true], .shortcut-settings { color: var(--ui-color-accent); }
-.shortcut-settings { display: block; text-align: center; }
-.recent-links { padding: 0; list-style: none; }
-.recent-links a { display: grid; padding: var(--ui-space-2); }
-.recent-links small { color: var(--ui-color-ink-subtle); }
-.developer-settings form, .developer-settings fieldset { display: grid; gap: var(--ui-space-3); }
-.developer-settings form { max-width: 36rem; }
+.recent-row:hover {
+  background: var(--ui-color-surface-hover);
+}
+.recent-row:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.recent-row-text {
+  display: grid;
+  min-width: 0;
+}
+.recent-row-title {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-row-meta {
+  color: var(--ui-color-ink-subtle);
+  font-size: 12px;
+}
+
+/* The command palette's shortcut action for the selected app. */
+.palette-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-3);
+  padding-top: var(--ui-space-3);
+  border-top: 1px solid var(--ui-color-border);
+  color: var(--ui-color-ink-subtle);
+  font-size: 13px;
+}
+
+/* An open app that is not among the rail's shortcuts. */
+.rail-item-transient {
+  outline: 1px dashed color-mix(in srgb, var(--ui-color-static-white) 35%, transparent);
+  outline-offset: -1px;
+}
+.header-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+/* Developer settings for one's own app (console). */
+.developer-settings {
+  max-width: 44rem;
+}
+.developer-settings-back {
+  display: inline-block;
+  margin-bottom: var(--ui-space-3);
+  font-size: 13px;
+}
+.developer-settings form {
+  display: grid;
+  gap: var(--ui-space-5);
+}
+.developer-settings fieldset {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.developer-settings legend {
+  margin-bottom: var(--ui-space-2);
+  font-weight: 700;
+}
+.setting-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface);
+  cursor: pointer;
+}
+.setting-option:has(input:checked) {
+  border-color: var(--ui-color-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-color-accent);
+}
+.setting-option span {
+  display: grid;
+  gap: 2px;
+}
+.setting-option small {
+  color: var(--ui-color-ink-subtle);
+}
+.icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: var(--ui-space-2);
+}
+.icon-choice {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-surface);
+  font-size: 12px;
+  cursor: pointer;
+}
+.icon-choice:has(input:checked) {
+  border-color: var(--ui-color-accent);
+  box-shadow: inset 0 0 0 1px var(--ui-color-accent);
+}
+.icon-choice:has(input:focus-visible) {
+  box-shadow: var(--ui-shadow-focus-ring);
+}
+.icon-choice {
+  position: relative;
+}
+/* The radio covers its whole choice, so a press anywhere selects it. */
+.icon-choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.developer-settings-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+.developer-settings-help {
+  margin: 0;
+  color: var(--ui-color-ink-subtle);
+  font-size: 13px;
+}
+.developer-settings-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}

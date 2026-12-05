@@ -11,7 +11,6 @@ import { Link } from "@tanstack/react-router";
 import { cn } from "@miy/ui";
 
 import { ShortcutButton } from "../components/ShortcutButton";
-import { useTranslation } from "react-i18next";
 import { AppMark } from "../ui";
 import { launcherIconForKey } from "./launcher-icons";
 import {
@@ -166,7 +165,6 @@ export function AppBarLauncherMenu({
                             t={t}
                           />
                           <ShortcutButton appId={item.id} title={item.title} />
-                          {item.settingsUrl && <OwnerLink href={item.settingsUrl} />}
                         </div>
                       );
                     })}
@@ -278,7 +276,7 @@ function LauncherLink({
       aria-current={active ? "page" : undefined}
       aria-label={t("shell:appLauncher.openApp", { title: item.title })}
       className={cn(
-        "group/app relative flex h-24 min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-app-ink transition-colors hover:border-app-border hover:bg-app-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent/40",
+        "group/app relative flex min-h-24 min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-app-ink transition-colors hover:border-app-border hover:bg-app-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent/40",
         active ? "border-app-accent/35 bg-app-bg text-app-accent" : "border-transparent",
       )}
       onClick={onClose}
@@ -286,19 +284,12 @@ function LauncherLink({
       to={to as "/"}
     >
       <AppMark mark={item.mark} iconKey={item.iconKey} colorKey={item.id} />
-      <span className="app-text-caption line-clamp-2 max-w-full font-medium leading-snug">{item.title}</span>
-      {item.distributionLabel && <small className="app-text-caption text-app-ink/55">{item.distributionLabel}</small>}
+      <span className="app-text-caption line-clamp-2 max-w-full shrink-0 font-medium leading-snug">{item.title}</span>
+      {item.distributionLabel && (
+        <small className="app-text-micro max-w-full shrink-0 truncate text-app-ink/55">{item.distributionLabel}</small>
+      )}
       {active ? <Check size={15} className="absolute right-1.5 top-1.5 shrink-0" /> : null}
     </Link>
-  );
-}
-
-function OwnerLink({ href }: { href: string }) {
-  const { t } = useTranslation("portal");
-  return (
-    <a className="shortcut-settings" href={href}>
-      {t("shortcuts.settings")}
-    </a>
   );
 }
 

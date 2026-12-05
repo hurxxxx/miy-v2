@@ -84,7 +84,7 @@ test("portal shows business apps without management controls or operational meta
   ).toBeVisible();
   await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
-  await page.getByRole("button", {name:"바로가기 추가",exact:true}).click();
+  await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
   const appLink = page.getByRole("menuitem", {name:app.name+" 열기",exact:true});
   await expect(appLink).toBeVisible();
   // Same-origin app navigation stays in this tab; only other origins open a new tab.
@@ -124,7 +124,7 @@ test("the app library identifies the distribution of each visible release", asyn
     ] }),
   );
   await page.goto("/environments/prod");
-  await page.getByRole("button",{name:"바로가기 추가",exact:true}).click();
+  await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
   for (const [distribution,name] of [
     ["기본 제공 앱", "일정"], ["공식 업무 앱", "제품 설계"], ["조직 제작 앱", "현장 점검"],
   ]) {

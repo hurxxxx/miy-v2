@@ -140,7 +140,12 @@ export function CommandPalette({
           </li>
         ) : null}
       </ul>
-      {selected?.appId && <ShortcutButton appId={selected.appId} title={selected.label} showLabel />}
+      {selected?.appId && (
+        <div className="palette-footer">
+          <span className="min-w-0 truncate">{selected.label}</span>
+          <ShortcutButton appId={selected.appId} title={selected.label} showLabel />
+        </div>
+      )}
     </Dialog>
   );
 }

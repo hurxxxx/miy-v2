@@ -227,7 +227,8 @@
     "saving": "저장 중",
     "searchPlaceholder": "앱 검색",
     "title": "내 바로가기 편집",
-    "uncategorized": "기타 앱"
+    "uncategorized": "기타 앱",
+    "restoreDefaults": "기본 바로가기로"
   },
   "sidebarActions": {
     "docs-create-doc": "문서",

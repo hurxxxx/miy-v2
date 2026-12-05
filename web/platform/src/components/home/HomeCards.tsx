@@ -12,22 +12,21 @@ import { Badge, Button, Panel } from "../../ui";
  * the apps return to the platform call, shown as text. Each line opens its app
  * at the app-relative path. Nothing shows when no app declares a card.
  */
-export function HomeCards({ apps }: { apps: Installation[] }) {
+export function HomeCards({ apps, exclude = [] }: { apps: Installation[]; exclude?: string[] }) {
   const { t, i18n } = useTranslation("portal");
   const [attempt, setAttempt] = useState(0);
   const state = useHomeCards(true, attempt);
   const installations = new Map(apps.map((app) => [app.id, app]));
+  const hidden = new Set(exclude);
   const cards = state.cards.flatMap((card) => {
-    const app = installations.get(card.installationId);
+    const app = hidden.has(card.installationId) ? undefined : installations.get(card.installationId);
     return app ? [{ card, base: environmentPath(app.environment, app) }] : [];
   });
   if (state.status !== "error" && cards.length === 0) return null;
   return (
-    <section aria-labelledby="home-cards" className="home-cards">
-      <div className="home-cards-header">
-        <h2 className="page-section-title" id="home-cards">
-          {t("homeCards.title")}
-        </h2>
+    <section aria-labelledby="home-cards" className="home-cards home-section">
+      <div className="home-section-header">
+        <h2 id="home-cards">{t("homeCards.title")}</h2>
         <Button size="sm" variant="ghost" disabled={state.status === "loading"} onClick={() => setAttempt((value) => value + 1)}>
           {t("homeCards.refresh")}
         </Button>

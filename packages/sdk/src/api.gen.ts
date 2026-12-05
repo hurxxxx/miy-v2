@@ -517,6 +517,11 @@ export interface RecentWorkItem {
 
 export interface RecentWorkPage {
   apps: string[];
+  /**
+   * Installations whose home summary card lists the same visits as `items`;
+   * the home shows them once, here.
+   */
+  coveredHomeCards: string[];
   items: RecentWorkItem[];
 }
 

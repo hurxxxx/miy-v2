@@ -231,7 +231,8 @@
     "saving": "Saving",
     "searchPlaceholder": "Search apps",
     "title": "Edit shortcuts",
-    "uncategorized": "Other apps"
+    "uncategorized": "Other apps",
+    "restoreDefaults": "Restore defaults"
   },
   "sidebarActions": {
     "docs-create-doc": "Doc",

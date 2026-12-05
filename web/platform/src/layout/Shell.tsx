@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { distributionLabelKeys, InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
-import { loginReturnPath, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -27,6 +27,7 @@ import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
 import type { AppBarAppItem } from "./app-bar-model";
 import { useAppBarController } from "./useAppBarController";
+import { ShortcutButton } from "../components/ShortcutButton";
 
 import { TabPaths } from "../app/tab-paths";
 const AppView = lazy(() => import("../app/AppView").then(module => ({ default: module.AppView })));
@@ -131,6 +132,8 @@ function SurfaceRedirect({ href, label }: { href: string; label: string }) {
 }
 
 const ENVIRONMENTS: Environment[] = ["dev", "prod"];
+/** Shortcuts shown on the rail; the rest are on the home page. */
+const RAIL_SHORTCUTS = 6;
 
 function EnvironmentSwitch({
   environment,
@@ -163,12 +166,14 @@ function RailLink({
   short,
   icon,
   active,
+  className,
 }: {
   to: string;
   label: string;
   short?: string;
   icon: ReactNode;
   active: boolean;
+  className?: string;
 }) {
   // Same-origin navigation stays in this tab (integrated routing). Links to another
   // origin (portal <-> console) use NewTabLink instead.
@@ -176,7 +181,7 @@ function RailLink({
     <Link
       to={to as "/"}
       activeOptions={{ exact: true }}
-      className="rail-item"
+      className={className ? `rail-item ${className}` : "rail-item"}
       aria-label={label}
       aria-current={active ? "page" : undefined}
     >
@@ -246,9 +251,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       mark: marks.get(app.id) ?? "?",
       iconKey: appIconKey(app),
       distributionLabel: t(distributionLabelKeys[app.distribution ?? "organization"]),
-      settingsUrl: environment === "dev" ? developerSettingsUrl(user, app.appInstanceId) : undefined,
     }));
-  }, [apps, isConsole, marks, environment, user, t]);
+  }, [apps, isConsole, marks, t]);
   const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems });
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
@@ -342,6 +346,13 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     return () => document.removeEventListener("keydown", onKey);
   }, [menuOpen]);
   const activeApp = activeAppId ? apps.find((a) => a.appId === activeAppId) : undefined;
+  // The rail shows the first shortcuts; an open app outside them appears after
+  // them until another page opens, like a pinned app's place (Teams' rail).
+  const railItems = launcher.pinnedItems.slice(0, RAIL_SHORTCUTS);
+  const transientItem =
+    activeAppId && !railItems.some((item) => item.id === activeAppId)
+      ? appItems.find((item) => item.id === activeAppId)
+      : undefined;
   const homeActive = pathname === "/" || pathname === environmentPath(environment);
 
   function showTooltip(event: SyntheticEvent<HTMLElement>) {
@@ -386,7 +397,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               t={launcher.t}
             />
           )}
-          {launcher.pinnedItems.slice(0, 6).map((item) => (
+          {railItems.map((item) => (
             <RailLink
               key={item.id}
               to={appHref(item.id)}
@@ -395,7 +406,16 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               active={item.id === activeAppId}
             />
           ))}
-          {launcher.pinnedItems.length > 6 && (
+          {transientItem && (
+            <RailLink
+              to={appHref(transientItem.id)}
+              label={transientItem.title}
+              icon={<AppMark iconKey={transientItem.iconKey} mark={transientItem.mark} colorKey={transientItem.id} />}
+              active
+              className="rail-item-transient"
+            />
+          )}
+          {launcher.pinnedItems.length > RAIL_SHORTCUTS && (
             <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts">
               <span className="rail-icon" aria-hidden>
                 …
@@ -461,6 +481,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           onClose={launcher.onCloseEditor}
           onMovePinnedApp={launcher.onMovePinnedApp}
           onReset={launcher.onResetDraft}
+          onRestoreDefaults={launcher.onRestoreDefaults}
           onSave={launcher.onSaveLayout}
           onTogglePinnedApp={launcher.onTogglePinnedApp}
           pinnedEligibleAppIds={launcher.pinnedEligibleAppIds}
@@ -485,7 +506,10 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
               <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
             </span>
-            <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
+            <span className="header-title-group">
+              <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
+              {activeApp && !isConsole && <ShortcutButton appId={activeApp.appId} title={activeApp.name} />}
+            </span>
           </div>
           <div className="header-account">
             {!isConsole && (

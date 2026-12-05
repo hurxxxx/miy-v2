@@ -687,9 +687,14 @@ pub struct RecentWorkItem {
     pub at: DateTime<Utc>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct RecentWorkPage {
     pub apps: Vec<Uuid>,
     pub items: Vec<RecentWorkItem>,
+    /// Installations whose home summary card lists the same visits as `items`;
+    /// the home shows them once, here.
+    #[serde(default)]
+    pub covered_home_cards: Vec<Uuid>,
 }
 
 /// One integrated search hit from an app (display text only).

@@ -486,6 +486,71 @@ pub async fn run(
             && other_me["preferences"] == fresh["preferences"],
         "personal settings leaked to another person"
     );
+    // A shortcut to an app the person cannot open for now stays stored while they
+    // change other shortcuts, and returns with the app; a reset restores defaults.
+    let hidden_fixture = h.app("prod").await?;
+    let hidden_app: String = sqlx::query_scalar(
+        "INSERT INTO grants(user_id,app_id,environment,permission)
+        SELECT $1,app_id,'prod','use' FROM installations WHERE id=$2 RETURNING app_id",
+    )
+    .bind(&user_id)
+    .bind(hidden_fixture.installation)
+    .fetch_one(&state.pool)
+    .await?;
+    let pin = |body: Value| {
+        h.browser_request(&portal_user, Method::PATCH, "/api/v1/me/preferences")
+            .json(&body)
+    };
+    let pins = |value: &Value| value["preferences"]["pinnedApps"].clone();
+    let both = json_response(
+        pin(json!({"appPin":{"id":hidden_app,"pinned":true}}))
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        pins(&both) == json!([shortcut_app, hidden_app]),
+        "a single shortcut change did not append to the saved list"
+    );
+    let set_status = |status: &'static str| {
+        sqlx::query("UPDATE installations SET runtime_status=$2 WHERE id=$1")
+            .bind(hidden_fixture.installation)
+            .bind(status)
+            .execute(&state.pool)
+    };
+    set_status("removed").await?;
+    let while_hidden = json_response(
+        pin(json!({"appPin":{"id":shortcut_app,"pinned":false}}))
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    set_status("running").await?;
+    let returned = json_response(
+        h.cookie_request(&portal_user, Method::GET, "/api/v1/me")
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        pins(&while_hidden) == json!([]) && pins(&returned) == json!([hidden_app]),
+        "editing shortcuts dropped the shortcut of an app the person could not open for now"
+    );
+    let reset = json_response(pin(json!({"resetAppShortcuts":true})).send().await?, 200).await?;
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM app_shortcuts WHERE user_id=$1 AND environment='prod')
+            + (SELECT count(*) FROM app_shortcut_lists WHERE user_id=$1 AND environment='prod')",
+    )
+    .bind(&user_id)
+    .fetch_one(&state.pool)
+    .await?;
+    ensure!(
+        pins(&reset) == json!([]) && stored == 0,
+        "resetting shortcuts kept the saved list"
+    );
     let renamed = json_response(
         h.browser_request(&portal_user, Method::PATCH, "/api/v1/me/preferences")
             .json(&json!({"name":"  새 이름  "}))
@@ -504,7 +569,7 @@ pub async fn run(
         renamed["name"] == "새 이름" && audited == 1,
         "a display name change was not applied or not audited"
     );
-    passed.push("personal settings: defaults before any row, CSRF required, partial updates merge across portal, dev portal and console, invalid values (including malformed, repeated or too many pinned panels) and foreign fields rejected, other people unaffected, renames audited".into());
+    passed.push("personal settings: defaults before any row, CSRF required, partial updates merge across portal, dev portal and console, invalid values (including malformed, repeated or too many pinned panels) and foreign fields rejected, other people unaffected, shortcuts of apps closed for now kept and restored, shortcut reset returns to defaults, renames audited".into());
 
     // Own browser sessions: listed across surfaces with this one marked and
     // first; another of one's sessions ends (with CSRF), the current one and

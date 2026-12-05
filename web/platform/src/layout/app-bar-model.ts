@@ -10,8 +10,8 @@ export type AppBarAppItem = {
   /** Monogram shown in place of an app icon. */
   mark: string;
   iconKey?: string | null;
+  /** Supply class (default official, official or organization), shown under the name. */
   distributionLabel?: string;
-  settingsUrl?: string;
 };
 
 export type AppBarState = {
