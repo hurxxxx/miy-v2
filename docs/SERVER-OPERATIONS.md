@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker·플랫폼 웹 0.27.0 `fca8f41`, schema 46. 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
+| 배포 소스 | Core·worker·플랫폼 웹 0.27.0 `54f2415`, schema 47. 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -29,7 +29,7 @@
 
 2026-12-03 20:52 KST에 계정 비밀번호 최소 길이를 8자로 변경했다. 운영 코어의 초대·재설정 경로와 Keycloak `miy` realm에 적용했고, 운영 초대 API의 7자 거절과 새 일반 사용자의 포털 로그인을 확인했다. 복원 검증한 코어·로그인 DB 백업, 이전 실행 파일, 운영 확인 결과의 위치는 `/srv/miy-prod/evidence/account-password-minimum-f24xsi3q`에 기록했다.
 
-업무 포털 첫 화면은 로그인한 계정의 업무공간을 조회한다. 직원은 운영 앱 목록으로 바로 들어가고, 테스트 앱 사용·앱 관리·Codex 접근 권한이 있으면 선택 화면이 열린다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
+업무 포털 첫 화면은 로그인한 계정의 업무공간을 조회한다. 직원은 운영 앱 목록으로 바로 들어가고, 테스트 앱 사용·앱 관리·Codex 접근 권한이 있으면 시작 화면이 열린다. 시작 화면은 최근 사용한 앱과 각 공간의 용도·주소를 보여 준다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
 
 사내 개인 CLI 0.27은 앱 첫 등록에서 개인용·공용을 묻는다. 콘솔의 dev 관리 화면이나 `miy job cancel JOB_ID`에서 내가 요청한 대기 중 dev 작업을 취소할 수 있다. HTTP MCP의 `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment`도 현재 사용자 개발 권한을 확인한다. 배포를 내리면 dev DB를 유지한다.
 
