@@ -1,8 +1,10 @@
 """One disposable Linux container per invocation, with stable private workspace mounts."""
 
 import asyncio
+import json
 import os
 import stat
+import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -46,6 +48,22 @@ def private(path):
     return path
 
 
+def cli_mountpoint(home):
+    # OCI otherwise creates missing nested bind targets as root in a writable home.
+    fd = os.open(home, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for name in (".config", "miy"):
+            try:
+                os.mkdir(name, 0o700, dir_fd=fd)
+            except FileExistsError:
+                pass
+            child = os.open(name, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+    finally:
+        os.close(fd)
+
+
 def mount(src, dst, *, writable=False):
     return [
         "--mount",
@@ -54,7 +72,8 @@ def mount(src, dst, *, writable=False):
 
 
 class Linux:
-    def __init__(self, cfg):
+    def __init__(self, cfg, db=None):
+        self.db = db
         self.cfg = cfg
         self.root = Path(cfg["data"])
         self.tools = Path(cfg["tools"])
@@ -89,30 +108,52 @@ class Linux:
             *mount(self.tools, "/tools"),
         ]
 
-    def worker(self, room, project=None, *, planning=False, initialize_home=False, hosted_run=None, preview_cli=None, project_cli=None):
+    def active_grant(self, room, planning):
+        if self.db is not None:
+            row = self.db.execute(
+                "SELECT grant_id FROM room_grant WHERE room=? AND planning=? AND state='active'",
+                (room, planning),
+            ).fetchone()
+            if row:
+                return row[0]
+        return None
+
+    def profile(self, room, grant):
+        return self.root / "rooms" / room / "grant-profiles" / str(uuid.UUID(grant))
+
+    def project_context(self, room, planning):
+        if planning:
+            return "default"
+        active = self.active_grant(room, planning)
+        if active:
+            return "codex-grant-" + active
+        marker = self.root / "rooms" / room / "execution-context"
+        return marker.read_text() if marker.is_file() else None
+
+    def worker(self, room, project=None, *, planning=False, initialize_home=False, hosted_run=None, preview_cli=None, project_cli=None, candidate=None):
         base = self.root / "rooms" / room
         home = private(base / ("plan-home" if planning else "home"))
-        # MIY takes a local credential lock even for authenticated reads. Give each
-        # planner a disposable copy of its read-only grant, never the build profile.
-        transient = planning and not initialize_home
-        # Project checkouts keep their original context binding. Only execution
-        # workers override it with their broker-assigned, grant-specific context.
-        marker = base / "execution-context"
-        context_env = (
-            ["-e", "MIY_CONTEXT=" + marker.read_text()]
-            if not planning and marker.is_file() else []
-        )
-        home_mount = (
-            (
-                mount(home, "/plan-profile")
-                + [
-                    "--tmpfs",
-                    f"/home/work:rw,nosuid,nodev,size=32m,uid={os.getuid()},gid={os.getgid()},mode=0700",
-                ]
-            )
-            if transient
-            else mount(home, "/home/work", writable=True)
-        )
+        grant = candidate or self.active_grant(room, planning)
+        context = ("default" if planning else "codex-grant-" + grant) if grant else self.project_context(room, planning)
+        config = self.profile(room, grant) if grant else home / ".config" / "miy"
+        if planning and not initialize_home:
+            # One rotating credential and one CLI lock per plan grant, across workers.
+            # Keep the configuration, source and outputs read-only to the planner.
+            private(config)
+            destination = "/home/work/.config/miy"
+            home_mount = [
+                "--tmpfs",
+                f"/home/work:rw,nosuid,nodev,size=32m,uid={os.getuid()},gid={os.getgid()},mode=0700",
+                *mount(config, destination),
+                *mount(private(config / "credentials"), destination + "/credentials", writable=True),
+                *mount(private(config / "auth-locks"), destination + "/auth-locks", writable=True),
+            ]
+        else:
+            home_mount = mount(home, "/home/work", writable=True)
+            if grant:
+                cli_mountpoint(home)
+                # Keep caches in the existing home; only the CLI profile rotates.
+                home_mount += mount(private(config), "/home/work/.config/miy", writable=True)
         hosted = []
         if hosted_run:
             # Build output stays separate from the server build receipt in dist/.
@@ -152,7 +193,7 @@ class Linux:
             + mount(private(base / "outputs"), "/mnt/data", writable=not planning)
             + mount(self.tools / "miy", "/usr/local/bin/miy-platform")
             + home_mount
-            + context_env
+            + (["-e", "MIY_CONTEXT=" + context] if context else [])
             + hosted
             + mount(private(base / "selected-references"), "/mnt/references")
             + [
@@ -168,19 +209,10 @@ class Linux:
                 "GIT_COMMITTER_EMAIL=developer@miy.invalid",
                 IMAGE,
             ]
-            + (
-                [
-                    "/bin/sh",
-                    "-ec",
-                    'umask 077; cp -R /plan-profile/. /home/work/; exec "$@"',
-                    "planner",
-                ]
-                if transient
-                else []
-            )
         )
 
-    def controller(self, owner, links, auth_file=None):
+    def controller(self, owner, links, auth_file=None, *, context):
+        mcp_args = ["--context", context, "mcp"] if context else ["mcp"]
         return (
             self.docker()
             + mount(
@@ -202,10 +234,11 @@ class Linux:
                 "memories",
                 "--disable",
                 "apps",
+                *(["-c", "shell_environment_policy.set.MIY_CONTEXT=" + json.dumps(context)] if context else []),
                 "-c",
                 'mcp_servers.miy_app.command="/work/app/.miy-tools/miy"',
                 "-c",
-                'mcp_servers.miy_app.args=["mcp"]',
+                "mcp_servers.miy_app.args=" + json.dumps(mcp_args),
                 "-c",
                 'mcp_servers.miy_app.cwd="/work/app"',
                 "-c",

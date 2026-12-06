@@ -85,7 +85,7 @@ async def check(read_app):
                 + [
                     "sh",
                     "-c",
-                    "! touch /work/app/readonly-probe && ! touch /mnt/data/probe && ! touch /plan-profile/probe",
+                    "! touch /work/app/readonly-probe && ! touch /mnt/data/probe && ! touch /home/work/.config/miy/probe",
                 ]
             )
             assert status == 0 and not (project / "readonly-probe").exists()

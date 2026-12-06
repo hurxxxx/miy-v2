@@ -92,6 +92,27 @@ jobs:
       - name: Build the native client
         if: matrix.client
         run: cargo +1.99.1 build -p miy --locked ${{ matrix.features }} ${{ matrix.target }}
+      - name: Check workspace grants through the native Codex App Server
+        if: matrix.id == 'linux-client'
+        run: |
+          tools=$(mktemp -d)
+          trap 'rm -rf -- "$tools"' EXIT
+          mkdir -p "$tools/unpack" "$tools/rust" "$tools/node" "$tools/pnpm-package"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/openai/codex/releases/download/rust-v0.172.0/codex-package-x86_64-unknown-linux-musl.tar.gz \
+            --output "$tools/codex.tar.gz"
+          echo "63e3b00065ed7f62166d0522e17f663cb866a31d80d03e63365482ed34a1d991  $tools/codex.tar.gz" | sha256sum -c -
+          tar -xzf "$tools/codex.tar.gz" -C "$tools/unpack"
+          rm "$tools/codex.tar.gz"
+          package=$(find "$tools/unpack" -name codex-package.json -print -quit)
+          test -n "$package"
+          ln -s "$(realpath --relative-to="$tools" "$(dirname "$package")/bin/codex")" "$tools/codex"
+          install -s target/debug/miy "$tools/miy"
+          cp ops/codex-console/{import_grant,relay}.py "$tools/"
+          cp templates/rust-react/.gitignore "$tools/project.gitignore"
+          docker build -t miy-codex-runner:1 -f ops/codex-console/Dockerfile ops/codex-console
+          python -m unittest discover -s ops/codex-console -q
+          MIY_MCP_TEST_TOOLS="$tools" python ops/codex-console/check-project-mcp.py
       - name: Verify the actual embedded bundle via offline app init
         if: matrix.client
         run: python scripts/check-bundle-portability.py check --cli "${{ matrix.binary }}" --output .local/ci/bundle.json

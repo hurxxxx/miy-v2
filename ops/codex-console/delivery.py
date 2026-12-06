@@ -12,6 +12,8 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections import defaultdict
+from datetime import datetime
 from pathlib import Path
 
 from artifacts import Files
@@ -24,6 +26,21 @@ EXECUTION_ACTIONS = ("read", "build", "dev_session", "deploy")
 def execution_context(grant_id):
     # The CLI keys its build and deployment recovery journals by context.
     return "codex-grant-" + grant_id
+
+
+def grant_expiry(identity, owner, app, instance, grant_id, planning):
+    scope = identity.get("delegation") or {}
+    actions = {"read"} if planning else set(EXECUTION_ACTIONS)
+    context = "default" if planning else execution_context(grant_id)
+    if (not grant_id or identity.get("authenticated") is not True or identity.get("userId") != owner
+            or identity.get("context") != context or scope.get("id") != grant_id
+            or scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
+            or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != actions):
+        raise Failure("작업공간 위임의 사용자·앱·환경 또는 권한이 일치하지 않습니다.", 403)
+    try:
+        return datetime.fromisoformat(scope["expiresAt"]).timestamp()
+    except (KeyError, TypeError, ValueError):
+        raise Failure("작업공간 위임 만료 시각을 확인할 수 없습니다.") from None
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -39,8 +56,26 @@ async def cli(args, **kw):
         raise Failure("MIY CLI 실행 실패") from None
     if code or not doc.get("ok"):
         err = doc.get("error") or {}
-        raise Failure(str(err.get("code", "miy_cli_error"))[:100])
+        status = (err.get("details") or {}).get("httpStatus")
+        raise Failure(str(err.get("code", "miy_cli_error"))[:100], status if isinstance(status, int) and 500 <= status < 600 else 409)
     return doc.get("data")
+
+
+class GrantLookupUnavailable(Failure):
+    pass
+
+
+async def grant_lookup(read, *args, **kwargs):
+    for attempt in range(2):
+        try:
+            return await read(*args, **kwargs)
+        except (Failure, TimeoutError) as error:
+            code = str(error) if isinstance(error, Failure) else "network_timeout"
+            if code not in {"network_timeout", "network_request_failed", "authentication_in_use",
+                            "context_config_in_use", "auth_service_unavailable", "service_unavailable"} and getattr(error, "status", 0) < 500:
+                raise
+            if attempt:
+                raise GrantLookupUnavailable(f"권한 확인 일시 실패 ({code}). 잠시 후 다시 확인해 주세요.", 503) from error
 
 
 class RetiredApp(Failure):
@@ -55,6 +90,7 @@ class Delivery:
         self.cfg = cfg
         self.portal = cfg["portal"]
         self.checked = {}
+        self.grant_locks = defaultdict(asyncio.Lock)
 
     def folder(self, owner):
         return private(self.linux.root / "operators" / owner)
@@ -216,9 +252,16 @@ class Delivery:
         return state
 
     async def verify(self, owner):
-        me = await self.operator(owner, "auth", "status")
+        try:
+            me = await self.operator(owner, "auth", "status")
+        except Failure as error:
+            if str(error) in {"login_required", "unauthorized", "reauthentication_required",
+                              "session_expired_or_revoked", "invalid_grant", "refresh_result_unavailable",
+                              "refresh_reuse_detected", "credential_not_found"}:
+                raise Failure(f"MIY 개발 권한을 다시 승인해 주세요 ({error}).", 403) from error
+            raise
         if me.get("userId") != owner or me.get("authenticated") is not True:
-            raise Failure("MIY 로그인 계정이 다릅니다.", 403)
+            raise Failure("현재 로그인한 계정으로 MIY 개발 권한을 다시 승인해 주세요.", 403)
         return me
 
     async def api(self, owner, path, body=None):
@@ -292,13 +335,13 @@ class Delivery:
             + ["/tools/miy", "--output", "json", "--no-input", *args]
         )
 
-    async def project_identity(self, room):
-        return await cli(self.linux.worker(room) + [
+    async def project_identity(self, room, *, planning=False):
+        return await cli(self.linux.worker(room, planning=planning) + [
             "/usr/local/bin/miy-platform", "--output", "json", "--no-input", "auth", "status",
         ])
 
-    async def project_context(self, room, instance):
-        return await cli(self.linux.worker(room) + [
+    async def project_context(self, room, instance, *, planning=False):
+        return await cli(self.linux.worker(room, planning=planning) + [
             "/usr/local/bin/miy-platform", "--no-input", "--output", "json",
             "--app-instance", instance, "app", "dev-context",
         ])
@@ -471,62 +514,127 @@ class Delivery:
             for i in detail["installations"]
         )
 
-    async def grant(self, owner, room, app, *, planning=False, instance=None):
-        await self.verify(owner)
-        actions = ("read",) if planning else EXECUTION_ACTIONS
-        with tempfile.TemporaryDirectory(dir=self.folder(owner)) as tmp:
-            export = Path(tmp) / "delegation.json"
-            result = await self.operator(
-                owner,
-                "auth",
-                "delegations",
-                "create",
-                *(["--app-instance", instance] if instance else ["--app", app]),
-                "--environment",
-                "dev",
-                *(arg for action in actions for arg in ("--action", action)),
-                "--name",
-                "codex-" + room[:8],
-                "--expires-in",
-                "86400",
-                "--credential-file",
-                str(export),
-            )
-            grant_id = str(uuid.UUID(result["delegation"]["id"]))
-            worker = self.linux.worker(room, planning=planning, initialize_home=planning)
+    async def grant_records(self, owner, resource):
+        args = ["--limit", "200"]
+        while True:
+            page = await self.operator(owner, *args, "auth", resource, "list")
+            for record in page[resource]:
+                yield record
+            if not page.get("nextCursor"):
+                return
+            args = ["--limit", "200", "--cursor", page["nextCursor"]]
+
+    async def confirm_revoked(self, owner, grant):
+        async for remote in self.grant_records(owner, "delegations"):
+            if remote["id"] != grant:
+                continue
+            if remote["revokedAt"] or datetime.fromisoformat(remote["expiresAt"]).timestamp() <= time.time():
+                return True
+            stored = self.linux.db.execute("SELECT session_id FROM room_grant WHERE grant_id=? AND state='active'", (grant,)).fetchone()
+            async for session in self.grant_records(owner, "sessions"):
+                matches = session["id"] == stored[0] if stored else (
+                    session["clientName"] == remote["name"] and session["createdAt"] == remote["createdAt"])
+                if matches:
+                    return bool(session["revokedAt"]) or datetime.fromisoformat(session["expiresAt"]).timestamp() <= time.time()
+            return False
+        return False
+
+    async def cleanup_grants(self, owner, room, planning):
+        db = self.linux.db
+        pending = db.execute("SELECT * FROM room_grant WHERE room=? AND planning=? AND state!='active'",
+                             (room, planning)).fetchall()
+        for item in pending:
+            operation, grant = item["operation"], item["grant_id"]
+            export = self.folder(owner) / ("grant-" + operation)
+            export.unlink(missing_ok=True)
             try:
-                scope = result["delegation"]
-                if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
-                        or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
-                    raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
-                import_command = ["python3", "/tools/import_grant.py"]
+                if not grant:
+                    # A create request may have committed before the CLI returned its ID.
+                    async for remote in self.grant_records(owner, "delegations"):
+                        if remote["name"] == "codex-" + operation:
+                            grant = str(uuid.UUID(remote["id"]))
+                            break
+                    if not grant and time.time() < item["created"] + 86400:
+                        continue
+                if grant:
+                    await self.operator(owner, "--yes", "auth", "delegations", "revoke", grant)
+            except (Failure, TimeoutError, OSError):
+                continue  # Durable work for the next recovery.
+            if grant:
+                profile = self.linux.profile(room, grant)
+                if profile.exists():
+                    shutil.rmtree(profile)
+            db.execute("DELETE FROM room_grant WHERE operation=?", (operation,))
+
+    async def recover_grants(self):
+        pending = self.linux.db.execute(
+            "SELECT DISTINCT r.owner,g.room,g.planning FROM room_grant g JOIN room r ON r.id=g.room WHERE g.state!='active'"
+        ).fetchall()
+        for owner, room, planning in pending:
+            lock = self.grant_locks[room, planning]
+            if not lock.locked():
+                async with lock:
+                    await self.cleanup_grants(owner, room, planning)
+
+    async def grant(self, owner, room, app, *, planning=False, instance=None):
+        async with self.grant_locks[room, planning]:
+            return await self.replace_grant(owner, room, app, planning, instance)
+
+    async def replace_grant(self, owner, room, app, planning, instance):
+        await grant_lookup(self.verify, owner)
+        db = self.linux.db
+        await self.cleanup_grants(owner, room, planning)
+        actions = ("read",) if planning else EXECUTION_ACTIONS
+        operation = str(uuid.uuid4())
+        export = self.folder(owner) / ("grant-" + operation)
+        db.execute("INSERT INTO room_grant(operation,room,planning,state) VALUES(?,?,?,'issuing')",
+                   (operation, room, planning))
+        try:
+            result = await self.operator(
+                owner, "auth", "delegations", "create",
+                *(["--app-instance", instance] if instance else ["--app", app]), "--environment", "dev",
+                *(arg for action in actions for arg in ("--action", action)),
+                "--name", "codex-" + operation, "--expires-in", "86400", "--credential-file", str(export),
+            )
+            scope = result["delegation"]
+            grant = str(uuid.UUID(scope["id"]))
+            db.execute("UPDATE room_grant SET grant_id=?,state='staging' WHERE operation=?", (grant, operation))
+            if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
+                    or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
+                raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
+            worker = self.linux.worker(room, candidate=grant, planning=planning, initialize_home=True)
+            platform = worker + ["/usr/local/bin/miy-platform", "--output", "json", "--no-input"]
+            await cli(platform + (["context", "init"] if planning else ["context", "add", execution_context(grant)])
+                      + ["--url", self.portal])
+            await cli(worker + ["python3", "/tools/import_grant.py"], stdin=export.read_bytes())
+            export.unlink()
+            identity = await grant_lookup(cli, platform + ["auth", "status"])
+            expires = grant_expiry(identity, owner, app, instance, grant, planning)
+            if expires <= time.time():
+                raise Failure("새 작업공간 위임이 이미 만료되었습니다.")
+            if instance and not planning:
+                await cli(platform + ["--app-instance", instance, "app", "bind"])
+
+            # Worker selection, room metadata and retirement intent switch together.
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                previous = db.execute("UPDATE room_grant SET state='retired' WHERE room=? AND planning=? AND state='active'",
+                                      (room, planning))
+                legacy = db.execute("SELECT grant_id,plan_grant_id FROM room WHERE id=?", (room,)).fetchone()
+                old = legacy["plan_grant_id" if planning else "grant_id"]
+                if old and not previous.rowcount:
+                    db.execute("INSERT INTO room_grant(operation,room,planning,grant_id,state) VALUES(?,?,?,?,'retired')",
+                               (str(uuid.uuid4()), room, planning, old))
                 if planning:
-                    await cli(worker + ["/tools/miy", "--output", "json", "--no-input", "context", "init", "--url", self.portal])
+                    db.execute("UPDATE room SET plan_grant_id=?, plan_grant_until=? WHERE id=?", (grant, int(expires), room))
                 else:
-                    platform = worker + ["/usr/local/bin/miy-platform", "--output", "json", "--no-input"]
-                    previous = (await cli(platform + ["context", "show"]))["name"]
-                    context = execution_context(grant_id)
-                    await cli(platform + ["context", "add", context, "--url", self.portal])
-                    await cli(platform + ["auth", "logout", "--local-only"])
-                    import_command = ["env", "MIY_CONTEXT=" + context, *import_command]
-                await cli(
-                    worker + import_command,
-                    stdin=export.read_bytes(),
-                )
-                if instance and not planning:
-                    await cli(platform + ["--context", context, "--app-instance", instance, "app", "bind"])
-                if not planning:
-                    marker = self.linux.root / "rooms" / room / "execution-context"
-                    pending = marker.with_suffix(".new")
-                    pending.write_text(context)
-                    pending.replace(marker)
-                    if previous.startswith("codex-grant-"):
-                        with contextlib.suppress(Failure):
-                            await cli(platform + ["--yes", "context", "remove", previous])
-            except BaseException:
-                await self.operator(owner, "--yes", "auth", "delegations", "revoke", grant_id)
-                raise
-        return grant_id
+                    db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, room))
+                db.execute("UPDATE room_grant SET state='active',session_id=? WHERE operation=?",
+                           (identity["sessionId"], operation))
+        finally:
+            export.unlink(missing_ok=True)
+            await self.cleanup_grants(owner, room, planning)
+        return grant
 
     async def review(self, owner, room, app):
         pinned = await self.project(room, "app", "source-pin")

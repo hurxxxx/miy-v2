@@ -45,6 +45,7 @@ class WebUpdate(unittest.TestCase):
         }
         self.addCleanup(patch.stopall)
         patch.multiple(deployment, **replacements).start()
+        self.mcp_check = patch.object(deployment, "check_candidate_mcp").start()
         self.command = patch.object(deployment, "command").start()
         self.probe = patch.object(
             deployment, "health", return_value={"web": 200}
@@ -143,6 +144,13 @@ class WebUpdate(unittest.TestCase):
         self.assertEqual(deployment.protected(self.profile), self.private)
         with contextlib.closing(sqlite3.connect(deployment.DBS[0])) as db:
             self.assertEqual(db.execute("SELECT count(*) FROM room").fetchone(), (2,))
+
+    def test_failed_candidate_mcp_check_precedes_service_changes(self):
+        self.mcp_check.side_effect = ValueError("fixture MCP failed")
+        with self.assertRaisesRegex(ValueError, "fixture MCP failed"):
+            deployment.install(self.stage, self.backup, self.meta, self.profile)
+        self.command.assert_not_called()
+        self.assertFalse(self.backup.exists())
 
     def test_busy_room_is_preserved_before_any_service_change(self):
         with contextlib.closing(sqlite3.connect(deployment.DBS[0])) as db:

@@ -5,15 +5,16 @@ import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from delivery import RetiredApp
 from native import Failure
-from runtime import Console
+from runtime import Console, check_workspace_actions
 from sandbox import private
 
 
@@ -54,6 +55,7 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
     async def test_grant_issues_mode_specific_dev_actions_for_bound_instance(self):
         delivery = self.c.delivery
         delivery.verify = AsyncMock()
+        self.c.db.execute("UPDATE room SET grant_id=NULL WHERE id=?", (self.room,))
         for planning, expected in (
             (True, ["read"]),
             (False, ["read", "build", "dev_session", "deploy"]),
@@ -62,6 +64,8 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
 
             async def issue(owner, *args):
                 self.assertEqual(owner, self.owner)
+                if "revoke" in args:
+                    return {}
                 self.assertEqual(args[args.index("--app-instance") + 1], self.instance)
                 self.assertEqual(args[args.index("--environment") + 1], "dev")
                 actions = [args[i + 1] for i, arg in enumerate(args) if arg == "--action"]
@@ -72,10 +76,14 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
                     "environment": "dev", "actions": actions,
                 }}
 
+            identity = {"authenticated": True, "userId": self.owner, "sessionId": str(uuid.uuid4()),
+                        "context": "default" if planning else "codex-grant-" + grant,
+                        "delegation": {"id": grant, "appId": self.internal, "appInstanceId": self.instance,
+                                       "environment": "dev", "actions": expected, "expiresAt": "2099-01-01"}}
             delivery.operator = AsyncMock(side_effect=issue)
             with (
                 self.subTest(planning=planning),
-                patch("delivery.cli", new_callable=AsyncMock, return_value={"name": "default"}) as worker_cli,
+                patch("delivery.cli", new_callable=AsyncMock, return_value=identity) as worker_cli,
             ):
                 issued = await delivery.grant(
                     self.owner, self.room, self.internal, planning=planning, instance=self.instance
@@ -85,6 +93,121 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(any(selector in call.args[0] for call in worker_cli.await_args_list), not planning)
                 self.assertEqual(selector in delivery.linux.worker(self.room), not planning)
                 self.assertNotIn(selector, delivery.linux.worker(self.room, planning=True))
+
+    async def test_candidate_failures_and_crash_recovery_preserve_active_profile(self):
+        c = self.c
+        old = str(uuid.uuid4())
+        db = c.db
+        db.execute("UPDATE room SET grant_id=? WHERE id=?", (old, self.room))
+        db.execute("INSERT INTO room_grant(operation,room,planning,grant_id,state) VALUES(?,?,0,?,'active')",
+                   (str(uuid.uuid4()), self.room, old))
+        old_profile = private(c.linux.profile(self.room, old))
+        (old_profile / "sentinel").write_text("working")
+        c.delivery.verify = AsyncMock()
+        revoked = []
+        for stage in ("import", "bind"):
+            candidate = str(uuid.uuid4())
+            scope = {"id": candidate, "appId": self.internal, "appInstanceId": self.instance, "environment": "dev",
+                     "actions": ["read", "build", "deploy", "dev_session"], "expiresAt": "2099-01-01"}
+            async def operator(owner, *args):
+                if "revoke" in args:
+                    revoked.append(args[-1])
+                    return {}
+                Path(args[args.index("--credential-file") + 1]).write_bytes(b"fixture")
+                return {"delegation": scope}
+            async def cli(args, **kwargs):
+                self.assertIn("MIY_CONTEXT=codex-grant-" + candidate, args)
+                if (stage == "import" and "/tools/import_grant.py" in args) or (stage == "bind" and "bind" in args):
+                    raise Failure(stage)
+                return {"delegation": scope, "sessionId": candidate, "context": "codex-grant-" + candidate,
+                        "authenticated": True, "userId": self.owner}
+            c.delivery.operator = operator
+            with patch("delivery.cli", side_effect=cli), self.assertRaisesRegex(Failure, stage):
+                await c.delivery.grant(self.owner, self.room, self.internal, instance=self.instance)
+            self.assertEqual(c.linux.active_grant(self.room, False), old)
+            self.assertEqual(revoked[-1], candidate)
+            self.assertFalse(c.linux.profile(self.room, candidate).exists())
+            self.assertEqual((old_profile / "sentinel").read_text(), "working")
+
+        # A fresh runtime sees either side of the durable activation transaction.
+        for committed in (False, True):
+            candidate = str(uuid.uuid4())
+            private(c.linux.profile(self.room, candidate))
+            if committed:
+                db.execute("UPDATE room_grant SET state='retired' WHERE grant_id=?", (old,))
+                db.execute("UPDATE room SET grant_id=? WHERE id=?", (candidate, self.room))
+            db.execute("INSERT INTO room_grant(operation,room,planning,grant_id,state) VALUES(?,?,0,?,?)",
+                       (str(uuid.uuid4()), self.room, candidate, "active" if committed else "staging"))
+            reopened = Console(c.cfg)
+            try:
+                reopened.delivery.operator = AsyncMock()
+                await reopened.delivery.cleanup_grants(self.owner, self.room, False)
+                retained, discarded = (candidate, old) if committed else (old, candidate)
+                self.assertEqual(reopened.linux.active_grant(self.room, False), retained)
+                self.assertTrue(reopened.linux.profile(self.room, retained).is_dir())
+                reopened.delivery.operator.assert_awaited_once_with(self.owner, "--yes", "auth", "delegations", "revoke", discarded)
+                self.assertFalse(reopened.linux.profile(self.room, discarded).exists())
+                await reopened.delivery.cleanup_grants(self.owner, self.room, False)
+                self.assertEqual(reopened.delivery.operator.await_count, 1)
+            finally:
+                reopened.db.close()
+
+    async def test_room_mode_switch_and_grant_renewal_replace_the_controller(self):
+        c = self.c
+        c.cfg["owner_email"] = "fixture@example.invalid"
+        c.owner_grant = AsyncMock(return_value={"credential": {}, "expires": time.time() + 3600})
+        c.execution_grant = AsyncMock()
+        async def issue(*args, **kwargs):
+            c.db.execute("UPDATE room SET plan_grant_until=? WHERE id=?", (int(time.time()) + 86400, self.room))
+        c.delivery.grant = AsyncMock(side_effect=issue)
+        c.previews.control = AsyncMock()
+        c.linux.links = AsyncMock(return_value=[])
+        plan_identity = {"authenticated": True, "userId": self.owner, "context": "default",
+                         "delegation": {"id": "plan", "appId": self.internal, "appInstanceId": self.instance,
+                                        "environment": "dev", "actions": ["read"], "expiresAt": "2099-01-01"}}
+        c.delivery.project_identity = AsyncMock(return_value=plan_identity)
+
+        async def start(*_):
+            rpc = Mock()
+            rpc.process.returncode = None
+            rpc.reader.done.return_value = False
+            rpc.call = AsyncMock(return_value={"account": {"type": "chatgpt", "email": c.cfg["owner_email"]}})
+            rpc.close = AsyncMock()
+            return rpc
+
+        marker = self.project.parent / "execution-context"
+        marker.write_text("codex-grant-old")
+        with patch("runtime.Rpc.start", side_effect=start):
+            execution = await c.session(self.owner, self.room, planning=False)
+            self.assertEqual(execution.project_context, "codex-grant-old")
+            plan = await c.session(self.owner, self.room, planning=True)
+            execution.close.assert_awaited_once()
+            self.assertEqual(plan.project_context, "default")
+            self.assertIs(plan, await c.session(self.owner, self.room, planning=True))
+            # Recovery may finish publishing a plan profile before the old RPC closes.
+            # Both profiles use the context name "default".
+            next_id = str(uuid.uuid4())
+            c.db.execute("INSERT INTO room_grant(operation,room,planning,grant_id,state) VALUES(?,?,1,?,'active')",
+                         (str(uuid.uuid4()), self.room, next_id))
+            c.db.execute("UPDATE room SET plan_grant_id=? WHERE id=?", (next_id, self.room))
+            plan_identity["delegation"]["id"] = next_id
+            replaced = await c.session(self.owner, self.room, planning=True)
+            plan.close.assert_awaited_once()
+            self.assertEqual(replaced.profile_grant, next_id)
+            plan = replaced
+            c.delivery.project_identity.side_effect = Failure("delegation_expired_or_revoked")
+            renewed = await c.session(self.owner, self.room, planning=True)
+            plan.close.assert_awaited_once()
+            self.assertEqual(c.delivery.grant.await_count, 2)
+            execution = await c.session(self.owner, self.room, planning=False)
+            renewed.close.assert_awaited_once()
+            marker.write_text("codex-grant-new")
+            new = await c.session(self.owner, self.room, planning=False)
+            execution.close.assert_awaited_once()
+            self.assertEqual(new.project_context, "codex-grant-new")
+            preview = c.linux.worker(self.room, hosted_run=str(uuid.uuid4()), preview_cli=c.linux.tools / "miy")
+            self.assertIn("MIY_CONTEXT=codex-grant-new", preview)
+            self.assertNotIn("MIY_CONTEXT=codex-grant-new", c.linux.worker(str(uuid.uuid4())))
 
     async def test_grant_rechecks_actions_owner_instance_and_expiry(self):
         c = self.c
@@ -118,11 +241,70 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
                 }
             )
             c.delivery.grant.reset_mock()
-            await c.execution_grant(self.owner, self.room)
-            self.assertEqual(c.delivery.grant.await_count, int(bool(mutation)))
+            if mutation and "expiresAt" not in mutation:
+                with self.assertRaisesRegex(Failure, "일치하지"):
+                    await c.execution_grant(self.owner, self.room)
+            else:
+                await c.execution_grant(self.owner, self.room)
+            self.assertEqual(c.delivery.grant.await_count, int("expiresAt" in mutation))
         for action in ("previewStart", "previewOpen", "previewStop"):
             with self.assertRaises(Failure):
                 await c.dispatch(self.other, action, {"room": self.room})
+
+    async def test_transient_lookup_retries_once_without_changing_live_grant(self):
+        c = self.c
+        rpc = Mock()
+        c.live[self.room] = (rpc, [])
+        c.delivery.grant = AsyncMock()
+        c.delivery.operator = AsyncMock()
+        for planning in (False, True):
+            for error in (Failure("network_timeout"), Failure("authentication_in_use"), Failure("backend_failure", 502)):
+                c.delivery.project_identity = AsyncMock(side_effect=error)
+                with self.assertRaisesRegex(Failure, "권한 확인 일시 실패"):
+                    if planning:
+                        c.db.execute("UPDATE room SET plan_grant_until=1 WHERE id=?", (self.room,))
+                        await c.session(self.owner, self.room, planning=True)
+                    else:
+                        await c.execution_grant(self.owner, self.room)
+                self.assertEqual(c.delivery.project_identity.await_count, 2)
+                self.assertIs(c.live[self.room][0], rpc)
+        c.delivery.grant.assert_not_awaited()
+        c.delivery.operator.assert_not_awaited()
+
+    async def test_transient_readiness_failure_keeps_previously_ready_room(self):
+        c = self.c
+        c.delivery.verify = AsyncMock()
+        c.delivery.project_identity = AsyncMock(side_effect=Failure("network_timeout"))
+        c.delivery.grant = AsyncMock()
+        await c.dispatch(self.owner, "prepare", {"room": self.room})
+        await c.tasks[self.room]
+        state = await c.events(self.owner, self.room, {})
+        self.assertEqual(state["status"], "idle")
+        self.assertIn("권한 확인 일시 실패", state["setupError"])
+        c.delivery.grant.assert_not_awaited()
+
+    async def test_lost_issuance_ack_recovers_only_the_matching_operation(self):
+        c = self.c
+        op, grant = str(uuid.uuid4()), str(uuid.uuid4())
+        c.db.execute("INSERT INTO room_grant(operation,room,planning,state) VALUES(?,?,0,'issuing')", (op,self.room))
+        c.delivery.operator = AsyncMock(side_effect=[
+            {"delegations": [{"name":"other", "id":self.other}], "nextCursor": "continue"},
+            {"delegations": [{"name":"codex-"+op, "id":grant}], "nextCursor": None},
+            {"revoked": True}])
+        await c.delivery.cleanup_grants(self.owner, self.room, False)
+        self.assertEqual(c.delivery.operator.await_args.args, (self.owner, "--yes", "auth", "delegations", "revoke", grant))
+        self.assertIsNone(c.db.execute("SELECT 1 FROM room_grant WHERE operation=?", (op,)).fetchone())
+        self.assertEqual(c.room(self.owner, self.room)["grant_id"], "old")
+
+    def test_effective_mcp_actions_depend_on_mode(self):
+        ctx = {"target": {"appInstanceId": self.instance, "environment": "dev"},
+               "actions": {"read": True, "build": False, "deploy": False, "dev_session": False}}
+        check_workspace_actions(ctx, self.instance, True)
+        with self.assertRaisesRegex(Failure, "build"):
+            check_workspace_actions(ctx, self.instance, False)
+        ctx["actions"]["deploy"] = True
+        with self.assertRaisesRegex(Failure, "읽기 이외"):
+            check_workspace_actions(ctx, self.instance, True)
 
     async def test_bound_room_never_registers_replacement_and_reuse_requires_confirmation(
         self,

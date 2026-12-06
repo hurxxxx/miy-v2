@@ -18,7 +18,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from artifacts import Files, native_files
-from delivery import EXECUTION_ACTIONS, Delivery, RetiredApp, cli, execution_context
+from delivery import EXECUTION_ACTIONS, Delivery, GrantLookupUnavailable, RetiredApp, cli, grant_expiry, grant_lookup
 from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
@@ -461,15 +461,60 @@ def release_rows(installations, jobs):
     )
 
 
+def check_workspace_actions(context, instance, planning):
+    target = context.get("target")
+    if not instance or not isinstance(target, dict) or target.get("appInstanceId") != instance or target.get("environment") != "dev":
+        raise Failure("개발 컨텍스트의 앱 또는 환경이 이 작업공간과 다릅니다.")
+    actions = context.get("actions")
+    if not isinstance(actions, dict):
+        raise Failure("개발 컨텍스트의 유효 권한을 확인할 수 없습니다.")
+    expected = ("read",) if planning else EXECUTION_ACTIONS
+    for action in expected:
+        if actions.get(action) is not True:
+            mode = "계획" if planning else "실행"
+            raise Failure(f"{mode} 모드에 {action} 권한이 없습니다.", 403)
+    if planning and (any(actions.get(name) is not False for name in ("build", "dev_session", "deploy"))
+                     or any(enabled is not False for name, enabled in actions.items() if name != "read")):
+        raise Failure("계획 모드 위임에 읽기 이외의 권한이 있습니다.", 403)
+
+
+async def check_mcp_tool(rpc, thread, tool, arguments):
+    try:
+        result = await rpc.call("mcpServer/tool/call", {
+            "threadId": thread, "server": "miy_app", "tool": tool, "arguments": arguments,
+        })
+    except (Failure, TimeoutError) as error:
+        reason = str(error) if isinstance(error, Failure) else "응답 시간 초과"
+        raise Failure(f"{tool} 호출 실패 ({reason})") from error
+    try:
+        value = json.loads(result["content"][0]["text"])
+        if not isinstance(value, dict):
+            raise ValueError()
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise Failure(f"{tool} 응답 형식을 확인할 수 없습니다.") from None
+    if result.get("isError"):
+        error = value.get("error")
+        code = error.get("code") if isinstance(error, dict) else None
+        if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code):
+            code = "mcp_tool_error"
+        hint = ""
+        if code in {"login_required", "unauthorized", "reauthentication_required",
+                    "session_expired_or_revoked", "delegation_expired_or_revoked", "refresh_result_unavailable",
+                    "delegation_scope_denied", "context_not_found"}:
+            hint = " 작업공간 메뉴에서 CLI·MCP 다시 확인을 실행해 주세요."
+        raise Failure(f"{tool} 호출 실패 ({code}).{hint}")
+    return value
+
+
 class Console:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.linux = Linux(cfg)
-        self.delivery = Delivery(self.linux, cfg)
         self.db = sqlite3.connect(
-            private(self.linux.root) / "console.db", isolation_level=None
+            private(Path(cfg["data"])) / "console.db", isolation_level=None
         )
         self.db.row_factory = sqlite3.Row
+        self.linux = Linux(cfg, self.db)
+        self.delivery = Delivery(self.linux, cfg)
         self.db.executescript("""
           PRAGMA journal_mode=WAL;
           CREATE TABLE IF NOT EXISTS room(
@@ -480,6 +525,10 @@ class Console:
           CREATE TABLE IF NOT EXISTS event(id INTEGER PRIMARY KEY,room TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL);
           CREATE INDEX IF NOT EXISTS event_room ON event(room,id);
           CREATE INDEX IF NOT EXISTS event_room_status ON event(room,id) WHERE kind='status';
+          CREATE TABLE IF NOT EXISTS room_grant(
+            operation TEXT PRIMARY KEY,room TEXT NOT NULL,planning INTEGER NOT NULL,
+            grant_id TEXT,state TEXT NOT NULL,session_id TEXT,created INTEGER DEFAULT (unixepoch()));
+          CREATE UNIQUE INDEX IF NOT EXISTS active_room_grant ON room_grant(room,planning) WHERE state='active';
           CREATE TABLE IF NOT EXISTS sent(room TEXT,nonce TEXT,PRIMARY KEY(room,nonce));
         """)
         self.db.execute(
@@ -492,6 +541,7 @@ class Console:
             ("room", "model", "TEXT"),
             ("room", "effort", "TEXT"),
             ("room", "plan_grant_until", "INTEGER"),
+            ("room", "plan_grant_id", "TEXT"),
             ("room", "usage", "TEXT"),
             ("room", "app_instance", "TEXT"),
             ("room", "app_key", "TEXT"),
@@ -889,7 +939,11 @@ class Console:
             current = self.room(owner, rid)
         if current["app_instance"] and planning is not True:
             await self.previews.control(owner, rid)
-        renew_plan_grant = planning and current["grant_id"] and (current["plan_grant_until"] or 0) < time.time()
+        renew_plan_grant = False
+        if planning and current["grant_id"] and current["status"] not in BUSY:
+            if not current["app_instance"]:
+                current = await self.bound_grant_room(owner, rid)
+            renew_plan_grant = not current["plan_grant_until"] or not await self.grant_current(current, planning=True)
         if (
             not renew_plan_grant and rid in self.live
             and self.live[rid][0].process.returncode is None
@@ -897,23 +951,20 @@ class Console:
         ):
             rpc = self.live[rid][0]
             if (planning is None or rpc.planning == planning) and (
+                rpc.project_context == self.linux.project_context(rid, rpc.planning)
+                and rpc.profile_grant == self.linux.active_grant(rid, rpc.planning)
+            ) and (
                 getattr(rpc, "expires", float("inf")) > time.time() + 300
                 or self.room(owner, rid)["status"] in BUSY
             ):
                 return rpc
+        if renew_plan_grant:
+            await self.delivery.grant(owner, rid, current["app"], planning=True, instance=current["app_instance"])
         await self.close(rid)
         links = self.linux.root / "links" / rid
         row = self.room(owner, rid)
-        if (
-            planning
-            and row["grant_id"]
-            and (row["plan_grant_until"] or 0) < time.time()
-        ):
-            await self.delivery.grant(owner, rid, row["app"], planning=True, instance=row["app_instance"])
-            self.db.execute(
-                "UPDATE room SET plan_grant_until=? WHERE id=?",
-                (int(time.time()) + 23 * 3600, rid),
-            )
+        profile_grant = self.linux.active_grant(rid, bool(planning))
+        project_context = self.linux.project_context(rid, bool(planning))
         servers = await self.linux.links(rid, links, bool(planning))
         private(self.linux.root / "accounts" / owner / ".codex")
 
@@ -997,8 +1048,11 @@ class Console:
                 auth_file = Path(tmp) / "auth.json"
                 auth_file.write_text(json.dumps(grant["credential"]))
                 rpc = await Rpc.start(
-                    self.linux.controller(owner, links, auth_file), notice, request
+                    self.linux.controller(owner, links, auth_file, context=project_context), notice, request
                 )
+            rpc.verified_workspace = None
+            rpc.profile_grant = profile_grant
+            rpc.project_context = project_context
             rpc.planning = bool(planning)
             rpc.expires = grant["expires"]
             rpc.browser = browser_session.get()
@@ -1170,45 +1224,64 @@ class Console:
         )
         self.bump(rid)
 
+    async def grant_current(self, row, *, planning):
+        rid = row["id"]
+        expected = row["plan_grant_id"] if planning else row["grant_id"]
+        try:
+            me = await grant_lookup(self.delivery.project_identity, rid, planning=planning)
+        except Failure as error:
+            code = str(error)
+            if code in {"session_expired_or_revoked", "delegation_expired_or_revoked", "refresh_reuse_detected"}:
+                return False
+            if expected and code in {"unauthorized", "forbidden", "reauthentication_required", "refresh_result_unavailable"}:
+                if await grant_lookup(self.delivery.confirm_revoked, row["owner"], expected):
+                    return False
+            raise
+        grant = expected or (me.get("delegation") or {}).get("id")
+        expires_at = grant_expiry(me, row["owner"], row["app"], row["app_instance"], grant, planning)
+        if planning and not expected:
+            # Older planning profiles predate the stored grant ID.
+            self.db.execute("UPDATE room SET plan_grant_id=? WHERE id=?", (grant, rid))
+        return expires_at > time.time()
+
+    async def bound_grant_room(self, owner, rid):
+        row = self.room(owner, rid)
+        if not row["app_instance"]:
+            if not row["baseline"] and not row["release"]:
+                raise Failure("작업공간 준비를 먼저 완료해 주세요.", 409)
+            detail = await self.delivery.api(owner, f"/api/v1/apps/{row['app']}")
+            application = detail["app"]
+            # Pre-UUID rooms can only resolve their original global internal ID.
+            if application.get("id") != row["app"] or application.get("appKey") != row["app"]:
+                raise Failure("기존 작업공간의 앱을 확인할 수 없습니다.", 409)
+            self.bind_room(row, application)
+            row = self.room(owner, rid)
+        return row
+
     async def execution_grant(self, owner, rid):
         async with self.locks[("grant", rid)]:
-            row = self.room(owner, rid)
-            if not row["app_instance"]:
-                if not row["baseline"] and not row["release"]:
-                    raise Failure("작업공간 준비를 먼저 완료해 주세요.", 409)
-                detail = await self.delivery.api(owner, f"/api/v1/apps/{row['app']}")
-                application = detail["app"]
-                # Pre-UUID rooms can only resolve their original global internal ID.
-                if application.get("id") != row["app"] or application.get("appKey") != row["app"]:
-                    raise Failure("기존 작업공간의 앱을 확인할 수 없습니다.", 409)
-                self.bind_room(row, application)
-                row = self.room(owner, rid)
-            if row["grant_id"]:
-                try:
-                    me = await self.delivery.project_identity(rid)
-                    scope = me.get("delegation") or {}
-                    if (me.get("authenticated") is True and me.get("userId") == owner
-                            and me.get("context") == execution_context(row["grant_id"])
-                            and scope.get("id") == row["grant_id"] and scope.get("appId") == row["app"]
-                            and scope.get("appInstanceId") == row["app_instance"]
-                            and scope.get("environment") == "dev" and set(scope.get("actions") or ()) == set(EXECUTION_ACTIONS)
-                            and (epoch_ms(scope.get("expiresAt")) or 0) > now_ms() + 300_000):
-                        return
-                except Failure:
-                    pass
+            row = await self.bound_grant_room(owner, rid)
+            if row["grant_id"] and await self.grant_current(row, planning=False):
+                return
             if row["status"] in BUSY:
                 raise Failure("현재 대화 실행이 끝난 뒤 개발 권한을 다시 확인해 주세요.", 409)
             if self.previews.status(rid)["status"] in ("starting", "ready", "stopping"):
                 raise Failure("개발 권한을 갱신하려면 실행 중인 프리뷰를 먼저 중지해 주세요.", 409)
+            await self.delivery.grant(owner, rid, row["app"], instance=row["app_instance"])
             if rid in self.live:
                 await self.close(rid)
-            grant = await self.delivery.grant(owner, rid, row["app"], instance=row["app_instance"])
-            self.db.execute("UPDATE room SET grant_id=? WHERE id=?", (grant, rid))
-            if row["grant_id"]:
-                with contextlib.suppress(Failure):
-                    await self.delivery.operator(owner, "--yes", "auth", "delegations", "revoke", row["grant_id"])
 
     async def ready(self, owner, rid):
+        previous = self.room(owner, rid)["status"]
+        try:
+            await self.check_readiness(owner, rid)
+        except GrantLookupUnavailable:
+            # A failed read cannot invalidate an already usable workspace.
+            if previous in ("idle", "interrupted", "failed"):
+                self.status(rid, previous)
+            raise
+
+    async def check_readiness(self, owner, rid):
         labels = (
             "MIY CLI 연결과 앱 등록 확인",
             "앱 dev 위임 확인",
@@ -1241,7 +1314,8 @@ class Console:
                 self.status(rid, REGISTRATION_STATE[status])
                 self.note(rid, "앱 등록 상태를 확인해 주세요." if status == "pending" else "앱 등록 요청이 거절됐습니다.", "error")
                 return
-        await self.delivery.verify(owner)
+        self.status(rid, "configured")
+        await grant_lookup(self.delivery.verify, owner)
         at(1)
         await self.execution_grant(owner, rid)
         for i, args in (
@@ -1252,24 +1326,30 @@ class Console:
             at(i)
             await self.delivery.project(rid, *args)
         at(5)
-        rpc = await self.session(owner, rid)
+        rpc = await self.session(owner, rid, planning=False)
         if not (await rpc.call("account/read", {})).get("account"):
             raise Failure("Codex 계정을 연결해 주세요.")
         at(6)
         tid = await self.thread(owner, self.room(owner, rid), rpc)
         at(7)
-        for tool, args in (
-            ("get_cli_help", {"topic": "harness"}),
-            ("get_contract", {}),
-        ):
-            result = await rpc.call(
-                "mcpServer/tool/call",
-                {"threadId": tid, "server": "miy_app", "tool": tool, "arguments": args},
-            )
-            if result.get("isError") or not result.get("content"):
-                raise Failure(tool + " 호출 실패")
+        await check_mcp_tool(rpc, tid, "get_cli_help", {"topic": "harness"})
+        await self.verify_workspace(self.room(owner, rid), rpc, tid, planning=False)
         self.status(rid, "idle")
         self.note(rid, "프로젝트 CLI·MCP 연결 확인", "success")
+
+    async def verify_workspace(self, row, rpc, tid, *, planning):
+        contract = await check_mcp_tool(rpc, tid, "get_contract", {})
+        if not isinstance(contract.get("platformBundleVersion"), str) or not contract["platformBundleVersion"].strip():
+            raise Failure("get_contract 응답에 서버 번들 버전이 없습니다.")
+        instance = row["app_instance"]
+        # Published SDKs before 0.17.2 predate the app-instance MCP tool.
+        if contract.get("bundleVersion") in {"0.11.0", "0.12.0", "0.13.0", "0.14.0",
+                                             "0.15.0", "0.16.0", "0.17.0", "0.17.1"}:
+            context = await self.delivery.project_context(row["id"], instance, planning=planning)
+        else:
+            context = await check_mcp_tool(rpc, tid, "get_development_context", {})
+        check_workspace_actions(context, instance, planning)
+        rpc.verified_workspace = (tid, planning)
 
     def busy(self, rid):
         task = self.tasks.get(rid)
@@ -1382,18 +1462,22 @@ class Console:
         approval = self.approvals.get(rid) if active else None
         stored_usage = json.loads(row["usage"]) if row["usage"] else None
         setup_error = None
+        check_result = None
         if active:
             latest = self.db.execute(
-                "SELECT body FROM event WHERE room=? AND kind='status' ORDER BY id DESC LIMIT 1",
+                "SELECT body,at FROM event WHERE room=? AND kind='status' ORDER BY id DESC LIMIT 1",
                 (rid,),
             ).fetchone()
             if latest:
                 note = json.loads(latest["body"])
                 if note.get("level") == "error":
                     setup_error = note.get("text")
+                if setup_error or note.get("text") == "프로젝트 CLI·MCP 연결 확인":
+                    check_result = {"at": latest["at"], "level": note.get("level")}
         return {
             "events": events,
             "setupError": setup_error,
+            "setupResult": check_result,
             "registrationPrevious": row["retired_instance"] if not row["app_instance"] else None,
             "preview": self.previews.status(rid) if active else None,
             "questions": list(self.questions.get(rid, {}).values()) if active else [],
@@ -2028,6 +2112,9 @@ class Console:
                     }
                 inputs = self.planning.inputs(rid, ids, text)
                 tid = await self.thread(owner, row, rpc)
+                current = self.room(owner, rid)
+                if (current["app_instance"] or current["grant_id"]) and getattr(rpc, "verified_workspace", None) != (tid, mode == "plan"):
+                    await self.verify_workspace(current, rpc, tid, planning=mode == "plan")
                 self.require_allowed(owner)
                 self.record_submission({**dict(row),"thread":tid}, data, mode, ids)
                 self.streams.pop(rid, None)
@@ -2398,12 +2485,20 @@ async def main(cfg):
                 ):
                     await app.close(rid)
 
+    async def recover_grants():
+        while True:
+            await app.delivery.recover_grants()
+            await asyncio.sleep(60)
+
+    recovery = asyncio.create_task(recover_grants())
     watcher = asyncio.create_task(revoked())
     try:
         async with server:
             await server.serve_forever()
     finally:
         watcher.cancel()
+        recovery.cancel()
+        await asyncio.gather(watcher, recovery, return_exceptions=True)
         for rid in list(app.previews.jobs):
             await app.previews.stop(rid)
         for rid in list(app.live):

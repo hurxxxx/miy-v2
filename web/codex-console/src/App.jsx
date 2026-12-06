@@ -907,9 +907,14 @@ export function App() {
                     </p>
                   </div>
                 )}
-                {!readonly && !progress && info.setupError && (
-                  <div className="banner warn inline" role="alert">
-                    <AlertTriangle size={14} /> {info.setupError}
+                {!readonly && !progress && (info.setupError || info.setupResult?.level === "success") && (
+                  <div className={`banner ${info.setupError ? "warn" : "info"} inline`} role={info.setupError ? "alert" : "status"}>
+                    {info.setupError ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
+                    <span>{info.setupError || "프로젝트 CLI·MCP 연결 확인 완료"}
+                      {info.setupResult?.at && <> · 마지막 확인 <time dateTime={new Date(info.setupResult.at).toISOString()}>
+                        {new Date(info.setupResult.at).toLocaleString("ko-KR")}
+                      </time></>}
+                    </span>
                   </div>
                 )}
                 {!readonly && !ready && (

@@ -236,6 +236,7 @@ try {
       events: wait ? [] : stored, more: false, status: "idle", thread, viewing: thread,
       readonly: false, version: wait ? "ready:2" : "ready:1", progress: null,
       setupError: wait ? null : "MCP 확인 실패",
+      setupResult: { level: wait ? "success" : "error", at: 1796529885000 },
     } });
   });
   await page.route("**/api/models", route => route.fulfill({ json: {
@@ -246,8 +247,10 @@ try {
   await page.reload();
   const alert = page.getByRole("alert").filter({ hasText: "MCP 확인 실패" });
   await alert.waitFor();
+  assert.equal(await alert.locator("time").getAttribute("datetime"), new Date(1796529885000).toISOString());
   finishCheck();
   await alert.waitFor({ state: "detached" });
+  await page.getByText("프로젝트 CLI·MCP 연결 확인 완료", { exact: false }).waitFor();
   await page.getByText("Done with").waitFor();
   const effort = page.getByTitle("추론 강도");
   assert.equal(await effort.innerText(), "보통");

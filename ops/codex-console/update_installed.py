@@ -475,10 +475,33 @@ def install_catalog(stage, meta):
         atomic(updated, ARCHIVES / "index.json", digest(updated), 0o644)
 
 
+def check_candidate_mcp(stage):
+    # Test the staged client and changed runtime modules with the installed
+    # App Server and runner. The fixture supplies all identities and endpoints.
+    with tempfile.TemporaryDirectory(prefix="miy-mcp-preflight-") as tmp:
+        probe = Path(tmp)
+        for name in ("check-project-mcp.py", "native.py", "artifacts.py", "planning.py", "owner.py", *PYTHON):
+            source = stage / "payload" / name if name in PYTHON else (
+                HERE / name if name == "check-project-mcp.py" else SERVICE / name)
+            shutil.copyfile(source, probe / name)
+        client = probe / "miy"
+        shutil.copyfile(stage / "payload/client", client)
+        client.chmod(0o550)
+        argv = ["env", "PYTHONDONTWRITEBYTECODE=1", "DOCKER_CONFIG=/nonexistent",
+                "MIY_MCP_TEST_CLIENT=" + str(client), "python3", "-B", str(probe / "check-project-mcp.py")]
+        if os.geteuid() == 0:
+            for path in (probe, *probe.iterdir()):
+                shutil.chown(path, group="miy-codex")
+                path.chmod(0o550 if path in (probe, client) else 0o440)
+            argv = ["setpriv", "--reuid=miy-codex", "--regid=miy-codex", "--groups=docker,miy-codex", *argv]
+        command(argv)
+
+
 def install(stage, directory, meta, profile):
     verify_site(meta, profile)
     verify_installed(profile)
     catalog(meta)
+    check_candidate_mcp(stage)
     before = protected(profile)
     idle()
     command(["systemctl", "stop", WEB])
@@ -569,6 +592,7 @@ def main():
     if args.command == "preflight":
         verify_site(meta, profile)
         verify_installed(profile)
+        check_candidate_mcp(args.stage)
         print(json.dumps({"cli": meta["cli"], "bundle": meta["bundle"], **activity()}))
         return
     os.umask(0o077)

@@ -13,7 +13,7 @@ from unittest.mock import AsyncMock, Mock
 
 from native import Failure
 from owner import demo_authorized
-from runtime import Console
+from runtime import Console, check_mcp_tool
 
 T1, T2 = (str(uuid.uuid4()) for _ in range(2))
 
@@ -73,6 +73,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         c.note(self.ids[1], "다른 작업공간 준비 완료", "success")
         current = await c.events(self.a, room, {"after": cursor})
         self.assertEqual(current["setupError"], "MCP 확인 실패")
+        self.assertGreater(current["setupResult"]["at"], 0)
         cursor = current["events"][-1]["id"]
         self.assertEqual((await c.events(self.a, room, {"after": cursor}))["setupError"], "MCP 확인 실패")
         self.assertIsNone((await c.events(self.a, room, {"thread": T1}))["setupError"])
@@ -106,6 +107,7 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(failure.exception.status, 400)
         rpc.call.assert_awaited_once_with("model/list", {"limit": 50}, timeout=20)
         restarted.thread = AsyncMock(return_value=T1)
+        rpc.verified_workspace = (T1, False)
         rpc.call.return_value = {"turn": {"id": "test-turn"}}
         await restarted.dispatch(self.a, "send", {**data, "effort": "xhigh"})
         method, params = rpc.call.await_args.args
@@ -810,7 +812,10 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
         c.delivery.grant = AsyncMock(return_value="grant")
         c.delivery.project = AsyncMock(return_value={})
         rpc = AsyncMock()
-        rpc.call.side_effect = [{"account": {"type": "chatgpt"}}, {"content": [1]}, {"content": [1]}]
+        rpc.call.side_effect = [{"account": {"type": "chatgpt"}}, *(
+            {"content": [{"text": json.dumps(value)}]} for value in
+            ({}, {"platformBundleVersion": "0.17.2"}, {"target": {"appInstanceId": instance, "environment": "dev"}, "actions": dict.fromkeys(("read","build","dev_session","deploy"), True)})
+        )]
         c.session = AsyncMock(return_value=rpc)
         c.thread = AsyncMock(return_value=T1)
         for decision, expected in (("pending", "registration_pending"), ("rejected", "registration_rejected"), ("approved", "idle")):
@@ -823,7 +828,62 @@ class Isolation(unittest.IsolatedAsyncioTestCase):
                 c.session.assert_not_awaited()
         c.delivery.api.assert_awaited_with(self.a, "/api/v1/app-registrations?limit=2&appId=test")
         c.delivery.grant.assert_awaited_once_with(self.a, room, "test", instance=instance)
-        self.assertEqual([call.args[1]["tool"] for call in rpc.call.await_args_list[1:]], ["get_cli_help", "get_contract"])
+        c.session.assert_awaited_once_with(self.a, room, planning=False)
+        self.assertEqual([call.args[1]["tool"] for call in rpc.call.await_args_list[1:]],
+                         ["get_cli_help", "get_contract", "get_development_context"])
+
+    async def test_mcp_readiness_errors_keep_codes_and_omit_raw_output(self):
+        rpc = AsyncMock()
+        for code in ("login_required", "delegation_expired_or_revoked", "delegation_scope_denied"):
+            rpc.call.return_value = {"isError": True, "content": [{"text": json.dumps(
+                {"error": {"code": code, "message": "PRIVATE-DIAGNOSTIC"}}
+            )}]}
+            with self.assertRaises(Failure) as error:
+                await check_mcp_tool(rpc, T1, "get_contract", {})
+            self.assertIn(code, str(error.exception))
+            self.assertIn("CLI·MCP 다시 확인", str(error.exception))
+            self.assertNotIn("PRIVATE", str(error.exception))
+
+    async def test_successful_mcp_replies_still_require_the_expected_target(self):
+        c, room = self.console, self.ids[0]
+        instance = c.room(self.a, room)["app_instance"]
+        c.execution_grant = AsyncMock()
+        c.delivery.verify = AsyncMock()
+        c.delivery.project = AsyncMock()
+        rpc = AsyncMock()
+        c.session = AsyncMock(return_value=rpc)
+        c.thread = AsyncMock(return_value=T1)
+        for version, target, message in [
+            ("", {}, "서버 번들 버전"),
+            ("1", {"appInstanceId": self.ids[1], "environment": "dev"}, "앱 또는 환경"),
+            ("1", {"appInstanceId": instance, "environment": "prod"}, "앱 또는 환경"),
+        ]:
+            rpc.call.side_effect = [{"account": {"type": "chatgpt"}}, *(
+                {"content": [{"text": json.dumps(v)}]} for v in
+                ({}, {"platformBundleVersion": version}, {"target": target})
+            )]
+            with self.assertRaisesRegex(Failure, message):
+                await c.ready(self.a, room)
+            self.assertEqual(c.room(self.a, room)["status"], "configured")
+
+
+    async def test_older_project_uses_bound_platform_cli_for_development_context(self):
+        c, room = self.console, self.ids[0]
+        instance = c.room(self.a, room)["app_instance"]
+        c.execution_grant = AsyncMock()
+        c.delivery.verify = AsyncMock()
+        c.delivery.project = AsyncMock()
+        c.delivery.project_context = AsyncMock(return_value={"target": {"appInstanceId": instance, "environment": "dev"}, "actions": dict.fromkeys(("read","build","dev_session","deploy"), True)})
+        rpc = AsyncMock()
+        rpc.call.side_effect = [
+            {"account": {"type": "chatgpt"}}, {"content": [{"text": "{}"}]},
+            {"content": [{"text": '{"bundleVersion":"0.17.1","platformBundleVersion":"0.17.2"}'}]},
+        ]
+        c.session = AsyncMock(return_value=rpc)
+        c.thread = AsyncMock(return_value=T1)
+        await c.ready(self.a, room)
+        c.delivery.project_context.assert_awaited_once_with(room, instance, planning=False)
+        self.assertEqual(c.room(self.a, room)["status"], "idle")
 
     async def test_setup_persists_pending_registration_with_prepared_source(self):
         c, room = self.console, self.ids[0]
