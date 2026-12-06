@@ -17,7 +17,7 @@ miy report send --message-file feedback.txt
 miy report send --message-file follow-up.txt --thread-id <첫-신고-UUID>
 ```
 
-응답의 `id`가 신고 번호다. `received`는 서버 DB의 접수 응답을 받았다는 뜻이며 문제 해결을 뜻하지 않는다. 토큰·비밀번호·개인정보·원문 로그를 설명에 넣지 않는다. 미리 확인하거나 오프라인에서 저장할 수 있다.
+응답의 `id`가 신고 번호다. `received`는 서버 DB의 접수 응답을 받았다는 뜻이며 문제 해결을 뜻하지 않는다. 수동 신고에는 지원 담당자가 원인을 파악하는 데 필요한 비공개 프로젝트 설명이나 코드 발췌를 넣을 수 있다. CLI에 직접 입력할 때는 토큰·비밀번호·개인정보·원문 로그를 제외한다. 미리 확인하거나 오프라인에서 저장할 수 있다.
 
 ```sh
 miy report send --message "문제 설명" --dry-run
