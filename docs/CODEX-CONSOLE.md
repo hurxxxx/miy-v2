@@ -122,6 +122,8 @@
 journalctl -u miy-codex-runtime --since today | grep -E 'console (host check|check failed|check reported)'
 ```
 
+운영 반영과 검증 결과는 [배포 기록](releases/miy-works-codex-readiness-diagnosis-2026-12-06.md)에 있다.
+
 ### 빌드와 검증
 
 개발 작업본에서 다음을 실행한다.
