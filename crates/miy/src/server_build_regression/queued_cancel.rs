@@ -117,8 +117,18 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
     for (job, kind) in jobs {
         ensure!(visible.iter().any(|item| item["id"] == json!(job)
             && item["kind"] == kind
-            && item["canCancel"] == true));
+            && item["canCancel"] == true
+            && item["createdAt"].is_string()
+            && item["finishedAt"].is_null()
+            && item["errorCode"].is_null()));
     }
+    ensure!(
+        visible.iter().any(|item| item["id"] == json!(source)
+            && item["version"] == "1.0.0"
+            && item["finishedAt"].is_string()
+            && item["canCancel"] == false),
+        "finished build lost its version or finish time in the dev jobs list"
+    );
 
     let wrong_target = cancel(h, &owner, build).query(&[("appId", "other-app")]);
     error(wrong_target.send().await?, 409, "job_target_mismatch").await?;
@@ -203,6 +213,8 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
     for (job, _) in jobs {
         ensure!(visible.iter().any(|item| item["id"] == json!(job)
             && item["step"] == "cancelled"
+            && item["errorCode"] == "job_cancelled"
+            && item["finishedAt"].is_string()
             && item["canCancel"] == false));
     }
 

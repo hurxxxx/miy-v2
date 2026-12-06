@@ -545,9 +545,10 @@ test("a signed-out portal app link resumes with its query and fragment after sig
 
 test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {
   await setup(page, "console");
+  const queued = { status: "queued", step: "queued", canCancel: true, createdAt: new Date().toISOString(), finishedAt: null as string | null, errorCode: null as string | null, version: null };
   const jobs = [
-    { id: "a3c90000-0000-4000-8000-000000000001", name: "테트리스", kind: "build", status: "queued", step: "queued", canCancel: true },
-    { id: "a3c90000-0000-4000-8000-000000000002", name: "퍼즐", kind: "deployment", status: "queued", step: "queued", canCancel: true },
+    { ...queued, id: "a3c90000-0000-4000-8000-000000000001", appId: "tetris", name: "테트리스", kind: "build" },
+    { ...queued, id: "a3c90000-0000-4000-8000-000000000002", appId: "puzzle", name: "퍼즐", kind: "deployment" },
   ];
   await page.route("**/api/v1/dev/jobs", route => route.fulfill({ json: { jobs } }));
   await page.route("**/api/v1/dev/jobs/*/cancel", async route => {
@@ -558,6 +559,8 @@ test("developers can withdraw a queued dev job and see when the worker has alrea
     if (job.kind === "build") {
       job.step = "cancelled";
       job.status = "failed";
+      job.errorCode = "job_cancelled";
+      job.finishedAt = new Date().toISOString();
       return route.fulfill({ json: { id: job.id, status: "cancelled" } });
     }
     job.step = "prepare_image";
@@ -566,12 +569,71 @@ test("developers can withdraw a queued dev job and see when the worker has alrea
   });
   await page.goto("/environments/dev");
   const region = page.getByRole("region", { name: "내 dev 빌드·배포" });
-  const build = region.getByRole("listitem").filter({ hasText: "테트리스" });
-  const deployment = region.getByRole("listitem").filter({ hasText: "퍼즐" });
+  const current = region.getByRole("list", { name: "진행 중이거나 확인할 작업" });
+  const build = current.getByRole("listitem").filter({ hasText: "테트리스" });
+  const deployment = current.getByRole("listitem").filter({ hasText: "퍼즐" });
+  await expect(deployment).not.toContainText("단계");
   await build.getByRole("button", { name: "작업 취소" }).click();
-  await expect(build).toContainText("취소됨");
+  // A withdrawn job is finished: it leaves the first screen for the folded history.
+  await expect(region.getByRole("status")).toContainText("테트리스 작업을 취소했습니다");
+  await expect(build).toHaveCount(0);
   await deployment.getByRole("button", { name: "작업 취소" }).click();
   await expect(region.getByRole("status")).toContainText("이미 처리된");
-  await expect(deployment).toContainText("prepare_image");
+  await expect(deployment).toContainText("단계 prepare_image");
   await expect(region.getByRole("button", { name: "작업 취소" })).toHaveCount(0);
+  await region.getByRole("button", { name: "완료 이력 보기 (1건)" }).click();
+  const cancelled = region.getByRole("list", { name: "완료 이력" }).getByRole("listitem");
+  await expect(cancelled).toContainText("취소됨");
+  await expect(cancelled).not.toContainText("job_cancelled");
+});
+
+test("the dev job list opens on unfinished work and unresolved failures and folds finished jobs away", async ({ page }) => {
+  await setup(page, "console");
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+  const job = (id: string, appId: string, name: string, kind: string, hours: number, result: Record<string, unknown>) => ({
+    id: `${id}-0000-4000-8000-000000000000`, appId, name, kind, canCancel: false, createdAt: ago(hours + 0.1), finishedAt: ago(hours),
+    errorCode: null, version: null, ...result,
+  });
+  const done = { status: "succeeded", step: "ready" };
+  const finished = [
+    job("11111111", "plm", "PLM", "build", 2, { ...done, version: "0.1.7" }),
+    job("22222222", "docs", "문서", "build", 3, done),
+    // Replaced by the later successful build of the same app.
+    job("33333333", "docs", "문서", "build", 4, { status: "failed", step: "failed", errorCode: "build_failed" }),
+    // Still that app's latest build, but older than a week.
+    job("44444444", "board", "게시판", "build", 8 * 24, { status: "failed", step: "failed", errorCode: "build_failed" }),
+  ];
+  let jobs = finished;
+  await page.route("**/api/v1/dev/jobs", route => route.fulfill({ json: { jobs } }));
+  await page.goto("/environments/dev");
+  const region = page.getByRole("region", { name: "내 dev 빌드·배포" });
+  const toggle = region.getByRole("button", { name: "완료 이력 보기 (4건)" });
+  await expect(region).toContainText("진행 중이거나 확인할 작업이 없습니다.");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(region.getByRole("listitem")).toHaveCount(0);
+
+  jobs = [job("55555555", "plm", "PLM", "deployment", 1, { status: "failed", step: "health_check", errorCode: "docker_unavailable" }), ...finished];
+  await region.getByRole("button", { name: "새로고침" }).click();
+  const current = region.getByRole("list", { name: "진행 중이거나 확인할 작업" }).getByRole("listitem");
+  await expect(current).toHaveCount(1);
+  await expect(current).toContainText("PLM · 배포");
+  await expect(current).toContainText("실패");
+  await expect(current).toContainText("단계 health_check");
+  await expect(current).toContainText("오류 docker_unavailable");
+  await expect(region).not.toContainText("진행 중이거나 확인할 작업이 없습니다.");
+
+  await toggle.click();
+  const history = region.getByRole("list", { name: "완료 이력" });
+  await expect(region.getByRole("button", { name: "완료 이력 접기" })).toHaveAttribute("aria-expanded", "true");
+  await expect(history.getByRole("listitem")).toHaveCount(4);
+  const build = history.getByRole("listitem").filter({ hasText: "PLM" });
+  await expect(build).toContainText("완료");
+  await expect(build).toContainText("v0.1.7");
+  // Finished rows carry no internal step code and only the short job ID.
+  await expect(build).not.toContainText("ready");
+  await expect(build).not.toContainText("11111111-0000");
+  await build.getByRole("button", { name: "작업 ID 11111111 복사" }).click();
+  await expect(region.getByRole("status")).toContainText("11111111-0000-4000-8000-000000000000");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("11111111-0000-4000-8000-000000000000");
 });

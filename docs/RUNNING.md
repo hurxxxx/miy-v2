@@ -305,7 +305,7 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 
 [인수 기록 형식](../templates/rust-react/docs/ACCEPTANCE.md)은 정확한 dev release에 실제 scope/actor/result/evidence를 남긴다. 미검사는 이유와 `not_run`으로 기록한다. 사용자 증언과 runtime health가 업무 품질을 자동 검증한 결과는 아니다. 승격은 인수된 동일 이미지를 별도 prod 설치·DB에서 실행하며 dev 데이터를 복사하지 않는다.
 
-내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.
+내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 이 목록은 대기·진행 중인 작업과, 최근 7일 안에 실패한 뒤 같은 앱의 새 빌드·배포로 대체되지 않은 작업만 먼저 보여 준다. 끝난 작업은 **완료 이력 보기**에서 버전·시각과 함께 확인하고 작업 ID를 복사한다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.
 
 Prod 변경과 모든 환경의 app remove는 `--context`, `--app`, `--environment`를 명시해야 한다. Dry-run도 대상을 명시하지만 확인은 생략한다. 실행·retry·미접수 원본 재전송은 대화형 확인 또는 `--yes`가 필요하고, 서버는 권한·릴리스·상태를 재검사한다. 이미 접수된 job의 조회·관찰은 새 실행 승인을 요구하지 않는다. App remove는 DB를 보존한다. Context remove와는 다른 작업이다.
 

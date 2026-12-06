@@ -93,8 +93,8 @@ pub async fn withdraw(
 pub async fn recent(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResult<Json<Value>> {
     crate::delegations::unrestricted(&p)?;
     let rows = sqlx::query("SELECT j.*,a.name FROM (
-        SELECT id,app_id,'build' AS kind,status,step,(status='queued' AND step='queued' AND started_at IS NULL) AS cancellable,created_at FROM app_builds WHERE actor=$1
-        UNION ALL SELECT id,app_id,'deployment',status,step,(status='queued' AND step='queued' AND expected_checked_at IS NULL),created_at FROM runtime_jobs WHERE actor=$1 AND environment='dev' AND action='deploy'
+        SELECT id,app_id,'build' AS kind,status,step,(status='queued' AND step='queued' AND started_at IS NULL) AS cancellable,created_at,finished_at,error_code,version FROM app_builds WHERE actor=$1
+        UNION ALL SELECT d.id,d.app_id,'deployment',d.status,d.step,(d.status='queued' AND d.step='queued' AND d.expected_checked_at IS NULL),d.created_at,CASE WHEN d.status IN ('succeeded','failed') THEN d.updated_at END,d.error_code,r.version FROM runtime_jobs d LEFT JOIN releases r ON r.id=d.release_id WHERE d.actor=$1 AND d.environment='dev' AND d.action='deploy'
     ) j JOIN apps a ON a.id=j.app_id ORDER BY cancellable DESC,created_at DESC, id DESC LIMIT 30")
         .bind(&p.id).fetch_all(&s.pool).await?;
     let facts = crate::policy::Facts::load(&s.pool, &p, None).await?;
@@ -108,7 +108,9 @@ pub async fn recent(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiRe
             AppAction::Request(Action::Deploy)
         };
         match facts.decide(app, "dev", action).map_err(ApiError::from) {
-            Ok(()) => jobs.push(json!({"id":row.get::<Uuid,_>("id"),"appId":app,"name":row.get::<&str,_>("name"),"kind":kind,"status":row.get::<&str,_>("status"),"step":row.get::<&str,_>("step"),"canCancel":row.get::<bool,_>("cancellable")})),
+            Ok(()) => jobs.push(json!({"id":row.get::<Uuid,_>("id"),"appId":app,"name":row.get::<&str,_>("name"),"kind":kind,"status":row.get::<&str,_>("status"),"step":row.get::<&str,_>("step"),"canCancel":row.get::<bool,_>("cancellable"),
+                "createdAt":row.get::<chrono::DateTime<chrono::Utc>,_>("created_at"),"finishedAt":row.get::<Option<chrono::DateTime<chrono::Utc>>,_>("finished_at"),
+                "errorCode":row.get::<Option<&str>,_>("error_code"),"version":row.get::<Option<&str>,_>("version")})),
             Err(e) if e.status == StatusCode::FORBIDDEN => {}
             Err(e) => return Err(e)
         }

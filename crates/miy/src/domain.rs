@@ -580,7 +580,7 @@ pub fn catalog() -> Value {
                 {"name":"id","in":"query","schema":{"type":"string","format":"uuid"}}
             ]
         }),
-        json!({"id":"list_own_dev_jobs","method":"GET","path":"/api/v1/dev/jobs","permission":"undelegated developer","description":"List recent own dev builds and deployments, including whether they can still be cancelled."}),
+        json!({"id":"list_own_dev_jobs","method":"GET","path":"/api/v1/dev/jobs","permission":"undelegated developer","description":"List recent own dev builds and deployments with their request and finish times, result version and failure code, including whether they can still be cancelled."}),
         json!({"id":"cancel_dev_job","method":"POST","path":"/api/v1/dev/jobs/{id}/cancel","permission":"job owner with current dev build or deployment permission","description":"Cancel a queued dev build or deployment before the first worker claim. Use miy job cancel ID or HTTP MCP cancel_dev_job. A 409 includes the current step."}),
         json!({"id":"recent_work","method":"GET","path":"/api/v1/me/recent-work","permission":"signed-in portal user","description":"Recently opened apps and readable visited documents, PMS spaces and tasks in this environment"}),
         json!({"id":"get_developer_settings","method":"GET","path":"/api/v1/app-instances/{id}/developer-settings","permission":"owner with current dev/develop","description":"Read the current dev test audience and icon choices for your app instance"}),
