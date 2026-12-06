@@ -114,6 +114,28 @@ class WebUpdate(unittest.TestCase):
         )
         self.private = deployment.protected(self.profile)
 
+    def test_rollback_reads_backup_from_before_readiness_module(self):
+        del self.meta["files"]["readiness.py"]
+        release = self.stage / "web-release.json"
+        deployment.write_json(release, self.meta)
+        with self.assertRaisesRegex(ValueError, "incomplete release"):
+            deployment.manifest(self.stage)
+        meta = deployment.metadata(release, rollback=True)
+        paths = deployment.targets(meta, rollback=True)
+        old = self.paths["client"]
+        self.backup.mkdir()
+        (self.backup / "client").write_bytes(old.read_bytes())
+        deployment.write_json(self.backup / "applied-release.json", meta)
+        deployment.write_json(self.backup / "rollback.json", {
+            "release": deployment.digest(self.backup / "applied-release.json"),
+            "saved": {"client": [deployment.digest(old), 0o700, os.getuid(), os.getgid()]},
+        })
+        old.write_bytes((self.payload / "client").read_bytes())
+        deployment.verify_restore(self.backup, meta)
+        deployment.restore(self.backup, meta)
+        self.assertNotIn("readiness.py", paths)
+        self.assertEqual(old.read_text(), "old client")
+
     def test_rollback_keeps_new_conversation_and_prior_cli_catalog(self):
         # Simulate the root updater's private umask also when tests run as a normal account.
         previous = os.umask(0o077)

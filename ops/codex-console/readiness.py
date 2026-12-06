@@ -1,6 +1,7 @@
 """Readiness diagnosis: classify a failed check, keep bounded private evidence and probe the host."""
 
 import asyncio
+import http.client
 import json
 import os
 import re
@@ -171,7 +172,9 @@ def repair_prompt(result, record):
         f"작업공간 준비 검사의 '{result.get('label') or step}' 단계가 실패했습니다 (코드 {result.get('code')}).",
         "원인을 프로젝트 안에서 찾아 고쳐 주세요. 권한이나 자격증명은 바꾸지 말고, 프로젝트 파일과 설정만 수정합니다.",
     ]
-    if step in commands:
+    if result.get("code") == "project_bundle_invalid":
+        lines.append("Git 기준 커밋의 miy.bundle.json을 확인하고 프로젝트의 원래 번들 잠금 파일을 복원하세요.")
+    elif step in commands:
         lines.append(f"먼저 `{commands[step]}`를 직접 실행해 현재 오류를 확인하세요.")
     if step in ("project_mcp", "thread"):
         lines.append("프로젝트 CLI·MCP 설정이나 지침이 손상됐다면 전역 CLI로 `miy app setup`을 실행해 복구합니다.")
@@ -184,7 +187,7 @@ def repair_prompt(result, record):
 
 
 def report_text(origin, result, records, host, versions):
-    """Anonymous report body: identifiers and typed codes, no accounts, tokens or conversation."""
+    """User-submitted report with bounded, scrubbed workspace diagnostics."""
     lines = [
         "[Codex 콘솔 준비 검사 자동 진단]",
         f"console: {origin}",
@@ -252,12 +255,21 @@ class Host:
                 IMAGE, "sh", "-c", " && ".join("test " + test for test in tests)]
 
     def portal(self):
+        url = self.cfg["portal"] + "/api/v1/capabilities"
         try:
-            with urllib.request.urlopen(self.cfg["portal"] + "/api/v1/capabilities", timeout=8) as reply:
-                return reply.status < 500
+            with urllib.request.urlopen(url, timeout=8) as reply:
+                if reply.status != 200 or reply.geturl() != url:
+                    return False
+                body = reply.read(65537)
+                if len(body) > 65536:
+                    return False
+                caps = json.loads(body)
+                return (isinstance(caps, dict) and caps.get("cliContractVersion") == 1
+                        and isinstance(caps.get("features"), list) and "auth.delegations.v1" in caps["features"])
         except urllib.error.HTTPError as error:
-            return error.code < 500
-        except (OSError, ValueError):
+            error.close()
+            return False
+        except (OSError, ValueError, http.client.HTTPException):
             return False
 
     async def probe(self):

@@ -59,7 +59,7 @@ def write_json(path, value):
     path.write_text(json.dumps(value, sort_keys=True, indent=2) + "\n")
 
 
-def targets(metadata):
+def targets(metadata, *, rollback=False):
     files = {
         "gateway": SERVICE / "miy-codex-console",
         "client": TOOLS / "miy",
@@ -70,6 +70,9 @@ def targets(metadata):
         "package": ARCHIVES / (metadata["packageHash"] + ".tar.gz"),
         **{name: SERVICE / name for name in PYTHON},
     }
+    if rollback and "readiness.py" not in metadata["files"]:
+        # Older releases predate this module. New deployment candidates still require it.
+        del files["readiness.py"]
     for key in metadata["files"]:
         if key.startswith("assets/"):
             parts = key.split("/")
@@ -205,7 +208,7 @@ def stage_release(args, profile):
     )
 
 
-def metadata(file):
+def metadata(file, *, rollback=False):
     result = json.loads(file.read_bytes())
     need(
         BUNDLE.fullmatch(result["cli"]) and BUNDLE.fullmatch(result["bundle"]),
@@ -216,7 +219,7 @@ def metadata(file):
         result["packageHash"] == result["files"]["package"],
         "CLI archive manifest mismatch",
     )
-    for key in targets(result):
+    for key in targets(result, rollback=rollback):
         need(HEX.fullmatch(result["files"][key]), "invalid file checksum")
     return result
 
@@ -378,7 +381,7 @@ def verify_restore(directory, meta):
         receipt["release"] == digest(directory / "applied-release.json"),
         "wrong release for rollback",
     )
-    paths = {**targets(meta), "archives-index": ARCHIVES / "index.json"}
+    paths = {**targets(meta, rollback=True), "archives-index": ARCHIVES / "index.json"}
     for key, old in receipt["saved"].items():
         path = paths[key]
         if not path.exists():
@@ -402,7 +405,7 @@ def restore(directory, meta):
         receipt["release"] == digest(directory / "applied-release.json"),
         "wrong release for rollback",
     )
-    paths = {**targets(meta), "archives-index": ARCHIVES / "index.json"}
+    paths = {**targets(meta, rollback=True), "archives-index": ARCHIVES / "index.json"}
     for key, old in receipt["saved"].items():
         dest = paths[key]
         if old is None:
@@ -585,7 +588,7 @@ def main():
         stage_release(args, profile)
         return
     meta = (
-        metadata(args.backup / "applied-release.json")
+        metadata(args.backup / "applied-release.json", rollback=True)
         if args.command == "rollback"
         else manifest(args.stage)
     )

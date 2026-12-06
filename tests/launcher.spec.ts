@@ -35,7 +35,7 @@ const categories = [
 
 type Sent = { method: string; path: string; body: unknown; csrf: string | null };
 
-async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?: string; apps?: Installation[]; developerSettingsApps?: string[] } = {}) {
+async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?: string; apps?: Installation[]; developerSettingsApps?: string[]; catalogUnavailable?: boolean } = {}) {
   await mockSurface(page);
   const patches: Sent[] = [];
   let categoryReads = 0;
@@ -47,7 +47,9 @@ async function openPortal(page: Page, options: { pinnedApps?: string[]; locale?:
       return route.fulfill({
         json: browserUser(route, { id: "launcher-user", name: "런처 사용자", admin: false, csrf: "launcher-csrf", developerSettingsApps: options.developerSettingsApps, preferences }),
       });
-    if (path === "/api/v1/installations") return route.fulfill({ json: options.apps ?? installations });
+    if (path === "/api/v1/installations") return options.catalogUnavailable
+      ? route.fulfill({ status: 503, json: {} })
+      : route.fulfill({ json: options.apps ?? installations });
     if (path === "/api/v1/launcher/categories" && request.method() === "GET") {
       categoryReads += 1;
       return route.fulfill({ json: { categories } });
@@ -149,6 +151,29 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
   await menu.getByRole("menuitem", { name: "사내 메신저 열기" }).click();
   await expect(page).toHaveURL(/\/environments\/dev\/apps\/chat$/);
   await expect(menu).toHaveCount(0);
+});
+
+test("shortcuts cannot be overwritten while the installation list is unavailable", async ({ page }) => {
+  const { patches } = await openPortal(page, { pinnedApps: ["ledger", "docs"], catalogUnavailable: true });
+  await page.getByRole("button", { name: "앱 런처" }).click();
+  await expect(page.getByRole("button", { name: "내 바로가기 편집" })).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("miy:edit-shortcuts")));
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(patches).toHaveLength(0);
+});
+
+test("reordering visible shortcuts preserves a saved app absent from the catalog", async ({ page }) => {
+  const original = ["ledger", "ghost", "docs"];
+  const { patches } = await openPortal(page, { pinnedApps: original });
+  await page.getByRole("button", { name: "앱 런처" }).click();
+  await page.getByRole("button", { name: "내 바로가기 편집" }).click();
+  const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
+  await expect(editor).toContainText("내 바로가기 2개");
+  await editor.getByRole("button", { name: "문서 관리 위로 이동" }).click();
+  await expect(editor.getByRole("button", { name: "문서 관리 위로 이동" })).toBeDisabled();
+  await editor.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect(patches.map((patch) => patch.body)).toEqual([{ pinnedApps: ["docs", "ghost", "ledger"], expectedPinnedApps: original }]);
 });
 
 test("the editor pins, reorders and unpins, then saves the exact list with the CSRF header", async ({ page }) => {

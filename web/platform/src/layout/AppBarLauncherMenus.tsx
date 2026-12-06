@@ -189,7 +189,7 @@ export function AppBarLauncherMenu({
           )}
         </>
       )}
-      <LauncherEditorButton onOpenEditor={onOpenEditor} t={t} />
+      <LauncherEditorButton disabled={appsStatus !== "ready"} onOpenEditor={onOpenEditor} t={t} />
     </LauncherPopover>
   );
 }
@@ -305,10 +305,11 @@ function LauncherLink({
   );
 }
 
-function LauncherEditorButton({ onOpenEditor, t }: { onOpenEditor: () => void; t: AppBarTranslator }) {
+function LauncherEditorButton({ disabled, onOpenEditor, t }: { disabled: boolean; onOpenEditor: () => void; t: AppBarTranslator }) {
   return (
     <button
       className="app-text-body-sm flex w-full items-center justify-center gap-2 rounded-lg border border-app-border bg-app-bg px-3 py-2 font-medium text-app-ink transition-colors hover:border-app-accent/40 hover:bg-app-surface-hover"
+      disabled={disabled}
       onClick={onOpenEditor}
       type="button"
     >

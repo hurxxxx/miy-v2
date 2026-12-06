@@ -5,6 +5,7 @@ import contextlib
 import hashlib
 import json
 import os
+import re
 import shutil
 import tarfile
 import tempfile
@@ -345,9 +346,16 @@ class Delivery:
         return call
 
     def project_cli(self, room):
-        with Files(self.linux.root / "rooms" / room).open("/work/app/miy.bundle.json") as (stream, _):
-            lock = json.loads(stream.read(2 << 20))
-        return self.published_cli(lock["bundleVersion"])
+        try:
+            with Files(self.linux.root / "rooms" / room).open("/work/app/miy.bundle.json") as (stream, _):
+                lock = json.loads(stream.read(2 << 20))
+            bundle = lock.get("bundleVersion") if isinstance(lock, dict) else None
+            if not isinstance(bundle, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", bundle):
+                raise ValueError
+        except (Failure, ValueError) as error:
+            raise marked(Failure("프로젝트의 miy.bundle.json을 확인해 주세요."),
+                         kind="project", code="project_bundle_invalid") from error
+        return self.published_cli(bundle)
 
     async def project(self, room, *args):
         binary = await asyncio.to_thread(self.project_cli, room)
@@ -368,16 +376,12 @@ class Delivery:
             "--app-instance", instance, "app", "dev-context",
         ])
 
-    async def report(self, text):
-        """Send an anonymous fault report to this installation. It opens no credential store and
-        runs outside the workspace runner, so it also works when a login or the runner is broken."""
+    async def report_cli(self, *args, stdin=None):
         root = private(self.linux.root / "reports")
         env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "MIY_CONFIG_DIR": str(root / "config"),
                "MIY_CREDENTIAL_BACKEND": "file"}
-        result = await cli(
-            [self.linux.tools / "miy", "--output", "json", "--no-input", "report", "send",
-             "--server", self.portal, "--message-file", "-"],
-            env=env, stdin=text.encode(), timeout=40)
+        result = await cli([self.linux.tools / "miy", "--output", "json", "--no-input", "report", *args],
+                           env=env, stdin=stdin, timeout=40)
         return str(uuid.UUID(result["id"]))
 
     def published_cli(self, bundle):

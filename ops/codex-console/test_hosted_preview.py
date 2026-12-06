@@ -50,7 +50,7 @@ class HostedRoom(unittest.IsolatedAsyncioTestCase):
             (self.room, self.owner, self.internal, "demo", self.instance, self.owner),
         )
         self.project = private(self.root / "data" / "rooms" / self.room / "project")
-        (self.project / "miy.bundle.json").write_text('{"bundleVersion":"test"}')
+        (self.project / "miy.bundle.json").write_text('{"bundleVersion":"0.17.2"}')
 
     async def test_grant_issues_mode_specific_dev_actions_for_bound_instance(self):
         delivery = self.c.delivery

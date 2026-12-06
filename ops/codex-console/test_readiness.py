@@ -364,42 +364,92 @@ class Readiness(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(c.repairing(c.room(self.owner, self.room)))
         self.assertNotIn("remedy", state["setupResult"])
 
-    async def test_unclassified_failure_is_reported_once_without_identity_or_secrets(self):
+    async def test_report_keeps_one_outbox_id_after_lost_acknowledgement(self):
         c = self.c
         with self.assertRaisesRegex(Failure, "신고할 준비 검사 오류가 없습니다"):
             await c.dispatch(self.owner, "reportCheck", {"room": self.room})
-        self.ready_mocks(mcp=[reply({"error": {"code": "something_new", "message": "detail " + SECRET}}, isError=True)])
-        state = await self.check()
-        self.assertEqual((state["setupResult"]["kind"], state["setupResult"]["remedy"]), ("platform", "report"))
-        report = str(uuid.uuid4())
-        c.delivery.report = AsyncMock(return_value=report)
-        self.assertEqual(await c.dispatch(self.owner, "reportCheck", {"room": self.room}), {"id": report})
-        self.assertEqual(await c.dispatch(self.owner, "reportCheck", {"room": self.room}), {"id": report})
-        c.delivery.report.assert_awaited_once()
-        text = c.delivery.report.await_args.args[0]
-        for expected in ("step: project_mcp", "kind: platform  code: something_new", self.room, self.instance, "https://codex.invalid"):
-            self.assertIn(expected, text)
-        for private in (self.owner, SECRET):
-            self.assertNotIn(private, text)
-        self.assertLessEqual(len(text), 32000)
-        self.assertEqual((await c.events(self.owner, self.room, {}))["setupResult"]["reportId"], report)
-        # A failed submission leaves the failure reportable.
-        self.ready_mocks(mcp=[reply({"error": {"code": "something_new"}}, isError=True)])
+        self.ready_mocks(mcp=[reply({"error": {"code": "something_new", "message": "private-project-file " + SECRET}}, isError=True)])
         await self.check()
-        c.delivery.report = AsyncMock(side_effect=Failure("report_queued"))
+        report = str(uuid.uuid4())
+        c.delivery.report_cli = AsyncMock(side_effect=[report, Failure("report_queued"), report])
         with self.assertRaises(Failure) as failed:
             await c.dispatch(self.owner, "reportCheck", {"room": self.room})
         self.assertEqual(failed.exception.status, 503)
         self.assertNotIn("reportId", (await c.events(self.owner, self.room, {}))["setupResult"])
+        self.assertEqual(await c.dispatch(self.owner, "reportCheck", {"room": self.room}), {"id": report})
+        self.assertEqual(await c.dispatch(self.owner, "reportCheck", {"room": self.room}), {"id": report})
+        saved, first, second = c.delivery.report_cli.await_args_list
+        self.assertEqual(saved.args, ("send", "--save-only", "--server", c.delivery.portal, "--message-file", "-"))
+        text = saved.kwargs["stdin"].decode()
+        for expected in ("step: project_mcp", self.room, self.instance, "private-project-file"):
+            self.assertIn(expected, text)
+        self.assertNotIn(SECRET, text)
+        self.assertLessEqual(len(text), 32000)
+        self.assertEqual(first.args, ("retry", report))
+        self.assertEqual(second, first)
+        self.assertEqual((await c.events(self.owner, self.room, {}))["setupResult"]["reportId"], report)
+
+    async def test_reporting_keeps_a_newer_background_check_result(self):
+        c = self.c
+        c.conclude(self.room, "old", "error", {"kind": "platform", "code": "old"})
+        report = str(uuid.uuid4())
+
+        async def report_cli(action, *args, **kwargs):
+            if action == "send":
+                c.conclude(self.room, "new", "error", {"kind": "platform", "code": "new"})
+            return report
+
+        c.delivery.report_cli = report_cli
+        self.assertEqual(await c.dispatch(self.owner, "reportCheck", {"room": self.room}), {"id": report})
+        current = c.check_state(c.room(self.owner, self.room))
+        self.assertEqual(current["code"], "new")
+        self.assertNotIn("reportId", current)
+        self.assertNotIn("pendingReportId", current)
 
     async def test_report_runs_the_cli_without_a_credential_store(self):
-        with patch("delivery.cli", new_callable=AsyncMock, return_value={"status": "received", "id": str(uuid.uuid4())}) as run:
-            await self.c.delivery.report("진단")
+        report = str(uuid.uuid4())
+        with patch("delivery.cli", new_callable=AsyncMock, return_value={"id": report}) as run:
+            self.assertEqual(await self.c.delivery.report_cli("retry", report), report)
         argv, options = run.await_args.args[0], run.await_args.kwargs
-        self.assertEqual(argv[1:], ["--output", "json", "--no-input", "report", "send", "--server", "https://portal.invalid", "--message-file", "-"])
-        self.assertEqual(options["stdin"], "진단".encode())
+        self.assertEqual(argv[1:], ["--output", "json", "--no-input", "report", "retry", report])
         self.assertTrue(options["env"]["MIY_CONFIG_DIR"].startswith(str(self.root / "data" / "reports")))
         self.assertFalse((self.root / "data" / "operators").exists())
+
+    async def test_missing_workspace_credential_renews_existing_grant(self):
+        c = self.c
+        c.db.execute("UPDATE room SET grant_id=? WHERE id=?", (str(uuid.uuid4()), self.room))
+        c.delivery.project_identity = AsyncMock(side_effect=marked(Failure("login_required"), origin="project"))
+        c.delivery.grant = AsyncMock()
+        await c.execution_grant(self.owner, self.room)
+        c.delivery.grant.assert_awaited_once_with(self.owner, self.room, "test", instance=self.instance)
+
+    async def test_invalid_workspace_lock_offers_repair(self):
+        c = self.c
+        c.delivery.verify = AsyncMock()
+        c.execution_grant = AsyncMock()
+        project = c.linux.root / "rooms" / self.room / "project"
+        project.mkdir(parents=True, exist_ok=True)
+        for contents in (None, "{", "[]", "{}", '{"bundleVersion":1}'):
+            if contents is not None:
+                (project / "miy.bundle.json").write_text(contents)
+            result = (await self.check())["setupResult"]
+            self.assertEqual((result["step"], result["code"], result["remedy"]),
+                             ("component_sync", "project_bundle_invalid", "repair"))
+
+    def test_portal_probe_requires_the_capabilities_document(self):
+        from io import BytesIO
+        from urllib.error import HTTPError
+        host = self.c.host
+        url = self.c.cfg["portal"] + "/api/v1/capabilities"
+        with patch("urllib.request.urlopen", side_effect=HTTPError(url, 404, "Not Found", {}, None)):
+            self.assertFalse(host.portal())
+        for body, expected in ((b"<html>login</html>", False), (b"{}", False),
+                               (b'{"cliContractVersion":1,"features":["auth.delegations.v1"]}', True)):
+            reply = BytesIO(body)
+            reply.status = 200
+            reply.geturl = lambda: url
+            with patch("urllib.request.urlopen", return_value=reply):
+                self.assertEqual(host.portal(), expected)
 
     async def test_host_preflight_names_issues_without_detail_and_reaches_the_diagnosis(self):
         c = self.c

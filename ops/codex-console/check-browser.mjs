@@ -304,6 +304,7 @@ try {
   await page.reload();
   assert.equal(await page.getByText("운영자 조치 필요").count(), 0);
   const unknown = page.getByRole("alert").filter({ hasText: "하네스 검사 단계에서 실패했습니다" });
+  await unknown.getByText(/비공개 파일명, 소스 일부, 사용자 식별자/).waitFor();
   const report = unknown.getByRole("button", { name: "오류 신고 보내기" });
   await report.waitFor();
   assert.equal(await unknown.getByRole("button", { name: "Codex에게 수정 요청" }).count(), 0);

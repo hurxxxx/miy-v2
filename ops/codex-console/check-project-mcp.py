@@ -201,7 +201,32 @@ async def check(tmp, network):
             await delivery.grant(owner, room, "probe", instance=instance)
             console.delivery = delivery
             row = console.room(owner, room)
-            server_binary = linux.root / "rooms" / room / "project" / ".miy-tools" / "miy"
+            project = linux.root / "rooms" / room / "project"
+            lock = project / "miy.bundle.json"
+            original = lock.read_bytes()
+            lock.write_text("{")
+            try:
+                delivery.project_cli(room)
+            except Failure as error:
+                diagnosis = console.diagnose(room, error, "component_sync")
+                assert diagnosis["code"] == "project_bundle_invalid"
+                console.conclude(room, "fixture", "error", diagnosis)
+            else:
+                raise AssertionError("invalid project lock accepted")
+            async with connection(linux, room, owner, False) as (rpc, tid):
+                broken = console.room(owner, room)
+                try:
+                    await console.verify_workspace(broken, rpc, tid, planning=False)
+                except Failure:
+                    pass
+                else:
+                    raise AssertionError("ordinary turn accepted invalid lock")
+                await console.verify_workspace(broken, rpc, tid, planning=False, repair=True)
+                assert getattr(rpc, "verified_workspace", None) is None
+            lock.write_bytes(original)
+            console.conclude(room, "restored", "success")
+            print("PASS malformed project lock blocks ordinary use and its repair verifies the bound dev grant", flush=True)
+            server_binary = project / ".miy-tools" / "miy"
             server_binary.unlink()
             server_binary.write_text("#!/bin/sh\nexit 1\n")
             server_binary.chmod(0o700)

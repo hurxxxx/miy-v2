@@ -28,7 +28,7 @@ export type AppBarAction =
   | { type: "toggleLauncher" }
   | { type: "closeLauncherMenus" }
   | { type: "toggleDraftPinned"; appId: string; checked: boolean }
-  | { type: "moveDraftPinned"; appId: string; direction: -1 | 1 };
+  | { type: "moveDraftPinned"; appId: string; direction: -1 | 1; eligible: ReadonlySet<string> };
 
 export const INITIAL_APP_BAR_STATE: AppBarState = {
   appBarEditorOpen: false,
@@ -71,8 +71,10 @@ export function appBarReducer(state: AppBarState, action: AppBarAction): AppBarS
       };
     case "moveDraftPinned": {
       const index = state.draftPinnedAppIds.indexOf(action.appId);
-      const nextIndex = index + action.direction;
-      if (index < 0 || nextIndex < 0 || nextIndex >= state.draftPinnedAppIds.length) {
+      const visible = state.draftPinnedAppIds.filter((id) => action.eligible.has(id));
+      const neighbor = visible[visible.indexOf(action.appId) + action.direction];
+      const nextIndex = neighbor ? state.draftPinnedAppIds.indexOf(neighbor) : -1;
+      if (index < 0 || nextIndex < 0) {
         return state;
       }
 

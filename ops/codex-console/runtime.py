@@ -1271,6 +1271,10 @@ class Console:
             me = await grant_lookup(self.delivery.project_identity, rid, planning=planning)
         except Failure as error:
             code = str(error)
+            if expected and code in {"login_required", "context_not_found", "credential_not_found"}:
+                # The local workspace profile is missing. Replacement verifies the personal
+                # approval and retires the original grant after the new one is active.
+                return False
             if code in {"session_expired_or_revoked", "delegation_expired_or_revoked", "refresh_reuse_detected"}:
                 return False
             if expected and code in {"unauthorized", "forbidden", "reauthentication_required", "refresh_result_unavailable"}:
@@ -1443,6 +1447,11 @@ class Console:
 
     async def verify_workspace(self, row, rpc, tid, *, planning, repair=False):
         instance = row["app_instance"]
+        if repair and instance and (self.repairing(row) or {}).get("code") == "project_bundle_invalid":
+            # get_contract needs the very lock file this turn must restore.
+            context = await self.delivery.project_context(row["id"], instance, planning=planning)
+            check_workspace_actions(context, instance, planning)
+            return
         try:
             contract = await check_mcp_tool(rpc, tid, "get_contract", {})
             if not isinstance(contract.get("platformBundleVersion"), str) or not contract["platformBundleVersion"].strip():
@@ -2259,7 +2268,9 @@ class Console:
                 inputs = self.planning.inputs(rid, ids, text)
                 tid = await self.thread(owner, row, rpc, repair=bool(repair))
                 current = self.room(owner, rid)
-                if (current["app_instance"] or current["grant_id"]) and getattr(rpc, "verified_workspace", None) != (tid, mode == "plan"):
+                if (current["app_instance"] or current["grant_id"]) and (
+                    repair or getattr(rpc, "verified_workspace", None) != (tid, mode == "plan")
+                ):
                     await self.verify_workspace(current, rpc, tid, planning=mode == "plan", repair=bool(repair))
                 self.require_allowed(owner)
                 self.record_submission({**dict(row),"thread":tid}, data, mode, ids)
@@ -2427,19 +2438,28 @@ class Console:
             raise Failure("신고할 준비 검사 오류가 없습니다.", 409)
         if state.get("reportId"):
             return {"id": state["reportId"]}
-        records = self.db.execute("SELECT at,step,kind,code,detail FROM room_check WHERE room=? ORDER BY id DESC LIMIT 5", (rid,)).fetchall()
-        bundle = None
-        with contextlib.suppress(OSError, ValueError, KeyError, Failure):
-            with self.files(rid).open("/work/app/miy.bundle.json") as (source, _):
-                bundle = str(json.loads(source.read(2 << 20))["bundleVersion"])[:30]
-        text = report_text(self.cfg.get("origin"), state, records, self.host.summary(),
-                           {"projectBundle": bundle, "runner": IMAGE, "room": rid, "appInstance": row["app_instance"]})
+        report = state.get("pendingReportId")
         try:
-            report = await self.delivery.report(text)
+            if not report:
+                records = self.db.execute("SELECT at,step,kind,code,detail FROM room_check WHERE room=? ORDER BY id DESC LIMIT 5", (rid,)).fetchall()
+                bundle = None
+                with contextlib.suppress(OSError, ValueError, KeyError, TypeError, Failure):
+                    with self.files(rid).open("/work/app/miy.bundle.json") as (source, _):
+                        bundle = str(json.loads(source.read(2 << 20))["bundleVersion"])[:30]
+                text = report_text(self.cfg.get("origin"), state, records, self.host.summary(),
+                                   {"projectBundle": bundle, "runner": IMAGE, "room": rid, "appInstance": row["app_instance"]})
+                report = await self.delivery.report_cli("send", "--save-only", "--server", self.delivery.portal,
+                                                       "--message-file", "-", stdin=text.encode())
+                state["pendingReportId"] = report
+                # A background check may finish while the CLI saves the outbox file.
+                self.db.execute("UPDATE room SET check_result=? WHERE id=? AND check_result=?",
+                                (json.dumps(state, ensure_ascii=False), rid, row["check_result"]))
+            await self.delivery.report_cli("retry", report)
         except (Failure, TimeoutError, OSError, KeyError, ValueError):
             raise Failure("신고를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.", 503) from None
         current = self.check_state(self.room(row["owner"], rid))
         if current and current.get("note") == state.get("note"):
+            current.pop("pendingReportId", None)
             current["reportId"] = report
             self.db.execute("UPDATE room SET check_result=? WHERE id=?", (json.dumps(current, ensure_ascii=False), rid))
             self.bump(rid)

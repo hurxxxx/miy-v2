@@ -17,6 +17,7 @@ import {
 export function AppBarEditor({
   appBarLayoutError,
   appBarLayoutSaving,
+  catalogReady,
   dialogRef,
   draftItems,
   draftPinnedAppIds,
@@ -32,6 +33,7 @@ export function AppBarEditor({
 }: {
   appBarLayoutError: string | null;
   appBarLayoutSaving: boolean;
+  catalogReady: boolean;
   dialogRef: RefObject<HTMLDialogElement | null>;
   draftItems: AppBarAppItem[];
   draftPinnedAppIds: string[];
@@ -81,7 +83,7 @@ export function AppBarEditor({
           <div className="app-text-body-sm font-semibold text-app-ink">{t("shell:appBarEditor.title")}</div>
           <div className="app-text-caption text-app-ink/55">
             {t("shell:appBarEditor.count", {
-              count: draftPinnedAppIds.length,
+              count: selectedItems.length,
             })}
           </div>
         </div>
@@ -112,8 +114,7 @@ export function AppBarEditor({
           <section className="space-y-2">
             <div className="app-text-overline px-1 text-app-ink/50">{t("shell:appBarEditor.pinned")}</div>
             <div className="space-y-1">
-              {selectedItems.map((item) => {
-                const pinnedIndex = draftPinnedAppIds.indexOf(item.id);
+              {selectedItems.map((item, pinnedIndex) => {
                 return (
                   <EditorAppRow
                     item={item}
@@ -122,7 +123,7 @@ export function AppBarEditor({
                     onTogglePinnedApp={onTogglePinnedApp}
                     pinned
                     pinnedIndex={pinnedIndex}
-                    pinnedTotal={draftPinnedAppIds.length}
+                    pinnedTotal={selectedItems.length}
                     reorderable
                     t={t}
                   />
@@ -181,7 +182,7 @@ export function AppBarEditor({
         <div className="flex flex-wrap items-center gap-1">
           <button
             className="app-text-body-sm inline-flex items-center gap-2 rounded-xl px-3 py-2 text-app-ink/55 transition-colors hover:bg-app-surface-hover hover:text-app-ink disabled:opacity-60"
-            disabled={appBarLayoutSaving}
+            disabled={!catalogReady || appBarLayoutSaving}
             onClick={onRestoreDefaults}
             type="button"
           >
@@ -198,7 +199,7 @@ export function AppBarEditor({
         </div>
         <button
           className="app-text-body-sm inline-flex items-center gap-2 rounded-xl bg-app-accent px-3 py-2 font-semibold text-app-accent-fg transition-opacity disabled:cursor-wait disabled:opacity-60"
-          disabled={appBarLayoutSaving}
+          disabled={!catalogReady || appBarLayoutSaving}
           onClick={onSave}
           type="button"
         >

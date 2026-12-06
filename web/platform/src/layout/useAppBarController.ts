@@ -28,10 +28,12 @@ export function useAppBarController({
   currentPathname,
   user,
   visibleItems,
+  catalogReady,
 }: {
   currentPathname: string;
   user: User;
   visibleItems: AppBarAppItem[];
+  catalogReady: boolean;
 }) {
   const { t, i18n } = useTranslation(["shell", "launcher", "common", "portal"]);
   const translate = t as unknown as AppBarTranslator;
@@ -119,6 +121,7 @@ export function useAppBarController({
 
   const editorSnapshot = useRef<string[]>([]);
   const openAppBarEditor = useCallback(() => {
+    if (!catalogReady) return;
     editorSnapshot.current = [...(savedPinnedApps ?? [])];
     dispatch({
       type: "patch",
@@ -126,10 +129,10 @@ export function useAppBarController({
         appBarEditorOpen: true,
         launcherOpen: false,
         appBarLayoutError: null,
-        draftPinnedAppIds: [...pinnedAppIds],
+        draftPinnedAppIds: [...editorSnapshot.current],
       },
     });
-  }, [savedPinnedApps, pinnedAppIds]);
+  }, [savedPinnedApps, catalogReady]);
   const resetDraftPinnedApps = () =>
     dispatch({ type: "patch", patch: { draftPinnedAppIds: [], appBarLayoutError: null } });
   useEffect(() => {
@@ -143,6 +146,7 @@ export function useAppBarController({
     return () => window.removeEventListener("miy:edit-shortcuts", openAppBarEditor);
   }, [openAppBarEditor]);
   const saveAppBarLayout = useCallback(async (restoreDefaults: boolean) => {
+    if (!catalogReady) return;
     dispatch({
       type: "patch",
       patch: { appBarLayoutError: null, appBarLayoutSaving: true },
@@ -150,7 +154,7 @@ export function useAppBarController({
     try {
       const saved = restoreDefaults
         ? await restoreDefaultShortcuts(user.csrf, editorSnapshot.current)
-        : await savePinnedApps(user.csrf, state.draftPinnedAppIds.filter((id) => pinnedEligibleAppIds.has(id)), editorSnapshot.current);
+        : await savePinnedApps(user.csrf, state.draftPinnedAppIds, editorSnapshot.current);
       updateUser(user.csrf, saved, ["pinnedApps"]);
       dispatch({
         type: "patch",
@@ -184,7 +188,7 @@ export function useAppBarController({
     }
   }, [
     i18n,
-    pinnedEligibleAppIds,
+    catalogReady,
     state.draftPinnedAppIds,
     translate,
     updateUser,
@@ -202,7 +206,7 @@ export function useAppBarController({
       launcherButtonRef.current?.focus();
     },
     onCloseLauncherMenus: () => dispatch({ type: "closeLauncherMenus" }),
-    onMovePinnedApp: (appId: string, direction: -1 | 1) => dispatch({ type: "moveDraftPinned", appId, direction }),
+    onMovePinnedApp: (appId: string, direction: -1 | 1) => dispatch({ type: "moveDraftPinned", appId, direction, eligible: pinnedEligibleAppIds }),
     onOpenEditor: openAppBarEditor,
     onResetDraft: resetDraftPinnedApps,
     onRestoreDefaults: () => {

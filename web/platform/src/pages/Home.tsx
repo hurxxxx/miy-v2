@@ -75,7 +75,7 @@ export function Home() {
               </div>
               <div className="home-section-actions">
                 {pinned.length > 1 && (
-                  <Button size="sm" variant="ghost" onClick={() => window.dispatchEvent(new Event(EDIT_SHORTCUTS_EVENT))}>
+                  <Button size="sm" variant="ghost" disabled={installations.status !== "ready"} onClick={() => window.dispatchEvent(new Event(EDIT_SHORTCUTS_EVENT))}>
                     {t("shortcuts.edit")}
                   </Button>
                 )}

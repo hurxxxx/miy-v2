@@ -254,7 +254,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       settingsUrl: environment === "dev" ? developerSettingsUrl(user, app.appInstanceId) : undefined,
     }));
   }, [apps, environment, isConsole, marks, t, user]);
-  const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems });
+  const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems, catalogReady: installations.status === "ready" });
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -459,7 +459,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       )}
       {launcher.state.launcherOpen && (
         <AppBarLauncherMenu
-          appsStatus={installations.items !== null ? "ready" : installations.status === "error" ? "error" : "loading"}
+          appsStatus={installations.status}
           categories={launcher.categories}
           contextLabel={t(`shell.environments.${environment}`)}
           currentPathname={pathname}
@@ -475,6 +475,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         <AppBarEditor
           appBarLayoutError={launcher.state.appBarLayoutError}
           appBarLayoutSaving={launcher.state.appBarLayoutSaving}
+          catalogReady={installations.status === "ready"}
           dialogRef={launcher.editorRef}
           draftItems={launcher.draftItems}
           draftPinnedAppIds={launcher.state.draftPinnedAppIds}

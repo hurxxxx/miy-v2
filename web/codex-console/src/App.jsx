@@ -342,6 +342,9 @@ function CheckActions({ result, busy, canRepair, onPrepare, onApprove, onDemo, o
   return (
     <div className="check-actions">
       <p className="small">{checkHints[remedy]}</p>
+      {report && !result.reportId && (
+        <p className="small">오류 신고를 보내면 이 사이트의 지원 담당자가 프로젝트 진단을 받습니다. 오류 메시지와 로그에 비공개 파일명, 소스 일부, 사용자 식별자가 포함될 수 있습니다.</p>
+      )}
       <div className="check-buttons">
         {remedy === "repair" && (
           <button type="button" className="btn primary" disabled={busy || !canRepair} onClick={onRepair}>
