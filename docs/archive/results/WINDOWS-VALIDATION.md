@@ -112,7 +112,7 @@ Docker Desktop을 설치하지 않고 기본 `app dev`의 Rust 서버·React 정
 
 [기반 구현 결과](IMPLEMENTATION-RESULTS.md#cli-05-기반-구현-착수-2026-10-27)에는 Linux 서버/클라이언트 Rust 검사, Docker/PostgreSQL 격리 회귀, 브라우저 회귀, CLI 지침·번들 검사가 기록되어 있다. Linux의 별도 최소 crate에서 Windows OS 모듈을 `x86_64-pc-windows-msvc --all-targets`로 **타입검사**했지만, 전체 Windows CLI 링크·실행 결과는 아니다. Linux의 전체 Windows 교차 검사는 MSVC `lib.exe`가 없어 중단됐다.
 
-[CLI 기반 CI](../../../.github/workflows/cli-foundation.yml)는 Windows MSVC 빌드·단위 검사와 OS 간 번들 비교를 정의한다. 워크플로 파일이 있다는 사실과 실제 실행 성공을 구분한다. 호스티드 Windows Server runner 결과만으로 Windows 11/PowerShell/Docker Desktop 검증을 대신하지 않는다.
+CLI 기반 CI(`.github/workflows/cli-foundation.yml`, 2026-12-06 삭제)는 Windows MSVC 빌드·단위 검사와 OS 간 번들 비교를 정의했다. 워크플로 파일이 있다는 사실과 실제 실행 성공을 구분한다. 호스티드 Windows Server runner 결과만으로 Windows 11/PowerShell/Docker Desktop 검증을 대신하지 않는다.
 
 `fbbd0870f45ec976d150988cc568c0765c9453f1`의 [CI 실행 40446385352](https://github.com/hurxxxx/miy-v2/actions/runs/40446385352)는 2026-10-27에 Linux 서버/클라이언트, macOS 클라이언트, Windows MSVC 클라이언트와 OS 간 번들 해시 비교를 모두 통과했다. Windows job은 `windows-2022`의 Bash 셸에서 debug 빌드·단위 검사·오프라인 앱 생성·Git 왕복을 수행했다. 아래 사용자 PowerShell release 빌드·ZIP·MCP 검증과 구분한다.
 

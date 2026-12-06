@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Checks that need no running platform, service manager or live state.
-# Safe on a host whose .local serves a platform and in CI:
+# Safe on a host whose .local serves a platform:
 # - web builds go to .local/evidence/check-static (never web/platform/dist, which Nginx may serve);
 # - browser suites use their own preview ports with mocked APIs;
 # - script tests use stubs and temporary directories; proxy checks also require

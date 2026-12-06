@@ -32,10 +32,6 @@ fixed bytes may be published. Apply and rollback hold both existing publishers' 
 through verification and recovery. While core is stopped the commit directories are added next to
 the live ones (never overwritten) and the two indexes are replaced; core must then serve the new
 guide. A failure before the candidate starts, and a later rollback, restore the previous indexes.
-
-The preflight requires the exact source commit to have passed every required main-push GitHub
-workflow (web, cli-foundation, runtime-regression), every job included. A local PASS or a run of
-another commit never substitutes for it.
 """
 import argparse
 import contextlib
@@ -69,7 +65,6 @@ PROCESS_PROPERTIES = ('Id', 'LoadState', 'ActiveState', 'Slice', 'ControlGroup',
 STABLE_TABLES = ['users', 'apps', 'app_registrations', 'grants', 'installations', 'releases', 'release_checks',
                  'db_resources', 'groups', 'group_members', 'group_grants', 'app_admission', 'app_controls',
                  'app_builds', 'official_apps', 'official_app_versions']
-REPOSITORY = 'hurxxxx/miy-v2'
 # Reviewed one-step migrations. Schema 25 has an additional rollback gate because
 # application workers as well as the database enforce the official release contract.
 # version -> (file, sha256 of its exact bytes).
@@ -88,7 +83,6 @@ WIDEN_ONLY = {21: ('0021_dev_portal.sql', 'f2b2c022638d618bb337ca1ab53d6ea2f2e0c
               33: ('0033_large_files.sql', 'bb73be93e28a70936d2572f894d700c3755277f6c22f6bf24e4da283f60cbafd'),
               34: ('0034_file_integrity.sql', '1b502459cc6cdf021ca7adcfca38676cdc05c42eb493a050527962a4af5b098e'),
               35: ('0035_signup_requests.sql', 'c3f59adea4f442e53f5f274e7e6e89f8e4f9ccd14588671ae35bb5575f640688')}
-REQUIRED_CI = ('cli-foundation.yml', 'runtime-regression.yml', 'web.yml')
 HEX40 = re.compile(r'[0-9a-f]{40}')
 HEX64 = re.compile(r'[0-9a-f]{64}')
 REL = None  # release directory of this apply/rollback
@@ -380,28 +374,6 @@ def failure_code(error):
 def source_preflight(source, commit):
     require(quiet(['git', '-C', source, 'rev-parse', 'HEAD']) == commit, 'source_commit_mismatch')
     require(quiet(['git', '-C', source, 'status', '--porcelain']) == '', 'source_worktree_dirty')
-
-
-def ci_gate(commit):
-    """The latest run of every required workflow for this exact commit on main passed. Read-only."""
-    runs = json.loads(quiet(['gh', 'api', f'repos/{REPOSITORY}/actions/runs?head_sha={commit}'
-                                          '&event=push&per_page=100']))['workflow_runs']
-    selected = {}
-    for run in runs:  # newest first: a later failed attempt is not hidden by an older success
-        name = run['path'].rsplit('/', 1)[-1]
-        if name not in REQUIRED_CI or name in selected:
-            continue
-        require(run['head_sha'] == commit and run['head_branch'] == 'main' and run['event'] == 'push',
-                'ci_source_mismatch')
-        require(run['status'] == 'completed' and run['conclusion'] == 'success', 'ci_not_successful')
-        jobs = json.loads(quiet(['gh', 'run', 'view', str(run['id']), '--repo', REPOSITORY,
-                                 '--json', 'jobs']))['jobs']
-        require(bool(jobs) and all(job['status'] == 'completed' and job['conclusion'] == 'success'
-                                   for job in jobs), 'ci_jobs_not_successful')
-        selected[name] = {'runId': run['id'], 'attempt': run['run_attempt'], 'url': run['html_url'],
-                          'headSha': run['head_sha'], 'conclusion': run['conclusion'], 'jobs': len(jobs)}
-    require(set(selected) == set(REQUIRED_CI), 'required_ci_missing')
-    return selected
 
 
 CLI_INDEXES = {'cli-downloads': 'release-index.json', 'cli-installers': 'installer-index.json'}
@@ -733,7 +705,6 @@ def preflight(args, cli_candidate=None):
             'rollout_tool_differs_from_source')
     facts = source_facts(source)
     facts['origin'] = installed_origin()
-    facts['ci'] = ci_gate(args.commit)
     require(digest(args.candidate) == args.candidate_sha256, 'candidate_hash_mismatch')
     require(call([plain(args.candidate), '--version']) == f"miy {facts['version']}", 'candidate_version_mismatch')
     require(digest(installed()) == args.installed_sha256, 'installed_binary_changed')
@@ -783,7 +754,7 @@ def public(facts):
             'dependencyContainers': facts['dependencyContainers'], 'executables': facts['executables'],
             'cliGuide': facts['cliGuide'], 'expectedCliGuide': facts['expectedCliGuide'],
             'connectionBudget': facts['connectionBudget'], 'idle': facts['idle'], 'officialCatalog': facts['officialCatalog'],
-            'ci': facts['ci'], 'appContainers': len(facts['appContainers']),
+            'appContainers': len(facts['appContainers']),
             'runningAppContainers': sum(c['status'] == 'running' for c in containers),
             'databaseNetworks': len(facts['databaseNetworks'])}
 

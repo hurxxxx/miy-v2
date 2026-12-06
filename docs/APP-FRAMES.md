@@ -244,7 +244,7 @@ v2.dwdcc.kr은 개발 단계 서버이므로 짧은 중단·재로그인은 허�
 | 사전 점검 | `scripts/app-frame-settings.py inspect --app-frame-origin 'https://v2-app-{key}.dwdcc.kr'` READY: listener 포트 비어 있음, 활성 Nginx 사이트에 `v2-app-` 이름 없음 |
 | migration | 0022는 새 표만 추가한다. `core-rollout.py`가 `--widen-migration 22`로 고정 해시를 확인하고, core 중지 → DB 백업 → 별도 컨테이너 복원·migrate 확인 → 적용 순서로 실행한다. 되돌릴 때 이전 바이너리는 새 표를 읽지 않으므로 넓어진 schema에서 그대로 동작한다 |
 
-**최초 도입의 선행 조건과 후속 게시.** 정확한 반영 커밋을 push하고 main-push CI(web, cli-foundation, runtime-regression)가 그 커밋에서 통과해야 한다(`core-rollout.py` preflight). 최초 도입 당시 새 CLI는 별도 게시 대기였으며, 번들 0.9.0·구 번들 업그레이드 보완을 포함한 CLI 0.9.0은 이후 [11-13에 게시했다](releases/cli-0.9.0-2026-11-13-deployment.json). 기존 0.8.0 앱은 다시 빌드하지 않아도 프레임에서 실행되고 API 쓰기·이동이 동작한다. 다만 입력 상태가 unknown이라 앱을 떠날 때마다 확인을 묻는다. 0.9.0 SDK로 다시 빌드하면 해소된다.
+**최초 도입의 선행 조건과 후속 게시.** 정확한 반영 커밋에서 [변경별 검사 지도](CHECKS.md)의 검사를 통과해야 한다. `core-rollout.py` preflight는 소스 commit과 clean 상태를 확인하며 검사 결과는 확인하지 않는다. 최초 도입 당시 새 CLI는 별도 게시 대기였으며, 번들 0.9.0·구 번들 업그레이드 보완을 포함한 CLI 0.9.0은 이후 [11-13에 게시했다](releases/cli-0.9.0-2026-11-13-deployment.json). 기존 0.8.0 앱은 다시 빌드하지 않아도 프레임에서 실행되고 API 쓰기·이동이 동작한다. 다만 입력 상태가 unknown이라 앱을 떠날 때마다 확인을 묻는다. 0.9.0 SDK로 다시 빌드하면 해소된다.
 
 **최초 도입 전 주의.** `compose.yaml`이 프레임 변수(`MIY_APP_FRAME_SITES`·`MIY_APP_FRAME_SOURCES`)를 필수로 요구한다. 그래서 1단계 전까지 운영 `compose.env`로 실행하는 `docker compose` 명령은 변수 오류로 멈춘다. 실행 중인 Postgres·Keycloak 컨테이너에는 영향이 없고, 1단계가 키를 추가한다(2026-11-12 추가함).
 

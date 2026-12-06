@@ -25,7 +25,7 @@
 | 롤백 자료 | PASS. 갱신기의 롤백 검증 통과, 이전 파일 12개의 해시 일치, `console.db`·`browser.db` 스냅샷을 별도 사본으로 열어 `integrity_check` `ok`. |
 | 실제 사용자 브라우저에서 운영 작업공간의 검사 실패·수정 요청 턴 | NOT_RUN. 사용자 로그인과 실제 작업공간·모델 사용이 필요하다. 같은 바이트의 코드를 단위·실제 App Server 검사로 확인했다. |
 | 운영 포털로 실제 오류 신고 접수 | NOT_RUN. 운영 고장 신고 목록에 시험 기록이 남는다. 신고 본문 구성과 CLI 호출은 단위 검사, `miy report send --dry-run`은 이 호스트에서 확인했다. |
-| GitHub Actions | NOT_RUN. 이 커밋은 push하지 않았다. |
+| GitHub Actions | `fcb1f90` push로 시작된 실행 중 Web and scripts [47657858520](https://github.com/hurxxxx/miy-v2/actions/runs/47657858520)은 PASS. CLI foundation 47657858514와 Isolated runtime regression 47657858493은 사용자 결정으로 완료 전에 취소해 NOT_RUN이다. 같은 날 push 자동 실행 workflow를 삭제했다. |
 
 ## 배포 중 고친 점
 

@@ -2,7 +2,7 @@
 # Full local acceptance: static checks, then the running local development stack
 # (scripts/up.sh). It reads .local/runtime.env and stops/restarts the local worker,
 # so it refuses a .local whose origin is not loopback (a shared or production
-# platform). Shared hosts and CI use scripts/check-static.sh instead.
+# platform). Shared hosts use scripts/check-static.sh instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
