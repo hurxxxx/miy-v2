@@ -11,17 +11,25 @@ from urllib.parse import urlsplit
 from native import Failure
 
 IMAGE = "miy-codex-runner:1"
+STDERR_TAIL = 4096
 HERE = Path(__file__).resolve().parent
 
 
-async def capture(args, *, timeout=120, stdin=None, env=None, limit=2 << 20):
+async def execute(args, *, timeout=120, stdin=None, env=None, limit=2 << 20):
+    """Exit status, bounded stdout and the end of stderr, which stays in private diagnostics."""
     p = await asyncio.create_subprocess_exec(
         *map(str, args),
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.DEVNULL,
+        stderr=asyncio.subprocess.PIPE,
         env=env,
     )
+    errors = bytearray()
+
+    async def drain():
+        while chunk := await p.stderr.read(65536):
+            errors.extend(chunk)
+            del errors[:-STDERR_TAIL]
 
     async def communicate():
         if stdin:
@@ -35,12 +43,26 @@ async def capture(args, *, timeout=120, stdin=None, env=None, limit=2 << 20):
                 raise Failure("명령 출력 한도 초과")
         return await p.wait(), bytes(out)
 
+    reader = asyncio.create_task(drain())
     try:
-        return await asyncio.wait_for(communicate(), timeout)
+        code, out = await asyncio.wait_for(communicate(), timeout)
+        # A descendant can keep stderr open after the command itself has exited.
+        await asyncio.wait({reader}, timeout=2)
+        return code, out, bytes(errors)
+    except TimeoutError as error:
+        error.stderr = bytes(errors)
+        raise
     finally:
         if p.returncode is None:
             p.kill()
             await p.wait()
+        reader.cancel()
+        await asyncio.gather(reader, return_exceptions=True)
+
+
+async def capture(args, **options):
+    code, out, _ = await execute(args, **options)
+    return code, out
 
 
 def private(path):

@@ -16,6 +16,7 @@ from pathlib import Path
 
 from delivery import Delivery, cli
 from native import Failure, Rpc
+from readiness import classify
 from runtime import Console, check_mcp_tool, check_workspace_actions
 from sandbox import IMAGE, Linux, mount, private
 
@@ -129,7 +130,7 @@ async def check(tmp, network):
     delivery = Delivery(linux, cfg)
     targets = {key: {"appKey": key, "appId": key, "appInstanceId": str(uuid.uuid4()), "environment": "dev"}
                for key in ("probe", "peer")}
-    names = ("execute", "plan", "replacement", "peer")
+    names = ("execute", "plan", "replacement", "repair", "peer")
     grants = {name: {"accessToken": token("miy_access_"), "refreshToken": token("miy_refresh_"),
                      "sessionId": str(uuid.uuid4())} for name in names}
     scopes = {name: {**targets["peer" if name == "peer" else "probe"], "id": str(uuid.uuid4()),
@@ -145,7 +146,7 @@ async def check(tmp, network):
         # Only the upstream issue/revoke endpoints are simulated. Import, binding,
         # activation, profile selection, refresh and native MCP run normally.
         delivery.verify = AsyncMock()
-        issuance = iter(("peer", "execute", "plan", "replacement"))
+        issuance = iter(("peer", "execute", "plan", "replacement", "repair"))
         async def operator(subject, *args):
             assert subject == owner
             if "revoke" in args:
@@ -194,6 +195,34 @@ async def check(tmp, network):
                     check_workspace_actions(await check_mcp_tool(peer_rpc, peer_thread, "get_development_context", {}),
                                             targets["peer"]["appInstanceId"], False)
                     print("PASS native project MCP", mode, "and concurrent peer", flush=True)
+            # A project MCP server that cannot start blocks an ordinary turn. Its repair turn compares
+            # the same delegated permissions through the platform CLI, which a revoked grant still fails.
+            instance = targets["probe"]["appInstanceId"]
+            await delivery.grant(owner, room, "probe", instance=instance)
+            console.delivery = delivery
+            row = console.room(owner, room)
+            server_binary = linux.root / "rooms" / room / "project" / ".miy-tools" / "miy"
+            server_binary.unlink()
+            server_binary.write_text("#!/bin/sh\nexit 1\n")
+            server_binary.chmod(0o700)
+            async with connection(linux, room, owner, False) as (rpc, tid):
+                try:
+                    await console.verify_workspace(row, rpc, tid, planning=False)
+                except Failure as error:
+                    fault = classify(error, "project_mcp")
+                    assert fault[0] in ("project", "transient"), fault
+                else:
+                    raise AssertionError("broken project MCP accepted")
+                await console.verify_workspace(row, rpc, tid, planning=False, repair=True)
+                assert getattr(rpc, "verified_workspace", None) is None
+                (folder / "revoked-repair").touch()
+                try:
+                    await console.verify_workspace(row, rpc, tid, planning=False, repair=True)
+                except Failure as error:
+                    assert classify(error, "project_mcp") == ("delegation", "delegation_expired_or_revoked"), str(error)
+                else:
+                    raise AssertionError("revoked grant accepted by the repair comparison")
+            print("PASS broken project MCP is", fault[1], "and its repair compares permissions through the platform CLI", flush=True)
         await asyncio.gather(*linux.bridges)
     finally:
         console.db.close()

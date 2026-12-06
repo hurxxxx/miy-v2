@@ -15,11 +15,13 @@ import {
   Plug,
   Rocket,
   RotateCcw,
+  Send,
   ShieldAlert,
   Sparkles,
   Terminal,
   FilePen,
   WifiOff,
+  Wrench,
   X,
   MessageSquarePlus,
   KeyRound,
@@ -320,6 +322,57 @@ function AccountChip({ codex, subscriptionActive, onConnect }) {
         </span>
       )}
     </span>
+  );
+}
+
+const checkHints = {
+  retry: "자동으로 한 번 다시 시도했지만 해결되지 않았습니다. 잠시 후 다시 확인해 주세요.",
+  approve: "개발 권한을 다시 승인하면 검사를 이어서 실행합니다.",
+  demo: "데모 세션을 연결한 뒤 다시 확인해 주세요.",
+  repair: "프로젝트 안에서 고칠 수 있는 문제입니다. Codex가 수정을 마치면 자동으로 다시 검사합니다.",
+  operator: "서버 설치의 문제라 운영자 조치가 필요합니다.",
+  report: "자동으로 해결할 수 없는 오류입니다. 진단 내용을 신고로 보낼 수 있습니다.",
+};
+
+/** Actions for a failed readiness check, chosen by the server's classification. */
+function CheckActions({ result, busy, canRepair, onPrepare, onApprove, onDemo, onRepair, onReport }) {
+  const remedy = result?.remedy;
+  if (!remedy) return null;
+  const report = remedy === "report" || remedy === "operator" || (remedy === "repair" && result.cyclesLeft === 0);
+  return (
+    <div className="check-actions">
+      <p className="small">{checkHints[remedy]}</p>
+      <div className="check-buttons">
+        {remedy === "repair" && (
+          <button type="button" className="btn primary" disabled={busy || !canRepair} onClick={onRepair}>
+            <Wrench size={13} /> Codex에게 수정 요청
+          </button>
+        )}
+        {remedy === "approve" && (
+          <button type="button" className="btn primary" disabled={busy} onClick={onApprove}>
+            <KeyRound size={13} /> 개발 권한 다시 승인
+          </button>
+        )}
+        {remedy === "demo" && (
+          <button type="button" className="btn primary" disabled={busy} onClick={onDemo}>
+            <KeyRound size={13} /> 데모 세션 연결
+          </button>
+        )}
+        {remedy !== "approve" && (
+          <button type="button" className="btn" disabled={busy} onClick={onPrepare}>
+            <RotateCcw size={13} /> 다시 확인
+          </button>
+        )}
+        {report &&
+          (result.reportId ? (
+            <span className="small mute">신고 접수됨 · {result.reportId.slice(0, 8)}</span>
+          ) : (
+            <button type="button" className="btn" disabled={busy} onClick={onReport}>
+              <Send size={13} /> 오류 신고 보내기
+            </button>
+          ))}
+      </div>
+    </div>
   );
 }
 
@@ -660,6 +713,23 @@ export function App() {
       }
     });
 
+  // The server writes the instruction from its own record of the failed check.
+  const repair = () =>
+    act("repair", async () => {
+      const payload = { text: "준비 검사 오류를 수정해 주세요.", mode: "execute", attachmentIds: [], repair: true, nonce: crypto.randomUUID() };
+      if (currentModel) {
+        payload.model = currentModel.id;
+        if (currentEffort) payload.effort = currentEffort;
+      }
+      await run("send", payload);
+      setAtBottom(true);
+    });
+  const reportCheck = () =>
+    act("report", async () => {
+      const receipt = await run("reportCheck");
+      notify(`오류 신고를 접수했습니다 (${receipt.id.slice(0, 8)}).`, "ok");
+    });
+
   const revisePlan = (plan) => {
     updateOptions(() => ({ mode: "plan", baseId: plan.id, ids: plan.refs, excluded: [] }));
     setPanel(null);
@@ -684,6 +754,8 @@ export function App() {
 
   const prepared = sourceReady && !!info.thread && !["configured", "registration_pending", "registration_rejected"].includes(status);
   const ready = prepared && codex?.connected;
+  // A check that failed inside the project keeps the conversation open for its repair.
+  const repairable = sourceReady && status === "configured" && info.setupResult?.remedy === "repair";
   const busyRun = ["running", "starting", "waiting"].includes(status);
   const hasUser = feed.events.some((e) => e.kind === "user");
   const disabledReason = !room
@@ -694,7 +766,7 @@ export function App() {
         ? "작업공간 준비가 끝나면 대화할 수 있습니다"
         : codex && !codex.connected
           ? "Codex 계정을 연결해 주세요"
-          : !prepared
+          : !prepared && !repairable
             ? "프로젝트 CLI·MCP 확인을 먼저 실행해 주세요"
             : "";
   const chat = room && chatsOf(room).find((c) => c.thread === (viewThread || room.thread));
@@ -881,6 +953,14 @@ export function App() {
             <WifiOff size={14} /> 서버와 연결이 불안정합니다. 다시 연결하는 중…
           </div>
         )}
+        {home.host?.issues?.length > 0 && (
+          <div className={`banner ${home.host.state === "fail" ? "warn" : "info"}`} role="status">
+            <AlertTriangle size={14} />
+            <span>
+              {home.host.state === "fail" ? "운영자 조치 필요" : "운영 알림"}: {home.host.issues.map((issue) => issue.text).join(" ")}
+            </span>
+          </div>
+        )}
         <div className="scroller" ref={scroller} onScroll={onScroll}>
           <div className="column">
             {!room ? (
@@ -910,11 +990,25 @@ export function App() {
                 {!readonly && !progress && (info.setupError || info.setupResult?.level === "success") && (
                   <div className={`banner ${info.setupError ? "warn" : "info"} inline`} role={info.setupError ? "alert" : "status"}>
                     {info.setupError ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
-                    <span>{info.setupError || "프로젝트 CLI·MCP 연결 확인 완료"}
-                      {info.setupResult?.at && <> · 마지막 확인 <time dateTime={new Date(info.setupResult.at).toISOString()}>
-                        {new Date(info.setupResult.at).toLocaleString("ko-KR")}
-                      </time></>}
-                    </span>
+                    <div className="banner-body">
+                      <span>{info.setupError || "프로젝트 CLI·MCP 연결 확인 완료"}
+                        {info.setupResult?.at && <> · 마지막 확인 <time dateTime={new Date(info.setupResult.at).toISOString()}>
+                          {new Date(info.setupResult.at).toLocaleString("ko-KR")}
+                        </time></>}
+                      </span>
+                      {info.setupError && (
+                        <CheckActions
+                          result={info.setupResult}
+                          busy={!!pending || busyRun}
+                          canRepair={!!codex?.connected && home.miyConnected}
+                          onPrepare={() => act("prepare", () => run("prepare"))}
+                          onApprove={connectMiy}
+                          onDemo={connectCodex}
+                          onRepair={repair}
+                          onReport={reportCheck}
+                        />
+                      )}
+                    </div>
                   </div>
                 )}
                 {!readonly && !ready && (
@@ -1130,7 +1224,10 @@ export function App() {
           onDone={() => {
             setDevice(null);
             if (dialog?.type === "miy") setDialog(null);
-            refresh().catch(fail);
+            const recheck = room && !readonly && !progress && info.setupResult?.remedy === "approve";
+            refresh()
+              .then(() => recheck && run("prepare"))
+              .catch(fail);
             notify(`${siteName} 앱 개발 권한을 연결했습니다.`, "ok");
           }}
         />

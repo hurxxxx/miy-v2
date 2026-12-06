@@ -779,6 +779,30 @@ button.conn:hover {
   padding: 10px 14px;
   margin-bottom: 18px;
 }
+.banner.inline:has(.check-actions) {
+  align-items: flex-start;
+}
+.banner.inline:has(.check-actions) > svg {
+  margin-top: 3px;
+  flex: none;
+}
+.banner-body {
+  min-width: 0;
+  flex: 1;
+}
+.check-actions {
+  margin-top: 6px;
+  color: var(--text-2);
+}
+.check-actions p {
+  margin: 0 0 8px;
+}
+.check-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
 
 /* ---------- Menus ---------- */
 .menu {

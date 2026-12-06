@@ -264,6 +264,64 @@ try {
   ]);
   assert.equal(sent.postDataJSON().effort, "medium");
   console.log("PASS setup error clears live, conversation stays visible and the composer sends its displayed effort");
+  // A failed check offers the action its classification allows.
+  let failed = { remedy: "repair", kind: "project", step: "harness", code: "app_api_contract_invalid", cyclesLeft: 2 };
+  let hostIssues = [{ id: "codex_auth", level: "fail", text: "서버 Codex 계정 인증이 만료됐거나 확인되지 않습니다." }];
+  await page.unroute("**/api/events");
+  await page.unroute("**/api/send");
+  await page.route("**/api/events", route => {
+    if (route.request().postDataJSON().wait) return;
+    return route.fulfill({ json: {
+      events: [], more: false, status: "configured", thread: null, viewing: null, readonly: false,
+      version: "failed:" + failed.remedy + (failed.reportId || ""), live: null, approval: null, progress: null,
+      setupError: "하네스 검사 단계에서 실패했습니다. app_api_contract_invalid",
+      setupResult: { level: "error", at: 1796529885000, ...failed },
+    } });
+  });
+  await page.route("**/api/home", route => route.fulfill({ json: {
+    rooms: [{ id: room, name: "개발 샘플", app: "sample", status: "configured", thread: null, chats: [] }],
+    localOwner: true, miyConnected: true, subscriptionActive: true, viewer: "test-operator",
+    host: { state: "fail", issues: hostIssues, at: 1796529885000 },
+  } }));
+  await page.route("**/api/send", route => route.fulfill({ json: {} }));
+  await page.route("**/api/reportCheck", route => {
+    failed = { ...failed, reportId: "99999999-9999-4999-8999-999999999999" };
+    return route.fulfill({ json: { id: failed.reportId } });
+  });
+  await page.reload();
+  await page.getByText("운영자 조치 필요: 서버 Codex 계정 인증이 만료됐거나 확인되지 않습니다.").waitFor();
+  const failure = page.getByRole("alert").filter({ hasText: "하네스 검사 단계에서 실패했습니다" });
+  const fix = failure.getByRole("button", { name: "Codex에게 수정 요청" });
+  await fix.waitFor();
+  assert.equal(await failure.getByRole("button", { name: "오류 신고 보내기" }).count(), 0);
+  assert.equal(await failure.getByRole("button", { name: "개발 권한 다시 승인" }).count(), 0);
+  const [fixing] = await Promise.all([page.waitForRequest(r => r.url().endsWith("/api/send")), fix.click()]);
+  const request = fixing.postDataJSON();
+  assert.deepEqual([request.repair, request.mode, request.room, request.expectedTurn], [true, "execute", room, null]);
+  assert.match(request.nonce, /^[0-9a-f-]{36}$/);
+  failed = { remedy: "report", kind: "platform", step: "project_mcp", code: "mcp_tool_error", cyclesLeft: 0 };
+  hostIssues = [];
+  await page.reload();
+  assert.equal(await page.getByText("운영자 조치 필요").count(), 0);
+  const unknown = page.getByRole("alert").filter({ hasText: "하네스 검사 단계에서 실패했습니다" });
+  const report = unknown.getByRole("button", { name: "오류 신고 보내기" });
+  await report.waitFor();
+  assert.equal(await unknown.getByRole("button", { name: "Codex에게 수정 요청" }).count(), 0);
+  const [reported] = await Promise.all([page.waitForRequest(r => r.url().endsWith("/api/reportCheck")), report.click()]);
+  assert.equal(reported.postDataJSON().room, room);
+  await page.reload();
+  await page.getByRole("alert").getByText("신고 접수됨 · 99999999").waitFor();
+  failed = { remedy: "approve", kind: "reapprove", step: "miy_connection", code: "session_expired_or_revoked", cyclesLeft: 0 };
+  await page.reload();
+  const approve = page.getByRole("alert").getByRole("button", { name: "개발 권한 다시 승인" });
+  await approve.waitFor();
+  assert.equal(await page.getByRole("alert").getByRole("button", { name: "다시 확인" }).count(), 0);
+  await page.unroute("**/api/events");
+  await page.unroute("**/api/home");
+  await page.unroute("**/api/send");
+  await page.unroute("**/api/reportCheck");
+  assert.deepEqual(errors, []);
+  console.log("PASS a failed check offers repair by Codex, a fault report or re-approval by its classification, and host notices");
   const revisions = [
     {id: 22, version: 2, turn: "turn-2", item: "item-2", body: "수정된 계획", refs: []},
     {id: 11, version: 1, turn: "turn-1", item: "item-1", body: "첫 번째 계획", refs: []},

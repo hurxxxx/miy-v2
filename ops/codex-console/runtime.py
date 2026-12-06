@@ -23,7 +23,9 @@ from hosted import HostedPreviews
 from native import Failure, Rpc, RpcRejected
 from owner import demo_names
 from planning import Planning
-from sandbox import Linux, capture, private
+from readiness import (LABELS, REMEDY, REPAIR_CYCLES, RESTORABLE, STEPS, Host, classify, evidence, marked,
+                       repair_prompt, report_text)
+from sandbox import IMAGE, Linux, capture, private
 
 # Stored and streamed fields are bounded so one long tool result cannot fill a reply.
 TEXT_CAP = 60000
@@ -36,6 +38,9 @@ PHASES = ("commentary", "partial_answer", "final_answer")
 DECISIONS = ("accept", "acceptForSession", "decline", "cancel")
 browser_session = ContextVar("browser_session", default=None)
 BUSY = ("starting", "running", "waiting")
+USABLE = ("idle", "interrupted", "failed")
+CHECK_PASSED = "프로젝트 CLI·MCP 연결 확인"
+RETRY_DELAY = 2
 APP_ID = re.compile(r"[a-z][a-z0-9-]{0,47}")
 REGISTRATION_STATE = {
     "pending": "registration_pending",
@@ -462,20 +467,28 @@ def release_rows(installations, jobs):
 
 
 def check_workspace_actions(context, instance, planning):
-    target = context.get("target")
+    def denied(message, code, status=409):
+        return marked(Failure(message, status), kind="denied", code=code)
+
+    target = context.get("target") if isinstance(context, dict) else None
     if not instance or not isinstance(target, dict) or target.get("appInstanceId") != instance or target.get("environment") != "dev":
-        raise Failure("개발 컨텍스트의 앱 또는 환경이 이 작업공간과 다릅니다.")
+        raise denied("개발 컨텍스트의 앱 또는 환경이 이 작업공간과 다릅니다.", "workspace_target_mismatch")
     actions = context.get("actions")
     if not isinstance(actions, dict):
-        raise Failure("개발 컨텍스트의 유효 권한을 확인할 수 없습니다.")
+        raise denied("개발 컨텍스트의 유효 권한을 확인할 수 없습니다.", "workspace_actions_unavailable")
     expected = ("read",) if planning else EXECUTION_ACTIONS
     for action in expected:
         if actions.get(action) is not True:
             mode = "계획" if planning else "실행"
-            raise Failure(f"{mode} 모드에 {action} 권한이 없습니다.", 403)
+            raise denied(f"{mode} 모드에 {action} 권한이 없습니다.", "workspace_action_missing", 403)
     if planning and (any(actions.get(name) is not False for name in ("build", "dev_session", "deploy"))
                      or any(enabled is not False for name, enabled in actions.items() if name != "read")):
-        raise Failure("계획 모드 위임에 읽기 이외의 권한이 있습니다.", 403)
+        raise denied("계획 모드 위임에 읽기 이외의 권한이 있습니다.", "workspace_action_excess", 403)
+
+
+MCP_DELEGATION = {"login_required", "unauthorized", "reauthentication_required",
+                  "session_expired_or_revoked", "delegation_expired_or_revoked", "refresh_result_unavailable",
+                  "delegation_scope_denied", "context_not_found"}
 
 
 async def check_mcp_tool(rpc, thread, tool, arguments):
@@ -485,24 +498,29 @@ async def check_mcp_tool(rpc, thread, tool, arguments):
         })
     except (Failure, TimeoutError) as error:
         reason = str(error) if isinstance(error, Failure) else "응답 시간 초과"
-        raise Failure(f"{tool} 호출 실패 ({reason})") from error
+        # A closed controller or a slow first start is temporary. A rejected call means the
+        # project's own MCP server cannot serve it, which the project can repair.
+        kind, code = (("project", "mcp_unavailable") if isinstance(error, RpcRejected)
+                      else ("transient", "mcp_timeout" if isinstance(error, TimeoutError) else "codex_connection_closed"))
+        raise marked(Failure(f"{tool} 호출 실패 ({reason})"), kind=kind, code=code) from error
     try:
         value = json.loads(result["content"][0]["text"])
         if not isinstance(value, dict):
             raise ValueError()
     except (KeyError, IndexError, TypeError, ValueError):
-        raise Failure(f"{tool} 응답 형식을 확인할 수 없습니다.") from None
+        raise marked(Failure(f"{tool} 응답 형식을 확인할 수 없습니다."), kind="project", code="mcp_invalid_reply") from None
     if result.get("isError"):
         error = value.get("error")
         code = error.get("code") if isinstance(error, dict) else None
         if not isinstance(code, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", code):
             code = "mcp_tool_error"
         hint = ""
-        if code in {"login_required", "unauthorized", "reauthentication_required",
-                    "session_expired_or_revoked", "delegation_expired_or_revoked", "refresh_result_unavailable",
-                    "delegation_scope_denied", "context_not_found"}:
+        if code in MCP_DELEGATION:
             hint = " 작업공간 메뉴에서 CLI·MCP 다시 확인을 실행해 주세요."
-        raise Failure(f"{tool} 호출 실패 ({code}).{hint}")
+        failure = marked(Failure(f"{tool} 호출 실패 ({code}).{hint}"), origin="project",
+                         detail={"error": error if isinstance(error, dict) else {"code": code}})
+        failure.kind, failure.code = classify(marked(Failure(code), origin="project"), "project_mcp")
+        raise failure
     return value
 
 
@@ -529,6 +547,10 @@ class Console:
             operation TEXT PRIMARY KEY,room TEXT NOT NULL,planning INTEGER NOT NULL,
             grant_id TEXT,state TEXT NOT NULL,session_id TEXT,created INTEGER DEFAULT (unixepoch()));
           CREATE UNIQUE INDEX IF NOT EXISTS active_room_grant ON room_grant(room,planning) WHERE state='active';
+          CREATE TABLE IF NOT EXISTS room_check(
+            id INTEGER PRIMARY KEY,room TEXT NOT NULL,at INTEGER NOT NULL,step TEXT,kind TEXT NOT NULL,
+            code TEXT,detail TEXT NOT NULL);
+          CREATE INDEX IF NOT EXISTS room_check_room ON room_check(room,id);
           CREATE TABLE IF NOT EXISTS sent(room TEXT,nonce TEXT,PRIMARY KEY(room,nonce));
         """)
         self.db.execute(
@@ -549,6 +571,7 @@ class Console:
             ("room", "dev_visibility", "TEXT"),
             ("room", "retired_instance", "TEXT"),
             ("room", "confirmed_instance", "TEXT"),
+            ("room", "check_result", "TEXT"),
             ("event", "native_id", "TEXT"),
             ("event", "thread", "TEXT"),
             ("event", "turn", "TEXT"),
@@ -572,6 +595,7 @@ class Console:
         self.db.execute("UPDATE room SET effort=NULL WHERE effort='ultra'")
         self.planning = Planning(self.db, self.linux.root)
         self.previews = HostedPreviews(self)
+        self.host = Host(cfg, self.codex_credential_expiry, self.linux)
         self.questions = defaultdict(dict)
         self.live = {}
         self.used = {}
@@ -876,6 +900,7 @@ class Console:
             self.status(rid, "idle" if state == "completed" else str(state))
             self.streams.pop(rid, None)
             self.approvals.pop(rid, None)
+            self.recheck_after_repair(owner, rid, state)
         elif method == "serverRequest/resolved" and p.get(
             "requestId"
         ) in self.questions.get(rid, {}):
@@ -912,10 +937,15 @@ class Console:
             await w.drain()
             raw = await asyncio.wait_for(r.readline(), 45)
             if not raw:
-                raise Failure("서버 Codex 계정의 인증과 이메일을 확인해 주세요.")
+                raise marked(Failure("서버 Codex 계정의 인증과 이메일을 확인해 주세요."),
+                             kind="operator", code="codex_auth_unavailable")
             return json.loads(raw)
         finally:
             w.close()
+
+    async def codex_credential_expiry(self):
+        """When the server subscription's access expires. The credential itself is discarded."""
+        return float((await self.owner_grant(self.cfg["local_owner"], browser=""))["expires"])
 
     def demo_names(self):
         return demo_names(self.cfg) if "state" in self.cfg else {}
@@ -931,7 +961,8 @@ class Console:
 
     async def session(self, owner, rid, *, planning=None):
         if not await self.subscription(owner):
-            raise Failure("이 브라우저에서 데모 구독 연결이 필요합니다.", 403)
+            raise marked(Failure("이 브라우저에서 데모 구독 연결이 필요합니다.", 403),
+                         kind="subscription", code="demo_session_required")
         self.used[rid] = time.monotonic()
         current = self.room(owner, rid)
         if planning is False and current["grant_id"] and current["status"] not in BUSY:
@@ -1064,7 +1095,8 @@ class Console:
                 or account.get("email", "").casefold()
                 != self.cfg["owner_email"].casefold()
             ):
-                raise Failure("지정한 서버 구독 계정을 확인할 수 없습니다.")
+                raise marked(Failure("지정한 서버 구독 계정을 확인할 수 없습니다."),
+                             kind="operator", code="codex_account_mismatch")
             return rpc
         except BaseException:
             await self.close(rid)
@@ -1084,14 +1116,22 @@ class Console:
         self.questions.pop(rid, None)
         self.used.pop(rid, None)
 
-    async def thread(self, owner, row, rpc):
+    async def thread(self, owner, row, rpc, *, repair=False):
         """Load row["thread"] into the controller, or start a new one when it is empty."""
         if row["thread"] and getattr(rpc, "loaded_thread", None) == row["thread"]:
             return row["thread"]
-        with self.files(row["id"]).open("/work/app/AGENTS.md") as (source, _):
-            guide = source.read(96 * 1024 + 1)
-        if len(guide) > 96 * 1024 or not guide.strip():
-            raise Failure("프로젝트 AGENTS.md를 읽을 수 없습니다.")
+        try:
+            with self.files(row["id"]).open("/work/app/AGENTS.md") as (source, _):
+                guide = source.read(96 * 1024 + 1)
+            if len(guide) > 96 * 1024 or not guide.strip():
+                raise Failure("프로젝트 AGENTS.md를 읽을 수 없습니다.")
+            guide.decode("utf-8")
+        except (Failure, OSError, UnicodeError) as error:
+            if not repair:
+                raise marked(Failure("프로젝트 AGENTS.md를 읽을 수 없습니다."), kind="project",
+                             code="project_guide_unreadable") from error
+            # The repair turn restores the guide; it cannot wait for it.
+            guide = "(이 프로젝트의 AGENTS.md를 읽을 수 없습니다. 전역 CLI의 miy app setup으로 복구하세요.)".encode()
         params = {
             "cwd": "/work/app",
             "sandbox": "workspace-write",
@@ -1271,30 +1311,83 @@ class Console:
             if rid in self.live:
                 await self.close(rid)
 
+    def check_state(self, row):
+        """The structured outcome of the latest readiness check, while its note is still the latest."""
+        try:
+            state = json.loads(row["check_result"]) if row["check_result"] else None
+        except ValueError:
+            return None
+        return state if isinstance(state, dict) else None
+
+    def repairing(self, row):
+        """The latest check failed inside the project, so a Codex turn may repair it."""
+        state = self.check_state(row)
+        return state if state and state.get("level") == "error" and state.get("kind") == "project" else None
+
+    def conclude(self, rid, text, level, result=None):
+        """Publish a readiness outcome. The visible note and its structured result change together."""
+        row = self.db.execute("SELECT check_result FROM room WHERE id=?", (rid,)).fetchone()
+        self.note(rid, text, level)
+        note = self.db.execute("SELECT max(id) FROM event WHERE room=? AND kind='status'", (rid,)).fetchone()[0]
+        state = None
+        if result:
+            state = {**result, "level": level, "note": note}
+            if level == "error" and state.get("kind") == "project":
+                prior = self.repairing(row) if row else None
+                state["cycles"] = prior.get("cycles", 0) if prior else 0
+        self.db.execute("UPDATE room SET check_result=? WHERE id=?",
+                        (json.dumps(state, ensure_ascii=False) if state else None, rid))
+        self.bump(rid)
+
+    def diagnose(self, rid, error, step):
+        """Classify a failed check and keep its evidence privately. Only codes reach the log."""
+        kind, code = classify(error, step)
+        blocking = self.host.blocking()
+        if blocking and kind in ("platform", "transient") and step in ("component_sync", "harness", "doctor", "codex_session", "project_mcp"):
+            kind, code = "operator", blocking["id"]
+        result = {"step": step, "label": LABELS.get(step), "kind": kind, "code": code, "remedy": REMEDY[kind]}
+        self.db.execute("INSERT INTO room_check(room,at,step,kind,code,detail) VALUES(?,?,?,?,?,?)",
+                        (rid, now_ms(), step, kind, code, json.dumps(evidence(error), ensure_ascii=False)))
+        self.db.execute("DELETE FROM room_check WHERE room=? AND id NOT IN "
+                        "(SELECT id FROM room_check WHERE room=? ORDER BY id DESC LIMIT 20)", (rid, rid))
+        print("console check failed:", f"room={rid[:8]} step={step} kind={kind} code={code}", file=sys.stderr, flush=True)
+        if kind == "operator":
+            self.host.stale()
+        return result
+
+    async def recovering(self, owner, rid, call, *args, **kwargs):
+        """Run an idempotent readiness step. A temporary fault is retried once; a rejected workspace
+        delegation is renewed from the personal approval and the step repeated once."""
+        try:
+            return await call(*args, **kwargs)
+        except (Failure, TimeoutError) as error:
+            kind, _ = classify(error)
+            # A grant lookup already retried: leave the grant untouched.
+            if isinstance(error, GrantLookupUnavailable) or kind not in ("transient", "delegation"):
+                raise
+            if kind == "delegation":
+                await self.close(rid)
+                await self.execution_grant(owner, rid)
+            else:
+                await asyncio.sleep(RETRY_DELAY)
+            return await call(*args, **kwargs)
+
     async def ready(self, owner, rid):
         previous = self.room(owner, rid)["status"]
+        track = {"step": STEPS[0][0]}
         try:
-            await self.check_readiness(owner, rid)
-        except GrantLookupUnavailable:
-            # A failed read cannot invalidate an already usable workspace.
-            if previous in ("idle", "interrupted", "failed"):
+            await self.check_readiness(owner, rid, track)
+        except Exception as error:  # noqa: BLE001 - an unknown fault is recorded too, then raised
+            error.check = self.diagnose(rid, error, track["step"])
+            # Only a fault of this workspace's own permissions invalidates a usable workspace.
+            if error.check["kind"] in RESTORABLE and previous in USABLE:
                 self.status(rid, previous)
             raise
 
-    async def check_readiness(self, owner, rid):
-        labels = (
-            "MIY CLI 연결과 앱 등록 확인",
-            "앱 dev 위임 확인",
-            "컴포넌트 동기화",
-            "하네스 검사",
-            "개발 환경 진단",
-            "Codex 세션 시작",
-            "대화 준비",
-            "프로젝트 MCP 확인",
-        )
-
+    async def check_readiness(self, owner, rid, track):
         def at(i):
-            self.step(rid, labels[i], i + 1, len(labels))
+            track["step"] = STEPS[i][0]
+            self.step(rid, STEPS[i][1], i + 1, len(STEPS))
 
         at(0)
         row = self.room(owner, rid)
@@ -1312,7 +1405,7 @@ class Console:
             status = registered["status"]
             if status != "approved":
                 self.status(rid, REGISTRATION_STATE[status])
-                self.note(rid, "앱 등록 상태를 확인해 주세요." if status == "pending" else "앱 등록 요청이 거절됐습니다.", "error")
+                self.conclude(rid, "앱 등록 상태를 확인해 주세요." if status == "pending" else "앱 등록 요청이 거절됐습니다.", "error")
                 return
         self.status(rid, "configured")
         await grant_lookup(self.delivery.verify, owner)
@@ -1324,32 +1417,62 @@ class Console:
             (4, ("doctor", "--for", "develop")),
         ):
             at(i)
-            await self.delivery.project(rid, *args)
+            await self.recovering(owner, rid, self.delivery.project, rid, *args)
         at(5)
-        rpc = await self.session(owner, rid, planning=False)
+        rpc = await self.recovering(owner, rid, self.session, owner, rid, planning=False)
         if not (await rpc.call("account/read", {})).get("account"):
-            raise Failure("Codex 계정을 연결해 주세요.")
+            raise marked(Failure("Codex 계정을 연결해 주세요."), kind="operator", code="codex_account_unavailable")
         at(6)
         tid = await self.thread(owner, self.room(owner, rid), rpc)
         at(7)
-        await check_mcp_tool(rpc, tid, "get_cli_help", {"topic": "harness"})
-        await self.verify_workspace(self.room(owner, rid), rpc, tid, planning=False)
+        for attempt in (0, 1):
+            try:
+                await check_mcp_tool(rpc, tid, "get_cli_help", {"topic": "harness"})
+                await self.verify_workspace(self.room(owner, rid), rpc, tid, planning=False)
+                break
+            except Failure as error:
+                if attempt or classify(error, track["step"])[0] not in ("transient", "delegation"):
+                    raise
+                # A stale or slow controller, or a rejected delegation: start over once.
+                # Opening the execution session renews a delegation that is no longer valid.
+                await self.close(rid)
+                rpc = await self.session(owner, rid, planning=False)
+                tid = await self.thread(owner, self.room(owner, rid), rpc)
         self.status(rid, "idle")
-        self.note(rid, "프로젝트 CLI·MCP 연결 확인", "success")
+        self.conclude(rid, CHECK_PASSED, "success", {"step": None, "kind": "passed"})
 
-    async def verify_workspace(self, row, rpc, tid, *, planning):
-        contract = await check_mcp_tool(rpc, tid, "get_contract", {})
-        if not isinstance(contract.get("platformBundleVersion"), str) or not contract["platformBundleVersion"].strip():
-            raise Failure("get_contract 응답에 서버 번들 버전이 없습니다.")
+    async def verify_workspace(self, row, rpc, tid, *, planning, repair=False):
         instance = row["app_instance"]
-        # Published SDKs before 0.17.2 predate the app-instance MCP tool.
-        if contract.get("bundleVersion") in {"0.11.0", "0.12.0", "0.13.0", "0.14.0",
-                                             "0.15.0", "0.16.0", "0.17.0", "0.17.1"}:
+        try:
+            contract = await check_mcp_tool(rpc, tid, "get_contract", {})
+            if not isinstance(contract.get("platformBundleVersion"), str) or not contract["platformBundleVersion"].strip():
+                raise marked(Failure("get_contract 응답에 서버 번들 버전이 없습니다."),
+                             kind="platform", code="mcp_contract_incomplete")
+            # Published SDKs before 0.17.2 predate the app-instance MCP tool.
+            if contract.get("bundleVersion") in {"0.11.0", "0.12.0", "0.13.0", "0.14.0",
+                                                 "0.15.0", "0.16.0", "0.17.0", "0.17.1"}:
+                context = await self.delivery.project_context(row["id"], instance, planning=planning)
+            else:
+                context = await check_mcp_tool(rpc, tid, "get_development_context", {})
+        except Failure as error:
+            # A broken project MCP must not lock out its own repair. The trusted platform CLI reads
+            # the same delegated permissions; a rejected credential or a mismatch never falls back.
+            if not repair or not instance or classify(error, "project_mcp")[0] not in ("project", "transient"):
+                raise
             context = await self.delivery.project_context(row["id"], instance, planning=planning)
-        else:
-            context = await check_mcp_tool(rpc, tid, "get_development_context", {})
+            check_workspace_actions(context, instance, planning)
+            return  # Not cached: every repair turn compares the permissions again.
         check_workspace_actions(context, instance, planning)
         rpc.verified_workspace = (tid, planning)
+
+    def recheck_after_repair(self, owner, rid, state):
+        """After a turn that worked on a failed check, run the check again, a bounded number of times."""
+        repair = self.repairing(self.room(owner, rid))
+        if state != "completed" or not repair or repair.get("cycles", 0) >= REPAIR_CYCLES or self.busy(rid):
+            return
+        repair["cycles"] = repair.get("cycles", 0) + 1
+        self.db.execute("UPDATE room SET check_result=? WHERE id=?", (json.dumps(repair, ensure_ascii=False), rid))
+        self.background(owner, rid, "prepare")
 
     def busy(self, rid):
         task = self.tasks.get(rid)
@@ -1360,20 +1483,25 @@ class Console:
 
         async def run():
             async with self.locks[rid]:
+                stage = kind
                 try:
                     if kind == "setup":
                         self.step(rid, "소스 복원과 프로젝트 설정")
                         await self.setup_project(owner, rid)
-                        self.note(rid, "작업공간 준비 완료", "success")
-                    else:
-                        await self.ready(owner, rid)
+                        self.conclude(rid, "작업공간 준비 완료", "success")
+                        # Continue into the readiness check when nothing needs the user first.
+                        if (self.room(owner, rid)["status"] != "configured" or not await self.subscription(owner)
+                                or await self.delivery.connection(owner) != "connected"):
+                            return
+                        stage = "prepare"
+                    await self.ready(owner, rid)
                 except (Failure, OSError, TimeoutError, ValueError, KeyError) as e:
-                    if kind == "setup":
+                    if stage == "setup":
                         self.status(rid, "setup_failed")
                     reason = str(e) if isinstance(e, Failure) else "작업을 완료하지 못했습니다."
-                    if kind == "prepare" and rid in self.progress:
+                    if stage == "prepare" and rid in self.progress:
                         reason = f"{self.progress[rid]['label']} 단계에서 실패했습니다. {reason}"
-                    self.note(rid, reason, "error")
+                    self.conclude(rid, reason, "error", getattr(e, "check", None))
                 except Exception as e:  # noqa: BLE001 - keep raw native errors out of the browser
                     print(
                         "console task failed:",
@@ -1381,9 +1509,9 @@ class Console:
                         file=sys.stderr,
                         flush=True,
                     )
-                    if kind == "setup":
+                    if stage == "setup":
                         self.status(rid, "setup_failed")
-                    self.note(rid, "작업을 완료하지 못했습니다.", "error")
+                    self.conclude(rid, "작업을 완료하지 못했습니다.", "error", getattr(e, "check", None))
                 finally:
                     self.tasks.pop(rid, None)
                     self.step(rid, None)
@@ -1465,15 +1593,20 @@ class Console:
         check_result = None
         if active:
             latest = self.db.execute(
-                "SELECT body,at FROM event WHERE room=? AND kind='status' ORDER BY id DESC LIMIT 1",
+                "SELECT id,body,at FROM event WHERE room=? AND kind='status' ORDER BY id DESC LIMIT 1",
                 (rid,),
             ).fetchone()
             if latest:
                 note = json.loads(latest["body"])
                 if note.get("level") == "error":
                     setup_error = note.get("text")
-                if setup_error or note.get("text") == "프로젝트 CLI·MCP 연결 확인":
+                if setup_error or note.get("text") == CHECK_PASSED:
                     check_result = {"at": latest["at"], "level": note.get("level")}
+                    state = self.check_state(row)
+                    if state and state.get("note") == latest["id"] and state.get("level") == "error":
+                        check_result.update({k: state[k] for k in ("step", "label", "kind", "code", "remedy", "cycles", "reportId")
+                                             if state.get(k) is not None})
+                        check_result["cyclesLeft"] = max(0, REPAIR_CYCLES - state.get("cycles", 0)) if state.get("kind") == "project" else 0
         return {
             "events": events,
             "setupError": setup_error,
@@ -1660,6 +1793,7 @@ class Console:
                 "localOwner": owner == self.cfg.get("local_owner"),
                 "localEmail": self.cfg.get("owner_email") if active else None,
                 "miyConnected": miy_state == "connected",
+                "host": self.host.summary(),
             }
         if action == "sourceApps":
             call = await self.delivery.session(owner)
@@ -1977,6 +2111,8 @@ class Console:
             if action == "send" and row["status"] == "running" and row["turn"]:
                 if data.get("planRevisionId") is not None:
                     raise Failure("현재 실행이 끝난 뒤 계획을 실행해 주세요.",409)
+                if data.get("repair") is True:
+                    raise Failure("현재 실행이 끝난 뒤 수정을 요청해 주세요.", 409)
                 # Add guidance to the active turn instead of waiting for it to finish.
                 text, nonce = self.message(data)
                 if rid not in self.live:
@@ -2007,6 +2143,8 @@ class Console:
             if action == "prepare":
                 self.background(owner, rid, "prepare")
                 return {}
+            if action == "reportCheck":
+                return await self.report_check(row)
             if row["status"] in ("registration_pending", "registration_rejected"):
                 raise Failure("앱 등록 승인이 필요합니다.")
             if action == "newChat":
@@ -2044,14 +2182,22 @@ class Console:
                 return {"thread": tid}
             if action == "send":
                 text, nonce = self.message(data)
-                if (
-                    row["status"] not in ("idle", "interrupted", "failed")
+                # A check that failed inside the project opens the conversation for its repair,
+                # also before the workspace has ever passed. Permissions are still compared below.
+                repair = self.repairing(row)
+                if not (repair and row["status"] in ("configured", *USABLE)) and (
+                    row["status"] not in USABLE
                     or not row["thread"]
                 ):
                     raise Failure("프로젝트 연결 확인을 먼저 실행해 주세요.")
                 mode = data.get("mode", "execute")
                 if mode not in ("plan", "execute"):
                     raise Failure("모드를 확인해 주세요.", 400)
+                if data.get("repair") is True:
+                    if not repair or mode != "execute" or data.get("planRevisionId") is not None:
+                        raise Failure("수정할 준비 검사 오류가 없습니다. 상태를 다시 확인해 주세요.", 409)
+                    record = self.db.execute("SELECT detail FROM room_check WHERE room=? ORDER BY id DESC LIMIT 1", (rid,)).fetchone()
+                    text = repair_prompt(repair, json.loads(record["detail"]) if record else None)
                 ids = data.get("attachmentIds", [])
                 revision = None
                 if data.get("planRevisionId") is not None:
@@ -2111,10 +2257,10 @@ class Console:
                         }
                     }
                 inputs = self.planning.inputs(rid, ids, text)
-                tid = await self.thread(owner, row, rpc)
+                tid = await self.thread(owner, row, rpc, repair=bool(repair))
                 current = self.room(owner, rid)
                 if (current["app_instance"] or current["grant_id"]) and getattr(rpc, "verified_workspace", None) != (tid, mode == "plan"):
-                    await self.verify_workspace(current, rpc, tid, planning=mode == "plan")
+                    await self.verify_workspace(current, rpc, tid, planning=mode == "plan", repair=bool(repair))
                 self.require_allowed(owner)
                 self.record_submission({**dict(row),"thread":tid}, data, mode, ids)
                 self.streams.pop(rid, None)
@@ -2272,6 +2418,33 @@ class Console:
                     else None,
                 }
             raise Failure("unknown_action", 404)
+
+    async def report_check(self, row):
+        """Send the failed check's diagnosis to this installation's fault reports, once."""
+        rid = row["id"]
+        state = self.check_state(row)
+        if not state or state.get("level") != "error" or not state.get("kind"):
+            raise Failure("신고할 준비 검사 오류가 없습니다.", 409)
+        if state.get("reportId"):
+            return {"id": state["reportId"]}
+        records = self.db.execute("SELECT at,step,kind,code,detail FROM room_check WHERE room=? ORDER BY id DESC LIMIT 5", (rid,)).fetchall()
+        bundle = None
+        with contextlib.suppress(OSError, ValueError, KeyError, Failure):
+            with self.files(rid).open("/work/app/miy.bundle.json") as (source, _):
+                bundle = str(json.loads(source.read(2 << 20))["bundleVersion"])[:30]
+        text = report_text(self.cfg.get("origin"), state, records, self.host.summary(),
+                           {"projectBundle": bundle, "runner": IMAGE, "room": rid, "appInstance": row["app_instance"]})
+        try:
+            report = await self.delivery.report(text)
+        except (Failure, TimeoutError, OSError, KeyError, ValueError):
+            raise Failure("신고를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.", 503) from None
+        current = self.check_state(self.room(row["owner"], rid))
+        if current and current.get("note") == state.get("note"):
+            current["reportId"] = report
+            self.db.execute("UPDATE room SET check_result=? WHERE id=?", (json.dumps(current, ensure_ascii=False), rid))
+            self.bump(rid)
+        print("console check reported:", f"room={rid[:8]} report={report}", file=sys.stderr, flush=True)
+        return {"id": report}
 
     @staticmethod
     def signature(data):
@@ -2490,15 +2663,25 @@ async def main(cfg):
             await app.delivery.recover_grants()
             await asyncio.sleep(60)
 
+    async def preflight():
+        while True:
+            try:
+                await app.host.refresh()
+            except Exception as e:  # noqa: BLE001 - a failed probe must not stop the console
+                print("console host check failed:", type(e).__name__, file=sys.stderr, flush=True)
+            await asyncio.sleep(30)
+
     recovery = asyncio.create_task(recover_grants())
     watcher = asyncio.create_task(revoked())
+    host = asyncio.create_task(preflight())
     try:
         async with server:
             await server.serve_forever()
     finally:
         watcher.cancel()
         recovery.cancel()
-        await asyncio.gather(watcher, recovery, return_exceptions=True)
+        host.cancel()
+        await asyncio.gather(watcher, recovery, host, return_exceptions=True)
         for rid in list(app.previews.jobs):
             await app.previews.stop(rid)
         for rid in list(app.live):

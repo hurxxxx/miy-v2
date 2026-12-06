@@ -18,7 +18,8 @@ from pathlib import Path
 
 from artifacts import Files
 from native import Failure
-from sandbox import capture, private
+from readiness import marked
+from sandbox import capture, execute, private
 
 EXECUTION_ACTIONS = ("read", "build", "dev_session", "deploy")
 
@@ -36,7 +37,8 @@ def grant_expiry(identity, owner, app, instance, grant_id, planning):
             or identity.get("context") != context or scope.get("id") != grant_id
             or scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
             or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != actions):
-        raise Failure("작업공간 위임의 사용자·앱·환경 또는 권한이 일치하지 않습니다.", 403)
+        raise marked(Failure("작업공간 위임의 사용자·앱·환경 또는 권한이 일치하지 않습니다.", 403),
+                     kind="denied", code="grant_mismatch")
     try:
         return datetime.fromisoformat(scope["expiresAt"]).timestamp()
     except (KeyError, TypeError, ValueError):
@@ -49,16 +51,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 async def cli(args, **kw):
-    code, raw = await capture(args, **kw)
+    """One CLI call. The browser sees only the error code; the typed error and the end of
+    stderr stay on the failure as private evidence for diagnosis."""
+    code, raw, errors = await execute(args, **kw)
+    errors = errors.decode(errors="replace")
     try:
         doc = json.loads(raw)
+        if not isinstance(doc, dict):
+            raise ValueError
     except (ValueError, UnicodeError):
-        raise Failure("MIY CLI 실행 실패") from None
+        raise marked(Failure("MIY CLI 실행 실패"), detail={"exit": code, "stderr": errors}) from None
     if code or not doc.get("ok"):
-        err = doc.get("error") or {}
-        status = (err.get("details") or {}).get("httpStatus")
-        raise Failure(str(err.get("code", "miy_cli_error"))[:100], status if isinstance(status, int) and 500 <= status < 600 else 409)
+        err = doc.get("error") if isinstance(doc.get("error"), dict) else {}
+        status = (err.get("details") or {}).get("httpStatus") if isinstance(err.get("details"), dict) else None
+        raise marked(
+            Failure(str(err.get("code", "miy_cli_error"))[:100], status if isinstance(status, int) and 500 <= status < 600 else 409),
+            detail={"exit": code, "error": err, "stderr": errors})
     return doc.get("data")
+
+
+async def cli_as(origin, args, **kw):
+    """Record whose credential a CLI call used: the personal approval or the workspace delegation."""
+    try:
+        return await cli(args, **kw)
+    except (Failure, TimeoutError) as error:
+        raise marked(error, origin=origin)
 
 
 class GrantLookupUnavailable(Failure):
@@ -75,7 +92,8 @@ async def grant_lookup(read, *args, **kwargs):
                             "context_config_in_use", "auth_service_unavailable", "service_unavailable"} and getattr(error, "status", 0) < 500:
                 raise
             if attempt:
-                raise GrantLookupUnavailable(f"권한 확인 일시 실패 ({code}). 잠시 후 다시 확인해 주세요.", 503) from error
+                raise marked(GrantLookupUnavailable(f"권한 확인 일시 실패 ({code}). 잠시 후 다시 확인해 주세요.", 503),
+                             kind="transient", code=code, detail=getattr(error, "detail", None)) from error
 
 
 class RetiredApp(Failure):
@@ -101,7 +119,7 @@ class Delivery:
             try:
                 profile = str(uuid.UUID((root / "active").read_text()))
             except (FileNotFoundError, ValueError):
-                raise Failure("먼저 MIY CLI를 연결해 주세요.")
+                raise marked(Failure("먼저 MIY CLI를 연결해 주세요."), kind="reapprove", code="miy_not_connected") from None
         root = private(root / profile)
         env = {
             "PATH": "/usr/bin:/bin",
@@ -109,7 +127,8 @@ class Delivery:
             "MIY_CONFIG_DIR": str(root / "config"),
             "MIY_CREDENTIAL_BACKEND": "file",
         }
-        return await cli(
+        return await cli_as(
+            "personal",
             [self.linux.tools / "miy", "--output", "json", "--no-input", *args],
             env=env,
             timeout=timeout,
@@ -258,10 +277,12 @@ class Delivery:
             if str(error) in {"login_required", "unauthorized", "reauthentication_required",
                               "session_expired_or_revoked", "invalid_grant", "refresh_result_unavailable",
                               "refresh_reuse_detected", "credential_not_found"}:
-                raise Failure(f"MIY 개발 권한을 다시 승인해 주세요 ({error}).", 403) from error
+                raise marked(Failure(f"MIY 개발 권한을 다시 승인해 주세요 ({error}).", 403), kind="reapprove",
+                             code=str(error), detail=getattr(error, "detail", None)) from error
             raise
         if me.get("userId") != owner or me.get("authenticated") is not True:
-            raise Failure("현재 로그인한 계정으로 MIY 개발 권한을 다시 승인해 주세요.", 403)
+            raise marked(Failure("현재 로그인한 계정으로 MIY 개발 권한을 다시 승인해 주세요.", 403),
+                         kind="reapprove", code="authentication_subject_mismatch")
         return me
 
     async def api(self, owner, path, body=None):
@@ -288,7 +309,7 @@ class Delivery:
             except (KeyError, TypeError, ValueError):
                 continue
         if not token:
-            raise Failure("개인 MIY 연결을 다시 승인해 주세요.")
+            raise marked(Failure("개인 MIY 연결을 다시 승인해 주세요."), kind="reapprove", code="credential_not_found")
 
         def request(path, body):
             data = None if body is None else json.dumps(body).encode()
@@ -330,28 +351,42 @@ class Delivery:
 
     async def project(self, room, *args):
         binary = await asyncio.to_thread(self.project_cli, room)
-        return await cli(
+        return await cli_as(
+            "project",
             self.linux.worker(room, project_cli=binary)
             + ["/tools/miy", "--output", "json", "--no-input", *args]
         )
 
     async def project_identity(self, room, *, planning=False):
-        return await cli(self.linux.worker(room, planning=planning) + [
+        return await cli_as("project", self.linux.worker(room, planning=planning) + [
             "/usr/local/bin/miy-platform", "--output", "json", "--no-input", "auth", "status",
         ])
 
     async def project_context(self, room, instance, *, planning=False):
-        return await cli(self.linux.worker(room, planning=planning) + [
+        return await cli_as("project", self.linux.worker(room, planning=planning) + [
             "/usr/local/bin/miy-platform", "--no-input", "--output", "json",
             "--app-instance", instance, "app", "dev-context",
         ])
+
+    async def report(self, text):
+        """Send an anonymous fault report to this installation. It opens no credential store and
+        runs outside the workspace runner, so it also works when a login or the runner is broken."""
+        root = private(self.linux.root / "reports")
+        env = {"PATH": "/usr/bin:/bin", "HOME": str(root), "MIY_CONFIG_DIR": str(root / "config"),
+               "MIY_CREDENTIAL_BACKEND": "file"}
+        result = await cli(
+            [self.linux.tools / "miy", "--output", "json", "--no-input", "report", "send",
+             "--server", self.portal, "--message-file", "-"],
+            env=env, stdin=text.encode(), timeout=40)
+        return str(uuid.UUID(result["id"]))
 
     def published_cli(self, bundle):
         archives = self.linux.tools.parent / "archives"
         catalog = json.loads((archives / "index.json").read_bytes())
         entry = catalog.get(bundle)
         if entry is None:
-            raise Failure(f"이 설치에 SDK {str(bundle)[:30]}용 게시 CLI가 없습니다.")
+            raise marked(Failure(f"이 설치에 SDK {str(bundle)[:30]}용 게시 CLI가 없습니다."),
+                         kind="operator", code="published_cli_missing")
         current = self.linux.tools / "miy"
         with current.open("rb") as f:
             if hashlib.file_digest(f, "sha256").hexdigest() == entry["binary"]:
@@ -366,12 +401,12 @@ class Delivery:
                 ) as tar:
                     member = tar.getmember("miy")
                     if not member.isfile() or member.size > 128 << 20:
-                        raise Failure("게시 CLI 패키지를 확인해 주세요.")
+                        raise marked(Failure("게시 CLI 패키지를 확인해 주세요."), kind="operator", code="published_cli_invalid")
                     with new.open("xb") as out:
                         shutil.copyfileobj(tar.extractfile(member), out)
                 with new.open("rb") as f:
                     if hashlib.file_digest(f, "sha256").hexdigest() != entry["binary"]:
-                        raise Failure("게시 CLI 무결성 검사 실패")
+                        raise marked(Failure("게시 CLI 무결성 검사 실패"), kind="operator", code="published_cli_invalid")
                 new.chmod(0o500)
                 try:
                     os.link(new, binary)
@@ -601,7 +636,8 @@ class Delivery:
             db.execute("UPDATE room_grant SET grant_id=?,state='staging' WHERE operation=?", (grant, operation))
             if (scope.get("appId") != app or (instance and scope.get("appInstanceId") != instance)
                     or scope.get("environment") != "dev" or set(scope.get("actions") or ()) != set(actions)):
-                raise Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403)
+                raise marked(Failure("발급된 MIY 위임이 이 작업공간의 개발 권한과 다릅니다.", 403),
+                             kind="denied", code="grant_scope_mismatch")
             worker = self.linux.worker(room, candidate=grant, planning=planning, initialize_home=True)
             platform = worker + ["/usr/local/bin/miy-platform", "--output", "json", "--no-input"]
             await cli(platform + (["context", "init"] if planning else ["context", "add", execution_context(grant)])
