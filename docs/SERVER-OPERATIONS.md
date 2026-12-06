@@ -7,7 +7,7 @@
 | 항목 | 새 호스트 구성 |
 | --- | --- |
 | 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker 0.27.0 `25395ac`, schema 47. 플랫폼 웹·웹 Codex 실행기와 UI `0892d1d`. [바로가기·준비 검사 배포와 복구 기록](releases/miy-works-readiness-shortcuts-2026-12-06.md). 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
+| 배포 소스 | Core·worker 0.27.0과 플랫폼 웹 `4905c64`, schema 47. [dev 작업 목록 배포와 복구 기록](releases/miy-works-dev-jobs-list-2026-12-06.md). 웹 Codex 실행기와 UI `0892d1d`. [바로가기·준비 검사 배포와 복구 기록](releases/miy-works-readiness-shortcuts-2026-12-06.md). 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
