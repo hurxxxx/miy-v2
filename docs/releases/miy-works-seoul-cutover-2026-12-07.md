@@ -2,7 +2,7 @@
 
 **2026-12-07 09:50 KST 기준 이전 완료.** 싱가포르(`185.223.207.238`)의 서비스와 트래픽 전달을 중지한 상태에서 서울 단독 운영을 검증했다. DNS, 랜딩·포털, 업무 앱 15개, PostgreSQL 두 곳, 웹 Codex 계정·구독 조회가 통과했다. 싱가포르는 전원을 내려도 되는 상태이며, 확인한 범위는 서비스 중지까지다. [현재 운영 구성](../SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)
 
-2026-12-07 09:21:48 KST에 `85.155.177.239`에서 공개 트래픽, 워커, 백업·보존·인증서 갱신 타이머를 활성화했다. 호스트명은 `miy-seoul`이다. 플랫폼과 랜딩은 기존 주소와 디렉터리를 사용한다. 랜딩 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`를 제공한다. [전환 전 복원·재부팅 기록](miy-works-seoul-pre-dns-2026-12-07.md)
+2026-12-07 09:21:48 KST에 `85.155.177.239`에서 공개 트래픽, 워커, 백업·보존·인증서 갱신 타이머를 활성화했다. 호스트명은 `miy-seoul`이다. 플랫폼과 랜딩은 기존 주소와 디렉터리를 사용한다. 랜딩 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`를 제공한다. [전환 전 데이터·재부팅 검증](miy-works-seoul-pre-dns-2026-12-07.md)
 
 ## 데이터 마감과 복원
 
@@ -23,7 +23,7 @@
 
 기존 IP가 DNS 캐시에 남아 있는 동안 HTTP와 HTTPS를 서울 서버로 전달했다. HTTP 리디렉션과 HTTPS 경로 13개를 검증한 뒤 09:50 KST까지 전달을 종료했다. 전환 직후에는 기존 운영 DB와 앱을 중지하고 협업 E2E DB를 일시정지했다. E2E DB 종료와 볼륨 보존 결과는 아래 단독 운영 검증에 기록했다.
 
-기존 서버의 마감 백업은 `/root/miy-cutover-20261207T001642Z-xuYv`에 있다. 서울 서버에도 `/root/miy-pre-dns/refresh-cutover-20261207T001641Z-oxKo`에 최종 PostgreSQL 백업 2개와 SQLite 사본 11개를 보관한다. 검증에 사용한 이전 세대와 복원 전 사본은 09:34 KST 정리 후 기존 서버의 `/root/miy-cutover-20261207T001642Z-xuYv/seoul-cleanup-20261207T003155Z-VFo4/pre-dns-rollback.tar.zst`에 있다. 되돌릴 때는 먼저 서울 서버의 쓰기를 마감하고 전환 후 변경을 백업·복원 검증해야 한다.
+전환 당시 싱가포르의 마감 백업은 `/root/miy-cutover-20261207T001642Z-xuYv`에, 서울의 최종 PostgreSQL 백업 2개와 SQLite 사본 11개는 `/root/miy-pre-dns/refresh-cutover-20261207T001641Z-oxKo`에 보관했다. 09:34 KST에 정리한 이전 세대와 검증용 사본의 보관 위치는 싱가포르의 `/root/miy-cutover-20261207T001642Z-xuYv/seoul-cleanup-20261207T003155Z-VFo4/pre-dns-rollback.tar.zst`다.
 
 검사 중 임시 비교용 PostgreSQL이 상위 디렉터리 권한 때문에 첫 기동에 실패했다. 비교용 디렉터리 권한을 바로잡고 32개 DB 대조를 완료했다. 첫 시퀀스 비교 쿼리도 실패해 시퀀스의 `last_value`·`is_called` 전용 쿼리로 재실행했다. **NOT_RUN** — 실계정 비밀번호 제출, 업무 데이터 생성, 유료 모델 대화와 인증서 재발급은 이번 전환 검사에서 실행하지 않았다.
 
