@@ -576,6 +576,7 @@ pub fn router(state: State) -> Router {
         .route("/_miy/renew", axum::routing::post(renew))
         .route("/_miy/relaunch.js", axum::routing::get(relaunch_script))
         .route("/_miy/runtime/{*path}", axum::routing::get(runtime_file))
+        .route("/_miy/runtime-version", axum::routing::get(runtime_version))
         .route("/_miy/a/{capability}/ui/{*path}", axum::routing::get(asset))
         .route("/_miy/api/{*path}", axum::routing::any(api))
         .route(
@@ -1326,6 +1327,24 @@ async fn asset(
         .into_response())
 }
 
+/// Compare the same immutable-asset index used for launch, without returning launch data.
+async fn runtime_version(S(s): S<State>, headers: HeaderMap) -> ApiResult<Response> {
+    let site = site(&s, &headers).await?;
+    if !browser_request_allowed(&Method::GET, &headers, &site.origin) {
+        return Err(ApiError::not_found());
+    }
+    let directory = s
+        .auth
+        .frames
+        .runtime_dir
+        .as_ref()
+        .ok_or_else(ApiError::not_found)?;
+    let index = tokio::fs::read(directory.join("index.html"))
+        .await
+        .map_err(|_| ApiError::not_found())?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], hash(index)).into_response())
+}
+
 /// The platform frame runtime: shared static code without user or app data.
 async fn runtime_file(
     S(s): S<State>,
@@ -1661,6 +1680,15 @@ async fn open_frame(
     frame_document(s, origin, &bootstrap)
 }
 
+// The fingerprint is of the static index, before inserting per-launch credentials.
+fn runtime_page(index: &str, portal: &str, bootstrap: &str) -> Option<String> {
+    let (head, rest) = index.split_once("</head>")?;
+    let version = hash(index);
+    Some(format!(
+        "{head}<meta name=\"miy-runtime-build\" content=\"{version}\"><meta name=\"miy-parent-origin\" content=\"{portal}\">{bootstrap}</head>{rest}"
+    ))
+}
+
 /// The frame document: the built runtime page with the bootstrap JSON added, or a
 /// page carrying the bootstrap and a visible notice when no runtime is installed.
 fn frame_document(s: &State, portal: &str, bootstrap: &FrameBootstrap) -> ApiResult<Response> {
@@ -1674,8 +1702,11 @@ fn frame_document(s: &State, portal: &str, bootstrap: &FrameBootstrap) -> ApiRes
         .runtime_dir
         .as_ref()
         .and_then(|dir| std::fs::read_to_string(dir.join("index.html")).ok());
-    let html = match page.as_deref().and_then(|p| p.split_once("</head>")) {
-        Some((head, rest)) => format!("{head}{script}</head>{rest}"),
+    let html = match page
+        .as_deref()
+        .and_then(|index| runtime_page(index, portal, &script))
+    {
+        Some(html) => html,
         // The launch is valid but nothing can run the app: say so instead of
         // leaving an empty frame for the person and no trace for the operator.
         None => {
@@ -1920,6 +1951,28 @@ mod tests {
             &headers(&[("origin", "https://v2.example.com")]),
             own
         ));
+    }
+
+    #[test]
+    fn runtime_page_identifies_the_static_index_across_launches() {
+        let index = "<head><script src='/assets/first.js'></script></head><body></body>";
+        let marker = format!("name=\"miy-runtime-build\" content=\"{}\"", hash(index));
+        for bootstrap in ["launch-one", "launch-two"] {
+            let html = runtime_page(index, "https://portal.example", bootstrap).unwrap();
+            assert!(html.contains(&marker));
+            assert!(html.contains(bootstrap));
+            assert!(html.contains("name=\"miy-parent-origin\" content=\"https://portal.example\""));
+        }
+        assert!(
+            !runtime_page(
+                &index.replace("first", "second"),
+                "https://portal.example",
+                ""
+            )
+            .unwrap()
+            .contains(&marker)
+        );
+        assert!(runtime_page("incomplete", "https://portal.example", "").is_none());
     }
 
     #[test]

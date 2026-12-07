@@ -85,7 +85,7 @@ export function NotificationsSettingsSection({
   }
 
   return (
-    <div>
+    <div data-build-reload-dirty={saving}>
       <SettingsSectionHeader
         title={t('auth:settings.notifications')}
         description={t('auth:settings.notificationsDescription')}

@@ -1044,9 +1044,16 @@ async fn isolated_runtime_regression() -> Result<()> {
         std::env::set_var("MIY_DEV_LOGIN", "1");
         std::env::set_var("MIY_DEV_ORIGIN", &api_origin);
     }
+    let runtime_dir = tempfile::tempdir()?;
+    std::fs::write(
+        runtime_dir.path().join("index.html"),
+        "<html><head></head><body>Isolated frame runtime</body></html>",
+    )?;
+    let mut auth = auth::Auth::new().await?;
+    auth.frames.runtime_dir = Some(runtime_dir.path().to_owned());
     let s = State {
         pool: pool.clone(),
-        auth: Arc::new(auth::Auth::new().await?),
+        auth: Arc::new(auth),
         artifacts: root().join("artifacts"),
     };
     let api_router = crate::http::router(s.clone());

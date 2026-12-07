@@ -88,6 +88,7 @@ function SettingsForm({ instance }: { instance: string }) {
         )
       ) : (
         <form
+          data-build-reload-dirty={!unchanged}
           onSubmit={(event) => {
             event.preventDefault();
             void save();

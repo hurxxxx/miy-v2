@@ -1,7 +1,11 @@
-import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Menu, X } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { cn } from '../utils/cn';
+import { DesktopSidebar, type DesktopSidebarLabels } from './desktop-sidebar';
+
+export type { DesktopSidebarLabels } from './desktop-sidebar';
 
 interface MobileSidebarConfig {
   open: boolean;
@@ -17,6 +21,8 @@ export interface AppShellProps {
   header?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Enable a resizable sidebar with collapse, pin and temporary preview controls. */
+  desktopSidebar?: Partial<DesktopSidebarLabels>;
   mobileSidebar?: MobileSidebarConfig;
 }
 
@@ -25,23 +31,19 @@ export function AppShell({
   header,
   children,
   className,
+  desktopSidebar,
   mobileSidebar,
 }: AppShellProps) {
-  useBodyScrollLock(mobileSidebar?.open ?? false);
-
   return (
-    <div
-      className={cn(
-        'grid h-screen grid-cols-[228px_minmax(0,1fr)] bg-ui-bg max-[980px]:h-auto max-[980px]:grid-cols-1',
-        className,
-      )}
-    >
-      <div className="min-h-0 max-[980px]:hidden">{sidebar}</div>
-      {mobileSidebar ? (
-        <MobileSidebarSheet config={mobileSidebar} sidebar={sidebar} />
-      ) : null}
-      <main className="ui-scrollbar grid min-h-0 gap-0 overflow-y-auto px-4 pb-4 pt-0 max-[980px]:overflow-visible max-[980px]:px-4 max-[980px]:pb-4 max-[980px]:pt-0">
-        {mobileSidebar ? <MobileSidebarHeader config={mobileSidebar} /> : null}
+    <div className={cn(
+      'grid h-screen grid-cols-[auto_minmax(0,1fr)] bg-ui-bg max-[980px]:h-auto max-[980px]:grid-cols-1',
+      className,
+    )}>
+      {desktopSidebar
+        ? <DesktopSidebar text={desktopSidebar}>{sidebar}</DesktopSidebar>
+        : <div className="min-h-0 w-[228px] max-[980px]:hidden">{sidebar}</div>}
+      <main className="ui-scrollbar grid min-h-0 content-start gap-0 overflow-y-auto px-4 pb-4 pt-0 max-[980px]:overflow-visible max-[980px]:px-4 max-[980px]:pb-4 max-[980px]:pt-0">
+        {mobileSidebar && <MobileSidebar config={mobileSidebar}>{sidebar}</MobileSidebar>}
         <div className="grid w-full max-w-[1500px] gap-2 pt-1.5 max-[980px]:gap-2 max-[980px]:pt-0">
           {header}
           {children}
@@ -51,98 +53,54 @@ export function AppShell({
   );
 }
 
-function useBodyScrollLock(locked: boolean): void {
+function MobileSidebar({ config, children }: { config: MobileSidebarConfig; children: ReactNode }) {
+  const [narrow, setNarrow] = useState<boolean | null>(null);
   useEffect(() => {
-    if (!locked) {
+    const media = window.matchMedia?.('(max-width: 980px)');
+    if (!media) {
+      setNarrow(window.innerWidth <= 980);
       return;
     }
+    const update = () => setNarrow(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  const { open, onOpenChange } = config;
+  useEffect(() => {
+    if (narrow === false && open) onOpenChange(false);
+  }, [narrow, open, onOpenChange]);
 
-    const previousBodyOverflow = document.body.style.overflow;
-    const previousDocumentOverflow = document.documentElement.style.overflow;
-
-    document.body.style.overflow = 'hidden';
-    document.documentElement.style.overflow = 'hidden';
-
-    return () => {
-      document.body.style.overflow = previousBodyOverflow;
-      document.documentElement.style.overflow = previousDocumentOverflow;
-    };
-  }, [locked]);
-}
-
-function MobileSidebarSheet({
-  config,
-  sidebar,
-}: {
-  config: MobileSidebarConfig;
-  sidebar: ReactNode;
-}) {
+  const label = config.label ?? 'Menu';
   return (
-    <>
-      <button
-        aria-label={config.closeLabel ?? 'Close sidebar'}
-        className={cn(
-          'fixed inset-0 z-40 bg-ui-static-black/45 transition-opacity duration-200 min-[981px]:hidden',
-          config.open ? 'opacity-100' : 'pointer-events-none opacity-0',
-        )}
-        onClick={() => config.onOpenChange(false)}
-        tabIndex={config.open ? 0 : -1}
-        type="button"
-      />
-      <div
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 h-dvh w-[min(86vw,320px)] overflow-hidden min-[981px]:hidden',
-          config.open ? 'pointer-events-auto' : 'pointer-events-none',
-        )}
-      >
-        <div
-          className={cn(
-            'relative h-full max-h-dvh transition-transform duration-200 ease-out',
-            config.open ? 'translate-x-0' : '-translate-x-full',
-          )}
-        >
+    <Dialog.Root open={narrow === true && open} onOpenChange={onOpenChange}>
+      <div className="sticky top-0 z-30 -mx-4 hidden items-center justify-between border-b border-[var(--ui-color-border)] bg-ui-bg/94 px-4 py-2.5 backdrop-blur max-[980px]:flex">
+        <div>
+          {config.brandEyebrow && <div className="text-[length:var(--ui-text-overline)] font-semibold uppercase tracking-[0.08em] text-[var(--ui-color-ink-subtle)]">{config.brandEyebrow}</div>}
+          {config.brandTitle && <div className="text-[length:var(--ui-text-h3)] font-semibold text-[var(--ui-color-ink)]">{config.brandTitle}</div>}
+        </div>
+        <Dialog.Trigger asChild>
           <button
-            className="absolute right-3 top-3 z-10 inline-flex size-8 items-center justify-center rounded-[var(--ui-radius-sm)] border border-white/10 bg-white/6 text-white/90"
-            onClick={() => config.onOpenChange(false)}
+            className="ui-primitive-control-body-sm inline-flex items-center gap-2 rounded-[var(--ui-radius-sm)] border border-[var(--ui-color-border)] bg-ui-surface px-2.5 py-1.5 font-semibold text-[var(--ui-color-ink)]"
+            aria-label={label}
             type="button"
           >
-            <span aria-hidden="true">×</span>
-            {config.closeLabel ? (
-              <span className="sr-only">{config.closeLabel}</span>
-            ) : null}
+            <Menu aria-hidden size={16} />{config.label}
           </button>
-          <div className="h-full overflow-hidden shadow-[var(--ui-shadow-lg)]">
-            {sidebar}
-          </div>
-        </div>
+        </Dialog.Trigger>
       </div>
-    </>
-  );
-}
-
-function MobileSidebarHeader({ config }: { config: MobileSidebarConfig }) {
-  return (
-    <div className="sticky top-0 z-30 -mx-4 hidden items-center justify-between border-b border-[var(--ui-color-border)] bg-ui-bg/94 px-4 py-2.5 backdrop-blur max-[980px]:flex">
-      <div>
-        {config.brandEyebrow ? (
-          <div className="text-[length:var(--ui-text-overline)] font-semibold uppercase tracking-[0.08em] text-[var(--ui-color-ink-subtle)]">
-            {config.brandEyebrow}
-          </div>
-        ) : null}
-        {config.brandTitle ? (
-          <div className="text-[length:var(--ui-text-h3)] font-semibold text-[var(--ui-color-ink)]">
-            {config.brandTitle}
-          </div>
-        ) : null}
-      </div>
-      <button
-        className="ui-primitive-control-body-sm inline-flex items-center gap-2 rounded-[var(--ui-radius-sm)] border border-[var(--ui-color-border)] bg-ui-surface px-2.5 py-1.5 text-[length:var(--ui-text-body-sm)] font-semibold text-[var(--ui-color-ink)]"
-        onClick={() => config.onOpenChange(true)}
-        type="button"
-      >
-        <span aria-hidden="true">☰</span>
-        {config.label ? <span>{config.label}</span> : null}
-      </button>
-    </div>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ui-static-black/45" />
+        <Dialog.Content aria-describedby={undefined} className="fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(86vw,320px)] flex-col bg-ui-surface shadow-[var(--ui-shadow-lg)]">
+          <Dialog.Title className="sr-only">{label}</Dialog.Title>
+          <Dialog.Close asChild>
+            <button className="miy-app-shell__tool m-1 self-end" type="button" aria-label={config.closeLabel ?? 'Close sidebar'}>
+              <X size={16} />
+            </button>
+          </Dialog.Close>
+          <div className="min-h-0 flex-1">{children}</div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

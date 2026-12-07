@@ -2,7 +2,7 @@
 
 `src/`가 새 공용 UI 버전의 유지관리 원본이다. 게시된 `registry/components/ui/`의 버전(1.0.0·1.0.1·1.1.0)은 수정하지 않는다. `scripts/build-ui-component.mjs`가 새 버전을 만들며, 호환 SDK 번들은 그 스크립트의 `version`·`bundleVersion`(생성되는 `component.json`의 `bundleVersions`)과 CLI의 `crates/miy/src/bundle.rs`에서 관리한다. 새 프로젝트의 기본 버전은 `templates/rust-react/miy.components.json`이다.
 
-현재 소스는 2.0.1이다. `registry/components/ui/2.0.1`은 입력 조합과 대화상자 정리를 보완한 미게시 후보다. AI-DO의 UI 패키지(`packages/ui`, main `0002af062`)와 miy 조합 컴포넌트를 함께 제공한다. 전체 마이그레이션 상태와 순서는 루트 `docs/PLAN.md`가 관리한다.
+현재 소스는 공용 UI 2.1.0 후보다. AI-DO의 UI 패키지(`packages/ui`, main `0002af062`)와 miy 조합 컴포넌트를 함께 제공한다. 전체 마이그레이션 상태와 순서는 루트 `docs/PLAN.md`가 관리한다.
 
 ## 구성
 
@@ -42,6 +42,12 @@ AI-DO와 같은 라이브러리를 쓰고 버전은 AI-DO lockfile에 맞춰 `pa
 `requestId`는 `crypto.getRandomValues`로 UUID v4를 만든다. 사내 HTTP 주소의 앱 프레임은 보안 컨텍스트가 아니어서 `crypto.randomUUID`가 없으므로, 컴포넌트와 앱은 요청·클라이언트 ID에 이 함수를 쓴다.
 
 1.x의 `Field`·`Loading`·`classNames`는 없다(`Input`과 앱의 `<label>`, `ContentState kind="loading"`, `cn`을 쓴다). 이름이 같은 `Button`·`IconButton`·`Badge`·`Panel`·`ContentState`·`Dialog`·`useConfirm`·`usePrompt`는 AI-DO 구현이며 props가 1.x와 다르다. 블록 편집기와 `apps/web/src/components`의 AI-DO 공통 화면은 포함되지 않는다. 추가 시점은 [범용 기능 계획 §5.5](../../docs/COMMON-FEATURES-PLAN.md#55-공용-ui-구성과-추가-시점)를 따른다.
+
+## AppShell의 앱 메뉴
+
+`sidebar`에 앱의 탐색 항목을 전달한다. `desktopSidebar={{}}`를 지정하면 기본 폭은 240px이고 경계선을 끌거나 방향키로 180~480px 사이에서 조절할 수 있다. Home과 End는 양쪽 끝으로 이동한다. 메뉴를 접거나, 고정을 풀고 마우스를 올리거나 펼치기 버튼을 눌러 본문 위에서 잠시 열 수 있다. Escape로 미리보기를 닫는다. 폭과 고정 상태는 이 AppShell이 마운트된 동안 유지된다. `expand`, `collapse`, `pin`, `unpin`, `resize`로 버튼과 경계선의 접근 이름을 전달한다.
+
+`mobileSidebar`에는 `open`, `onOpenChange`, `label`, `closeLabel`을 전달한다. 980px 이하에서 메뉴 버튼이 열린 서랍으로 포커스를 옮긴다. 앱은 항목을 선택하면 `onOpenChange(false)`에 해당하는 상태 변경과 자기 앱의 `runtime.navigate`를 함께 수행한다. 서랍을 닫으면 메뉴 버튼으로 포커스가 돌아온다. 새 앱 템플릿의 `web/src/AppRoot.tsx`가 이 연결을 보여 준다.
 
 ## AI-DO 기본 요소와 조합 컴포넌트를 함께 쓸 때
 

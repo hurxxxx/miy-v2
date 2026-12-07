@@ -4,6 +4,10 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## 소스 후보 0.28.0
+
+SDK 번들 0.18.0의 새 프로젝트는 공용 UI 2.1.0의 앱 메뉴를 사용한다. 기존 프로젝트의 `miy app upgrade`는 SDK와 안내를 갱신한다. 등록부에 새 UI가 게시되면 기존 앱은 `miy component update ui --version 2.1.0`으로 선택해 자신의 메뉴를 연결할 수 있다. Rust SDK는 0.7.1이다. 호스트에 게시된 버전은 아래 배포 기록과 설치 페이지에서 확인한다.
+
 ## miy.works 개인 CLI 0.27.0
 
 개인 CLI에서 첫 등록 시 개인용·공용을 선택한다. 기존 SDK 0.17.2 작업본은 전역 CLI를 갱신한 다음 `miy app setup`, 그 이전 번들은 `miy app upgrade`로 프로젝트 실행 파일을 갱신한다. `miy job cancel JOB_ID`는 본인이 요청하고 워커가 아직 시작하지 않은 dev 빌드·배포를 취소한다. 콘솔과 HTTP MCP는 같은 권한과 작업 상태를 확인한다. dev 설치를 내리고 재배포해도 기존 DB와 데이터는 보존된다. [설치 안내](https://portal.miy.works/cli/install) · [게시·검증 기록](releases/miy-works-0.27.0-2026-12-05.json)

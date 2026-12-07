@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { extname, resolve, sep } from "node:path";
 import type { Installation } from "../packages/sdk/src/index";
 
@@ -71,6 +72,8 @@ export async function mockFrames(page: Page, apps: () => Installation[], api: Fr
     origins.set(origin, installation);
     return origin;
   };
+  const runtimeIndex = readFileSync(resolve(runtimeDir, "index.html"), "utf8");
+  const runtimeBuild = createHash("sha256").update(runtimeIndex).digest("hex");
   // Registered after the suite's own "**/api/**" mock, so it answers first.
   await page.route("**/api/v1/app-frames", async (route) => {
     requests.launches++;
@@ -134,9 +137,9 @@ export async function mockFrames(page: Page, apps: () => Installation[], api: Fr
         },
         settingsAware: options.settingsAware ?? true,
       };
-      const html = readFileSync(resolve(runtimeDir, "index.html"), "utf8").replace(
+      const html = runtimeIndex.replace(
         "</head>",
-        `<script id="miy-frame-bootstrap" type="application/json">${JSON.stringify(bootstrap).replaceAll("<", "\\u003c")}</script></head>`,
+        `<meta name="miy-runtime-build" content="${runtimeBuild}"><meta name="miy-parent-origin" content="${bootstrap.parentOrigin}"><script id="miy-frame-bootstrap" type="application/json">${JSON.stringify(bootstrap).replaceAll("<", "\\u003c")}</script></head>`,
       );
       return route.fulfill({ contentType: "text/html", body: html });
     }
@@ -148,6 +151,7 @@ export async function mockFrames(page: Page, apps: () => Installation[], api: Fr
         tokenExpiresAt: new Date(Math.min(now + tokenLifetimeMs, frameExpiries.get(url.origin)!)).toISOString(),
       } });
     }
+    if (url.pathname === "/_miy/runtime-version") return route.fulfill({ body: runtimeBuild });
     if (url.pathname.startsWith("/_miy/runtime/"))
       return route.fulfill(file(runtimeDir, url.pathname.slice("/_miy/runtime/".length)));
     if (url.pathname.startsWith("/_miy/a/capability/ui/"))
