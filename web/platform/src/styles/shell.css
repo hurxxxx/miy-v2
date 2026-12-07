@@ -68,7 +68,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
+  width: 50px;
   height: 44px;
   border-radius: 12px;
   background: var(--ui-color-static-white);
