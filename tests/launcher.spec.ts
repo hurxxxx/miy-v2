@@ -458,6 +458,29 @@ async function openConsole(page: Page, options: { locale?: string } = {}) {
 const categorySection = (page: Page, title = "플랫폼 앱바 카테고리") =>
   page.locator("section").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).first();
 
+test("recovery protects an icon-only category draft and clears it after creation", async ({ page }) => {
+  const { sent } = await openConsole(page);
+  const section = categorySection(page);
+  await section.getByRole("button", { name: "아이콘", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("radio", { name: "rocket", exact: true }).click();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("miy:build-recovery", { detail: "update" })));
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  const prompts: string[] = [];
+  page.on("dialog", async dialog => {
+    prompts.push(dialog.type());
+    if (prompts.length === 1) await dialog.dismiss();
+    else await dialog.accept();
+  });
+  await reload.click();
+  await expect.poll(() => prompts).toEqual(["beforeunload"]);
+  await section.getByLabel("새 카테고리").fill("현장 업무");
+  await section.getByRole("button", { name: "카테고리 추가" }).click();
+  await expect(section.getByLabel("새 카테고리")).toHaveValue("");
+  expect(sent.find(request => request.method === "POST")?.body).toEqual({ title: "현장 업무", iconKey: "rocket" });
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  expect(prompts).toEqual(["beforeunload"]);
+});
+
 test("the console category editor creates, renames, assigns, saves and deletes with the CSRF header", async ({ page }) => {
   const { sent } = await openConsole(page);
   const section = categorySection(page);
