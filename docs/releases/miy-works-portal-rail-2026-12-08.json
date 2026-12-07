@@ -1,0 +1,50 @@
+{
+  "host": "miy-seoul",
+  "scope": "platform web",
+  "upstreamCommit": "19fa35b9074a364acfb1b1cd4651c4edbc9ea7b6",
+  "buildCommit": "1cf207a25f3da28869bd19cdca9409051f6c60e1",
+  "appliedAtUtc": "2026-12-07T23:04:48+00:00",
+  "checks": {
+    "typecheck": "PASS",
+    "i18n": "PASS",
+    "hardcodedColors": "PASS",
+    "build": "PASS",
+    "webTestsPassed": 285,
+    "optionalIdleMeasurementsSkipped": 3,
+    "initialWebRun": "HTTP preview could not bind to port 18149 on the Seoul host. All preceding suites passed.",
+    "httpRetry": "1 passed in a private network namespace on the same port."
+  },
+  "desktopBrandWidthPx": {
+    "before": 44,
+    "after": 50
+  },
+  "desktopBrandHeightPx": 44,
+  "mobileBrandHidden": true,
+  "publicOrigins": [
+    {
+      "host": "portal.miy.works",
+      "http": 200,
+      "verifiedFiles": 103,
+      "indexSha256": "46de8cc39927bc4d75576fc145f6b1fdc3f5fe9e4ddfecb08629a814e1474dc5",
+      "health": 200
+    },
+    {
+      "host": "console.miy.works",
+      "http": 200,
+      "verifiedFiles": 103,
+      "indexSha256": "46de8cc39927bc4d75576fc145f6b1fdc3f5fe9e4ddfecb08629a814e1474dc5",
+      "health": 200
+    },
+    {
+      "host": "dev.miy.works",
+      "http": 200,
+      "verifiedFiles": 103,
+      "indexSha256": "46de8cc39927bc4d75576fc145f6b1fdc3f5fe9e4ddfecb08629a814e1474dc5",
+      "health": 200
+    }
+  ],
+  "previousIndexSha256": "730065bc4185d764ffd921c547d55e8020ad56061c93434ae93eed3d71d8a1f5",
+  "portalBuildId": "eb409883e6b7a1f4e5cf51314094d1ec869455f5460b81f7c595a8e03e892469",
+  "evidence": "/srv/miy-prod/evidence/rail-brand-19fa35b.tRBzG59e",
+  "rollback": "runuser -u miy -- python3 /srv/miy-prod/evidence/rail-brand-19fa35b.tRBzG59e/ui-rollout.py rollback --target platform --release-dir /srv/miy-prod/evidence/rail-brand-19fa35b.tRBzG59e --live /projects/miy-v2/prod/web/platform/dist"
+}
