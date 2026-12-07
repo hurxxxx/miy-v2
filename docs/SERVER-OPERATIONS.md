@@ -9,7 +9,7 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | Core·worker 0.27.0과 플랫폼 웹 `4905c64`, schema 47. [dev 작업 목록 배포와 복구 기록](releases/miy-works-dev-jobs-list-2026-12-06.md). 웹 Codex 실행기와 UI `0892d1d`. [바로가기·준비 검사 배포와 복구 기록](releases/miy-works-readiness-shortcuts-2026-12-06.md). 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
+| 배포 소스 | 서울 Core·worker, 플랫폼 웹과 앱 프레임 `90496d8`, schema 47. 개인·웹 Codex CLI 0.28.0, SDK 번들 0.18.0, 공용 UI 2.1.0. 웹 Codex 실행기·화면 `0892d1d`, 앱 카탈로그 `5ade603`. [배포·복구 기록](releases/miy-works-0.28.0-2026-12-07.json) |
 | 업무 포털 | `https://portal.miy.works` |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
@@ -20,7 +20,7 @@
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
 | 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 포털 반영 기록은 `/srv/miy-prod/evidence/setup-guide.ePd3fCWb/portal-final.json`에 있다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
-| 사용자 CLI | `/home/miy/.local/bin/miy` 0.27.0. `default` context → 업무 포털 |
+| 사용자 CLI | `/home/miy/.local/bin/miy` 0.28.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users`의 **회원가입 신청**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 기존 초대·비밀번호 재설정도 같은 화면에서 제공한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
 | 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |

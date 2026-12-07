@@ -1,7 +1,7 @@
 {
   "publishedCli": {
-    "version": "0.21.1",
-    "sourceCommit": "6d024125ce7291e7a7d7ba4a5400f8415e54e3c9"
+    "version": "0.28.0",
+    "sourceCommit": "90496d82692b932df97722435bd6d40fc4404189"
   },
   "removable": [],
   "$defs": {
@@ -214,6 +214,19 @@
     },
     "App": {
       "properties": {
+        "appInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "appKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "disabled": {
           "default": false,
           "description": "The company's use switch applies even before the first installation.",
@@ -229,9 +242,17 @@
         },
         "name": {
           "type": "string"
+        },
+        "ownerSubject": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
+        "ownerSubject",
         "id",
         "name",
         "distribution",
@@ -350,6 +371,17 @@
         "tokenExpiresAt"
       ],
       "type": "object"
+    },
+    "AppRegistrationInput": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/OwnerAppRegistration"
+        },
+        {
+          "$ref": "#/$defs/LegacyAppRegistration"
+        }
+      ],
+      "description": "POST /api/v1/app-registrations accepts exactly one of appKey or id."
     },
     "AttachFile": {
       "additionalProperties": false,
@@ -524,6 +556,14 @@
         "reference"
       ],
       "type": "object"
+    },
+    "DevVisibility": {
+      "description": "Who can use a user-created app in the dev portal after deployment.",
+      "enum": [
+        "private",
+        "shared"
+      ],
+      "type": "string"
     },
     "DirectoryGroup": {
       "description": "An active group suitable for selection or current membership checks.",
@@ -1038,6 +1078,19 @@
         "appId": {
           "type": "string"
         },
+        "appInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "appKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "canManage": {
           "description": "Runtime management read on this installation.",
           "type": "boolean"
@@ -1057,6 +1110,17 @@
         "desiredState": {
           "type": "string"
         },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Current dev admission of a user-created app, when applicable."
+        },
         "distribution": {
           "$ref": "#/$defs/AppDistribution",
           "default": "organization",
@@ -1072,6 +1136,12 @@
         },
         "health": {
           "$ref": "#/$defs/Health"
+        },
+        "iconKey": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "format": "uuid",
@@ -1104,6 +1174,13 @@
         "name": {
           "description": "The platform display name.",
           "type": "string"
+        },
+        "ownerSubject": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "panels": {
           "default": [],
@@ -1140,6 +1217,7 @@
         }
       },
       "required": [
+        "ownerSubject",
         "id",
         "appId",
         "name",
@@ -1321,6 +1399,41 @@
       ],
       "type": "object"
     },
+    "LegacyAppRegistration": {
+      "additionalProperties": false,
+      "description": "Register an available global ID using the original CLI contract. Its URLs\nremain bound to the first instance. An explicit previous UUID requests a\nnew owner-scoped instance using the pre-release 0.26 request format.",
+      "properties": {
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "previousAppInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "Locale": {
       "description": "Display languages the platform offers.",
       "enum": [
@@ -1474,6 +1587,41 @@
       ],
       "type": "object"
     },
+    "OwnerAppRegistration": {
+      "additionalProperties": false,
+      "description": "Register this owner's app by portable key. Reusing a retired key requires the\nprevious instance UUID from the server's conflict response.",
+      "properties": {
+        "appKey": {
+          "type": "string"
+        },
+        "devVisibility": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DevVisibility"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Older clients omit this field and register private dev apps."
+        },
+        "name": {
+          "type": "string"
+        },
+        "previousAppInstanceId": {
+          "format": "uuid",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "appKey",
+        "name"
+      ],
+      "type": "object"
+    },
     "Preferences": {
       "description": "A person's own settings: `preferences` of `GET /api/v1/me` and the answer of\n`PATCH /api/v1/me/preferences`. Presentation only, never an access input.",
       "properties": {
@@ -1545,6 +1693,64 @@
         "environment",
         "subjectId",
         "installationId"
+      ],
+      "type": "object"
+    },
+    "RecentWorkItem": {
+      "description": "A document, PMS space or task the caller recently viewed and may still open.",
+      "properties": {
+        "at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "installationId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "installationId",
+        "title",
+        "path",
+        "at"
+      ],
+      "type": "object"
+    },
+    "RecentWorkPage": {
+      "properties": {
+        "apps": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "coveredHomeCards": {
+          "default": [],
+          "description": "Installations whose home summary card lists the same visits as `items`;\nthe home shows them once, here.",
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RecentWorkItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "apps",
+        "items",
+        "coveredHomeCards"
       ],
       "type": "object"
     },

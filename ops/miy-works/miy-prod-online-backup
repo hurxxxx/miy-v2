@@ -53,7 +53,7 @@ printf '%s\n' "$kind" > "$work/.retention-class"
 tar --zstd --exclude=./cli-build --exclude=./cli-downloads --exclude=./evidence \
   -C "$STATE" -cpf "$work/state.tar.zst" .
 tar -tf "$work/state.tar.zst" > /dev/null
-git -C "$SOURCE" rev-parse HEAD > "$work/source-commit.txt"
+runuser -u miy -- git -C "$SOURCE" rev-parse HEAD > "$work/source-commit.txt"
 printf '%s\n' "$image" > "$work/postgres-image.txt"
 (cd "$work" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 chmod -R go-rwx "$work"

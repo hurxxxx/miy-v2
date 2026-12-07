@@ -1,0 +1,63 @@
+{
+  "origin": "https://portal.miy.works",
+  "host": "Seoul",
+  "version": "0.28.0",
+  "bundleVersion": "0.18.0",
+  "rustSdkVersion": "0.7.1",
+  "sourceCommit": "90496d82692b932df97722435bd6d40fc4404189",
+  "recordedAtUtc": "2026-12-07T09:31:43.110510+00:00",
+  "cliReleaseRun": 47788136215,
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "1a505dbfcf44dea7c71c172f9c3b8bd90cbed8d2f6526025eb7aa7c55ef8aa7f",
+  "component": {
+    "name": "ui",
+    "version": "2.1.0",
+    "sha256": "e4d729411145842bc53192ef2a224d73fa7f03029209e0d05a936aeef6e7640c",
+    "filesVerifiedInNewProject": 57
+  },
+  "service": {
+    "portalOrigins": 3,
+    "portalFilesPerOrigin": 103,
+    "frameFiles": 109,
+    "frameVersionChecked": true,
+    "source": "90496d82692b932df97722435bd6d40fc4404189",
+    "schema": 47,
+    "core": "656138201508e89e0101e7e8a96e95ff497ea2b1245b3e90ccf44c5f56154ca9",
+    "serviceRestartSeconds": 0.94
+  },
+  "webCodex": {
+    "cli": "0.28.0",
+    "sdk": "0.18.0",
+    "binarySha256": "1a505dbfcf44dea7c71c172f9c3b8bd90cbed8d2f6526025eb7aa7c55ef8aa7f",
+    "archiveSha256": "d65c717006bdd73d1d12180dfb98a9311cc4b1a91b1ffbd2811fb58aec77e9c8",
+    "health": {
+      "unauthenticatedConsole": 401,
+      "unauthenticatedPreview": 403,
+      "web": 200
+    },
+    "backup": "/srv/miy-backups/codex-console/20261207-common-shell-028"
+  },
+  "browser": {
+    "status": "PASS",
+    "consoleDevJobs": true,
+    "simulatedBuildNoticeProtectedUnsavedDraft": true,
+    "portalBuild": "7f2dab50f0a6cdec6322e8edb9cdc0a4ab54b0d8d9757b8326d65b870226cd19",
+    "frameBuild": "d432bf8677903460b363ddf314298940f5a65249c77b6d022a1840139e2657ee",
+    "authenticatedFrame": true,
+    "sameOriginVersion": true
+  },
+  "backup": {
+    "databases": 27,
+    "coreRestoreMismatches": 0,
+    "schema": 47
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/common-shell-028.UTM0VGEH",
+  "rolloutObservations": [
+    "The first backup stopped at Git ownership verification. After reading the revision as the checkout owner, the backup and restore check passed.",
+    "The CLI install API returned HTTP 503 while the new core was paired with the previous release index. The published 0.28.0 index, seven downloads and the Linux installer were verified after the switch."
+  ],
+  "verificationLimits": [
+    "Windows and macOS downloads were built and checked on native CI runners. Interactive end-user desktop installations were not performed."
+  ]
+}
