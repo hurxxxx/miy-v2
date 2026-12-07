@@ -620,9 +620,43 @@ pub async fn run(
         Ok::<String, anyhow::Error>(value["code"].as_str().context("code")?.to_owned())
     };
     let used = code().await?;
-    status(
+    let document = status(
         submit_launch(client, address, &frame.origin, Some(&dev.origin), &used).await?,
         200,
+    )
+    .await?
+    .text()
+    .await?;
+    let version_path = "/_miy/runtime-version";
+    let version = status(
+        frame
+            .raw(Method::GET, version_path)
+            .header("sec-fetch-site", "same-origin")
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(
+        version
+            .headers()
+            .get("cache-control")
+            .is_some_and(|v| v == "no-store")
+    );
+    let digest = version.text().await?;
+    ensure!(
+        digest.len() == 64
+            && digest.bytes().all(|b| b.is_ascii_hexdigit())
+            && document.contains(&format!("name=\"miy-runtime-build\" content=\"{digest}\"")),
+        "frame index and anonymous same-origin version probe disagree"
+    );
+    status(
+        frame
+            .raw(Method::GET, version_path)
+            .header("sec-fetch-site", "cross-site")
+            .send()
+            .await?,
+        404,
     )
     .await?;
     relaunched(submit_launch(client, address, &frame.origin, Some(&dev.origin), &used).await?)

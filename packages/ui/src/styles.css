@@ -572,3 +572,31 @@ html body {
     max-width: 7rem;
   }
 }
+
+.miy-app-shell__tool {
+  display: inline-grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--ui-radius-sm);
+  color: var(--ui-color-ink-muted);
+}
+.miy-app-shell__tool svg {
+  pointer-events: none;
+}
+.miy-app-shell__tool:hover {
+  background: var(--ui-color-surface-subtle);
+}
+.miy-app-shell__resize {
+  position: absolute;
+  inset-block: 0;
+  right: -3px;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.miy-app-shell__resize:hover,
+.miy-app-shell__resize:focus-visible {
+  background: var(--ui-color-accent);
+}

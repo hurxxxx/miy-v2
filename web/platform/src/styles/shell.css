@@ -1,4 +1,22 @@
 /* Signed-in shell: 64px app rail, sticky header, content; never remote app descendants. */
+.build-recovery {
+  position: fixed;
+  z-index: 90;
+  inset-inline: var(--ui-space-3);
+  bottom: var(--ui-space-3);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--ui-space-3));
+  margin-inline: auto;
+  padding: var(--ui-space-3);
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-color-bg);
+  color: var(--ui-color-ink);
+}
+.build-recovery button {
+  margin-inline-start: var(--ui-space-2);
+  text-decoration: underline;
+}
 .shell {
   display: flex;
   min-height: 100vh;

@@ -292,6 +292,7 @@ function Overlays() {
         open={dialog}
         onOpenChange={setDialog}
         title="설정 변경"
+        overlayClassName="settings-dialog-overlay"
         description="변경한 내용은 저장해야 적용됩니다."
         closeLabel="닫기"
         actions={
@@ -331,7 +332,8 @@ function Overlays() {
   );
 }
 
-function Gallery() {
+function Gallery({ inShell = false }: { inShell?: boolean }) {
+  const Container = inShell ? "div" : "main";
   const [filter, setFilter] = useState("all");
   const [role, setRole] = useState("viewer");
   const [progress, setProgress] = useState(40);
@@ -340,7 +342,7 @@ function Gallery() {
   const [overlays, setOverlays] = useState(true);
   window.primitives.unmountOverlays = () => setOverlays(false);
   return (
-    <main className="mx-auto grid max-w-[1100px] gap-4 p-4">
+    <Container className="mx-auto grid max-w-[1100px] gap-4 p-4">
       <Topbar
         breadcrumb="공용 UI 2.0.0"
         title="AI-DO 기본 요소와 miy 조합 컴포넌트"
@@ -574,7 +576,7 @@ function Gallery() {
           />
         </div>
       </Panel>
-    </main>
+    </Container>
   );
 }
 
@@ -599,10 +601,11 @@ function Shell({ children }: { children: ReactNode }) {
     label,
     hint,
     active: active === id,
-    onSelect: () => setActive(id),
+    onSelect: () => { setActive(id); setOpen(false); },
   });
   return (
     <AppShell
+      desktopSidebar={{ expand: "메뉴 펼치기", collapse: "메뉴 접기", pin: "메뉴 고정", unpin: "메뉴 고정 해제", resize: "메뉴 너비 조절" }}
       mobileSidebar={{
         open,
         onOpenChange: setOpen,
@@ -641,7 +644,7 @@ createRoot(document.getElementById("root")!).render(
     >
       {view === "shell" ? (
         <Shell>
-          <Gallery />
+          <Gallery inShell />
         </Shell>
       ) : (
         <Gallery />

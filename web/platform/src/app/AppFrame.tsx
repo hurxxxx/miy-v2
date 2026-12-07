@@ -284,6 +284,10 @@ export function AppFrame({
           else setFailure("frame_reload_required");
           break;
         case "frame.error":
+          if (message.payload.code === "runtime_build_changed" || message.payload.code === "runtime_asset_failed")
+            window.dispatchEvent(new CustomEvent("miy:build-recovery", {
+              detail: message.payload.code === "runtime_build_changed" ? "update" : "chunk",
+            }));
           if (message.payload.code === "frame_session_ended" || message.payload.code === "frame_access_denied")
             setFailure(message.payload.code);
           break;

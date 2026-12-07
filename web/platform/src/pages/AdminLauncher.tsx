@@ -339,7 +339,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
 
   return (
     <>
-      <h2 className="page-section-title">{t("launcher:admin.appBarTab")}</h2>
+      <h2 className="page-section-title" data-build-reload-dirty={layoutEdited}>{t("launcher:admin.appBarTab")}</h2>
       {/* The console panels below expect a gap like the one between panels. */}
       <section className="mb-4 space-y-3">
         <div className="flex flex-col gap-2 border-b border-app-border pb-2 lg:flex-row lg:items-center lg:justify-between">
