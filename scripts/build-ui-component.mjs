@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const version = "2.0.1";
-const bundleVersion = "0.12.0";
+const version = "2.1.0";
+const bundleVersion = "0.18.0";
 const source = join(root, "packages/ui/src");
 const destination = join(root, "registry/components/ui", version);
 
@@ -64,7 +64,10 @@ Generated from the maintained packages/ui source. Use SDK bundle ${bundleVersion
 Install through miy component add ui --version ${version}; do not edit the
 installed component or use platform administrator APIs as a data provider.
 
-This version is the AI-DO UI package, moved as it is: lib/ holds AI-DO's
+AppShell supports an adjustable desktop sidebar and a mobile app menu.
+The app supplies its own navigation, labels and routes.
+
+The lib/ directory holds AI-DO's
 primitives, layout, overlay, data display and feedback components (Tailwind
 CSS 4, Radix UI, lucide-react). The block editor is not included. The miy
 composite components remain: DirectoryPicker, ShareEditor, FileTransferPanel
@@ -123,7 +126,7 @@ const metadata = {
   protocol: "miy.component/v1",
   name: "ui",
   version,
-  description: "AI-DO UI package (Tailwind CSS 4, Radix UI) with directory selection, resource sharing and small attachments",
+  description: "App shell with desktop and mobile navigation, directory selection, resource sharing and small attachments",
   uiContract: "miy.ui/v1alpha1",
   bundleVersions: [bundleVersion],
   dependencies: sortedDependencies,

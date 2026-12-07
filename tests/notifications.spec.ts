@@ -165,6 +165,39 @@ test("notification settings turn an app or one kind off", async ({ page }) => {
   ]);
 });
 
+test("recovery protects a pending notification save and reloads without prompting after it finishes", async ({ page }) => {
+  await open(page);
+  let finishSave!: () => void;
+  const pending = new Promise<void>(resolve => { finishSave = resolve; });
+  await page.route("**/api/v1/notifications/settings", async route => {
+    if (route.request().method() === "PUT") await pending;
+    await route.fallback();
+  });
+  await page.goto("/settings/notifications");
+  const all = page.getByLabel("장부 알림 받기");
+  await all.uncheck();
+  await expect(all).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("miy:build-recovery", { detail: "update" })));
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  const prompts: string[] = [];
+  page.on("dialog", async dialog => {
+    prompts.push(dialog.type());
+    if (prompts.length === 1) await dialog.dismiss();
+    else await dialog.accept();
+  });
+  try {
+    await reload.click();
+    await expect.poll(() => prompts).toEqual(["beforeunload"]);
+  } finally {
+    finishSave();
+  }
+  await expect(all).toBeEnabled();
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await expect(all).toBeVisible();
+  await expect(all).not.toBeChecked();
+  expect(prompts).toEqual(["beforeunload"]);
+});
+
 test("Ctrl+K opens the command palette and goes to an app", async ({ page }) => {
   await open(page);
   await page.goto("/");

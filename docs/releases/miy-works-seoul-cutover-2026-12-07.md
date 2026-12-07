@@ -29,7 +29,7 @@
 
 ## 이전 전 소스 보관
 
-싱가포르에서 사용한 Git 작업본은 별도 브랜치에 보관하고 GitHub의 파일 트리 해시를 원본과 대조했다. `miy-v2`에는 [dev 작업본](https://github.com/hurxxxx/miy-v2/tree/archive/old-server-20261207-dev), [dev의 stash](https://github.com/hurxxxx/miy-v2/tree/archive/old-server-20261207-dev-stash), [prod의 로컬 커밋 3개와 변경 파일 70개](https://github.com/hurxxxx/miy-v2/tree/archive/old-server-20261207-prod)가 있다. 랜딩 작업본은 `miy-landing`의 `archive/old-server-20261207-miy-landing` 브랜치에, 저장소 밖의 호스트 문서 2개는 비공개 MIY 백업 저장소의 `archive/old-server-20261207-host-docs` 브랜치에 보관했다.
+싱가포르의 `miy-v2` dev 작업본과 dev stash, prod의 로컬 커밋 3개와 변경 파일 70개를 서울 서버의 `/srv/miy-backups/source-archives/miy-v2-old-server-20261207/miy-v2.bundle`에 보관했다. 빈 저장소에 복원해 세 브랜치의 마지막 커밋과 파일 트리를 원본과 대조했다. 현행 CLI에 필요한 변경을 [`main`에 반영](https://github.com/hurxxxx/miy-v2/commit/90496d82692b932df97722435bd6d40fc4404189)하고 `miy-v2`의 원격 보관 브랜치 세 개를 삭제했다. 랜딩 작업본은 `miy-landing`의 `archive/old-server-20261207-miy-landing` 브랜치에, 저장소 밖의 호스트 문서 2개는 비공개 MIY 백업 저장소의 `archive/old-server-20261207-host-docs` 브랜치에 보관했다.
 
 ## 서울 서버의 이전 임시 파일 정리
 

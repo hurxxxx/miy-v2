@@ -379,3 +379,108 @@ test("a full account keeps the previous tab, draft, and URL", async ({ page }) =
   await expect(input).toHaveValue("보존할 입력");
   await expect(page.locator("iframe.app-frame")).toHaveCount(1);
 });
+
+test("a portal build change keeps the address and asks once before discarding edited portal input", async ({ page }) => {
+  await open(page, { installations: () => [] });
+  await page.route("**/index.html", route => route.fulfill({
+    contentType: "text/html", body: `<head><meta name="miy-portal-build" content="${"b".repeat(64)}"></head>`,
+  }));
+  const address = "/search?q=earlier#position";
+  await page.goto(address);
+  const field = page.getByRole("searchbox");
+  await field.fill("아직 제출하지 않은 검색어");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  await expect(reload).toBeVisible();
+  const prompts: string[] = [];
+  page.once("dialog", async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
+  await reload.click();
+  await expect(field).toHaveValue("아직 제출하지 않은 검색어");
+  await expect(page).toHaveURL(new RegExp("/search\\?q=earlier#position$"));
+  expect(prompts).toEqual(["beforeunload"]);
+  page.once("dialog", async dialog => { prompts.push(dialog.type()); await dialog.accept(); });
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await expect(field).toHaveValue("earlier");
+  await expect(page).toHaveURL(new RegExp("/search\\?q=earlier#position$"));
+  expect(prompts).toEqual(["beforeunload", "beforeunload"]);
+});
+
+test("an entry chunk failure before React mounts offers one bounded manual recovery", async ({ page }) => {
+  await page.route(/\/assets\/index-[^/]+\.js$/, route => route.abort("failed"));
+  await page.goto("/settings/security?from=profile#sessions");
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  await expect(page.getByRole("status")).toContainText("화면 일부를 불러오지 못했습니다");
+  const prompts: string[] = [];
+  page.on("dialog", async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
+  await Promise.all([page.waitForEvent("load"), reload.click()]);
+  await expect(reload).toBeDisabled();
+  await expect(page).toHaveURL(/\/settings\/security\?from=profile#sessions$/);
+  expect(prompts).toEqual([]);
+});
+
+test("a runtime update keeps a hidden app draft and a panel draft", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const { launches } = await open(page);
+  await page.route("**/_miy/runtime-version", route => route.fulfill({ body: "a".repeat(64) }));
+  await page.goto("/environments/prod/apps/ledger/reports");
+  const main = page.frameLocator("iframe.app-frame:not(.app-frame-panel)").getByLabel("문서 제목");
+  await expect(main).toHaveValue("저장된 제목");
+  await main.fill("앱 탭 초안");
+  await page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true }).click();
+  await page.getByRole("button", { name: "보조 패널" }).click();
+  await page.getByRole("list", { name: "보조 패널" }).getByRole("button", { name: "할 일 플래너", exact: true }).click();
+  const panelFrame = page.frameLocator("iframe.app-frame-panel");
+  const panel = panelFrame.getByLabel("문서 제목");
+  await expect(panel).toHaveValue("저장된 제목");
+  await panel.fill("패널 초안");
+  await panel.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  await expect(reload).toBeVisible();
+  page.once("dialog", async dialog => { expect(dialog.type()).toBe("beforeunload"); await dialog.dismiss(); });
+  await reload.click();
+  await expect(panel).toHaveValue("패널 초안");
+  await expect(main).toHaveValue("앱 탭 초안");
+  expect(launches).toHaveLength(2);
+});
+
+test("the parent receives a frame entry chunk failure before frame.ready and protects unknown input", async ({ page }) => {
+  await open(page);
+  await page.route(/\/_miy\/runtime\/assets\/mf-entry-bootstrap[^/]*\.js$/, route => route.abort("failed"));
+  await page.goto("/environments/prod/apps/ledger/reports");
+  const reload = page.getByRole("button", { name: "화면 새로고침" });
+  await expect(page.locator(".build-recovery")).toContainText("화면 일부를 불러오지 못했습니다");
+  page.once("dialog", async dialog => { expect(dialog.type()).toBe("beforeunload"); await dialog.dismiss(); });
+  await reload.click();
+  await expect(page).toHaveURL(/\/apps\/ledger\/reports$/);
+  await expect(reload).toBeEnabled();
+});
+
+for (const failure of ["aborted", "missing"] as const) {
+  test(`a ${failure} remote app manifest offers recovery`, async ({ page }) => {
+    await open(page);
+    await page.route("**/_miy/a/**/ui/mf-manifest.json", route =>
+      failure === "aborted" ? route.abort("failed") : route.fulfill({ status: 404, body: "" }),
+    );
+    await page.goto("/environments/prod/apps/ledger/reports");
+    await expect(page.locator(".build-recovery")).toContainText("화면 일부를 불러오지 못했습니다");
+    await expect(page.getByRole("button", { name: "화면 새로고침" })).toBeEnabled();
+  });
+}
+
+test("a dynamically loaded stylesheet does not change the portal build identity", async ({ page }) => {
+  await open(page);
+  await page.route("**/assets/extra-route.css", route => route.fulfill({ contentType: "text/css", body: "" }));
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "/assets/extra-route.css";
+      document.head.append(link);
+    }, { capture: true, once: true });
+  });
+  await page.goto("/search");
+  const checked = page.waitForResponse(response => new URL(response.url()).pathname === "/index.html");
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await checked;
+  await expect(page.locator(".build-recovery")).toHaveCount(0);
+});

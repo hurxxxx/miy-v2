@@ -191,7 +191,7 @@ test("Dialog keeps focus inside, closes on Escape, its close button and the over
   await expect(dialog).toHaveCount(0);
   await opener.click();
   await expect(dialog).toBeVisible();
-  await page.mouse.click(5, 5);
+  await page.locator(".settings-dialog-overlay").click({ position: { x: 5, y: 5 } });
   await expect(dialog).toHaveCount(0);
   // The page lock is gone with the dialog.
   await button(page, "보조 동작").click();
@@ -520,26 +520,77 @@ test("RangeSlider, SearchField and FilterBar take keyboard and pointer input", a
   );
 });
 
-test("AppShell shows the sidebar on a wide screen and a sheet with a menu button on a narrow one", async ({
-  page,
-}) => {
+test("AppShell resizes, collapses and previews the desktop menu without moving the work area", async ({ page }) => {
   await open(page, "?view=shell");
   const nav = page.getByRole("navigation", { name: "앱 메뉴" });
+  const handle = page.getByRole("separator", { name: "메뉴 너비 조절" });
+  const mainLeft = () => page.getByRole("main").evaluate(el => Math.round(el.getBoundingClientRect().left));
+  await expect(handle).toHaveAttribute("aria-valuenow", "240");
+  expect(await mainLeft()).toBe(240);
+  const bounds = (await handle.boundingBox())!;
+  await page.mouse.move(bounds.x + 3, bounds.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + 63, bounds.y + 30);
+  await page.mouse.up();
+  await expect(handle).toHaveAttribute("aria-valuenow", "300");
+  await handle.press("End");
+  await handle.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", "480");
+  await handle.press("Home");
+  await handle.press("ArrowLeft");
+  await expect(handle).toHaveAttribute("aria-valuenow", "180");
+  await handle.press("ArrowRight");
+  await button(page, "메뉴 접기").click();
+  await expect(nav).toHaveCount(0);
+  await button(page, "메뉴 펼치기").press("Enter");
+  await expect(handle).toHaveAttribute("aria-valuenow", "190");
+  await button(page, "메뉴 고정 해제").click();
+  const railLeft = await mainLeft();
+  await expect(nav).toHaveCount(0);
+  await button(page, "메뉴 펼치기").press("Enter");
   await expect(nav).toBeVisible();
-  await nav.getByRole("button", { name: /파일/ }).click();
+  expect(await mainLeft()).toBe(railLeft);
+  await nav.getByRole("button", { name: /파일/ }).focus();
+  await page.keyboard.press("Escape");
+  await expect(button(page, "메뉴 펼치기")).toBeFocused();
+  await expect(nav).toHaveCount(0);
+  await page.mouse.move(500, 50);
+  await button(page, "메뉴 펼치기").hover();
+  await expect(nav).toBeVisible();
+  await page.mouse.move(500, 50);
+  await expect(nav).toHaveCount(0);
+  await button(page, "메뉴 펼치기").press("Enter");
+  await button(page, "메뉴 고정").click();
+  expect(await mainLeft()).toBe(190);
+});
+
+test("AppShell mobile navigation traps focus and restores its trigger on selection, Escape and close", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  // The wide sidebar is gone; the sheet's copy waits outside the viewport.
-  const sheet = page.getByRole("navigation", { name: "앱 메뉴" });
-  await expect(sheet).toHaveCount(1);
-  await expect(sheet).not.toBeInViewport();
-  await page.getByRole("button", { name: "메뉴", exact: true }).click();
-  await expect(sheet).toBeInViewport();
-  expect(await page.evaluate(() => document.body.style.overflow)).toBe(
-    "hidden",
-  );
-  await page.getByRole("button", { name: "메뉴 닫기" }).last().click();
-  await expect(sheet).not.toBeInViewport();
-  expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
+  await open(page, "?view=shell");
+  const nav = page.getByRole("navigation", { name: "앱 메뉴" });
+  const trigger = button(page, "메뉴");
+  const dialog = page.getByRole("dialog", { name: "메뉴" });
+  await expect(nav).toHaveCount(0);
+  await trigger.click();
+  await expect(dialog).toBeVisible();
+  await expect(button(page, "메뉴 닫기")).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  expect(await focusInside(dialog)).toBe(true);
+  await nav.getByRole("button", { name: /파일/ }).click();
+  await expect(trigger).toBeFocused();
+  await expect(nav).toHaveCount(0);
+  await trigger.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await button(page, "메뉴 닫기").click();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await expect(dialog).toHaveCount(0);
+  await expect(nav).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(dialog).toHaveCount(0);
 });
 
 for (const theme of ["light", "dark"] as const)

@@ -91,7 +91,7 @@ The first call reads local CLI guidance and works offline. The second verifies t
 
 ## 4. Implement and check the app
 
-Read the generated AGENTS.md (Codex) or CLAUDE.md (Claude Code), the referenced project skills and docs/CLI-REFERENCE.md for the installed version. Inspect CLI inputs, permissions and effects with `miy describe --command "app build"`. Discover platform APIs with `search_api({"query":"KEYWORD"})` and then `get_api({"id":"OPERATION_ID"})` using an ID from the results. Use `list_components` and `get_component` to find shared UI components.
+Read the generated AGENTS.md (Codex) or CLAUDE.md (Claude Code), the referenced project skills and docs/CLI-REFERENCE.md for the installed version. Inspect CLI inputs, permissions and effects with `miy describe --command "app build"`. Discover platform APIs with `search_api({"query":"KEYWORD"})` and then `get_api({"id":"OPERATION_ID"})` using an ID from the results. Use `list_components` and `get_component` to find shared UI components. New starters use AppShell for app-owned navigation. Run `miy component sync` to install the project defaults and consult the installed bundle contract for usage.
 
 Implement business code in src/ and web/src/ and add new numbered SQL files under migrations/. Use the app's database, verified SDK identity and permitted platform APIs. Follow docs/API.md for app endpoints. After changing an app API, run `pnpm api:generate` and include the generated OpenAPI document and TypeScript types. Run `miy app fmt` and the full `miy app check`. The earlier harness-only check covers setup.
 

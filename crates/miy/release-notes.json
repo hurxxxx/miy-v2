@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.28.0",
+      "bundleVersion": "0.18.0",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-07",
+      "ko": {
+        "change": "새 앱 템플릿에 폭 조절·고정·접기와 모바일 메뉴를 제공하는 공용 앱 셸을 적용했습니다.",
+        "action": "새 프로젝트는 component sync로 기본 UI 2.1.0을 설치합니다. 기존 앱은 app upgrade 후 필요하면 component update ui --version 2.1.0으로 갱신하고 자체 화면에서 AppShell을 사용하세요."
+      },
+      "en": {
+        "change": "New projects use a shared app shell with a resizable, pinnable and collapsible sidebar and a mobile menu.",
+        "action": "Run component sync in new projects to install UI 2.1.0. Existing apps can run app upgrade, then component update ui --version 2.1.0 and adopt AppShell in their own screens."
+      }
+    },
+    {
       "cliVersion": "0.27.0",
       "bundleVersion": "0.17.2",
       "rustSdkVersion": "0.7.1",

@@ -531,7 +531,8 @@ class Boundary extends Component<{ children: ReactNode }, { error: boolean }> {
   static getDerivedStateFromError() {
     return { error: true };
   }
-  componentDidCatch() {
+  componentDidCatch(error: Error) {
+    window.dispatchEvent(new CustomEvent("miy:asset-error", { detail: error }));
     post({ type: "frame.error", payload: { code: "app_render_failed" } });
   }
   render() {
@@ -554,9 +555,16 @@ function remote(): ComponentType<AppProps> {
   registerRemotes([{ name: key, entry: entry.href }]);
   const module = boot.moduleExport.replace(/^\.\//, "");
   return lazy(async () => {
-    const loaded = await loadRemote<{ default: ComponentType<AppProps> }>(`${key}/${module}`);
-    if (!loaded?.default) throw new Error("missing_AppRoot");
-    return loaded;
+    // The federation runtime wraps manifest fetch/parse and entry failures in
+    // its own errors. Classify them at load time, before rendering user code.
+    try {
+      const loaded = await loadRemote<{ default: ComponentType<AppProps> }>(`${key}/${module}`);
+      if (!loaded?.default) throw new Error("missing_AppRoot");
+      return loaded;
+    } catch (error) {
+      post({ type: "frame.error", payload: { code: "runtime_asset_failed" } });
+      throw error;
+    }
   });
 }
 

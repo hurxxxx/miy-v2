@@ -33,6 +33,7 @@ import { IconPickerDialog, type IconPickerGroup } from "./IconPickerDialog";
 
 const fieldClassName =
   "app-text-body w-full rounded-lg border border-app-border bg-app-bg px-3 py-2 text-app-ink outline-none transition-colors focus:border-app-accent";
+const defaultCategoryIcon = "layout";
 
 /** A category being edited: its apps by ID, in display order. */
 type AdminLauncherCategory = {
@@ -94,7 +95,8 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
   const [iconPickerTarget, setIconPickerTarget] = useState<string | null>(null);
   const [appSearchQuery, setAppSearchQuery] = useState("");
   const [newCategoryTitle, setNewCategoryTitle] = useState("");
-  const [newCategoryIcon, setNewCategoryIcon] = useState("layout");
+  const [newCategoryIcon, setNewCategoryIcon] = useState(defaultCategoryIcon);
+  const categoryDraftEdited = newCategoryTitle !== "" || newCategoryIcon !== defaultCategoryIcon;
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -281,6 +283,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
       setSelectedCategoryId(next.categories[next.categories.length - 1]?.id ?? null);
       setIconPickerTarget(null);
       setNewCategoryTitle("");
+      setNewCategoryIcon(defaultCategoryIcon);
       feedback.success(t("launcher:admin.appBarCategoryCreated"));
     } catch (caughtError) {
       feedback.error(errorText(caughtError, t("launcher:admin.appBarCategoryCreateFailed")));
@@ -341,7 +344,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
     <>
       <h2 className="page-section-title">{t("launcher:admin.appBarTab")}</h2>
       {/* The console panels below expect a gap like the one between panels. */}
-      <section className="mb-4 space-y-3">
+      <section className="mb-4 space-y-3" data-build-reload-dirty={layoutEdited || categoryDraftEdited || appSearchQuery !== ""}>
         <div className="flex flex-col gap-2 border-b border-app-border pb-2 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">
             <h3 className="app-text-control text-app-ink">{t("launcher:admin.appBarTitle")}</h3>

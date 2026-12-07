@@ -4,6 +4,10 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## 소스 후보 0.28.0
+
+SDK 번들 0.18.0의 새 프로젝트는 공용 UI 2.1.0의 앱 메뉴를 사용한다. 기존 프로젝트의 `miy app upgrade`는 SDK와 안내를 갱신한다. 등록부에 새 UI가 게시되면 기존 앱은 `miy component update ui --version 2.1.0`으로 선택해 자신의 메뉴를 연결할 수 있다. Rust SDK는 0.7.1이다. 호스트에 게시된 버전은 아래 배포 기록과 설치 페이지에서 확인한다.
+
 ## miy.works 개인 CLI 0.27.0
 
 개인 CLI에서 첫 등록 시 개인용·공용을 선택한다. 기존 SDK 0.17.2 작업본은 전역 CLI를 갱신한 다음 `miy app setup`, 그 이전 번들은 `miy app upgrade`로 프로젝트 실행 파일을 갱신한다. `miy job cancel JOB_ID`는 본인이 요청하고 워커가 아직 시작하지 않은 dev 빌드·배포를 취소한다. 콘솔과 HTTP MCP는 같은 권한과 작업 상태를 확인한다. dev 설치를 내리고 재배포해도 기존 DB와 데이터는 보존된다. [설치 안내](https://portal.miy.works/cli/install) · [게시·검증 기록](releases/miy-works-0.27.0-2026-12-05.json)
@@ -19,6 +23,8 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schema 25**다. CLI는 오프라인 `app source-pin`, 확인한 상태를 조건으로 한 배포·승격, 후임 담당자가 공식 릴리스 ID로 dev에 재배포하는 `app deploy --release`를 제공한다. 서버가 접수를 거절한 빌드는 같은 커밋으로 다시 요청할 수 있고, 응답만 유실된 요청은 기존 ID로 재개한다. [공식 앱 공급 절차](RUNNING.md#공식-앱-공급과-설치)
 
 miy.works는 **Core·개인 CLI 0.27.0, schema 47, SDK 번들 0.17.2, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+
+게시된 0.27.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 같은 데이터가 설치 화면의 ‘업데이트와 연결 관리’, 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 
