@@ -214,7 +214,15 @@ fn vault_remove(root: &Path, key: &str) -> Result<()> {
     credential_store::remove(root, key).map_err(|e| storage_failure(e, "remove").into())
 }
 fn storage_failure(error: anyhow::Error, operation: &str) -> CliError {
-    storage_error().with_details(credential_store::diagnostic(&error, operation))
+    let details = credential_store::diagnostic(&error, operation);
+    let mut failure = storage_error();
+    if details["backend"] == "macos_keychain"
+        && details["reason"] == "credential_keychain_write_failed"
+        && operation == "write"
+    {
+        failure.message = "macOS Keychain could not save the credential. Retry from Terminal in your signed-in desktop session and unlock the login keychain if it is locked. If the write still fails, use `miy report send` with the OS status.".into();
+    }
+    failure.with_details(details)
 }
 fn storage_error() -> CliError {
     CliError::new(

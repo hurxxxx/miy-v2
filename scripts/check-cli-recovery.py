@@ -384,6 +384,14 @@ def check(cli):
                 require(git("status", "--porcelain") == "", "Synthetic metadata unexpectedly dirtied source")
 
             deploy = ["--context", "fixture", "app", "deploy", "--no-wait"]
+            # A completed asynchronous build can supply either missing local receipt.
+            for missing in ("image.json", "build.json"):
+                save_build(metadata)
+                (project / "dist" / missing).unlink()
+                failure = run(deploy, cwd=project, expected=7, command="app deploy")["error"]
+                require(failure["code"] == "build_required"
+                        and "miy job resume BUILD_ID --environment dev" in failure["message"],
+                        f"Missing {missing} did not explain how to recover the existing build")
             # What an earlier CLI left behind: a locally built image with no server build.
             save_build(metadata)
             state.requests.clear()

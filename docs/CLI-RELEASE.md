@@ -24,6 +24,8 @@ dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schem
 
 miy.works는 **Core·개인 CLI 0.27.0, schema 47, SDK 번들 0.17.2, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
+게시된 0.27.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 같은 데이터가 설치 화면의 ‘업데이트와 연결 관리’, 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 
 0.20.1에서는 조직 앱의 첫 dev 설치 전에 로컬 프리뷰를 시작할 수 있다. 새 코어(schema 36)와 프로젝트 CLI를 함께 사용한다. `miy app dev`의 초기 개발 권한 확인과 디렉터리 API의 릴리스 권한 확인을 분리했다. 서버 빌드는 Docker 공간이 부족하면 미사용 빌드 캐시를 정리하고 같은 빌드 ID로 공간 확보를 기다린다. [서버 빌드 용량과 복구](CAPACITY.md)

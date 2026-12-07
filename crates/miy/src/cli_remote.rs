@@ -553,7 +553,7 @@ async fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)
         CliError::new(
             Category::Environment,
             "build_required",
-            "Commit the current project and run `miy app build` before deploying.",
+            "The local image receipt is missing. If a server build was already started, run `miy job resume BUILD_ID --environment dev` in the same project and context. Otherwise commit the source and run `miy app build`.",
         )
     })?)
     .map_err(|_| {
@@ -567,7 +567,7 @@ async fn server_build() -> Result<(String, crate::cli_build::ServerBuildReceipt)
         CliError::new(
             Category::Environment,
             "build_required",
-            "The saved build record is missing; build the project again.",
+            "The local build record is missing. Run `miy job resume BUILD_ID --environment dev` in the same project and context to recover the server build receipt, or run `miy app build` for a new build.",
         )
     })?)
     .map_err(|_| {
