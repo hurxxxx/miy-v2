@@ -2,13 +2,16 @@
 
 ## miy.works 호스트 (2026-11-16)
 
+2026-12-07 서울 이전을 완료했다. 공개 트래픽과 데이터 쓰기는 서울 `miy-seoul`(`85.155.177.239`) 한 곳에서 처리한다. 싱가포르의 서비스와 HTTP·HTTPS 전달은 종료했다. 서버 관리에는 `ssh root@85.155.177.239`를 사용한다. [이전 완료·복구 기록](releases/miy-works-seoul-cutover-2026-12-07.md)
+
 `dwdcc.kr` 사내 호스트(현재 `portal.dwdcc.kr`, 이전 `v2.dwdcc.kr`)와 별도로 설치한 서버다. 지금은 플랫폼 한 벌을 실행하고, 실제 업무 운영 전에 플랫폼 자체의 dev를 분리하기로 했다. 아래 앱 개발 포털은 현재 플랫폼 내부의 앱 dev 환경이다. 이 호스트의 관리 작업에는 아래 서비스명과 경로를 사용한다.
 
-| 항목 | 새 호스트 구성 |
+| 항목 | 서울 서버 구성 |
 | --- | --- |
-| 서버 | `185.223.207.238`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
+| 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
 | 배포 소스 | Core·worker 0.27.0과 플랫폼 웹 `4905c64`, schema 47. [dev 작업 목록 배포와 복구 기록](releases/miy-works-dev-jobs-list-2026-12-06.md). 웹 Codex 실행기와 UI `0892d1d`. [바로가기·준비 검사 배포와 복구 기록](releases/miy-works-readiness-shortcuts-2026-12-06.md). 개인 CLI 0.27.0 `42d453f`, 웹 Codex 전용 CLI 0.27.0, SDK 0.17.2. 프레임 런타임 `bb92db3`, 앱 카탈로그 `5ade603`. [포털·PMS·Codex 배포와 복구 기록](releases/portal-personalization-2026-12-05.md) · [개인 CLI 게시 기록](releases/miy-works-0.27.0-2026-12-05.json) |
 | 업무 포털 | `https://portal.miy.works` |
+| 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
 | 내부 앱 개발 포털 | `https://dev.miy.works` |
@@ -55,7 +58,7 @@
 
 `prod` 디렉터리의 Git HEAD와 Nginx가 제공하는 웹 배포물의 소스는 각각 확인한다. 배포 버전과 복구 경로는 아래 반영 기록을 따른다.
 
-`miy.works` 루트 A 레코드는 2026-11-16 재확인 시 두 권한 DNS 모두 `185.223.207.238`을 반환했다. 최초 설치 때 다른 IP였다는 기록은 현재 DNS 상태가 아니다. DNS 일치만으로 다른 하위 도메인의 관리 주체까지 확인한 것은 아니며, 이 설치의 접속 주소는 위 하위 도메인이다. Docker는 실제 OS에 맞는 공식 `resolute` 패키지를 사용하며, SETUP.md의 Ubuntu 24.04용 `noble` 항목을 그대로 사용하지 않았다.
+`miy.works` 루트와 위 서비스 도메인의 A 레코드는 서울 서버를 가리킨다. Docker는 Ubuntu 26.04용 공식 `resolute` 패키지를 사용한다.
 
 ```bash
 systemctl status miy-prod-serve miy-prod-worker --no-pager
