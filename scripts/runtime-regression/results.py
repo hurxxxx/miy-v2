@@ -1,7 +1,7 @@
 from collections import Counter
 
 
-EXPECTED = {"runtime": 53, "operations": 5, "cli": 7, "auth": 8, "accounts": 12,
+EXPECTED = {"runtime": 53, "operations": 5, "cli": 7, "auth": 9, "accounts": 12,
             "permissions": 29, "delegation": 10, "boundary": 19, "migration": 3, "frames": 19}
 
 
