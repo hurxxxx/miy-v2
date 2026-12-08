@@ -88,26 +88,18 @@ export function isAdminPath(path: string) {
   return path === "/admin" || path.startsWith("/admin/");
 }
 
-/** Resume an interrupted console navigation after OAuth, on the current origin. */
-export function consoleReturnPath(target: string | null, origin: string) {
-  if (!target?.startsWith("/")) return null;
-  try {
-    const url = new URL(target, origin);
-    if (url.origin !== origin) return null;
-    if (isDeveloperSettings(url.pathname) || url.pathname === "/cli/apps/new" || isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
-    return isAdminPath(url.pathname) ? `${url.pathname}${url.search}${url.hash}` : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Restore only a known local app, environment or approval URL after sign-in. */
+/** Restore only known pages on the surface that started sign-in. */
 export function loginReturnPath(target: string | null, origin: string, surface: BrowserSurface) {
-  if (surface === "console") return consoleReturnPath(target, origin);
   if (!target?.startsWith("/") || target.startsWith("//")) return null;
   try {
     const url = new URL(target, origin);
     if (url.origin !== origin) return null;
+    if (/^\/(?:settings(?:\/[^/]+)?|search)\/?$/.test(url.pathname)) return url.pathname + url.search + url.hash;
+    if (surface === "console") {
+      if (isDeveloperSettings(url.pathname) || url.pathname === "/cli/apps/new" || url.pathname === "/cli/sessions" ||
+        isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
+      return isAdminPath(url.pathname) ? url.pathname + url.search + url.hash : null;
+    }
     if (surface === "dev_portal" && previewReturnPath(url.pathname)) return url.pathname;
     const environment = surface === "portal" ? "prod" : "dev";
     const requested = pathEnvironment(url.pathname);
@@ -117,6 +109,19 @@ export function loginReturnPath(target: string | null, origin: string, surface: 
   } catch {
     return null;
   }
+}
+
+// Keep deep links within the tab and origin that initiated the sign-in.
+// Browsers with site storage disabled can still use the login page.
+export function savedLoginReturn() {
+  try { return sessionStorage.getItem("miy.returnTo"); } catch { return null; }
+}
+
+export function saveLoginReturn(target: string | null) {
+  try {
+    if (target) sessionStorage.setItem("miy.returnTo", target);
+    else sessionStorage.removeItem("miy.returnTo");
+  } catch { /* Storage is unavailable in this browser. */ }
 }
 
 /** Invitation and password reset pages: public, and served by the console only. */

@@ -39,6 +39,24 @@ pub enum BrowserPurpose {
     Console,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum LoginAction {
+    SignIn,
+    CheckSession,
+    ChangePassword,
+}
+
+// A background SSO check in another tab must not replace an interactive login
+// or a simultaneous check. The random state is still bound to its browser,
+// listener, PKCE verifier and exact callback in login_flows.
+pub fn login_cookie_kind(state: &str) -> String {
+    if state.starts_with("sso.") {
+        format!("sso_{}", hash(state))
+    } else {
+        "login".into()
+    }
+}
+
 impl BrowserPurpose {
     pub fn as_str(self) -> &'static str {
         match self {
@@ -345,16 +363,17 @@ impl Auth {
             development: false,
         })
     }
-    /// `change_password` asks the identity provider to show its own password
-    /// form (after a fresh sign-in where it requires one) before it returns
-    /// through the ordinary callback.
     pub async fn login(
         &self,
         state: &State,
         purpose: BrowserPurpose,
-        change_password: bool,
+        action: LoginAction,
     ) -> ApiResult<(String, String)> {
-        let value = random();
+        let value = if action == LoginAction::CheckSession {
+            format!("sso.{}", random())
+        } else {
+            random()
+        };
         let verifier = random();
         let nonce = random();
         sqlx::query("DELETE FROM login_flows WHERE expires_at < now()")
@@ -382,11 +401,33 @@ impl Auth {
             ("code_challenge", &challenge),
             ("code_challenge_method", "S256"),
         ]);
-        if change_password {
-            url.query_pairs_mut()
-                .append_pair("kc_action", "UPDATE_PASSWORD");
+        match action {
+            LoginAction::CheckSession => {
+                url.query_pairs_mut().append_pair("prompt", "none");
+            }
+            LoginAction::ChangePassword => {
+                url.query_pairs_mut()
+                    .append_pair("kc_action", "UPDATE_PASSWORD");
+            }
+            LoginAction::SignIn => {}
         }
         Ok((url.into(), value))
+    }
+    pub async fn consume_login_flow(
+        &self,
+        state: &State,
+        purpose: BrowserPurpose,
+        value: &str,
+        headers: &HeaderMap,
+    ) -> ApiResult<sqlx::postgres::PgRow> {
+        let cookie_name = self.cookie_name(purpose, &login_cookie_kind(value));
+        if cookie(headers, &cookie_name).as_deref() != Some(value) {
+            return Err(ApiError::unauthorized());
+        }
+        let callback = format!("{}/auth/callback", self.browser_origin(purpose));
+        sqlx::query("DELETE FROM login_flows WHERE state_hash=$1 AND expires_at>now() AND browser_purpose=$2 AND callback_uri=$3 RETURNING callback_uri,verifier,nonce,created_at")
+            .bind(hash(value)).bind(purpose.as_str()).bind(&callback)
+            .fetch_optional(&state.pool).await?.ok_or_else(ApiError::unauthorized)
     }
     pub async fn callback(
         &self,
@@ -396,13 +437,10 @@ impl Auth {
         value: &str,
         headers: &HeaderMap,
     ) -> ApiResult<String> {
-        if cookie(headers, &self.cookie_name(purpose, "login")).as_deref() != Some(value) {
-            return Err(ApiError::unauthorized());
-        }
-        let callback = format!("{}/auth/callback", self.browser_origin(purpose));
-        let row=sqlx::query("DELETE FROM login_flows WHERE state_hash=$1 AND expires_at>now() AND browser_purpose=$2 AND callback_uri=$3 RETURNING verifier,nonce,created_at")
-            .bind(hash(value)).bind(purpose.as_str()).bind(&callback)
-            .fetch_optional(&state.pool).await?.ok_or_else(ApiError::unauthorized)?;
+        let row = self
+            .consume_login_flow(state, purpose, value, headers)
+            .await?;
+        let callback: String = row.get("callback_uri");
         let verifier: String = row.get("verifier");
         let tokens = self
             .exchange(&[
@@ -613,8 +651,14 @@ impl Auth {
         }
         // Only end a provider login when this request actually ended a session
         // that signed in there. A switched session has no provider login.
-        if development || !signed_in_at_provider {
+        if development {
             return Ok(format!("{}/", self.browser_origin(purpose)));
+        }
+        if !signed_in_at_provider {
+            return Ok(format!(
+                "{}/?login=signed-out",
+                self.browser_origin(purpose)
+            ));
         }
         let mut url = Url::parse(&self.discovery.end_session_endpoint)?;
         url.query_pairs_mut().extend_pairs([

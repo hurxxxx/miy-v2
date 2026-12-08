@@ -195,6 +195,8 @@ flowchart LR
 
 기존 Principal·sessions·login_flows는 브라우저 용도 `portal | dev_portal | console`을 구분한다. 로그인 flow의 용도·정확한 callback을 서버 설정에 결합한다. `miy-web` confidential client에는 세 출처의 정확한 callback/logout URI를 등록하고 서버에서 code를 교환한다. 현재 realm·사용자 sub·게시 CLI의 scope/토큰 수명은 유지했다.
 
+업무 포털·dev 포털·콘솔에서 보호된 페이지를 열 때 해당 출처의 세션이 없으면 로그인 서버에 `prompt=none`으로 한 번 확인한다. 공통 로그인 세션이 유효하면 그 출처용 세션을 발급하고 원래 페이지로 돌아간다. 사용자 입력이 필요하면 같은 페이지에서 로그인과 가입 안내를 보여 준다. 공개 가입·계정 복구·CLI 설치 안내는 바로 열리며, CLI 기기 승인은 여전히 콘솔에서 사용자가 직접 확인한다.
+
 - 세션·로그인 보조 쿠키는 목적별 이름과 Secure·HttpOnly·__Host-·Path=/·Domain 없음을 사용한다. 인증 쿠키 중복은 거부하고 다른 목적 쿠키로 fallback하지 않는다. IdP 쿠키는 실제 속성과 로그인 호환을 확인한다.
 - 기존 route 등록에 허용할 브라우저 용도를 선언하고 누락은 거부한다. API뿐 아니라 auth·MCP·artifact·download·preview·WebSocket도 확인한다. 기존 비브라우저 CLI·위임·app-call 판정을 재사용한다.
 - 브라우저 쓰기에는 목적별 정확한 Origin과 기존 서버 synchronizer CSRF를 적용한다. credentialed cross-origin CORS는 열지 않는다. 같은 호스트의 다른 포트는 쿠키를 공유하므로, 쿠키 인증 요청은 세션 조회 전에 `Sec-Fetch-Site`·Origin을 검사한다. `Sec-Fetch-Site`가 same-origin/none이 아니거나 Origin이 해당 출처와 다르면 GET·탐색도 거부한다(명시적 개발 로그인 프로필의 개발 서버 출처만 예외). Fetch Metadata가 없는 구형 브라우저가 Origin 없이 보내는 GET은 잔여 한계다. `/auth/login`은 탐색 요청만 받는다. 비브라우저 CLI device 시작·poll/refresh는 기존 credential 검사로 유지한다.

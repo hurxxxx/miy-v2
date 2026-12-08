@@ -1,21 +1,27 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSiteName } from "../data/site-brand";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import { request } from "@miy/sdk";
-import { loginReturnPath, surfaceUrl } from "../lib/paths";
+import { loginReturnPath, saveLoginReturn, surfaceUrl } from "../lib/paths";
 import { LoginRecovery } from "./LoginRecovery";
 import { useSurface } from "../data/session";
+import { Loading } from "../ui";
 
-export function Login() {
+export function Login({ checkSso }: { checkSso: boolean }) {
   const siteName = useSiteName();
   const { t } = useTranslation("portal");
   const options = useSurface();
+  const location = useLocation();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
-  const returnTo = () => loginReturnPath(
-    window.location.pathname + window.location.search + window.location.hash, window.location.origin, options.surface,
-  );
+  const returnTo = loginReturnPath(location.href, window.location.origin, options.surface);
+  useEffect(() => {
+    if (checkSso) {
+      saveLoginReturn(returnTo);
+      window.location.replace("/auth/login?prompt=none");
+    }
+  }, [checkSso, returnTo]);
   async function enter(account: string) {
     setBusy(account);
     setError("");
@@ -24,12 +30,13 @@ export function Login() {
         method: "POST",
         body: JSON.stringify({ account }),
       });
-      window.location.assign(returnTo() ?? result.redirect);
+      window.location.assign(returnTo ?? result.redirect);
     } catch {
       setError(t("login.failed"));
       setBusy(undefined);
     }
   }
+  if (checkSso) return <main className="boot"><Loading /></main>;
   return (
     <main className="login-page">
       <div className="login-card">
@@ -59,9 +66,9 @@ export function Login() {
         <a
           className={`login-primary ${options?.developmentLogin ? "oauth-link" : ""}`}
           onClick={() => {
-            const target = returnTo();
-            if (target) sessionStorage.setItem("miy.returnTo", target);
-            else sessionStorage.removeItem("miy.returnTo");
+            // A failed callback returns to / with the original destination still saved.
+            if (location.pathname !== "/" || !new URLSearchParams(location.searchStr).has("login"))
+              saveLoginReturn(returnTo);
           }}
           href={options?.oauthUrl || "/auth/login"}
         >

@@ -25,6 +25,7 @@ export type LoginOptions = {
    */
   legacyPortal?: boolean;
   developmentLogin: boolean;
+  checkSso?: boolean;
   developmentOrigin: string;
   accounts: { account: string; label: string; description: string }[];
   oauthUrl: string;

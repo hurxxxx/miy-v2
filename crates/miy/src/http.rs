@@ -1,7 +1,7 @@
 use crate::policy::{self, AppAction};
 use crate::{
     State,
-    auth::{BrowserPurpose, Principal},
+    auth::{BrowserPurpose, LoginAction, Principal, login_cookie_kind},
     contract, domain,
 };
 use axum::{
@@ -1417,12 +1417,23 @@ fn login_navigation(headers: &HeaderMap) -> bool {
         .is_none_or(|mode| mode.as_bytes() == b"navigate")
 }
 
+#[derive(Deserialize)]
+struct LoginQuery {
+    prompt: Option<String>,
+}
+
 async fn login(
     S(s): S<State>,
     axum::Extension(purpose): axum::Extension<BrowserPurpose>,
     headers: HeaderMap,
+    Query(query): Query<LoginQuery>,
 ) -> ApiResult<Response> {
-    sign_in(s, purpose, headers, false).await
+    let action = if query.prompt.as_deref() == Some("none") {
+        LoginAction::CheckSession
+    } else {
+        LoginAction::SignIn
+    };
+    sign_in(s, purpose, headers, action).await
 }
 /// A person changes their own password on the identity provider's form, which
 /// asks them to sign in again first when the last sign-in is not recent. The
@@ -1432,33 +1443,43 @@ async fn change_password(
     axum::Extension(purpose): axum::Extension<BrowserPurpose>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
-    sign_in(s, purpose, headers, true).await
+    sign_in(s, purpose, headers, LoginAction::ChangePassword).await
 }
 async fn sign_in(
     s: State,
     purpose: BrowserPurpose,
     headers: HeaderMap,
-    change_password: bool,
+    action: LoginAction,
 ) -> ApiResult<Response> {
     if !login_navigation(&headers) {
         return Err(ApiError::forbidden());
     }
-    let (url, value) = s.auth.login(&s, purpose, change_password).await?;
+    if action == LoginAction::CheckSession
+        && (foreign_cookie_request(s.auth.browser_origin(purpose), None, &headers)
+            || headers
+                .get("sec-fetch-dest")
+                .is_some_and(|dest| dest != "document"))
+    {
+        return Err(ApiError::forbidden());
+    }
+    let (url, value) = s.auth.login(&s, purpose, action).await?;
     let mut r = Redirect::to(&url).into_response();
     r.headers_mut().append(
         header::SET_COOKIE,
         s.auth
-            .cookie(purpose, "login", &value, 300)
+            .cookie(purpose, &login_cookie_kind(&value), &value, 300)
             .parse()
             .unwrap(),
     );
-    r.headers_mut().append(
-        header::SET_COOKIE,
-        s.auth
-            .cookie(purpose, "development", "", 0)
-            .parse()
-            .unwrap(),
-    );
+    if action != LoginAction::CheckSession {
+        r.headers_mut().append(
+            header::SET_COOKIE,
+            s.auth
+                .cookie(purpose, "development", "", 0)
+                .parse()
+                .unwrap(),
+        );
+    }
     Ok(r)
 }
 async fn login_options(
@@ -1475,7 +1496,8 @@ async fn login_options(
     } else {
         json!([])
     };
-    Json(json!({"developmentLogin":s.auth.development_login,
+    Json(
+        json!({"developmentLogin":s.auth.development_login,"checkSso":!s.auth.development_login,
             "developmentOrigin":match purpose {
                 BrowserPurpose::Portal => &s.auth.development_origin,
                 BrowserPurpose::DevPortal => &s.auth.dev_portal_origin,
@@ -1488,7 +1510,8 @@ async fn login_options(
             "accountLinks":s.auth.accounts.is_some(),
             "workspaceLauncher":purpose == BrowserPurpose::Portal,
             "surface":purpose,"portalOrigin":s.auth.origin,"consoleOrigin":s.auth.console_origin,
-            "devPortalOrigin":s.auth.dev_portal_origin}))
+            "devPortalOrigin":s.auth.dev_portal_origin}),
+    )
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1536,44 +1559,61 @@ async fn callback(
     headers: HeaderMap,
     Query(v): Query<Callback>,
 ) -> ApiResult<Response> {
-    let result = match (v.error, v.code, v.state) {
-        (None, Some(code), Some(state)) => {
-            s.auth.callback(&s, purpose, &code, &state, &headers).await
-        }
+    let state = v.state.as_deref().unwrap_or_default();
+    let checking = state.starts_with("sso.");
+    let result = match (v.error.as_deref(), v.code, v.state.as_deref()) {
+        (None, Some(code), Some(state)) => s
+            .auth
+            .callback(&s, purpose, &code, state, &headers)
+            .await
+            .map(Some),
+        (
+            Some(
+                "login_required"
+                | "interaction_required"
+                | "consent_required"
+                | "account_selection_required",
+            ),
+            None,
+            Some(state),
+        ) if checking => s
+            .auth
+            .consume_login_flow(&s, purpose, state, &headers)
+            .await
+            .map(|_| None),
         _ => Err(ApiError::unauthorized()),
     };
-    let session = match result {
-        Ok(session) => session,
+    let (target, session) = match result {
+        Ok(session) => (if checking { "/?login=checked" } else { "/" }, session),
         Err(error) => {
+            tracing::info!(event = "browser_login_failed", code = %error.code);
             let target = match error.status.as_u16() {
                 401 => "/?login=expired",
                 403 => "/?login=forbidden",
                 503 => "/?login=unavailable",
                 _ => return Err(error),
             };
-            tracing::info!(event = "browser_login_failed", code = %error.code);
-            let mut response = Redirect::to(target).into_response();
-            response
-                .headers_mut()
-                .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
-            response.headers_mut().append(
-                header::SET_COOKIE,
-                s.auth.cookie(purpose, "login", "", 0).parse().unwrap(),
-            );
-            return Ok(response);
+            (target, None)
         }
     };
-    let mut r = Redirect::to("/").into_response();
+    let mut r = Redirect::to(target).into_response();
+    r.headers_mut()
+        .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
+    if let Some(session) = session {
+        r.headers_mut().append(
+            header::SET_COOKIE,
+            s.auth
+                .cookie(purpose, "session", &session, 28800)
+                .parse()
+                .unwrap(),
+        );
+    }
     r.headers_mut().append(
         header::SET_COOKIE,
         s.auth
-            .cookie(purpose, "session", &session, 28800)
+            .cookie(purpose, &login_cookie_kind(state), "", 0)
             .parse()
             .unwrap(),
-    );
-    r.headers_mut().append(
-        header::SET_COOKIE,
-        s.auth.cookie(purpose, "login", "", 0).parse().unwrap(),
     );
     Ok(r)
 }

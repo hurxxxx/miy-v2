@@ -1898,7 +1898,7 @@ pub async fn run(
     )
     .await?;
     ensure!(
-        logout["redirect"] == format!("{}/", h.origin(BrowserPurpose::Portal)),
+        logout["redirect"] == format!("{}/?login=signed-out", h.origin(BrowserPurpose::Portal)),
         "a switched session signed out through the identity provider"
     );
     // An expired code is refused; a live session ends with its administrator.

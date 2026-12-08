@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { distributionLabelKeys, InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
-import { loginReturnPath, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -37,14 +37,19 @@ export function Shell() {
   const siteName = useSiteName();
   const { state, options, retry } = useSession();
   const location = useLocation();
+  const router = useRouter();
+  const loginResult = location.pathname === "/" ? new URLSearchParams(location.searchStr).get("login") : null;
+  const [checkedSso] = useState(() => loginResult === "checked");
+  const checkedReturn = loginResult === "checked" && (state.status === "ready" || state.status === "anonymous");
+  const resume = options && location.pathname === "/" && (state.status === "ready" || checkedReturn)
+    ? loginReturnPath(savedLoginReturn(), window.location.origin, options.surface) : null;
   useEffect(() => {
-    if (state.status === "ready" && options && location.pathname === "/") {
-      const saved = sessionStorage.getItem("miy.returnTo");
-      const target = loginReturnPath(saved, window.location.origin, options.surface);
-      sessionStorage.removeItem("miy.returnTo");
-      if (target) window.location.replace(target);
+    if (resume || checkedReturn) {
+      saveLoginReturn(null);
+      router.history.replace(resume ?? "/");
     }
-  }, [state.status, options?.surface, location.pathname]);
+  }, [resume, checkedReturn, router]);
+  if (resume || checkedReturn) return <main className="boot"><Loading /></main>;
   // The end of a user switch runs before any session: it replaces it.
   if (location.pathname === "/switch-user" && options?.surface !== "console") return <SwitchUser />;
   // The installation guide is public; it needs no session. Render it directly:
@@ -102,7 +107,7 @@ export function Shell() {
         </div>
       </main>
     );
-  if (state.status === "anonymous") return <Login />;
+  if (state.status === "anonymous") return <Login checkSso={!!options?.checkSso && !options.developmentLogin && !checkedSso && !loginResult && window.top === window.self} />;
   const preview = previewReturnPath(location.pathname);
   if (preview && options?.surface === "dev_portal") return <PreviewLogin key={preview + state.user.csrf} id={preview.split("/")[3]} csrf={state.user.csrf} />;
   const environment = currentEnvironment(location.pathname, ownEnvironment ?? "dev");

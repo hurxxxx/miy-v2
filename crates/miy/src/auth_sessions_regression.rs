@@ -993,6 +993,51 @@ pub async fn run(state: &State, client: &Client, base: &str) -> Result<Vec<Strin
         );
     }
     passed.push("expired/missing/replayed OAuth callbacks clear login state and redirect to fixed recovery without authenticating".into());
+    let check = login_client
+        .get(format!("{}/auth/login?prompt=none", h.base))
+        .send()
+        .await?;
+    let authorization = url::Url::parse(check.headers()["location"].to_str()?)?;
+    ensure!(
+        authorization
+            .query_pairs()
+            .any(|(key, value)| key == "prompt" && value == "none"),
+        "expected a non-interactive provider request"
+    );
+    let flow = authorization
+        .query_pairs()
+        .find(|(key, _)| key == "state")
+        .context("missing login state")?
+        .1;
+    let cookie = check.headers()["set-cookie"]
+        .to_str()?
+        .split(';')
+        .next()
+        .context("missing flow cookie")?;
+    let callback = login_client
+        .get(format!("{}/auth/callback", h.base))
+        .query(&[("state", flow.as_ref()), ("error", "login_required")])
+        .header("cookie", cookie);
+    for target in ["/?login=checked", "/?login=expired"] {
+        let reply = callback
+            .try_clone()
+            .context("callback request")?
+            .send()
+            .await?;
+        ensure!(
+            reply.status().as_u16() == 303 && reply.headers()["location"] == target,
+            "SSO check did not consume its one-time login flow"
+        );
+        ensure!(
+            reply
+                .headers()
+                .get_all("set-cookie")
+                .iter()
+                .all(|v| v.to_str().is_ok_and(|c| c.contains("Max-Age=0"))),
+            "unexpected session on an anonymous check"
+        );
+    }
+    passed.push("an anonymous SSO check consumes the bound flow without issuing a session".into());
     approval_and_rotation(&h, &mut passed)
         .await
         .context("device approval and rotation regression")?;

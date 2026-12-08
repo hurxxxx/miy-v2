@@ -103,7 +103,10 @@ async function signInPage(context: BrowserContext, user: string, surface: Surfac
   page.on("pageerror", (e) => console.log(`[${user}] pageerror: ${frameDiagnostic(e.message)}`));
   page.on("console", (m) => m.type() === "error" && console.log(`[${user}] console: ${frameDiagnostic(m.text())}`));
   await page.goto(selectedOrigin + "/");
-  await page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ }).click();
+  const login = page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ });
+  const logout = page.getByRole("button", { name: "로그아웃" });
+  await expect(login.or(logout)).toBeVisible();
+  if (await login.isVisible()) await login.click();
   await Promise.race([
     page.locator("#username").waitFor({ state: "visible" }),
     page.getByRole("button", { name: "로그아웃" }).waitFor({ state: "visible" }),

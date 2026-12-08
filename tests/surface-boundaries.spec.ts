@@ -32,7 +32,7 @@ const app = {
   },
 };
 
-async function setup(page: Page, surface: "portal" | "console") {
+async function setup(page: Page, surface: "portal" | "dev_portal" | "console") {
   await mockSurface(page, surface);
   const reads: string[] = [];
   await page.route("**/api/**", async (route) => {
@@ -541,6 +541,54 @@ test("a signed-out portal app link resumes with its query and fragment after sig
   await page.locator('a[href="/auth/login"]').click();
   await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === direct);
   await expect(page.getByRole("navigation", { name: "업무공간", exact: true })).toHaveCount(0);
+});
+
+for (const [surface, target] of [
+  ["portal", "/environments/prod/apps/ledger/overview?view=open#today"],
+  ["dev_portal", "/settings/profile"],
+  ["console", "/admin/users?view=list#team"],
+] as const) {
+  test(`an existing SSO session opens a ${surface} bookmark without a login click`, async ({ page }) => {
+    await setup(page, surface);
+    await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r, surface), checkSso: true } }));
+    let checks = 0;
+    await page.route("**/api/v1/me", r => checks ? r.fulfill({ json: browserUser(r, user) }) : r.fulfill({ status: 401 }));
+    await page.route("**/auth/login?prompt=none", r => {
+      checks++;
+      return r.fulfill({ status: 303, headers: { location: "/?login=checked" } });
+    });
+    await page.goto(target);
+    await expect.poll(() => checks).toBe(1);
+    await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
+    await expect(page.locator(".login-card")).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".shell")).toBeVisible();
+    expect(checks).toBe(1);
+  });
+}
+
+test("a guest keeps the original page and can sign in after one silent check", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), checkSso: true } }));
+  let checks = 0;
+  let signedIn = false;
+  await page.route("**/api/v1/me", r => signedIn ? r.fulfill({ json: browserUser(r, user) }) : r.fulfill({ status: 401 }));
+  await page.route("**/auth/login?prompt=none", r => {
+    checks++;
+    return r.fulfill({ status: 303, headers: { location: "/?login=checked" } });
+  });
+  await page.route("**/auth/login", r => {
+    signedIn = true;
+    return r.fulfill({ status: 303, headers: { location: "/" } });
+  });
+  const target = "/environments/prod/apps/ledger/overview?view=open#today";
+  await page.goto(target);
+  await expect(page.getByRole("link", { name: "회원가입 신청" })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
+  await page.getByRole("link", { name: "로그인", exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
+  await expect(page.locator(".login-card")).toHaveCount(0);
+  expect(checks).toBe(1);
 });
 
 test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {
