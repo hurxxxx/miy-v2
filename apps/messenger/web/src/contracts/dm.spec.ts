@@ -269,10 +269,10 @@ describe('DM shared view model projections', () => {
 
   it('supports direct-thread preview prefix policies for web and desktop callers', () => {
     const direct = conversation({
-      other_user: user({ id: 'u2', display_name: 'AI-DO Bot' }),
+      other_user: user({ id: 'u2', display_name: 'Test Bot' }),
       last_message: message({
         sender_id: 'u2',
-        sender_name: 'AI-DO Bot',
+        sender_name: 'Test Bot',
         body: '내 커뮤니티 글에 댓글이 달렸습니다',
       }),
     });
@@ -290,7 +290,7 @@ describe('DM shared view model projections', () => {
         labels,
         senderPrefix: 'incoming',
       }),
-    ).toBe('AI-DO Bot: 내 커뮤니티 글에 댓글이 달렸습니다');
+    ).toBe('Test Bot: 내 커뮤니티 글에 댓글이 달렸습니다');
   });
 
   it('projects composer and pending attachment state consistently', () => {
@@ -900,7 +900,7 @@ describe('DM realtime state helpers', () => {
 
     expect(readResult.conversations).toEqual([readConversation]);
 
-    // miy: AI-DO did not typecheck this spec; the result carries no canMarkRead.
+    // miy: the previous implementation did not typecheck this spec; the result carries no canMarkRead.
     const removedResult = applyDmRealtimeEvent({ ...readResult, canMarkRead: false }, {
       type: 'dm.conversation.removed',
       data: { conversation_id: 'c1' },

@@ -24,7 +24,7 @@ import {
   uploadAttachment,
 } from './pms-api';
 
-// miy transport (replaces AI-DO's pms-runtime-scope.spec.ts, which checked the
+// miy transport (replaces the original pms-runtime-scope.spec.ts, which checked the
 // workspace API path rewriting): app-relative paths through `runtime.api`,
 // attachments through the platform file gateway, the export through
 // `runtime.apiBlob` with the file name computed on the screen.
@@ -243,7 +243,7 @@ describe('exportTaskListXlsx (miy apiBlob)', () => {
     vi.restoreAllMocks();
   });
 
-  it('names the file like the AI-DO server did', () => {
+  it('names the file using the response filename', () => {
     expect(taskExportFilename({ key: 'LS', name: '주간: 보고/계획' }, false)).toBe(
       '주간  보고 계획.xlsx',
     );
@@ -285,7 +285,7 @@ describe('exportTaskListXlsx (miy apiBlob)', () => {
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:export');
   });
 
-  it('reports a failed export with the AI-DO message', async () => {
+  it('reports a failed export with the server message', async () => {
     const { api } = apiFake(() => ({ id: 'list-1', key: 'LS', name: 'L' }));
     const apiBlob = vi.fn(async () => {
       throw new ApiError('http', 'http_500', 500);

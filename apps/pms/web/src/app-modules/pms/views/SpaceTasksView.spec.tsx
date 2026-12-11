@@ -31,7 +31,7 @@ const mocks = vi.hoisted(() => ({
   updateTask: vi.fn(),
 }));
 
-// miy: AI-DO rendered inside a MemoryRouter with a mocked useAuth(). Here a
+// miy: the previous implementation rendered inside a MemoryRouter with a mocked useAuth(). Here a
 // frame runtime keeps the location in state so `?task=` round-trips like the
 // router did, and the user comes from the `/v1/pms/me` context.
 const baseRuntime = createTestRuntime({ path: '/spaces/space-1' });

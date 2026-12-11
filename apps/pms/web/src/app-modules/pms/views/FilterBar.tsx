@@ -152,7 +152,7 @@ function Dropdown({
 }
 
 type FilterBarProps = {
-  /** AI-DO keyed browser-stored saved filters by it; miy keeps them on the
+  /** the previous implementation keyed browser-stored saved filters by it; miy keeps them on the
    *  server (`savedFilters`). */
   taskListId: string;
   filterParams: TaskFilterParams;
@@ -383,7 +383,7 @@ function useFilterBarModel({
 /** Saved filters in the '저장됨' menu: apply, open the view with it, and for
  *  the filters the person manages rename, replace with the current conditions,
  *  share with the space (owners and admins) or remove. miy keeps them on the
- *  server; AI-DO kept them in browser storage. */
+ *  server; the previous implementation kept them in browser storage. */
 function SavedFilterMenuItems({
   canShare,
   close,

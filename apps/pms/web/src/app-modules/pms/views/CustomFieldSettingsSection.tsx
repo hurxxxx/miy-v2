@@ -128,7 +128,7 @@ function OptionsEditor({
 }
 
 /**
- * miy reinforcement: the list's custom fields (AI-DO had the data but no
+ * miy reinforcement: the list's custom fields (the previous implementation had the data but no
  * screen). Space owners and admins add, rename, reorder and delete fields and
  * edit the options of select fields; renaming an option keeps the values.
  */

@@ -163,7 +163,7 @@
     },
     "/files/dm/attachments/{attachment_id}/content": {
       "get": {
-        "summary": "`GET /files/dm/attachments/{id}/content` (AI-DO's signed `content` URL).",
+        "summary": "`GET /files/dm/attachments/{id}/content`.",
         "description": "Streams an authorized attachment with the stored media type.",
         "operationId": "downloadDmAttachmentContent",
         "parameters": [
@@ -1745,7 +1745,7 @@
         }
       },
       "put": {
-        "summary": "miy: `PUT /v1/dm-safety/terms-settings` (AI-DO `AI_DO_UGC_*` settings).",
+        "summary": "miy: `PUT /v1/dm-safety/terms-settings`.",
         "operationId": "putTermsSettings",
         "requestBody": {
           "content": {
@@ -1813,7 +1813,7 @@
     },
     "/v1/dm/attachments/{attachment_id}": {
       "delete": {
-        "summary": "miy: `DELETE /v1/dm/attachments/{id}` cancels an unsent attachment the\ncaller reserved (AI-DO left removed composer files unreferenced).",
+        "summary": "miy: `DELETE /v1/dm/attachments/{id}` cancels an unsent attachment the\ncaller reserved.",
         "operationId": "cancelDmAttachment",
         "parameters": [
           {
@@ -3074,7 +3074,7 @@
     },
     "/v1/dm/conversations/{conversation_id}/mute": {
       "put": {
-        "summary": "miy: `PUT /v1/dm/conversations/{id}/mute` sets the caller's `muted_at`\n(AI-DO kept the column for its commute-app relay). Muted conversations\npublish no platform notifications to that person.",
+        "summary": " miy: `PUT /v1/dm/conversations/{id}/mute` sets the caller's `muted_at`\n. Muted conversations\n publish no platform notifications to that person.",
         "operationId": "muteDmConversation",
         "parameters": [
           {
@@ -3152,7 +3152,7 @@
     },
     "/v1/dm/conversations/{conversation_id}/participants": {
       "post": {
-        "summary": "`POST /v1/dm/conversations/{id}/participants`: any participant of a group\nmay invite (AI-DO `add_participants`).",
+        "summary": "`POST /v1/dm/conversations/{id}/participants`: any participant of a group\nmay invite.",
         "operationId": "addDmConversationParticipants",
         "parameters": [
           {
@@ -4393,7 +4393,7 @@
       },
       "DmAttachmentReserveRequest": {
         "type": "object",
-        "description": "miy: attachment reservation. AI-DO received the multipart file here; miy\nreserves platform storage first and the bytes follow through the file\ngateway (`runtime.fileApi`).",
+        "description": "miy: attachment reservation. the previous implementation received the multipart file here; miy\nreserves platform storage first and the bytes follow through the file\ngateway (`runtime.fileApi`).",
         "required": [
           "request_id",
           "filename",
@@ -4673,7 +4673,7 @@
       },
       "DmEditMessageRequest": {
         "type": "object",
-        "description": "miy: author edit (`PATCH .../messages/{id}`).",
+        "description": "miy: author edit (`PATCH.../messages/{id}`).",
         "properties": {
           "body": {
             "type": [
@@ -4756,7 +4756,7 @@
           },
           "download_url": {
             "type": "string",
-            "description": "miy: an app file path for `runtime.fileApi` (AI-DO: a signed URL)."
+            "description": "miy: an app file path for `runtime.fileApi`."
           },
           "filename": {
             "type": "string"
@@ -4953,7 +4953,7 @@
       },
       "DmMuteRequest": {
         "type": "object",
-        "description": "miy: mute switch (`PUT .../mute`).",
+        "description": "miy: mute switch (`PUT.../mute`).",
         "required": [
           "muted"
         ],

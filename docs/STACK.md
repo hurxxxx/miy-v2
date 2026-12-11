@@ -20,7 +20,7 @@
 | DB 접근 | SQLx + 버전이 있는 SQL migration | 배포 상태 전이·작업 큐·권한 조회의 SQL과 트랜잭션을 명시적으로 관리 |
 | 관리 웹 | TypeScript strict + React + Vite + TanStack Router·Query | Rust API를 사용하는 SPA. 라우팅·서버 상태 관리와 타입을 일관되게 구성 |
 | 앱 UI 실행 | 설치별 출처 프레임의 MF·AppRoot + 브리지 v1 + 플랫폼 라우터 | 포털은 앱 프레임을 열고 경로·화면 상태를 동기화. 앱 추가에 플랫폼 재빌드를 요구하지 않음 |
-| 공통 UI | 게시된 `@miy/ui` 1.1.0은 일반 CSS와 React만 쓴다. 2.x는 AI-DO에서 가져온 Tailwind CSS 4·Radix UI 구조를 쓴다 | 필수 연동 컴포넌트를 버전이 있는 컴포넌트 패키지로 제공하고 업무별 화면은 확장. 토큰·글꼴은 프레임 런타임이 제공한다([범용 기능 계획 §5.4](COMMON-FEATURES-PLAN.md#54-적용-방식)) |
+| 공통 UI | 게시된 `@miy/ui` 1.1.0은 일반 CSS와 React만 쓴다. 2.x는 이전 구현에서 가져온 Tailwind CSS 4·Radix UI 구조를 쓴다 | 필수 연동 컴포넌트를 버전이 있는 컴포넌트 패키지로 제공하고 업무별 화면은 확장. 토큰·글꼴은 프레임 런타임이 제공한다([범용 기능 계획 §5.4](COMMON-FEATURES-PLAN.md#54-적용-방식)) |
 | API 계약·SDK | OpenAPI + utoipa + openapi-typescript·openapi-fetch | Rust API 스키마에서 TypeScript 타입·클라이언트 연결. manifest·공개 기능은 버전이 있는 JSON Schema로 검증 |
 | MCP | 공식 Rust SDK `rmcp` + Streamable HTTP | 사내 개발 담당자의 CLI·개발 에이전트에 맥락과 도구 제공. HTTP API와 같은 권한 서비스를 호출 |
 | CLI | Rust + clap + reqwest | 독립 실행 파일로 배포하며 초기화·로그인·검사·미리보기·릴리스·로그 명령 제공 |
@@ -41,7 +41,7 @@
 
 Axum은 Tokio·Tower와 결합하는 HTTP 라이브러리이며 SQLx는 비동기 SQL과 정적 쿼리 검증을 제공한다. 이 구성을 miy의 코어에 적용하는 것은 명시적 상태·트랜잭션 관리와 공통 API 정책을 위한 설계 판단이다. [Axum](https://docs.rs/axum/latest/axum/), [SQLx](https://github.com/transact-rs/sqlx)
 
-React 공식 안내는 Vite, TanStack Router·Query를 SPA 구성 선택지로 소개한다. 공통 부분은 각 앱이 별도 복사·수정하기보다 `@miy/ui`로 제공한다. 게시된 1.1.0은 Tailwind 없이 일반 CSS를 쓰고, 2.x는 AI-DO의 UI 패키지(Tailwind CSS 4·Radix UI)를 옮긴 버전이다. 호스트별 게시 기록은 [CLI 릴리스](CLI-RELEASE.md#sdk-번들과-게시-계약)에 있다. shadcn/ui는 쓰지 않는다. [React 구성 안내](https://react.dev/learn/build-a-react-app-from-scratch)
+React 공식 안내는 Vite, TanStack Router·Query를 SPA 구성 선택지로 소개한다. 공통 부분은 각 앱이 별도 복사·수정하기보다 `@miy/ui`로 제공한다. 게시된 1.1.0은 Tailwind 없이 일반 CSS를 쓰고, 2.x는 이전 구현의 UI 패키지(Tailwind CSS 4·Radix UI)를 옮긴 버전이다. 호스트별 게시 기록은 [CLI 릴리스](CLI-RELEASE.md#sdk-번들과-게시-계약)에 있다. shadcn/ui는 쓰지 않는다. [React 구성 안내](https://react.dev/learn/build-a-react-app-from-scratch)
 
 utoipa는 Rust 기반 OpenAPI 생성을, openapi-typescript는 OpenAPI의 TypeScript 타입 생성을 지원한다. 생성 타입은 런타임 입력 검증을 대신하지 않으므로 서버와 앱의 계약 검사를 별도로 둔다. [utoipa](https://github.com/juhaku/utoipa), [openapi-typescript](https://openapi-ts.dev/introduction)
 
@@ -71,7 +71,7 @@ CLI 기본 개발 번들에는 지침·SDK·UI·타입·예제를 포함한다. 
 
 ## 인증과 MCP: 먼저 검증할 조합
 
-이 절은 인증 조합의 인수 조건이며 새 작업 순서를 정하지 않는다. 현행 OIDC·CLI·생성 stdio MCP 확인과 직접 HTTP MCP의 클라이언트별 미실행 범위는 [운영 안내](SERVER-OPERATIONS.md#5-실제-연결-확인)에서 구분한다.
+이 절은 인증 조합의 인수 조건이며 새 작업 순서를 정하지 않는다. 현행 OIDC·CLI·생성 stdio MCP 확인과 직접 HTTP MCP의 클라이언트별 미실행 범위는 [운영 안내](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)에서 구분한다.
 
 Keycloak은 로그인·계정 인증·OIDC 연결을 담당하고 miy는 앱·환경·리소스·대행 범위의 실효 권한을 담당하도록 추천한다. 고객사가 인증 제품의 관리자 화면을 일상적으로 다루지 않도록 설치와 기본 계정 관리를 miy 운영 경험에 통합한다. Keycloak의 운영 프로세스·DB·업데이트도 유지관리 범위에 포함해야 한다. [Keycloak OIDC](https://www.keycloak.org/securing-apps/oidc-layers)
 
@@ -83,7 +83,7 @@ Keycloak은 로그인·계정 인증·OIDC 연결을 담당하고 miy는 앱·�
 
 ## 실행·배포·코어 업데이트
 
-장기 구성에서는 Compose로 PostgreSQL·Keycloak·Gitea·Hermes·miy 등 설치 기반 서비스를 묶는다. Gitea·Hermes가 현행 설치에 포함되었다는 뜻은 아니며 실제 구성은 [운영 안내](SERVER-OPERATIONS.md#1-서버-주소와-실행-구성)를 따른다. 고객 앱의 설치·삭제·승격은 별도 Rust runner가 Docker Engine을 제어하도록 한다. 빌드는 BuildKit으로 수행하고 커밋·빌드 결과·OCI 이미지 digest를 릴리스에 연결한다. [Compose 운영 배포](https://docs.docker.com/compose/how-tos/production/), [BuildKit](https://docs.docker.com/build/buildkit/)
+장기 구성에서는 Compose로 PostgreSQL·Keycloak·Gitea·Hermes·miy 등 설치 기반 서비스를 묶는다. Gitea·Hermes가 현행 설치에 포함되었다는 뜻은 아니며 실제 구성은 [운영 안내](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)를 따른다. 고객 앱의 설치·삭제·승격은 별도 Rust runner가 Docker Engine을 제어하도록 한다. 빌드는 BuildKit으로 수행하고 커밋·빌드 결과·OCI 이미지 digest를 릴리스에 연결한다. [Compose 운영 배포](https://docs.docker.com/compose/how-tos/production/), [BuildKit](https://docs.docker.com/build/buildkit/)
 
 관리 화면·CLI·API에서 앱·환경별 시작·중지·재시작·업데이트·삭제와 상태·로그·자원 조회를 제공한다. 코어는 목표 상태·작업을 저장하고 runner는 실제 컨테이너 상태를 대조해 실행한다. 중지 상태는 요청·예약·호스트 재시작으로 자동 해제하지 않는다. 앱 제거와 데이터 영구 삭제는 구분하며 DB·파일은 기본 보존한다.
 

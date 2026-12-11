@@ -1,8 +1,3 @@
-// AI-DO's notification section (apps/web/src/platform/auth/
-// NotificationsSettingsSection.tsx at 0002af062) was a placeholder that was not
-// connected. miy keeps its layout and connects it: each app the person can
-// open can be turned off as a whole or per notification kind received so far.
-// The Core applies these when it stores a notification; apps never read them.
 import { useEffect, useMemo, useState } from 'react';
 import { ContextNote, StatusSlot } from '@miy/ui';
 

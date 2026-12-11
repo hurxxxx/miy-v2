@@ -1,10 +1,3 @@
-//! People. AI-DO joined its `users` table (full_name, primary org unit) into
-//! every response; miy keeps users in the core, so names come from the
-//! platform directory (`platform:directory:read`), read per request with the
-//! caller's identity and kept for a few minutes in memory. A directory failure
-//! never fails a read: the user id stands in for a missing name, as AI-DO's own
-//! fallback did. Checks that need a user to exist (adding a space member)
-//! answer 503 instead.
 use std::{
     collections::HashMap,
     sync::Mutex,
@@ -19,7 +12,7 @@ use crate::error::{ApiError, ApiResult};
 
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const CACHE_LIMIT: usize = 20_000;
-/// The most users `GET /v1/pms/users` pages through (AI-DO returned all).
+/// The most users `GET /v1/pms/users` pages through.
 const LIST_LIMIT: usize = 5_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -173,7 +166,7 @@ pub async fn list_all(identity: &Identity) -> ApiResult<Vec<UserInfo>> {
     Ok(users)
 }
 
-/// `GET /v1/pms/me` (miy addition): AI-DO's frontend read the signed-in user
+/// `GET /v1/pms/me` (miy addition): the original frontend read the signed-in user
 /// from its auth context; the frame gets no user from the platform.
 #[utoipa::path(
     get, path = "/v1/pms/me", operation_id = "getPmsMe",
@@ -220,7 +213,7 @@ pub struct SpaceUserItem {
     primary_org_unit_name: Option<String>,
 }
 
-/// `GET /v1/pms/users`: AI-DO listed active users with PMS access
+/// `GET /v1/pms/users`: the previous implementation listed active users with PMS access
 /// (`SpaceUserItem`). The directory lists active users of the platform; who
 /// may use this app is checked by the platform when they open it. The
 /// directory has no e-mail, so `email` is empty.

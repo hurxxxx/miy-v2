@@ -671,7 +671,7 @@
     {
       "id": "DS-05",
       "status": "STATUS_CLARIFIED",
-      "finding": "Basic ai-do UI migration, independent component distribution and frame theme messages do not complete the official miy-v1 U1-U6 package, dark theme or multilingual product functions."
+      "finding": "Basic previous implementation UI migration, independent component distribution and frame theme messages do not complete the official miy-v1 U1-U6 package, dark theme or multilingual product functions."
     },
     {
       "id": "DS-06",
@@ -819,5 +819,6 @@
     "docs/WINDOWS-INSTALLER.md": "d9e9f5676b6600aec4b95089fb776e05be28fceef9ca33ff6ab04a250193f408",
     "docs/architecture/README.md": "5b4b39d2e6185af99fdd29502b53d12d13ada9bbe80425191b09ff0fb8b229fb"
   },
-  "preservedArtifacts": "No changes to historical release records, docs/archive, published registry/template bytes or example app sources."
+  "preservedArtifacts": "No changes to historical release records, docs/archive, published registry/template bytes or example app sources.",
+  "siteIdentifiersOmitted": true
 }

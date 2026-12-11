@@ -1,7 +1,3 @@
-//! Conversations: AI-DO domains/dm/conversation_application.py,
-//! conversation_membership.py, conversation_lifecycle.py,
-//! conversation_settings.py, conversation_read_receipts.py and the
-//! `/dm/users` search (user_directory.py).
 use crate::{
     error::{ApiError, ApiJson, ApiResult, check_length, is_unique_violation},
     live, notify,
@@ -449,7 +445,7 @@ pub async fn update_dm_conversation(
 }
 
 /// `POST /v1/dm/conversations/{id}/participants`: any participant of a group
-/// may invite (AI-DO `add_participants`).
+/// may invite.
 #[utoipa::path(
     post, path = "/v1/dm/conversations/{conversation_id}/participants", operation_id = "addDmConversationParticipants",
     params(
@@ -634,7 +630,7 @@ pub async fn remove_dm_conversation_participant(
     route_id(&user_id)?;
     let me = identity.user_id.as_str();
     if user_id == me {
-        // AI-DO answers the conversation as loaded before leaving.
+        // the previous implementation answers the conversation as loaded before leaving.
         let mut conn = pool.acquire().await?;
         let conversation =
             store::require_user_conversation(&mut conn, me, &conversation_id, false).await?;
@@ -721,7 +717,7 @@ pub async fn mark_dm_conversation_read(
 }
 
 /// miy: `PUT /v1/dm/conversations/{id}/mute` sets the caller's `muted_at`
-/// (AI-DO kept the column for its commute-app relay). Muted conversations
+///. Muted conversations
 /// publish no platform notifications to that person.
 #[utoipa::path(
     put, path = "/v1/dm/conversations/{conversation_id}/mute", operation_id = "muteDmConversation",

@@ -28,7 +28,7 @@ export class PlannerApiError extends Error {
   }
 }
 
-// miy: `api` (runtime.api, the app's own API) replaces AI-DO's bearer token.
+// miy: `api` (runtime.api, the app's own API) replaces the original bearer token.
 // Paths are app relative; the gateway serves them under /api as before.
 async function request<T>(
   path: string,
@@ -74,7 +74,7 @@ export function getPlannerEvent(
 }
 
 /**
- * AI-DO stored the event in the user's profile time zone. In miy the zone is
+ * the previous implementation stored the event in the user's profile time zone. In miy the zone is
  * the portal display setting, so it travels with the create request.
  */
 export function createPlannerEvent(

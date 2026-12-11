@@ -8,16 +8,16 @@ import { PMS_WORKSPACE_KEY } from '../../../platform/runtime/app-location';
 import { PmsSidebarSpaces } from '../sidebar/PmsSidebarSpaces';
 
 /**
- * The left column of the PMS frame (miy). AI-DO rendered the same pieces in
+ * The left column of the PMS frame (miy). the previous implementation rendered the same pieces in
  * its portal shell's sub-sidebar (components/layout/SubSidebar.tsx with
  * app-modules/pms/sidebar/config.tsx): the app title, the Spaces category
  * (`PmsSidebarSpaces`) and the Personal category with the "My Tasks" group
  * (server nav items `pms-tasks`, `pms-tasks-assigned`, `pms-tasks-today`).
  * In miy the frame owns the whole work area, so the app draws it itself with
- * the same classes. The active item follows AI-DO's `pmsShellNavResolver`
+ * the same classes. The active item follows the original `pmsShellNavResolver`
  * (shell-nav.ts) on the app-relative path. The Inbox item (`pms-inbox`) is
  * not ported: the platform notification panel replaces PMS notifications.
- * AI-DO opened the overview from its space switcher ("PMS 전체"); here it is
+ * the previous implementation opened the overview from its space switcher ("PMS 전체"); here it is
  * the first link.
  */
 export function resolvePmsActiveNavItemId(pathname: string): string {

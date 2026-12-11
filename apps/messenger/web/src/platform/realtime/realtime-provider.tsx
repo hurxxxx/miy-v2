@@ -12,7 +12,7 @@ import {
 import type { AppRuntime, LiveConnection, LiveHandlers } from '@miy/sdk';
 
 /**
- * AI-DO pushed DM changes over its realtime WebSocket (`useRealtimeEvent`)
+ * the previous implementation pushed DM changes over its realtime WebSocket (`useRealtimeEvent`)
  * and bumped `reconnectSeq` after a reconnect so screens refetched.
  *
  * The miy messenger (M4) opens one platform live connection per frame

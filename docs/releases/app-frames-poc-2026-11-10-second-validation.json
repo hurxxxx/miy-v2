@@ -11,7 +11,7 @@
   "hostChange": {
     "action": "sudo apt-get install --no-install-recommends libevent-2.1-7t64 libavif16 libmanette-0.2-0 (and their dependencies)",
     "approvedBy": "user",
-    "afterwards": "Nginx active, https://v2.dwdcc.kr/api/health 200"
+    "afterwards": "Nginx active, https://v2.site.invalid/api/health 200"
   },
   "source": {
     "branch": "poc/app-frames",
@@ -246,5 +246,6 @@
       "check": "Production",
       "reason": "Out of scope; nothing deployed"
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

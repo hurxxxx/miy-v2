@@ -4,8 +4,8 @@ import type { AppApi } from '../../../platform/runtime/runtime-context';
 import { isDocsRevisionConflict, type DocsPageItem } from '../api/docs-api';
 
 /**
- * AI-DO useDocsPageContentSaveController (800 ms debounced PATCH of the page
- * body) for miy's single-editor saving. AI-DO saved block pages through the
+ * the previous implementation useDocsPageContentSaveController (800 ms debounced PATCH of the page
+ * body) for miy's single-editor saving. the previous implementation saved block pages through the
  * Yjs collaboration snapshot and HTML pages through `content_text`; both are
  * gone (real-time co-editing and HTML pages are excluded). What changed:
  *
@@ -194,7 +194,7 @@ export function useDocsPageContentSaveController({
 
   const retry = useCallback(() => flush(), [flush]);
 
-  // Leaving the editor sends the last draft right away (AI-DO flushed text
+  // Leaving the editor sends the last draft right away (the previous implementation flushed text
   // saves on unmount); the navigation guard covers leaving the app.
   useEffect(
     () => () => {

@@ -1,10 +1,10 @@
 # 게시판 (`board`)
 
-사내 커뮤니티 게시판과 공지를 다루는 miy 공식 업무 앱이다. AI-DO `0002af062`의 `community`·`announcements` 도메인과 화면을 옮기고, 공지 알림·댓글 알림과 금칙어를 더했다(보강). 원본과의 차이와 결정은 [docs/PORTING.md](docs/PORTING.md)에 있다.
+사내 커뮤니티 게시판과 공지를 다루는 miy 공식 업무 앱이다. 기능 범위와 구현 결정은 [구현 기록](docs/PORTING.md)에 있다.
 
 - 범위: 채널(읽기 전용·완전 익명·완전 비공개(건의함)·글 템플릿), 글·댓글·대댓글, 익명 글·댓글(익명 번호), 비밀글(비밀번호), 글 번호·검색·페이지, 읽음 표시, 본문 이미지(Markdown 편집기), 공간 공지와 전사 공지(상단 고정), 공지·댓글 알림, 금칙어.
 - 권한 판단은 모두 서버가 한다. 호출자는 게이트웨이가 서명한 신원(`Identity::user_id`)이며 요청 본문의 사용자 값과 플랫폼 관리자 표시는 쓰지 않는다.
-- AI-DO의 플랫폼 관리자 역할은 **게시판 관리자**(앱 역할)가 맡는다. 관리자가 없을 때는 앱을 쓸 수 있는 사람 한 명이 한 번 맡을 수 있다(화면 위 안내).
+- 이전 구현의 플랫폼 관리자 역할은 **게시판 관리자**(앱 역할)가 맡는다. 관리자가 없을 때는 앱을 쓸 수 있는 사람 한 명이 한 번 맡을 수 있다(화면 위 안내).
 - 요청 권한: `database`, `platform:directory:read`, `platform:files:read`, `platform:files:write`, `platform:notifications:write`.
 - 플랫폼 엔드포인트: `notificationCheck` → `/platform/notification-check`, `homeCard` → `/platform/home-card`.
 
@@ -24,7 +24,7 @@
 
 ## API
 
-UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다(AI-DO와 같은 경로). 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 AI-DO 코드의 `.`을 `_`로 바꾼 것이다(예: `community_post_not_found`). 요청 본문 키는 camelCase와 snake_case를 모두 받는다(AI-DO `populate_by_name`).
+UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다. 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `community_post_not_found`). 요청 본문 키는 camelCase와 snake_case를 모두 받는다(이전 구현 `populate_by_name`).
 
 [OpenAPI 계약](docs/openapi.json)은 실제 앱 라우터와 같은 Rust 등록에서 생성한다. 경로는 앱 기준이며 파일의 바이너리 전송과 플랫폼 전용 콜백도 포함한다. 각 호출은 게이트웨이 신원과 해당 기능의 권한 검사를 거친다. API를 변경하면 `pnpm api:generate`로 명세와 웹 타입을 갱신한다.
 

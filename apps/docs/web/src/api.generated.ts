@@ -8,7 +8,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** AI-DO `open_page_attachment_content`: always a download of an opaque type. */
+        /** the previous implementation `open_page_attachment_content`: always a download of an opaque type. */
         get: operations["downloadDocsPageAttachment"];
         /**
          * Step 2: `PUT /files/docs/attachments/{id}/content` by the uploader, who
@@ -31,7 +31,7 @@ export interface paths {
         };
         /**
          * `GET /files/media/{id}/content`: the uploader's own unlinked image (editor
-         *     preview) or an image of a page the caller may read (AI-DO
+         *     preview) or an image of a page the caller may read (the previous implementation
          *     `can_resolve_media` for `docs_native_page`).
          */
         get: operations["downloadDocsMedia"];
@@ -112,7 +112,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** AI-DO `delete_page_attachment`: editing the page is required. */
+        /** the previous implementation `delete_page_attachment`: editing the page is required. */
         delete: operations["deleteDocsPageAttachment"];
         options?: never;
         head?: never;
@@ -226,9 +226,9 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * AI-DO `_trash_doc_item`: move the doc and its live pages to the trash and
+         * the previous implementation `_trash_doc_item`: move the doc and its live pages to the trash and
          *     retract its share and comment notifications. miy keeps the attachments
-         *     and images until the trash is emptied (AI-DO released them at once; the
+         *     and images until the trash is emptied (the previous implementation released them at once; the
          *     trash restore needs them, docs/PORTING.md §8). Trashing a doc that is
          *     already in the trash changes nothing.
          */
@@ -248,7 +248,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * AI-DO `duplicate_doc_item` + `_clone_page_tree`: a copy owned by the
+         * the previous implementation `duplicate_doc_item` + `_clone_page_tree`: a copy owned by the
          *     caller in the same space, with the same targets and the live page tree.
          */
         post: operations["duplicateDocsItem"];
@@ -283,7 +283,7 @@ export interface paths {
         };
         get: operations["listDocsPages"];
         put?: never;
-        /** AI-DO `create_native_page`. */
+        /** the previous implementation `create_native_page`. */
         post: operations["createDocsPage"];
         delete?: never;
         options?: never;
@@ -446,15 +446,15 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * AI-DO `delete_native_page`: move the page and its live subtree to the
+         * the previous implementation `delete_native_page`: move the page and its live subtree to the
          *     trash. miy keeps their attachments and images until the trash is emptied
-         *     (AI-DO released them at once; the trash restore needs them, §8 of
+         *     (the previous implementation released them at once; the trash restore needs them, §8 of
          *     docs/PORTING.md). Comment notifications of those pages are retracted.
          */
         delete: operations["deleteDocsPage"];
         options?: never;
         head?: never;
-        /** AI-DO `update_native_page` with the revision check for content saves. */
+        /** the previous implementation `update_native_page` with the revision check for content saves. */
         patch: operations["updateDocsPage"];
         trace?: never;
     };
@@ -465,11 +465,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** AI-DO `list_page_attachments`: oldest first, readers may list. */
+        /** the previous implementation `list_page_attachments`: oldest first, readers may list. */
         get: operations["listDocsPageAttachments"];
         put?: never;
         /**
-         * Step 1: record and reserve (AI-DO `upload_page_attachment` up to the
+         * Step 1: record and reserve (the previous implementation `upload_page_attachment` up to the
          *     object write). Editing the page is required.
          */
         post: operations["reserveDocsPageAttachment"];
@@ -577,9 +577,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * AI-DO `list_shareable_users`: active people matching `q` (at most 30),
+         * the previous implementation `list_shareable_users`: active people matching `q` (at most 30),
          *     without the caller. miy reads them from the platform directory, which has
-         *     no e-mail; `email` stays empty. AI-DO also kept only workspace members; the
+         *     no e-mail; `email` stays empty. the previous implementation also kept only workspace members; the
          *     platform leaves out people who may not use the app when it delivers.
          */
         get: operations["listDocsShareableUsers"];
@@ -751,7 +751,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST /v1/media/link` (AI-DO media/router.py `link_media`): link the
+         * `POST /v1/media/link`: link the
          *     caller's unlinked uploads to a page they may edit.
          */
         post: operations["linkDocsMedia"];
@@ -822,7 +822,7 @@ export interface paths {
         /**
          * Delete a space. A space that still holds live docs is refused (409); the
          *     trashed docs left in it go with it, and their files are released in the
-         *     core (AI-DO trashed a workspace instead; miy has no workspace trash).
+         *     core.
          */
         delete: operations["deleteDocsSpace"];
         options?: never;
@@ -1295,7 +1295,7 @@ export interface components {
             name: string;
         };
         /**
-         * @description AI-DO `AppSpaceRole` without `owner` (the ACL's protected creator).
+         * @description the previous implementation `AppSpaceRole` without `owner` (the ACL's protected creator).
          * @enum {string}
          */
         SpaceRole: "viewer" | "member" | "admin";
@@ -2296,11 +2296,11 @@ export interface operations {
                 collection_id?: string;
                 doc_type?: components["schemas"]["DocType"];
                 /**
-                 * @description AI-DO's PMS space filter (docs linked to that PMS space's tasks). PMS
+                 * @description the original PMS space filter (docs linked to that PMS space's tasks). PMS
                  *     links are not ported, so a value matches no doc.
                  */
                 space_id?: string;
-                /** @description miy: the docs space (AI-DO's workspace slug in the path). */
+                /** @description miy: the docs space. */
                 space?: string;
             };
             header?: never;

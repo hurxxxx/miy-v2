@@ -1,11 +1,3 @@
-//! Port of AI-DO `domains/planner/event_time.py`.
-//!
-//! Instants are stored as naive UTC (`timestamp`), exactly as AI-DO does.
-//! `parse_iso_or_date` follows Python 3.12 `datetime.fromisoformat`, which
-//! AI-DO relies on: a date-only value is read as a naive midnight (UTC), an
-//! offset value is converted to naive UTC and a value without an offset is kept
-//! as it is. ISO week dates (`2026-W19-1`) are the one fromisoformat form that
-//! is not accepted here.
 use chrono::{
     DateTime, Duration, FixedOffset, NaiveDate, NaiveDateTime, NaiveTime, Offset, TimeZone, Utc,
 };
@@ -24,7 +16,7 @@ pub fn event_time_zone(time_zone: Option<&str>) -> Tz {
     candidate.parse::<Tz>().unwrap_or(chrono_tz::Asia::Seoul)
 }
 
-/// The IANA name AI-DO would store for a user's zone (validated, defaulted).
+/// The IANA name the previous implementation would store for a user's zone (validated, defaulted).
 pub fn normalize_time_zone(time_zone: Option<&str>) -> String {
     event_time_zone(time_zone).name().to_string()
 }
@@ -175,7 +167,7 @@ pub fn parse_python_isoformat(value: &str) -> Result<(NaiveDateTime, Option<Fixe
 
 /// `parse_iso_or_date`: naive UTC, or naive as given when the value has no
 /// offset. The time zone argument is accepted for parity; on Python 3.11+ a
-/// date-only value never reaches AI-DO's time-zone branch.
+/// date-only value never reaches the original time-zone branch.
 pub fn parse_iso_or_date(value: &str, _time_zone: Option<&str>) -> Result<NaiveDateTime, String> {
     let (wall, offset) = parse_python_isoformat(value)?;
     Ok(match offset {
@@ -327,7 +319,7 @@ pub fn serialize_event_bounds(
 
 #[cfg(test)]
 mod tests {
-    //! Port of AI-DO apps/api/tests/test_planner_event_time.py, plus the
+    //! Port of the previous implementation apps/api/tests/test_planner_event_time.py, plus the
     //! fromisoformat forms the port has to accept.
     use super::*;
 

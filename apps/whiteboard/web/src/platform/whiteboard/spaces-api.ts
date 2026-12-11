@@ -1,6 +1,6 @@
 import type { components, paths } from '../../api.generated';
 /**
- * Spaces of the whiteboard app (AI-DO app spaces): list, create, update, delete and
+ * Spaces of the whiteboard app: list, create, update, delete and
  * the members editor's providers (SDK resource ACL). Same contract as the
  * board app's spaces (apps/board/web/src/platform/board/board-api.ts).
  */

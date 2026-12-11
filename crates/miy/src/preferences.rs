@@ -1,10 +1,3 @@
-//! A person's own settings: the display settings the portal applies and passes
-//! to app frames, the job title shown with their name, and the launcher pins.
-//! Presentation only; no access decision reads them.
-//!
-//! The fields and limits follow AI-DO's `PATCH /auth/preferences`
-//! (display_name, job_title, theme_preference, locale, time_zone, date_format,
-//! app_bar_layout.pinned_app_ids) in this API's camelCase form.
 use crate::{
     State,
     api_contract::{DateFormat, Locale, Preferences, ThemePreference},

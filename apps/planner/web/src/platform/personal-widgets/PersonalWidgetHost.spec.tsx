@@ -37,7 +37,7 @@ vi.mock('react-i18next', async (original) => ({
   }),
 }));
 
-// miy: the app's API client (runtime.api) replaces AI-DO's auth token.
+// miy: the app's API client (runtime.api) replaces the original auth token.
 const api = vi.hoisted(() => ({ current: async () => undefined }));
 vi.mock('../runtime/runtime-context', () => ({
   useAppApi: () => api.current,

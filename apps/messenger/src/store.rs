@@ -1,6 +1,3 @@
-//! Rows and loaders. AI-DO hydrated conversations through SQLAlchemy
-//! relationships (conversation_queries.hydrated_conversation_query); here the
-//! same data is read with explicit queries.
 use crate::error::{ApiError, ApiResult};
 use chrono::NaiveDateTime;
 use sqlx::PgConnection;
@@ -29,7 +26,7 @@ pub struct ParticipantRow {
     pub left_at: Option<NaiveDateTime>,
     pub muted_at: Option<NaiveDateTime>,
     pub last_read_message_id: Option<String>,
-    /// Sequence of `last_read_message_id` (AI-DO `last_read_message.sequence`).
+    /// Sequence of `last_read_message_id`.
     pub last_read_sequence: Option<i32>,
     pub created_at: NaiveDateTime,
 }
@@ -95,7 +92,7 @@ const PARTICIPANT_SELECT: &str = "SELECT p.id, p.conversation_id, p.user_id, p.r
      FROM dm_conversation_participants p LEFT JOIN dm_messages lr ON lr.id = p.last_read_message_id";
 
 /// A conversation with all its participant rows (active and departed), as
-/// AI-DO's `conversation.participants`.
+/// the original `conversation.participants`.
 #[derive(Debug, Clone)]
 pub struct Conversation {
     pub row: ConversationRow,

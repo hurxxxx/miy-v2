@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { buildSpacePath, buildTrashPath, resolveAppRoute } from './app-location';
 
-describe('drive routes (miy: AI-DO /w/<slug>/files as /spaces/<id>)', () => {
+describe('drive routes under /spaces/<id>', () => {
   it('resolves spaces, trash and the space picker', () => {
     expect(resolveAppRoute('/')).toEqual({ kind: 'home' });
     expect(resolveAppRoute('/spaces/abc')).toEqual({ kind: 'space', spaceId: 'abc' });
@@ -15,7 +15,7 @@ describe('drive routes (miy: AI-DO /w/<slug>/files as /spaces/<id>)', () => {
     expect(resolveAppRoute('/elsewhere')).toEqual({ kind: 'home' });
   });
 
-  it('builds app-relative paths with the AI-DO query parameters', () => {
+  it('builds app-relative paths with the query parameters', () => {
     expect(buildSpacePath('s 1')).toBe('/spaces/s%201');
     expect(buildSpacePath('s', { folder: 'f' })).toBe('/spaces/s?folder=f');
     expect(buildSpacePath('s', { view: 'search' })).toBe('/spaces/s?view=search');

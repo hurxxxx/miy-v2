@@ -1,14 +1,3 @@
-// Port of AI-DO apps/web/src/app-modules/planner/views/PlannerView.tsx
-// (0002af062). Markup, classes and interactions are AI-DO's. What miy changed:
-// - Only the planner's own events are shown (source `planner_event`). The
-//   timeline surface, meetings (choice popover, create/preview modals), PMS
-//   task opening and Google Calendar sync are not part of this release, so
-//   their controls are not rendered; the pure session/controller models keep
-//   those branches unchanged.
-// - The `?event=` deep link reads runtime.location (useAppSearchParams)
-//   instead of react-router, and the time zone comes from the portal display
-//   settings instead of the user profile.
-// - A year without bundled holiday data shows "휴일 정보 없음".
 import {
   type ReactNode,
   useCallback,
@@ -113,7 +102,7 @@ const VIEW_MODE_TO_FC: Record<PlannerViewMode, UnifiedCalendarView> = {
   Agenda: 'listWeek',
 };
 
-// miy: the planner's own events only (AI-DO also listed meeting, pms_due,
+// miy: the planner's own events only (the previous implementation also listed meeting, pms_due,
 // pms_block and google_calendar from other apps).
 const PLANNER_SOURCES = [
   'planner_event',
@@ -684,7 +673,7 @@ function usePlannerViewElement(): ReactNode {
   };
 
   const scheduleWorkflow = createPlannerCalendarScheduleWorkflow({
-    // miy: the workflow keeps AI-DO's token check; runtime.api carries the
+    // miy: the workflow keeps the original token check; runtime.api carries the
     // credential (always present in a frame), so the adapters close over it.
     token: 'runtime',
     adapters: {
@@ -731,7 +720,7 @@ function usePlannerViewElement(): ReactNode {
     await scheduleWorkflow.resize(event, newEndIso, revert);
   };
   // miy: without the meeting app a selection always creates a planner event
-  // (AI-DO's path when meetings were disabled).
+  //.
   const handleDateSelect = useCallback(
     (range: {
       start: Date;

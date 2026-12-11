@@ -19,8 +19,8 @@ import { formatFileSize, formatFileUpdatedAt } from './file-manager-view-model';
 import type { MoveDialogState } from './useFileManagerController';
 
 /**
- * miy (보강): rename, move and versions dialogs. AI-DO had no such actions;
- * the markup follows AI-DO's folder dialog (FileManagerView `FolderDialog`).
+ * miy (보강): rename, move and versions dialogs. the previous implementation had no such actions;
+ * the markup follows the original folder dialog (FileManagerView `FolderDialog`).
  */
 function DialogFrame({
   children,

@@ -12,7 +12,7 @@ import {
 } from '../api/pms-api';
 import { SpaceMembersModal } from './SpaceMembersModal';
 
-// miy: frame runtime and `/v1/pms/me` user instead of AI-DO's useAuth().
+// miy: frame runtime and `/v1/pms/me` user instead of the original useAuth().
 const render = (ui: ReactElement) =>
   renderWithRuntime(ui, { user: { ...TEST_USER, id: 'owner' } });
 

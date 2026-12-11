@@ -18,7 +18,7 @@ import {
   syncTimeZonePreference,
 } from './platform/time/time-utils';
 
-// Loaded on demand like AI-DO's community route (app-modules/community/routes.ts):
+// Loaded on demand like the original community route (app-modules/community/routes.ts):
 // the Markdown editor (Milkdown Crepe) is only needed there and in settings.
 const CommunityView = lazy(() =>
   import('./app-modules/community/views/CommunityView').then((module) => ({
@@ -33,13 +33,13 @@ const BoardAdminView = lazy(() =>
 
 /**
  * Board (게시판). Routes inside the app frame (platform/runtime/app-location.ts):
- * - `/`, `/community?channel=` — the channel's post list (AI-DO CommunityView);
+ * - `/`, `/community?channel=` — the channel's post list;
  * - `/community/posts/<id>?channel=` — one post with its comments;
  * - `/notices?space=`, `/notices/<id>` — space and company notices;
  * - `/admin` — board settings for board managers.
  */
 export default function AppRoot({ runtime }: AppProps) {
-  // Display settings are portal choices delivered on every render (AI-DO
+  // Display settings are portal choices delivered on every render (the previous implementation
   // synced the same stores from the signed-in user's profile).
   syncLocale(runtime.settings.locale);
   syncDateFormatPreference(runtime.settings.dateFormat);

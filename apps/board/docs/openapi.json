@@ -7,7 +7,7 @@
   "paths": {
     "/files/community/posts/{post_id}/media/{media_id}": {
       "post": {
-        "summary": "`POST /files/community/posts/{post_id}/media/{id}`: AI-DO's\n`resolve_post_media_urls` for one image, answering the bytes. A secret\npost accepts its password here.",
+        "summary": "`POST /files/community/posts/{post_id}/media/{id}`: the original\n`resolve_post_media_urls` for one image, answering the bytes. A secret\npost accepts its password here.",
         "operationId": "getCommunityPostMedia",
         "parameters": [
           {

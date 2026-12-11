@@ -4,7 +4,7 @@
   "status": "PASS",
   "scope": "Two independent Linux developer sessions: new app v1, continuation v2, remote build and dev deploy; Windows execution deferred by user.",
   "platform": {
-    "origin": "https://v2.dwdcc.kr",
+    "origin": "https://v2.site.invalid",
     "cliVersion": "0.6.3",
     "bundleVersion": "0.7.1",
     "publishedSourceCommit": "8d7d04271f9467d8bbdd16308e73715b33e4dc0c",
@@ -303,7 +303,7 @@
         "status": "PASS",
         "checkedAt": "2026-11-02T13:06:19.119Z",
         "phase": 1,
-        "url": "https://v2.dwdcc.kr/environments/dev/apps/qa-ai-codex-mvz9422x",
+        "url": "https://v2.site.invalid/environments/dev/apps/qa-ai-codex-mvz9422x",
         "installation": {
           "id": "9dbde4bf-23e1-4625-ad90-2829ad554359",
           "releaseId": "a28237aa-fd87-4b7e-b954-44ddd6fdaa67",
@@ -339,7 +339,7 @@
         "checkedAt": "2026-11-02T13:40:49.691Z",
         "evaluationHarnessSha256": "bd332d2b8c884e9d2358615b2c563d3b803180843e856b1cab39bb090d26fada",
         "phase": 2,
-        "url": "https://v2.dwdcc.kr/environments/dev/apps/qa-ai-codex-mvz9422x",
+        "url": "https://v2.site.invalid/environments/dev/apps/qa-ai-codex-mvz9422x",
         "build": {
           "id": "1608733f-6b12-4a60-831e-f9f0cd9121e2",
           "sourceCommit": "7b78ac06fc0893e39a39ab804b3019cb1fee1a4b",
@@ -612,7 +612,7 @@
         "status": "PASS",
         "checkedAt": "2026-11-02T13:06:19.099Z",
         "phase": 1,
-        "url": "https://v2.dwdcc.kr/environments/dev/apps/qa-ai-claude-mvz9422x",
+        "url": "https://v2.site.invalid/environments/dev/apps/qa-ai-claude-mvz9422x",
         "installation": {
           "id": "f0ddc8fd-0ad9-4766-9032-f745c854ffca",
           "releaseId": "fd04c703-3fd1-4d9f-843e-d021d4a46c2f",
@@ -648,7 +648,7 @@
         "checkedAt": "2026-11-02T13:40:49.668Z",
         "evaluationHarnessSha256": "bd332d2b8c884e9d2358615b2c563d3b803180843e856b1cab39bb090d26fada",
         "phase": 2,
-        "url": "https://v2.dwdcc.kr/environments/dev/apps/qa-ai-claude-mvz9422x",
+        "url": "https://v2.site.invalid/environments/dev/apps/qa-ai-claude-mvz9422x",
         "build": {
           "id": "2d0fa043-e920-4af2-a4bf-d99681521a70",
           "sourceCommit": "5e3d3608f24e06bbfcb272b5a4e9b380eadd1c61",
@@ -1011,5 +1011,6 @@
     "Prod promotion/prod DB isolation, restart/backup/restore and clean platform installation.",
     "Three repetitions per tool/OS and the full V2–V7 product acceptance."
   ],
-  "retainedArtifacts": "Two running dev apps and one preserved synthetic row per app. Only whitelisted metadata, business source and screenshots are committed. Raw conversations, browser storage, tokens and credentials are excluded."
+  "retainedArtifacts": "Two running dev apps and one preserved synthetic row per app. Only whitelisted metadata, business source and screenshots are committed. Raw conversations, browser storage, tokens and credentials are excluded.",
+  "siteIdentifiersOmitted": true
 }

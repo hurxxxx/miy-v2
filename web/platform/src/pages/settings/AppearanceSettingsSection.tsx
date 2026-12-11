@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/AppearanceSettingsSection.tsx
-// (0002af062) without the default workspace row: miy has no platform-wide
-// workspace, each app owns its spaces.
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { cn } from '@miy/ui';
 import type { ThemePreference } from '@miy/frame-protocol';

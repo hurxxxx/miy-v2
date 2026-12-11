@@ -264,7 +264,7 @@ export function listDmMessages(
 }
 
 /**
- * miy: AI-DO posted the file as multipart. The messenger reserves platform
+ * miy: the previous implementation posted the file as multipart. The messenger reserves platform
  * Storage first (JSON, the server checks the conversation, block, terms and
  * file name) and then streams the bytes through the file gateway
  * (`runtime.fileApi`); the answer is the uploaded attachment.
@@ -482,7 +482,7 @@ export function acceptDmTerms(token: string, version: string): Promise<DmTermsAc
   );
 }
 
-/** miy: the verified caller as the app server sees it (AI-DO: the session user). */
+/** miy: the verified caller as the app server sees it. */
 export interface DmMe {
   user: DmUser;
   manager: boolean;

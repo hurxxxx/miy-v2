@@ -1,16 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! fake core (directory, notifications, Storage with `single` and `parts`
-//! transfers and download links) that the SDK calls with the signed
-//! identity's delegation proof.
-//!
-//! Ports of AI-DO apps/api/tests/test_file_manager.py (the cases that apply
-//! without RAG), plus miy additions (large transfer, versions, trash, move,
-//! spaces, sharing notifications, platform endpoints).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   DRIVE_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each server start creates a fresh database on that server and applies migrations/.
 use axum::{
     body::{Body, Bytes},
     extract::Request,
@@ -650,7 +637,7 @@ async fn reserve(
     .await
 }
 
-/// AI-DO `POST /files/upload` in three miy steps.
+/// the previous implementation `POST /files/upload` in three miy steps.
 async fn upload(
     user: &str,
     space: &str,
@@ -715,8 +702,6 @@ async fn storage_of(file_id: &str) -> Vec<String> {
     .await
     .unwrap()
 }
-
-// ------------------------------------------------- AI-DO test_file_manager.py
 
 #[tokio::test]
 #[ignore = "needs DRIVE_TEST_DATABASE_URL"]
@@ -999,7 +984,7 @@ async fn private_file_is_hidden_from_workspace_member() {
         StatusCode::FORBIDDEN,
     )
     .await;
-    // The space admin sees private items (AI-DO workspace admin).
+    // The space admin sees private items.
     assert!(ids(&browse(&admin, &space, None).await["files"]).contains(&file_id.to_string()));
 }
 
@@ -1068,7 +1053,7 @@ async fn download_access_is_rechecked_when_the_link_is_used() {
         false
     );
 
-    // AI-DO deleted the workspace binding; miy takes the member off the space.
+    // the previous implementation deleted the workspace binding; miy takes the member off the space.
     share(&admin, &space, &[]).await;
     let allowed = expect(
         platform_post(&member, "/v1/file-access", request.clone()).await,
@@ -1282,7 +1267,7 @@ async fn workspace_member_cannot_write_inside_owner_shared_folder() {
     let listing = browse(&member, &space, Some(folder_id)).await;
     assert_eq!(listing["can_ingest"], false);
     assert_eq!(listing["ingest_block_reason"], "parent_manage_required");
-    // A viewer (AI-DO workspace viewer) adds nothing, even at the root.
+    // A viewer adds nothing, even at the root.
     let code = error_code(
         reserve(
             &viewer,
@@ -2095,7 +2080,7 @@ async fn name_and_metadata_search_returns_only_readable_files() {
     )
     .await;
     assert_eq!(by_owner["hits"][0]["filename"], "notes.txt");
-    // Content/semantic search is not available; unknown fields are refused like AI-DO.
+    // Content/semantic search is not available; unknown fields are refused.
     let code = error_code(
         search(
             member.clone(),

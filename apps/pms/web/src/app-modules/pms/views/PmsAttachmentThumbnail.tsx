@@ -5,10 +5,10 @@ import { useAppFileApi } from '../../../platform/runtime/runtime-context';
 import { fetchAttachmentBlob } from '../api/pms-api';
 
 /**
- * miy: AI-DO rendered `<img src={attachment.download_url}>` with a signed URL.
+ * miy: the previous implementation rendered `<img src={attachment.download_url}>` with a signed URL.
  * Attachment bytes come through the platform file gateway here, so the image
  * is read as a blob and shown from a local object URL that is revoked when the
- * thumbnail goes away. A failed read shows the file icon AI-DO used for other
+ * thumbnail goes away. A failed read shows the file icon the previous implementation used for other
  * files.
  */
 export function PmsAttachmentThumbnail({

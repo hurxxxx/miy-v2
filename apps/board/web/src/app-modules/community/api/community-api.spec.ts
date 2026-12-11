@@ -11,7 +11,6 @@ import {
   type FileApi,
 } from './community-api';
 
-// Ported from AI-DO app-modules/community/api/community-api.spec.ts. AI-DO
 // mocked `fetch` with a token; miy calls `runtime.api` (mocked here) with
 // app-relative paths, and images come through `runtime.fileApi`.
 describe('community API channel cache', () => {

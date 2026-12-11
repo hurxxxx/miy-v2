@@ -276,7 +276,7 @@ describe('AppRoot', { timeout: 20_000 }, () => {
     expect(
       (await screen.findAllByText('자재 검수', {}, LAZY)).length,
     ).toBeGreaterThan(0);
-    // Read-only: AI-DO's single-task share renders the detail without editing.
+    // Read-only: the original single-task share renders the detail without editing.
     expect(screen.queryByRole('textbox', { name: '자재 검수' })).toBeNull();
     expect(value.navigate).not.toHaveBeenCalled();
   });

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // WCAG contrast of the design token pairs that carry text or focus, in light and
 // dark (packages/tokens/tokens.css). Text needs 4.5:1, the focus ring and large
-// or non-text indicators 3:1. Input and panel borders keep AI-DO's values by
+// or non-text indicators 3:1. Input and panel borders keep the original values by
 // decision (docs/COMMON-FEATURES-PLAN.md §7) and are not checked here.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

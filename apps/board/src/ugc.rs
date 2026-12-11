@@ -1,11 +1,3 @@
-//! Banned words (금칙어), ported from AI-DO domains/ugc_policy/content_filter.py
-//! and the filter-term routes of domains/admin/dm_safety_router.py.
-//!
-//! A board manager's term rejects a post or comment whose normalized text
-//! contains it: NFKC, case folding, then whitespace, invisible characters and
-//! separator punctuation removed. No AI judgement, no spelling variants; the
-//! rejection never says which term matched. AI-DO's terms-of-use acceptance
-//! (`ugc_policy/terms.py`) is not ported (docs/PORTING.md §1).
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -243,7 +235,6 @@ pub async fn remove_filter_term(
 mod tests {
     use super::*;
 
-    // AI-DO tests/test_ugc_policy.py
     #[test]
     fn normalization_catches_spacing_case_width_and_invisible_characters() {
         let terms = [normalize_text("badword")];

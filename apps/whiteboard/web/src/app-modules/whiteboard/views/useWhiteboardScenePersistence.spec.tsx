@@ -7,7 +7,7 @@ import type { WhiteboardDetail } from '../api/whiteboard-api';
 import { createWhiteboardFileStore } from '../api/whiteboard-files';
 import { useWhiteboardScenePersistence } from './useWhiteboardScenePersistence';
 
-// miy: single-editor saving (revision, conflict, kept edits) of the AI-DO hook.
+// miy: single-editor saving (revision, conflict, kept edits) of the previous implementation hook.
 vi.mock('@excalidraw/excalidraw', () => ({
   getSceneVersion: (elements: Array<{ version?: number }>) =>
     elements.reduce((sum, element) => sum + (element.version ?? 0), 0),

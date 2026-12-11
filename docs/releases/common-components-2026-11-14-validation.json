@@ -297,7 +297,7 @@
     },
     {
       "status": "NOT_RUN",
-      "scope": "AI-DO exact live-data visual comparison and screen-reader/device matrix",
+      "scope": "previous implementation exact live-data visual comparison and screen-reader/device matrix",
       "reason": "Current checks cover common component fixtures and representative desktop/mobile UI."
     },
     {
@@ -357,7 +357,7 @@
     "crates/miy/src/storage.rs": "5dd4464c340f602cae048a5d7e0e725ecc4a38f2c07202e075ee820479b7c0fa",
     "crates/miy/src/storage_contract.rs": "919dd6eb98d3fe1b3dfd48031bdb642799860f3cbd38671aed6227f454031c59",
     "crates/miy/src/upgrade.rs": "d0fe6f5eefff290c0eaa5e423d310bfdf6ed4b91db93885f24bd3014ea64cea8",
-    "docs/AI-DO-COMMON-MIGRATION.md": "1a953883f71c9be8c1acec7a161ba12f582a628a57d192a48be11c3b4a394627",
+    "docs/COMMON-FEATURE-SCOPE.md": "1a953883f71c9be8c1acec7a161ba12f582a628a57d192a48be11c3b4a394627",
     "docs/APP-FRAMES.md": "1e149e95dc7f691f6dd9f56338b9a0378d0de63d96d2f2cc6f37be31343314d6",
     "docs/CHECKS.md": "2b66a659785f78373c79dc868ea32d76e80f94d735e4bb0f66db2d5f5793f627",
     "docs/CLI-RELEASE.md": "9961eb56dce79e37bb7f16c7453d96fde4ad50dc2b69fd7bca835acb98f7a584",
@@ -446,5 +446,6 @@
   "followUp": {
     "record": "common-components-2026-11-15-review-fixes.json",
     "note": "A code review on 2026-11-15 changed some of the sources hashed above. The results in this record describe the 2026-11-14 tree only; the follow-up record lists the changed files and the checks rerun on them."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

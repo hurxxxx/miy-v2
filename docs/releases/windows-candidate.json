@@ -1,6 +1,5 @@
 {
   "schemaVersion": 1,
-  "origin": "https://portal.dwdcc.kr",
   "version": "0.13.0",
   "bundleVersion": "0.11.0",
   "sourceCommit": "f8228e1c583264fab22cc9847d47e614212a5751",
@@ -17,6 +16,6 @@
   "provenance": {
     "cliReleaseRun": 44309765293,
     "windowsInstallerRun": 44312595757,
-    "record": "dwdcc-0.13.0-2026-11-18-deployment.json"
+    "record": "site-0.13.0-2026-11-18-deployment.json"
   }
 }

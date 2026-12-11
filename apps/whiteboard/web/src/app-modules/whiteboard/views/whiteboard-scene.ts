@@ -6,7 +6,7 @@ import {
 } from '../api/whiteboard-api';
 
 /**
- * The scene helpers of AI-DO views/whiteboard-collab-scene.ts without the Yjs
+ * The scene helpers of the previous implementation views/whiteboard-collab-scene.ts without the Yjs
  * maps (collaboration is not ported). One miy change: a scene's signature
  * names each image by its Excalidraw file ID and type only. The ID is a hash
  * of the content, and the bytes are stored apart (files.rs on the server),

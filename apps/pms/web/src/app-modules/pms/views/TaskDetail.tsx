@@ -91,7 +91,7 @@ type TaskDetailProps = {
   /** miy: the list's custom fields, shown and edited under the labels. */
   customFields?: PmsCustomField[];
   spaceName?: string | null;
-  /** AI-DO used it for linked docs (not ported); callers still pass it. */
+  /** the previous implementation used it for linked docs (not ported); callers still pass it. */
   spaceId?: string | null;
   workspaceSlug?: string | null;
   canEdit?: boolean;
@@ -298,7 +298,7 @@ function TaskDetailContent({
     t,
   });
   // miy: report unsaved input and saves in flight (runtime.setNavigationState),
-  // so the portal asks before leaving the app. AI-DO had no leave guard.
+  // so the portal asks before leaving the app. the previous implementation had no leave guard.
   const dirty =
     canEdit &&
       (titleDraft.trim() !== issueState.title.trim() ||

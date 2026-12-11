@@ -1,8 +1,3 @@
-// The common, auth and shell namespaces are AI-DO's resources
-// (apps/web/src/platform/i18n/resources.ts at 0002af062) unchanged. portal holds
-// the strings of miy's own screens (app environments, CLI); console holds the
-// administration screens of the management console. launcher holds AI-DO's
-// app bar category admin strings and miy's own launcher messages.
 import koCommon from "./locales/ko-KR/common.json";
 import koAuth from "./locales/ko-KR/auth.json";
 import koShell from "./locales/ko-KR/shell.json";

@@ -1,15 +1,3 @@
-//! Page templates of a space (보강, not in AI-DO 0002af062).
-//!
-//! AI-DO had no templates at the base commit: an earlier version showed three
-//! cards (project overview, meeting notes, wiki) that only prefilled the new
-//! doc's title, and commit 77a44b5cf removed them before 0002af062. So there
-//! are no built-in templates.
-//!
-//! A space member (role member or admin) saves a page they can read as a
-//! template of that page's space; everyone with a role in the space lists the
-//! templates and starts pages and docs from them. The creator or a space
-//! admin deletes a template. Images inside a template keep pointing at the
-//! source page's images (visible to readers of that page only).
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},

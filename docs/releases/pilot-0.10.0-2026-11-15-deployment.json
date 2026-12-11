@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-11-15",
   "status": "PASS",
-  "scope": "Bring v2.dwdcc.kr to server and CLI 0.10.0 (SDK bundle 0.10.0, Rust SDK 0.4.0, shared UI 1.1.0, core schema 23) with the pilot readiness fixes, and accept one new app from the published CLI to its frame. This is a server download publication on the development server; it is not a public GitHub Release and not a declaration of production service.",
+  "scope": "Bring v2.site.invalid to server and CLI 0.10.0 (SDK bundle 0.10.0, Rust SDK 0.4.0, shared UI 1.1.0, core schema 23) with the pilot readiness fixes, and accept one new app from the published CLI to its frame. This is a server download publication on the development server; it is not a public GitHub Release and not a declaration of production service.",
   "decision": {
     "by": "user",
     "request": "개선 진행하고 개선 후 개선 내용문서화 해놔줘 반영까지 모두 진행해줘"
@@ -11,7 +11,10 @@
     "serverAndCliCommit": "9133d700369c43b11abeee1738541e6abda5b4d6",
     "frameRuntimeCommit": "9133d700369c43b11abeee1738541e6abda5b4d6",
     "portalUiCommit": "1976005eebe1c765aae322e191d99f4410b4835c",
-    "frozenCheckouts": [".local/release-9133d70-source", ".local/release-1976005-source"],
+    "frozenCheckouts": [
+      ".local/release-9133d70-source",
+      ".local/release-1976005-source"
+    ],
     "note": "32b4abf and 1976005 change only the portal user registration form, tests, the CI workflow and two check scripts. Rust, SDK, frame runtime, migrations and registry inputs are identical to 9133d70, so the server, CLI and frame runtime stay at 9133d70.",
     "validationRecords": [
       "docs/releases/common-components-2026-11-14-validation.json",
@@ -22,8 +25,14 @@
   },
   "ci": {
     "9133d70": {
-      "web.yml": { "runId": 43672497391, "conclusion": "success" },
-      "cli-foundation.yml": { "runId": 43672497445, "conclusion": "success" },
+      "web.yml": {
+        "runId": 43672497391,
+        "conclusion": "success"
+      },
+      "cli-foundation.yml": {
+        "runId": 43672497445,
+        "conclusion": "success"
+      },
       "runtime-regression.yml": {
         "runId": 43672497528,
         "attempt": 2,
@@ -36,18 +45,42 @@
           }
         ]
       },
-      "cliCandidate": { "workflow": "cli-release.yml", "runId": 43672504526, "conclusion": "success", "publish": false, "releaseTag": "v0.10.0" },
-      "windowsInstaller": { "workflow": "windows-installer.yml", "runId": 43674150699, "conclusion": "success" }
+      "cliCandidate": {
+        "workflow": "cli-release.yml",
+        "runId": 43672504526,
+        "conclusion": "success",
+        "publish": false,
+        "releaseTag": "v0.10.0"
+      },
+      "windowsInstaller": {
+        "workflow": "windows-installer.yml",
+        "runId": 43674150699,
+        "conclusion": "success"
+      }
     },
     "32b4abf": {
       "web.yml": "success",
       "cli-foundation.yml": "success",
-      "runtime-regression.yml": { "runId": 43674892220, "conclusion": "failure", "observed": "fixture_sql_failed in the representative app check (see above); nothing was deployed from this commit." }
+      "runtime-regression.yml": {
+        "runId": 43674892220,
+        "conclusion": "failure",
+        "observed": "fixture_sql_failed in the representative app check (see above); nothing was deployed from this commit."
+      }
     },
     "1976005": {
-      "web.yml": { "runId": 43675602610, "conclusion": "success" },
-      "cli-foundation.yml": { "runId": 43675602566, "conclusion": "success" },
-      "runtime-regression.yml": { "runId": 43675602657, "conclusion": "success", "attempt": 1 }
+      "web.yml": {
+        "runId": 43675602610,
+        "conclusion": "success"
+      },
+      "cli-foundation.yml": {
+        "runId": 43675602566,
+        "conclusion": "success"
+      },
+      "runtime-regression.yml": {
+        "runId": 43675602657,
+        "conclusion": "success",
+        "attempt": 1
+      }
     }
   },
   "preDeploymentChecks": [
@@ -56,7 +89,10 @@
       "status": "PASS",
       "record": "docs/releases/pilot-improvements-2026-11-15-validation.json"
     },
-    { "check": "scripts/check-cli-version.py --candidate HEAD (9133d70)", "status": "PASS" },
+    {
+      "check": "scripts/check-cli-version.py --candidate HEAD (9133d70)",
+      "status": "PASS"
+    },
     {
       "check": "scripts/core-backup.py create and verify --migrate-with the candidate",
       "status": "PASS",
@@ -99,10 +135,21 @@
       "serverSha256": "fc98d5abaf30e8ca8ed0cfcade52af0d5e5d1b5339c71690090b2f59fbbcae61",
       "schemaBefore": 22,
       "schemaAfter": 23,
-      "backup": { "verifiedBySeparateRestore": true, "tables": 43, "rows": 1521, "dumpBytes": 231327 },
+      "backup": {
+        "verifiedBySeparateRestore": true,
+        "tables": 43,
+        "rows": 1521,
+        "dumpBytes": 231327
+      },
       "stableRecordsPreserved": true,
-      "appContainers": { "before": 7, "after": 7 },
-      "connectionBudget": { "worstCase": 90, "usableConnections": 197 },
+      "appContainers": {
+        "before": 7,
+        "after": 7
+      },
+      "connectionBudget": {
+        "worstCase": 90,
+        "usableConnections": 197
+      },
       "cliIndexes": "release-index.json and installer-index.json backed up, commit directories 9133d70... added, both indexes replaced while core was stopped; the new guide was required after start"
     },
     {
@@ -155,14 +202,18 @@
     }
   ],
   "postDeploymentChecks": [
-    { "check": "Health on portal, dev portal and console", "status": "PASS", "observed": "200 each, after each step" },
+    {
+      "check": "Health on portal, dev portal and console",
+      "status": "PASS",
+      "observed": "200 each, after each step"
+    },
     {
       "check": "Install guide and capabilities",
       "status": "PASS",
       "observed": "serverVersion 0.10.0; cliVersion 0.10.0, sourceCommit 9133d70, MiySetup-0.10.0-windows-x64.exe, 5 CLI downloads; core schema 23 with app_files"
     },
     {
-      "check": "scripts/check-cli-downloads.py --origin https://v2.dwdcc.kr --expected-commit 9133d70...",
+      "check": "scripts/check-cli-downloads.py --origin https://v2.site.invalid --expected-commit 9133d70...",
       "status": "PASS",
       "observed": "7 files, 252,950,762 bytes, hashes verified"
     },
@@ -171,7 +222,11 @@
       "status": "PASS",
       "observed": "The console answers 404 on installation file and platform file paths; the portal passes the file route to Core, which refuses a request without credentials (403)."
     },
-    { "check": "scripts/check-db-connections.py", "status": "PASS", "observed": "worst case 90 of 197 usable connections" },
+    {
+      "check": "scripts/check-db-connections.py",
+      "status": "PASS",
+      "observed": "worst case 90 of 197 usable connections"
+    },
     {
       "check": "Existing apps after the rollout (read only)",
       "status": "PASS",
@@ -186,14 +241,20 @@
     {
       "check": "node scripts/check-pilot-flow.mjs --build remote --publish-component ... with the published 0.10.0 Linux CLI",
       "status": "PASS",
-      "evidence": [".local/release-9133d70-checks/pilot-flow-1/result.json", ".local/release-9133d70-checks/pilot-flow-1/app-frame.png"],
+      "evidence": [
+        ".local/release-9133d70-checks/pilot-flow-1/result.json",
+        ".local/release-9133d70-checks/pilot-flow-1/app-frame.png"
+      ],
       "observed": "8 passes: the published CLI matches the server and its install guide; administrator and developer signed in with ordinary OIDC and approved their CLI on the console; the administrator published ui 1.1.0; app init with generated SDK and project MCP configuration, component sync of ui 1.1.0; the developer could not approve the registration and the administrator did; the server built the committed source (31 s with a warm Docker cache); dev deployment running; the generated app rendered in its own frame origin on the dev portal. The app pilot-8e4b32b9 was stopped afterwards; its registration, dev database and release remain.",
       "limits": "Same Linux host as the server, fixture accounts admin and developer, unmodified template app, no app dev preview, no prod promotion, no AI agent."
     },
     {
       "check": "User accounts on the console (read mostly; no account created or changed)",
       "status": "PASS",
-      "evidence": [".local/release-9133d70-checks/users-check/users-check.json", ".local/release-9133d70-checks/users-check/user-accounts-section-after-fix.png"],
+      "evidence": [
+        ".local/release-9133d70-checks/users-check/users-check.json",
+        ".local/release-9133d70-checks/users-check/user-accounts-section-after-fix.png"
+      ],
       "observed": "Registration without a session 401; a developer's registration, role change and account list 403; an administrator's invalid subject ID 400 invalid_user_id; the console shows the registration form and all four accounts. After the follow-up UI the form's inputs are aligned."
     }
   ],
@@ -250,5 +311,6 @@
     "productionRollbackStatus": "NOT_RUN",
     "originalToolAndBackupChanged": false
   },
-  "users": "CLI users update with the install guide or the update commands. Existing 0.9.0 app projects move to bundle 0.10.0 with `miy app upgrade`; new projects install ui 1.1.0 by default."
+  "users": "CLI users update with the install guide or the update commands. Existing 0.9.0 app projects move to bundle 0.10.0 with `miy app upgrade`; new projects install ui 1.1.0 by default.",
+  "siteIdentifiersOmitted": true
 }

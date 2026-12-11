@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppApi } from '../../../platform/runtime/runtime-context';
 import { reorderTaskListTasks, reorderTaskListTasksByTitle } from './pms-api';
 
-// miy: `runtime.api` with app-relative paths. AI-DO rewrote the path into the
+// miy: `runtime.api` with app-relative paths. the previous implementation rewrote the path into the
 // selected workspace (`/api/v1/workspaces/hq/pms/...`); miy has one PMS per
 // installation and ignores the workspace argument.
 const asApi = (mock: ReturnType<typeof vi.fn>) => mock as unknown as AppApi;

@@ -295,7 +295,7 @@
       "testExitCode": 0,
       "cleanupExitCode": 1,
       "exitCode": 1,
-      "reason": "Baseline preservation: four GitLab CI job containers ended during the run, and the five ai-do-prod compose containers restarted at 2026-11-15T00:00:15Z. The runner's own resources were removed and its 289 recorded Docker commands name none of those containers. miy-v2-validation and miy-app containers kept their IDs and start times.",
+      "reason": "Baseline preservation: four CI job containers ended during the run, and the five previous implementation-prod compose containers restarted at 2026-11-15T00:00:15Z. The runner's own resources were removed and its 289 recorded Docker commands name none of those containers. miy-v2-validation and miy-app containers kept their IDs and start times.",
       "resolution": "Not relabelled. The run was repeated on the final sources; see checks."
     }
   ],
@@ -343,7 +343,7 @@
     "crates/miy/src/storage.rs": "774868fb3f1b43975d1441444db756630ac2b4cdbba62c47b95df650135e3c88",
     "crates/miy/src/storage_contract.rs": "a3e497231330c859ad42f5f3661a68e8c34a3dee818d0bb17fe4cd3c2830e97f",
     "crates/miy/src/worker.rs": "c2291cfde1aee9b32f20a36547529e162f1d43033ab92dfdb315dff583133576",
-    "docs/AI-DO-COMMON-MIGRATION.md": "e0d503c69ff8ce5720c5dc01990de2453663c25abf4fc078a13199fafa9ff917",
+    "docs/COMMON-FEATURE-SCOPE.md": "e0d503c69ff8ce5720c5dc01990de2453663c25abf4fc078a13199fafa9ff917",
     "docs/CLI-RELEASE.md": "d64d784ee488cc1ea2e585d56c54f909066248594f49e4b950e00c14ad2ed27c",
     "docs/CORE-PERMISSIONS.md": "0e8a9330c2ed7de6fa0d44e4b0917ff0aeb6672784f0a14634edd156a2303b83",
     "docs/PLAN.md": "a6b0769b68082ea234b838a39137ace98d8045fef54d0736c0b13296a26e0c1b",
@@ -377,5 +377,6 @@
     "templates/rust-react/sdk/rust/src/storage.rs": "23d921e374f8eacb051e668c6cd841504599efba35146464c68682c9b6ad56be",
     "web/frame-runtime/src/main.tsx": "b8eb56c8a2de33f2e4f0ea88690bfb9bf6c835165317f79651182d6099596def"
   },
-  "sourceManifestNote": "Working-tree hashes of the files this follow-up changed, excluding this record and the pointer added to the 2026-11-14 record. Files of the candidate that were not changed keep the hashes in that record."
+  "sourceManifestNote": "Working-tree hashes of the files this follow-up changed, excluding this record and the pointer added to the 2026-11-14 record. Files of the candidate that were not changed keep the hashes in that record.",
+  "siteIdentifiersOmitted": true
 }

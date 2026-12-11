@@ -17,7 +17,7 @@ import { refreshDocsSidebar } from '../docs/sidebar';
 import { timeAgo } from '../docs/views/DocsViewParts';
 
 /**
- * The space's trash (miy, 보강: AI-DO trashed docs and pages without a way
+ * The space's trash (miy, 보강: the previous implementation trashed docs and pages without a way
  * back). Docs the person manages and pages of docs they edit, one entry per
  * deletion; restore, or delete for good when they manage the doc. Emptying
  * is manual (no automatic retention).

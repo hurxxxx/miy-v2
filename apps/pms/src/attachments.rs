@@ -1,24 +1,3 @@
-//! Task attachments: AI-DO attachments.py on miy small attachments
-//! (`platform:files:read`/`write`, 10 MiB per file).
-//!
-//! AI-DO took one multipart upload into object storage and handed out signed
-//! download URLs. miy stores bytes in the core, reached only from the app
-//! backend, so an upload takes three steps:
-//!
-//! 1. `POST /v1/pms/tasks/{task_id}/attachments` `{request_id, filename,
-//!    content_type, size_bytes}` records the intent (a pending row) and
-//!    reserves the platform file with that request id.
-//! 2. The frame streams the bytes with `runtime.fileApi` to
-//!    `PUT /files/pms/attachments/{id}/content`; the backend uploads them to
-//!    the core, commits the attachment and then attaches the file to the
-//!    reference `pms_attachment:<id>`.
-//! 3. Downloads are `GET /files/pms/attachments/{id}/content` (bytes through
-//!    the platform file gateway, never a URL).
-//!
-//! `DELETE /v1/pms/attachments/{id}` removes the row and detaches (or
-//! cancels) the platform file. Files of deleted tasks are queued in
-//! pms_attachment_releases and detached after the commit, retried by later
-//! requests until the core confirms.
 use std::collections::HashMap;
 
 use axum::{
@@ -90,7 +69,7 @@ struct TaskAttachmentReservation {
 #[schema(format = Binary)]
 struct TaskAttachmentBytes(#[allow(dead_code)] String);
 
-/// AI-DO `AttachmentItem`.
+/// the previous implementation `AttachmentItem`.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct TaskAttachment {
     id: String,

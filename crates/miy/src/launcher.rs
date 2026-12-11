@@ -1,7 +1,3 @@
-//! Launcher categories an administrator arranges, ported from AI-DO's admin
-//! app bar categories (`/admin/app-bar-categories`: list, create, update,
-//! delete, layout). Categories only group the apps a person can already open;
-//! the launcher still shows apps in no category, and nothing here grants use.
 use crate::{
     State,
     api_contract::{LauncherCategory, LauncherCategoryPage},

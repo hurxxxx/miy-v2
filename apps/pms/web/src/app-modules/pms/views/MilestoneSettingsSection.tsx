@@ -48,7 +48,7 @@ function asStatus(value: string): PmsMilestoneStatus {
 }
 
 /**
- * miy reinforcement: milestones of a list and of its whole space (AI-DO had
+ * miy reinforcement: milestones of a list and of its whole space (the previous implementation had
  * milestones per list but no screen to make them). Space owners and admins
  * create, edit and delete; drafts stay while lists reload.
  */

@@ -27,7 +27,7 @@ describe('web DM API client', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn() as unknown as typeof globalThis.fetch;
     // miy: requests go through the bound frame runtime; this stand-in keeps
-    // AI-DO's fetch expectations (no-store reads of the app API).
+    // the original fetch expectations (no-store reads of the app API).
     bindApiRuntime({
       api: async <T,>(path: string, init: RequestInit = {}) =>
         readJson<T>(await fetch(path, { ...init, cache: init.cache ?? 'no-store' }), init),
@@ -352,7 +352,7 @@ describe('web DM safety API (ADR 0025 개정 2026-11-18)', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn() as unknown as typeof globalThis.fetch;
     // miy: requests go through the bound frame runtime; this stand-in keeps
-    // AI-DO's fetch expectations (no-store reads of the app API).
+    // the original fetch expectations (no-store reads of the app API).
     bindApiRuntime({
       api: async <T,>(path: string, init: RequestInit = {}) =>
         readJson<T>(await fetch(path, { ...init, cache: init.cache ?? 'no-store' }), init),

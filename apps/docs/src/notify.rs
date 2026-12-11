@@ -1,17 +1,3 @@
-//! Platform notifications and the platform → app read-only endpoints.
-//!
-//! AI-DO docs published no notifications and had no mentions (the BlockNote
-//! schema carries a mention inline type, but the docs editor never offers it).
-//! miy adds one kind (`platform:notifications:write`):
-//!
-//! | kind | when | recipient | group key |
-//! | --- | --- | --- | --- |
-//! | `share` | a person is given access to a doc (new user share) | that person | `doc:<id>` |
-//!
-//! Removing the share retracts the group for that person; trashing the doc
-//! retracts it for everyone; opening the doc (view record) marks it read.
-//! Publishing happens after the commit and never undoes it; an uncertain
-//! result is looked up by request ID, not sent again.
 use axum::{Extension, Json, extract::State};
 use miy_app_sdk::{Identity, Notification};
 use serde::{Deserialize, Serialize};

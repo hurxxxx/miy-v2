@@ -1,8 +1,8 @@
 import { PMS_WORKSPACE_KEY } from '../runtime/app-location';
 
 /**
- * AI-DO apps/web/src/platform/workspaces/workspace-utils.ts, reduced to the
- * helpers the PMS screens call. AI-DO built `/w/<slug>/<app><suffix>`
+ * the previous implementation apps/web/src/platform/workspaces/workspace-utils.ts, reduced to the
+ * helpers the PMS screens call. the previous implementation built `/w/<slug>/<app><suffix>`
  * addresses; inside the miy frame the app's paths are app-relative, so the
  * workspace and app prefix are dropped and `<suffix>` (or `/`) remains.
  */

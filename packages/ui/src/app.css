@@ -1,7 +1,7 @@
 /*
  * App-level classes of common UI 2.0.0: the base rules, the typography and
  * control classes (app-text-*, app-control*, app-field-input*, app-menu-*,
- * card, sidebar-*) and the light-mode legibility floor that AI-DO screens use.
+ * card, sidebar-*) and the light-mode legibility floor for app screens.
  *
  * Import it from the app's Tailwind entry CSS after theme.css:
  *
@@ -9,9 +9,6 @@
  *   @import "../../platform-components/ui/theme.css";
  *   @import "../../platform-components/ui/app.css";
  *
- * Copied unchanged from AI-DO apps/web/src/index.css at 0002af062: the
- * `@layer base` block, the `@layer components` block without the learning
- * module rules, and the unlayered typography rules up to the legibility floor.
  * Domain rules (learning, artifact markdown, print) stay with their apps.
  */
 @layer base {

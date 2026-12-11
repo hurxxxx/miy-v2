@@ -1,6 +1,6 @@
 # 포팅 앱 내비게이션 계약 검증
 
-대조 기준은 miy-v2 원격 `main`의 `fc880b1`이다. 첫 이식의 AI-DO 기준은 `0002af062`이며 이번 공동편집 의존성은 원본 작업본 `21f3937e2`에서 다시 확인했다. 7개 앱의 SDK 0.13.0 이행은 `de38c8a`에서 `ec0129e`까지 반영돼 있었다. 이번에는 앱 코드가 [내비게이션과 앱 수명주기](../../templates/rust-react/docs/CONTRACT.md#navigation-and-application-lifecycle)를 실제로 따르는지 확인했다.
+대조 기준은 miy-v2 원격 `main`의 `fc880b1`이다. 첫 이식의 이전 구현 기준은 이며 이번 공동편집 의존성은 원본 작업본 에서 다시 확인했다. 7개 앱의 SDK 0.13.0 이행은 `de38c8a`에서 `ec0129e`까지 반영돼 있었다. 이번에는 앱 코드가 [내비게이션과 앱 수명주기](../../templates/rust-react/docs/CONTRACT.md#navigation-and-application-lifecycle)를 실제로 따르는지 확인했다.
 
 ## 런처에 표시되는 앱
 

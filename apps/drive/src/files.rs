@@ -1,6 +1,3 @@
-//! AI-DO domains/files/router.py (browse, folders, delete, archive, download,
-//! preview) on drive spaces, plus the miy additions: rename and move (보강),
-//! deleting into the trash (보강) and versions.
 use axum::{
     Extension, Json,
     body::Body,
@@ -24,14 +21,14 @@ use crate::{
     versions::{self, Version},
 };
 
-/// AI-DO MAX_ARCHIVE_FILE_COUNT. The 512 MB total is gone: files are no
+/// the previous implementation MAX_ARCHIVE_FILE_COUNT. The 512 MB total is gone: files are no
 /// longer zipped on the server (docs/PORTING.md §3.5).
 pub const MAX_ARCHIVE_FILE_COUNT: usize = 500;
-/// AI-DO FileBulkRequest list limit.
+/// the previous implementation FileBulkRequest list limit.
 const MAX_BULK_IDS: usize = 500;
 /// Images up to the backend download limit are previewed in the frame.
 const MAX_PREVIEW_BYTES: i64 = 10 * 1024 * 1024;
-/// AI-DO `_SAFE_INLINE_IMAGE_CONTENT_TYPES`.
+/// the previous implementation `_SAFE_INLINE_IMAGE_CONTENT_TYPES`.
 const PREVIEW_TYPES: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 
 /// `Some(None)` for an explicit `null`, `None` when the field is absent.
@@ -86,7 +83,7 @@ pub struct BrowseQuery {
     folder_id: Option<String>,
 }
 
-/// `GET /v1/spaces/{space_id}/files?folder_id=` (AI-DO `GET /files`).
+/// `GET /v1/spaces/{space_id}/files?folder_id=`.
 #[utoipa::path(
     get, path = "/v1/spaces/{space_id}/files", operation_id = "browseDriveFiles", tag = "Files and folders",
     params(("space_id" = String, Path), ("folder_id" = Option<String>, Query, description = "Omit for the space root")),
@@ -176,7 +173,7 @@ pub fn default_visibility() -> String {
     "private".into()
 }
 
-/// `POST /v1/spaces/{space_id}/files/folders` (AI-DO `create_folder`).
+/// `POST /v1/spaces/{space_id}/files/folders`.
 #[utoipa::path(
     post, path = "/v1/spaces/{space_id}/files/folders", operation_id = "createDriveFolder", tag = "Files and folders",
     request_body = FolderCreateRequest,
@@ -259,7 +256,7 @@ pub struct FolderUpdateRequest {
     parent_id: Option<Option<String>>,
 }
 
-/// `PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (AI-DO
+/// `PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (the previous implementation
 /// `update_folder`: rename; visibility is fixed; miy adds a move).
 #[utoipa::path(
     patch, path = "/v1/spaces/{space_id}/files/folders/{folder_id}", operation_id = "updateDriveFolder", tag = "Files and folders",
@@ -438,7 +435,7 @@ fn root_of(folders: &[Folder], selected_folders: &[String]) -> HashMap<String, S
     result
 }
 
-/// AI-DO `delete_items` / `delete_folder` / `delete_file` soft deletes, as a
+/// the previous implementation `delete_items` / `delete_folder` / `delete_file` soft deletes, as a
 /// trash: each selected root gets its own trash entry with its subtree.
 pub async fn trash_items(
     state: &AppState,
@@ -503,7 +500,7 @@ pub async fn trash_items(
     Ok(())
 }
 
-/// `POST /v1/spaces/{space_id}/files/bulk-delete` (AI-DO `bulk_delete`).
+/// `POST /v1/spaces/{space_id}/files/bulk-delete`.
 #[utoipa::path(
     post, path = "/v1/spaces/{space_id}/files/bulk-delete", operation_id = "trashDriveSelection", tag = "Files and folders",
     request_body = FileBulkRequest,
@@ -530,7 +527,7 @@ pub async fn bulk_delete(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `DELETE /v1/spaces/{space_id}/files/{file_id}` (AI-DO `delete_file`).
+/// `DELETE /v1/spaces/{space_id}/files/{file_id}`.
 #[utoipa::path(
     delete, path = "/v1/spaces/{space_id}/files/{file_id}", operation_id = "trashDriveFile", tag = "Files and folders",
     params(("space_id" = String, Path), ("file_id" = String, Path)),
@@ -775,8 +772,8 @@ pub struct ArchivePlanResponse {
     total_size: i64,
 }
 
-/// `POST /v1/spaces/{space_id}/files/archive`: AI-DO `list_archive_entries`
-/// and its limits. AI-DO streamed a ZIP; miy answers the planned entries and
+/// `POST /v1/spaces/{space_id}/files/archive`: the previous implementation `list_archive_entries`
+/// and its limits. the previous implementation streamed a ZIP; miy answers the planned entries and
 /// the screen downloads each file with its own link (docs/PORTING.md §3.5).
 #[utoipa::path(
     post, path = "/v1/spaces/{space_id}/files/archive", operation_id = "planDriveDownloads", tag = "Files and folders",
@@ -933,7 +930,7 @@ async fn download_link(
     }
 }
 
-/// `GET /v1/spaces/{space_id}/files/{file_id}/download` (AI-DO
+/// `GET /v1/spaces/{space_id}/files/{file_id}/download` (the previous implementation
 /// `get_file_download`): a five-minute link for `runtime.download`.
 #[utoipa::path(
     get, path = "/v1/spaces/{space_id}/files/{file_id}/download", operation_id = "getDriveDownloadLink", tag = "File transfer",
@@ -999,7 +996,7 @@ fn normalized_type(value: &str) -> String {
     value.split(';').next().unwrap_or("").trim().to_lowercase()
 }
 
-/// AI-DO `_matches_inline_image_signature`.
+/// the previous implementation `_matches_inline_image_signature`.
 pub fn matches_image_signature(content_type: &str, prefix: &[u8]) -> bool {
     match content_type {
         "image/png" => prefix.starts_with(b"\x89PNG\r\n\x1a\n"),
@@ -1018,7 +1015,7 @@ fn preview_unsupported() -> ApiError {
     )
 }
 
-/// `GET /files/items/{file_id}/preview` (fileApi; AI-DO `get_file_preview`
+/// `GET /files/items/{file_id}/preview` (fileApi; the previous implementation `get_file_preview`
 /// returned an inline URL): the image bytes for a frame Blob URL. Raster
 /// types only, signature checked, up to 10 MiB.
 #[utoipa::path(
@@ -1179,7 +1176,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn image_signatures_match_ai_do() {
+    fn image_signatures_identify_supported_types() {
         assert!(matches_image_signature(
             "image/png",
             b"\x89PNG\r\n\x1a\npng-bytes"

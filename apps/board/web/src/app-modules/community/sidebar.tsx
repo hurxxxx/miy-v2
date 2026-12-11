@@ -22,11 +22,11 @@ import { buildCommunityListUrl } from './community-url';
 import { DEFAULT_COMMUNITY_CHANNEL_KEY } from './community-constants';
 
 /**
- * AI-DO app-modules/community/sidebar.tsx (CommunitySidebarChannels). AI-DO
+ * the previous implementation app-modules/community/sidebar.tsx (CommunitySidebarChannels). the previous implementation
  * drew it in the portal's sub-sidebar; the board frame draws it at its left
  * edge. Links become `runtime.navigate`. miy additions: the notices entry
- * (AI-DO showed notices on the workspace home) and board settings for board
- * managers in place of AI-DO's admin console link.
+ * and board settings for board
+ * managers in place of the original admin console link.
  */
 export function BoardSidebar({ route }: { route: AppRoute }) {
   const { t } = useTranslation('apps');

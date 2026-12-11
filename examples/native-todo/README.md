@@ -19,14 +19,7 @@ unknown ownership fields and invalid IDs are rejected. Six Rust unit tests cover
 input and error handling. The UI has add, complete/undo, delete confirmation,
 filters, pending/error states and a navigation guard.
 
-The Windows native preview used the actual server at `https://v2.dwdcc.kr` with
-an admin session selected by the user. Its server development database UUID is
-`129f8abd-62c2-40d1-9175-d73d85196940`. Preserve todo UUID
-`8dcfffe2-3854-4ce5-b878-2da9f915c151`, title
-`네이티브 실행 후에도 남는 할 일 20261029`, completed `false`.
-Windows browser create, complete/undo, refresh and native stop/restart retained
-that row and the database UUID. API CRUD and rejection of blank title, forged
-ownership, missing CSRF and unsigned direct backend calls also passed.
+To check persistence, create a test todo, record its ID, and verify the same row after refresh and preview restart.
 
 Linux handoff: build the CLI from this branch, use the explicitly selected server
 context and a real login, scaffold and overlay the business files above, sync

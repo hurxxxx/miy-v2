@@ -27,14 +27,14 @@
     "actualProgress": "No new feature implementation is evidenced as actively in progress in the reviewed checkout/records; partial foundations and planned work are not relabeled as active implementation.",
     "runtimeStateOwner": "docs/SERVER-OPERATIONS.md",
     "publicationOwner": "docs/CLI-RELEASE.md",
-    "migrationSourceOwner": "docs/AI-DO-COMMON-MIGRATION.md",
+    "migrationSourceOwner": "docs/COMMON-FEATURE-SCOPE.md",
     "historicalV1ContractIds": "docs/V1-ADOPTION.md",
     "readinessReview": "R03-R13 are mapped to existing PLAN phases; unresolved design/acceptance detail remains in the review. R01/R02 and CLI publication completion are separated from remaining acceptance."
   },
   "reconciledItems": [
     "Removed obsolete current server/frame SHA and CLI-unpublished statements from contract introductions; actual deployment/publication sources remain with their owners.",
     "Replaced pre-first-phase CORE-HARDENING status with completed foundations and remaining work; condensed completed policy-fix history into existing evidence references.",
-    "Mapped all 46 AI-DO target groups to existing phases or explicit adoption decisions; retained all 235 source-reference expressions unchanged.",
+    "Mapped all 46 previous implementation target groups to existing phases or explicit adoption decisions; retained all 235 source-reference expressions unchanged.",
     "Carried forward usage analytics C12, optional S11/S13, business background/scheduled execution and V1-Q4-Q9 procedure/guidance work without making them blanket common-UI prerequisites.",
     "Separated current Windows candidate public-file provenance from historical PowerShell checker PASS and unexecuted Windows 11 installation acceptance.",
     "Preserved expired public-exposure review deadline as pending; no risk acceptance, deadline extension, credential review or exposure change was performed.",
@@ -68,7 +68,7 @@
       }
     },
     {
-      "command": "Compare AI-DO inventory target IDs and source-reference expressions with baseCommit",
+      "command": "Compare previous implementation inventory target IDs and source-reference expressions with baseCommit",
       "status": "PASS",
       "observed": {
         "uniqueTargetIds": 46,
@@ -76,7 +76,7 @@
       }
     },
     {
-      "command": "Independent subject reviews and read-only PLAN cross-check against V1, AI-DO and readiness review IDs",
+      "command": "Independent subject reviews and read-only PLAN cross-check against V1, previous implementation and readiness review IDs",
       "status": "PASS",
       "observed": "Missing Q4-Q9 carried forward; optional candidates and incomplete acceptance remain distinct from completed implementations."
     },
@@ -154,7 +154,7 @@
   "changedTrackedDocuments": [
     "AGENTS.md",
     "README.md",
-    "docs/AI-DO-COMMON-MIGRATION.md",
+    "docs/COMMON-FEATURE-SCOPE.md",
     "docs/APP-BOUNDARIES.md",
     "docs/APP-FRAMES.md",
     "docs/CAPACITY.md",
@@ -196,7 +196,7 @@
   "updatedMarkdownSha256": {
     "AGENTS.md": "9356cbaeec117c616a7b3d6eb0ba56649e3020a7940a0fa7fc44c7c5d97b6c4c",
     "README.md": "fcf7379e541d2b1c6b91cc50cf130f8cacd9a1d75f8d8b069a10489ff4b8bead",
-    "docs/AI-DO-COMMON-MIGRATION.md": "38df913ecd4b525c968764090f8d649689fed4036f8cde61fae531154d3626c2",
+    "docs/COMMON-FEATURE-SCOPE.md": "38df913ecd4b525c968764090f8d649689fed4036f8cde61fae531154d3626c2",
     "docs/APP-BOUNDARIES.md": "abc61b6d74b67ec0f6abdbea853fee2636975e595e8a1e163d15091c174ac1f9",
     "docs/APP-FRAMES.md": "8bcd42ef43bccf352ae59f2f552c05449d0cb3ced443ba628f8403b55f45136b",
     "docs/CAPACITY.md": "2d2b0917a7ee21db37cbddde0f250ea60c6417e5779a0729ab73e83953200f7f",
@@ -337,11 +337,12 @@
       "restoredAgentRuleClausesMatchedAgainstBase": 4,
       "reviewFailureAndNotRunCountsUnchanged": true,
       "planV1AndReviewIdReferencesUnchanged": true,
-      "aiDoTargetIdsPreservedAndMapped": 46,
-      "aiDoSourceReferencesPreserved": 235,
+      "targetIdsPreservedAndMapped": 46,
+      "sourceReferencesPreserved": 235,
       "changedTrackedMarkdown": 19,
       "newDocuments": 2
     },
     "notRun": "The top-level NOT_RUN scope still applies. Product tests, live-server checks, commit, push and deployment were not performed in this follow-up."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

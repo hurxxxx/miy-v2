@@ -223,8 +223,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET …/hub`: AI-DO `build_whiteboard_hub_response`. Boards of the current
-         *     space the caller may see, filtered and sorted like AI-DO.
+         * `GET …/hub`: the previous implementation `build_whiteboard_hub_response`. Boards of the current
+         *     space the caller may see, filtered and sorted.
          */
         get: operations["listWhiteboardHub"];
         put?: never;
@@ -245,7 +245,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST …/items`: AI-DO `create_whiteboard_item` / `create_whiteboard_for_user`.
+         * `POST …/items`: the previous implementation `create_whiteboard_item` / `create_whiteboard_for_user`.
          * @description The JSON request is limited to 4 MiB. Images can be reserved after the board is created.
          */
         post: operations["createWhiteboardItem"];
@@ -267,17 +267,17 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * `DELETE …/items/{item_id}`: move to the trash (AI-DO sets `trashed_at`).
+         * `DELETE …/items/{item_id}`: move to the trash.
          *     The people it was shared with lose its notification.
          */
         delete: operations["trashWhiteboardItem"];
         options?: never;
         head?: never;
         /**
-         * `PATCH …/items/{item_id}`: AI-DO `update_whiteboard_item`
+         * `PATCH …/items/{item_id}`: the previous implementation `update_whiteboard_item`
          *     (item_mutations.py). A scene save carries `base_revision`, the revision
          *     the editor loaded or last saved. A changed scene from an older revision is
-         *     refused with 409 instead of overwriting (AI-DO merged concurrent editors
+         *     refused with 409 instead of overwriting (the previous implementation merged concurrent editors
          *     with Yjs). A scene equal to the stored one (ignoring per-viewer editor
          *     state) changes nothing, whatever its revision.
          * @description The JSON request is limited to 4 MiB. Scene saves require base_revision and use 409 for conflicting newer changes.
@@ -384,7 +384,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET …/items/{item_id}/sharing`: AI-DO `load_whiteboard_for_share_or_403`. */
+        /** `GET …/items/{item_id}/sharing`: the previous implementation `load_whiteboard_for_share_or_403`. */
         get: operations["getWhiteboardSharing"];
         put?: never;
         post?: never;
@@ -403,7 +403,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * `PUT …/items/{item_id}/sharing/users/{user_id}`: AI-DO
+         * `PUT …/items/{item_id}/sharing/users/{user_id}`: the previous implementation
          *     `upsert_whiteboard_user_share`, plus a `share` notification to a person
          *     newly given the board (miy).
          */
@@ -428,13 +428,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * `PUT …/items/{item_id}/target`: AI-DO `_upsert_primary_target`. The only
+         * `PUT …/items/{item_id}/target`: the previous implementation `_upsert_primary_target`. The only
          *     target miy knows is the board's space ("워크스페이스 공개").
          */
         put: operations["updateWhiteboardTarget"];
         post?: never;
         /**
-         * `DELETE …/items/{item_id}/target`: AI-DO `_delete_primary_target` (back to
+         * `DELETE …/items/{item_id}/target`: the previous implementation `_delete_primary_target` (back to
          *     "비공개").
          */
         delete: operations["deleteWhiteboardTarget"];
@@ -453,7 +453,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST …/items/{item_id}/view`: last viewed (AI-DO), and the board's share
+         * `POST …/items/{item_id}/view`: last viewed, and the board's share
          *     notification for the caller is read (miy).
          */
         post: operations["recordWhiteboardView"];
@@ -471,7 +471,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET …/shareable-users?q=`: AI-DO `list_whiteboard_shareable_users`.
+         * `GET …/shareable-users?q=`: the previous implementation `list_whiteboard_shareable_users`.
          *     People of the current space (an app space: its direct members), not the
          *     caller, at most 30.
          */
@@ -492,8 +492,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET …/hub`: AI-DO `build_whiteboard_hub_response`. Boards of the current
-         *     space the caller may see, filtered and sorted like AI-DO.
+         * `GET …/hub`: the previous implementation `build_whiteboard_hub_response`. Boards of the current
+         *     space the caller may see, filtered and sorted.
          */
         get: operations["listWhiteboardHubInSpace"];
         put?: never;
@@ -514,7 +514,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST …/items`: AI-DO `create_whiteboard_item` / `create_whiteboard_for_user`.
+         * `POST …/items`: the previous implementation `create_whiteboard_item` / `create_whiteboard_for_user`.
          * @description The JSON request is limited to 4 MiB. Images can be reserved after the board is created.
          */
         post: operations["createWhiteboardItemInSpace"];
@@ -536,17 +536,17 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * `DELETE …/items/{item_id}`: move to the trash (AI-DO sets `trashed_at`).
+         * `DELETE …/items/{item_id}`: move to the trash.
          *     The people it was shared with lose its notification.
          */
         delete: operations["trashWhiteboardItemInSpace"];
         options?: never;
         head?: never;
         /**
-         * `PATCH …/items/{item_id}`: AI-DO `update_whiteboard_item`
+         * `PATCH …/items/{item_id}`: the previous implementation `update_whiteboard_item`
          *     (item_mutations.py). A scene save carries `base_revision`, the revision
          *     the editor loaded or last saved. A changed scene from an older revision is
-         *     refused with 409 instead of overwriting (AI-DO merged concurrent editors
+         *     refused with 409 instead of overwriting (the previous implementation merged concurrent editors
          *     with Yjs). A scene equal to the stored one (ignoring per-viewer editor
          *     state) changes nothing, whatever its revision.
          * @description The JSON request is limited to 4 MiB. Scene saves require base_revision and use 409 for conflicting newer changes.
@@ -653,7 +653,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET …/items/{item_id}/sharing`: AI-DO `load_whiteboard_for_share_or_403`. */
+        /** `GET …/items/{item_id}/sharing`: the previous implementation `load_whiteboard_for_share_or_403`. */
         get: operations["getWhiteboardSharingInSpace"];
         put?: never;
         post?: never;
@@ -672,7 +672,7 @@ export interface paths {
         };
         get?: never;
         /**
-         * `PUT …/items/{item_id}/sharing/users/{user_id}`: AI-DO
+         * `PUT …/items/{item_id}/sharing/users/{user_id}`: the previous implementation
          *     `upsert_whiteboard_user_share`, plus a `share` notification to a person
          *     newly given the board (miy).
          */
@@ -697,13 +697,13 @@ export interface paths {
         };
         get?: never;
         /**
-         * `PUT …/items/{item_id}/target`: AI-DO `_upsert_primary_target`. The only
+         * `PUT …/items/{item_id}/target`: the previous implementation `_upsert_primary_target`. The only
          *     target miy knows is the board's space ("워크스페이스 공개").
          */
         put: operations["updateWhiteboardTargetInSpace"];
         post?: never;
         /**
-         * `DELETE …/items/{item_id}/target`: AI-DO `_delete_primary_target` (back to
+         * `DELETE …/items/{item_id}/target`: the previous implementation `_delete_primary_target` (back to
          *     "비공개").
          */
         delete: operations["deleteWhiteboardTargetInSpace"];
@@ -722,7 +722,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST …/items/{item_id}/view`: last viewed (AI-DO), and the board's share
+         * `POST …/items/{item_id}/view`: last viewed, and the board's share
          *     notification for the caller is read (miy).
          */
         post: operations["recordWhiteboardViewInSpace"];
@@ -740,7 +740,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET …/shareable-users?q=`: AI-DO `list_whiteboard_shareable_users`.
+         * `GET …/shareable-users?q=`: the previous implementation `list_whiteboard_shareable_users`.
          *     People of the current space (an app space: its direct members), not the
          *     caller, at most 30.
          */
@@ -778,7 +778,7 @@ export interface components {
         CheckResponse: {
             allowed: string[];
         };
-        /** @description AI-DO `CreateWhiteboardRequest`. */
+        /** @description the previous implementation `CreateWhiteboardRequest`. */
         CreateRequest: {
             /** @description Defaults to `human`. */
             generation_kind?: string;
@@ -817,7 +817,7 @@ export interface components {
             id: string;
             status: components["schemas"]["WhiteboardFileStatus"];
         };
-        /** @description AI-DO `WhiteboardHubItem` plus `revision` (miy). */
+        /** @description the previous implementation `WhiteboardHubItem` plus `revision` (miy). */
         HubItem: {
             can_edit: boolean;
             can_manage: boolean;
@@ -934,7 +934,7 @@ export interface components {
             session?: string | null;
         };
         /**
-         * @description AI-DO `ShareableUserItem`; `email` is empty (the directory has none) and
+         * @description the previous implementation `ShareableUserItem`; `email` is empty (the directory has none) and
          *     `primary_group` names the person's group.
          */
         ShareableUser: {
@@ -951,7 +951,7 @@ export interface components {
             requestId: string;
         };
         /**
-         * @description AI-DO `WhiteboardSharingResponse`. Link shares are not offered in miy, so
+         * @description the previous implementation `WhiteboardSharingResponse`. Link shares are not offered in miy, so
          *     `link_share` is always null.
          */
         SharingResponse: {

@@ -11,7 +11,7 @@ import {
 } from '../api/docs-api';
 
 /**
- * Choose a template of the space for a new doc or page (miy, 보강; AI-DO had
+ * Choose a template of the space for a new doc or page (miy, 보강; the previous implementation had
  * no templates at the base commit, so there are no built-in ones). Empty
  * means a blank page. The template's creator or a space admin may delete it
  * here.

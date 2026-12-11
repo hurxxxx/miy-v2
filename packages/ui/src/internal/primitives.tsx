@@ -1,5 +1,5 @@
 // Building blocks of the miy composite components (directory, sharing, files).
-// Not exported from the package: the public primitives are the AI-DO ones in lib/.
+// Not exported from the package: the public primitives are defined in lib/.
 import {
   type ButtonHTMLAttributes,
   type HTMLAttributes,

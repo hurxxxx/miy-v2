@@ -1,20 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! fake core (directory, notifications, files) on loopback.
-//!
-//! Ports of the AI-DO PMS server tests that apply (apps/api/tests/
-//! test_pms_issues.py, test_pms_space_membership.py, test_pms_app_workspaces.py,
-//! test_pms_list_archive.py, test_pms_bulk_task_dates.py, test_pms_task_copy.py,
-//! test_pms_task_work_items.py, test_pms_space_preferences.py,
-//! test_pms_view_preferences.py, test_pms_task_list_customization.py,
-//! test_pms_task_export.py) plus the miy contracts (notifications, panel/home
-//! card, notification check, search, attachments, single-task grants).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   PMS_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each run creates a fresh database on that server and applies migrations/.
-//! The reinforcement (templates, custom fields, milestones, saved filters) is
-//! tested in api_tests/reinforcement.rs.
 mod reinforcement;
 
 use std::{

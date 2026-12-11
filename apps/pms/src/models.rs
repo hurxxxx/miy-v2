@@ -7,7 +7,7 @@ pub fn new_id() -> String {
     uuid::Uuid::new_v4().to_string()
 }
 
-/// Naive UTC "now", like AI-DO's `utcnow_naive`. Microsecond precision, as
+/// Naive UTC "now", like the original `utcnow_naive`. Microsecond precision, as
 /// PostgreSQL stores it, so a value read back compares equal.
 pub fn utcnow() -> NaiveDateTime {
     use chrono::Timelike;
@@ -177,7 +177,7 @@ pub struct AttachmentRow {
 pub const ATTACHMENT_COLUMNS: &str = "id, task_id, filename, content_type, size_bytes, file_id, \
      request_id, attach_request_id, status, uploaded_by_id, created_at";
 
-/// Paginate an in-memory list like AI-DO's `_paginate`.
+/// Paginate an in-memory list like the original `_paginate`.
 pub fn paginate<T: Clone>(items: &[T], page: i64, page_size: i64) -> (Vec<T>, usize) {
     let total = items.len();
     let start = ((page - 1).max(0) * page_size) as usize;
@@ -188,7 +188,7 @@ pub fn paginate<T: Clone>(items: &[T], page: i64, page_size: i64) -> (Vec<T>, us
     (items[start..end].to_vec(), total)
 }
 
-/// AI-DO's `task_reference`: `KEY-12`.
+/// the original `task_reference`: `KEY-12`.
 pub fn task_reference(list_key: &str, task_number: i32) -> String {
     format!("{list_key}-{task_number}")
 }

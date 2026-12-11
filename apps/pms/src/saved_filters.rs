@@ -1,15 +1,3 @@
-//! Saved filters (miy reinforcement, docs/PORTING.md §10.4). AI-DO kept them
-//! in browser storage per list (`pms_saved_filters_<list id>`); here they live
-//! in the app DB per person and view: a list (`list_id`) or a space's combined
-//! task view (`space_id`). A filter holds the filter bar (`params`, without the
-//! search text), the sort and the list grouping. Space owners and admins can
-//! share a filter with every member of the space. Nothing is migrated from
-//! browser storage.
-//!
-//! Who sees what: a person sees their own filters and the shared filters of a
-//! view they can read now; the owner manages a filter, and a space owner or
-//! admin also manages (renames, changes, unshares, deletes) shared ones. Every
-//! write share-locks the space and checks the caller's access after the lock.
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -453,7 +441,7 @@ pub fn filter_params(value: &Value) -> ApiResult<Value> {
     let mut result = Map::new();
     for (key, item) in params {
         match key.as_str() {
-            // The search text is never saved (AI-DO left it out too).
+            // The search text is never saved.
             "q" => {}
             "status" => match item {
                 Value::Null => {}

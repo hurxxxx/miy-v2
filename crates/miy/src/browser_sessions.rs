@@ -1,6 +1,3 @@
-//! A person's own browser sessions on the three surfaces, listed and ended from
-//! the portal's security settings (AI-DO's session list). Ending a session
-//! deletes it, which also ends the app frames launched from it.
 use crate::{
     State,
     api_contract::{BrowserSession, BrowserSessionPage},
@@ -53,7 +50,7 @@ pub async fn list(
             current: current.as_deref() == Some(row.get::<&str, _>("id_hash")),
         })
         .collect();
-    // This browser's own session first, as AI-DO lists it.
+    // This browser's own session first, as the previous implementation lists it.
     items.sort_by_key(|item| !item.current);
     Ok(BrowserSessionPage { items })
 }

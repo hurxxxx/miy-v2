@@ -1,8 +1,3 @@
-//! Docs (문서): AI-DO's block-editor docs, ported from AI-DO 0002af062 (see
-//! docs/PORTING.md). The SDK serves this router under `/api`, so
-//! `/v1/docs/hub` is reached as `/api/v1/docs/hub`, the path AI-DO used.
-//! Binary routes under `/files/...` are reached through the platform file
-//! gateway (`runtime.fileApi`).
 use axum::Router;
 use miy_app_sdk::acl::Acl;
 use sqlx::PgPool;

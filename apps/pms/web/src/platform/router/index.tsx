@@ -11,13 +11,13 @@ import { useRuntime } from '../runtime/runtime-context';
 import { matchPmsRoute, type PmsRouteParams } from '../runtime/app-location';
 
 /**
- * miy replacement for the parts of `react-router-dom` the ported AI-DO PMS
+ * miy replacement for the parts of `react-router-dom` the ported the previous implementation PMS
  * screens use (`useNavigate`, `useLocation`, `useSearchParams`, `useParams`,
  * `Link`, `Navigate`). The app runs in a frame without the history API: the
  * portal owns the address and hands the app `runtime.location`
  * (app-relative); every change goes through `runtime.navigate`.
  *
- * Paths are app-relative (`/lists/<id>?task=<id>`). AI-DO built
+ * Paths are app-relative (`/lists/<id>?task=<id>`). the previous implementation built
  * `/w/<slug>/pms/...` paths; the ported path builders now return the part
  * after `/pms` (see platform/workspaces/workspace-utils.ts).
  */

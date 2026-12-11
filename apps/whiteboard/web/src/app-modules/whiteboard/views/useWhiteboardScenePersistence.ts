@@ -41,7 +41,7 @@ import {
 import { waitFor, type SaveStatus } from './whiteboard-editor-utils';
 
 /**
- * AI-DO views/useWhiteboardScenePersistence.ts without the Yjs publishing:
+ * the previous implementation views/useWhiteboardScenePersistence.ts without the Yjs publishing:
  * local changes are batched (160 ms), debounced (800 ms) and saved with
  * `PATCH …/items/{id}` as before, and only one save is in flight.
  *

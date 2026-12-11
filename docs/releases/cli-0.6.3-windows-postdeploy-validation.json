@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "checkedAt": "2026-10-30T07:22:02.987276+09:00",
   "status": "DEPLOYMENT_CONFIRMED_WITH_NOT_RUN_ITEMS",
-  "origin": "https://v2.dwdcc.kr",
+  "origin": "https://v2.site.invalid",
   "repositoryHead": "39b56407e52f7b67bb708e25dc290906cb0fec3f",
   "client": "Windows 11 x64 / PowerShell 7.6.5 / installed Chrome",
   "serverVersion": "0.6.3",
@@ -80,7 +80,7 @@
       "consecutiveFailures": 0,
       "status": "healthy"
     },
-    "url": "https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029"
+    "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029"
   },
   "browserChecks": {
     "account": "previously user-selected admin, configured shared development login",
@@ -91,7 +91,7 @@
       "originalTodoId": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
       "originalTodoVisible": true,
       "sidebarVisible": false,
-      "url": "https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029",
+      "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029",
       "width": 390
     },
     "menuExpanded": true,
@@ -146,5 +146,6 @@
     "Checksum endpoints use an octet-stream response; the verifier explicitly decoded UTF-8 before comparison.",
     "The first full-page capture timed out; subsequent captures and all visible UI assertions succeeded."
   ],
-  "secrets": "Only public metadata, identifiers and visible verification screenshots retained; no tokens, cookies, CSRF values or credential storage copied."
+  "secrets": "Only public metadata, identifiers and visible verification screenshots retained; no tokens, cookies, CSRF values or credential storage copied.",
+  "siteIdentifiersOmitted": true
 }

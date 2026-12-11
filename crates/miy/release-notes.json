@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.28.1",
+      "bundleVersion": "0.18.1",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-11",
+      "ko": {
+        "change": "새 앱 템플릿과 공용 UI 안내에서 사이트별 문구를 정리했습니다.",
+        "action": "새 프로젝트는 공용 UI 2.1.1을 사용합니다. 기존 앱은 필요할 때 SDK와 UI 버전을 갱신할 수 있습니다."
+      },
+      "en": {
+        "change": "New app templates and shared UI documentation use site-independent wording.",
+        "action": "New projects use UI 2.1.1. Existing apps can upgrade the SDK and UI explicitly."
+      }
+    },
+    {
       "cliVersion": "0.28.0",
       "bundleVersion": "0.18.0",
       "rustSdkVersion": "0.7.1",

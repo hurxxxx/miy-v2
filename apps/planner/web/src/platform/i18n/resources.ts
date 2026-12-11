@@ -1,10 +1,3 @@
-// Generated from AI-DO apps/web/src/platform/i18n/resources.ts at 0002af062:
-// common, shell.personalWidgets and apps.planner, Korean and English, copied
-// verbatim. miy additions: apps.planner.holidays (year without holiday data),
-// apps.planner.unsavedChanges (navigation guard message),
-// shell.personalWidgets.openPanel (panel route link) and the `errors`
-// namespace (AI-DO server catalog messages for the API error codes, see
-// platform/api/api-error.ts). Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {

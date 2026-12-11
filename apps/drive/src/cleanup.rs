@@ -1,12 +1,3 @@
-//! Releasing Storage after the app's own commit (AI-DO `remove_storage_objects`
-//! with `file_manager_storage_cleanup_jobs` for failures).
-//!
-//! A permanent delete removes the app rows and records one job per Core file
-//! in the same transaction; after the commit the request releases them:
-//! `files_detach` for an attached file (Core deletes the bytes and returns the
-//! quota), `files_cancel` for one that never got attached. A failed release
-//! keeps its job, and later trash or space requests retry due jobs. Bytes are
-//! never released before the commit that removed the app's reference.
 use miy_app_sdk::{FileStatus, Identity};
 use sqlx::{PgPool, Postgres, Transaction};
 use std::time::Duration;

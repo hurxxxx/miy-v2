@@ -1,21 +1,3 @@
-//! Platform notifications (COMMON-FEATURES-PLAN "M2 플랫폼–앱 연결과 알림").
-//!
-//! AI-DO pushed realtime events and mobile pushes; messenger publishes to the
-//! platform inbox through the Rust SDK while it serves the request:
-//!
-//! - send: `notify` to the other active participants, one line per
-//!   conversation (`group_key` = conversation ID), title "보낸 사람 · 새 메시지
-//!   N개" without the body. Muted participants and people who blocked the
-//!   sender are left out, as AI-DO's mobile push did.
-//! - edit, delete, moderation hide: people who had not read the message get
-//!   the line replaced with the new count, or retracted when nothing unread
-//!   is left.
-//! - read: `mark_notifications_read(conversation)` for the reader.
-//! - leave, removal, mute: `retract_notifications(conversation, [person])`.
-//! - report: managers get a `report` line; resolving retracts it.
-//!
-//! Publishing never undoes the business write: failures are logged and the
-//! request continues (no automatic resend).
 use crate::{
     error::{ApiError, ApiResult},
     safety,
@@ -46,7 +28,7 @@ pub fn report_group_key(report_id: &str) -> String {
 }
 
 /// "보낸 사람 · 새 메시지 N개", at most 200 characters (the sender name is
-/// shortened). Korean, AI-DO's default language: the platform keeps one title.
+/// shortened). Korean, the original default language: the platform keeps one title.
 pub fn message_title(sender: &str, count: i64) -> String {
     bounded_message_title(sender, &format!(" · 새 메시지 {count}개"), TITLE_MAX)
 }

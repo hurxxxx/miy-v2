@@ -1,7 +1,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 
 /**
- * Replaces AI-DO's `useAuth()` (token + signed-in user profile). In the miy
+ * Replaces the original `useAuth()` (token + signed-in user profile). In the miy
  * frame the API credential stays inside the runtime (platform/api/client.ts);
  * `token` is only an opaque marker that the ported code checks before
  * calling the API. The user is the verified caller as the app server reports

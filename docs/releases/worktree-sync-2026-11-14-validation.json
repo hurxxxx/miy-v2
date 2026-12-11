@@ -7,7 +7,7 @@
     "branch": "main",
     "pushed": true,
     "committedFiles": [
-      "docs/AI-DO-COMMON-MIGRATION.md",
+      "docs/COMMON-FEATURE-SCOPE.md",
       "docs/PLAN.md",
       "docs/README.md",
       "docs/V1-ADOPTION.md"
@@ -217,17 +217,17 @@
         "installedBinarySha256": "467bb0d2f58c9df575aff8df947d411450204ad4dbceef29e683e1df535b9f54",
         "health": [
           {
-            "origin": "https://v2.dwdcc.kr",
+            "origin": "https://v2.site.invalid",
             "httpStatus": 200,
             "status": "ok"
           },
           {
-            "origin": "https://v2-dev.dwdcc.kr",
+            "origin": "https://v2-dev.site.invalid",
             "httpStatus": 200,
             "status": "ok"
           },
           {
-            "origin": "https://v2-console.dwdcc.kr",
+            "origin": "https://v2-console.site.invalid",
             "httpStatus": 200,
             "status": "ok"
           }
@@ -243,19 +243,19 @@
         "status": "PASS",
         "portalPages": [
           {
-            "origin": "https://v2.dwdcc.kr",
+            "origin": "https://v2.site.invalid",
             "httpStatus": 200,
             "indexSha256": "54c3c7438615e73316e904fcfecd399b051729463596caca3a332f19577fd8ba",
             "frameAncestorsNone": true
           },
           {
-            "origin": "https://v2-dev.dwdcc.kr",
+            "origin": "https://v2-dev.site.invalid",
             "httpStatus": 200,
             "indexSha256": "54c3c7438615e73316e904fcfecd399b051729463596caca3a332f19577fd8ba",
             "frameAncestorsNone": true
           },
           {
-            "origin": "https://v2-console.dwdcc.kr",
+            "origin": "https://v2-console.site.invalid",
             "httpStatus": 200,
             "indexSha256": "54c3c7438615e73316e904fcfecd399b051729463596caca3a332f19577fd8ba",
             "frameAncestorsNone": true
@@ -270,11 +270,11 @@
       "status": "PASS"
     },
     {
-      "command": "python3 scripts/check-cli-downloads.py --origin https://v2.dwdcc.kr --expected-commit 173c6d5cfd35f9d1313fe643701d4af3f374377f",
+      "command": "python3 scripts/check-cli-downloads.py --origin https://v2.site.invalid --expected-commit 173c6d5cfd35f9d1313fe643701d4af3f374377f",
       "status": "PASS",
       "observed": {
         "verified": true,
-        "serverUrl": "https://v2.dwdcc.kr",
+        "serverUrl": "https://v2.site.invalid",
         "commit": "173c6d5cfd35f9d1313fe643701d4af3f374377f",
         "version": "0.9.0",
         "downloads": 7,
@@ -282,7 +282,7 @@
       }
     },
     {
-      "command": "node scripts/check-platform-connection.mjs --origin https://v2.dwdcc.kr --cli <checksum-verified published Linux CLI> --credentials-file <private file> --output <new private evidence directory>",
+      "command": "node scripts/check-platform-connection.mjs --origin https://v2.site.invalid --cli <checksum-verified published Linux CLI> --credentials-file <private file> --output <new private evidence directory>",
       "status": "PASS",
       "passes": 22,
       "cleanupFailures": 0,
@@ -376,5 +376,6 @@
       "exitCode": 0,
       "observed": "No whitespace errors"
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

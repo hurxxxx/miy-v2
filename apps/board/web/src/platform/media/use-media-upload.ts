@@ -7,13 +7,13 @@ import { i18n } from '../i18n';
 import { useRuntime } from '../runtime/runtime-context';
 
 /**
- * AI-DO apps/web/src/platform/media/use-media-upload.ts for miy. AI-DO posted
+ * the previous implementation apps/web/src/platform/media/use-media-upload.ts for miy. the previous implementation posted
  * the image to `/api/v1/media/upload` and resolved `media:<id>` to a signed
  * proxy URL. Here the app reserves a core file (`POST /v1/media/upload`),
  * streams the bytes through the platform file gateway
  * (`runtime.fileApi('/media/<id>/content', { method: 'PUT' })`), and shows an
  * image by downloading it in the frame into a local Blob URL. The returned
- * value is AI-DO's `media:<id>` reference.
+ * value is the original `media:<id>` reference.
  */
 export type MediaUploadResponse = components['schemas']['UploadResponse'];
 

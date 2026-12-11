@@ -24,11 +24,11 @@ import {
 } from '../api/announcements-api';
 
 /*
- * AI-DO app-modules/home/views/WorkspaceHomeView/AnnouncementsBoard.tsx. In
- * AI-DO the workspace home showed two of these (workspace and company). miy:
+ * the previous implementation app-modules/home/views/WorkspaceHomeView/AnnouncementsBoard.tsx. In
+ * the previous implementation the workspace home showed two of these (workspace and company). miy:
  * the space comes from the notices screen (`spaceId`), the API client is
- * `runtime.api`, a company notice is written by a board manager (AI-DO:
- * platform admin) and a space notice by a space admin (AI-DO: workspace
+ * `runtime.api`, a company notice is written by a board manager (the previous implementation:
+ * platform admin) and a space notice by a space admin (the previous implementation: workspace
  * admin/owner). A notification link opens one notice (`openNoticeId`).
  */
 

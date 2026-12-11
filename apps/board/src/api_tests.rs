@@ -1,15 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! fake core (directory, notifications, files) that the SDK calls with the
-//! signed identity's delegation proof.
-//!
-//! Ports of AI-DO apps/api/tests/test_community.py, test_announcements.py and
-//! the banned-word cases of test_ugc_policy*.py, plus miy additions
-//! (notifications, platform endpoints, spaces, board managers, media).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   BOARD_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each server start creates a fresh database on that server and applies migrations/.
 use axum::{
     body::{Body, Bytes},
     extract::Request,
@@ -580,7 +568,7 @@ async fn create_channel(admin: &str, key_prefix: &str, flags: Value) -> String {
 }
 
 /// Posts in one channel take numbers one at a time; parallel tests sharing the
-/// default channel resubmit a refused post as a writer would (AI-DO 409
+/// default channel resubmit a refused post as a writer would (the previous implementation 409
 /// `community.post_number_busy`).
 async fn create_post(user: &str, channel: &str, body: Value) -> Value {
     for _ in 0..50 {
@@ -1542,7 +1530,7 @@ async fn unlock_marks_secret_post_read_but_direct_read_is_denied_while_locked() 
     let listed = list(&reader, &channel, "").await;
     assert_eq!(listed["posts"][0]["locked"], true);
     assert_eq!(listed["posts"][0]["isRead"], true);
-    // A secret post without a password is refused (AI-DO community.password_required).
+    // A secret post without a password is refused.
     let missing = post(
         &author,
         &format!("/v1/community/channels/{channel}/posts"),
@@ -1595,7 +1583,7 @@ async fn admin_only_locked_post_cannot_be_marked_or_unlocked_by_regular_user() {
     let channel =
         create_channel(&admin, "private-reports", json!({"adminOnlyContent": true})).await;
     let created = simple_post(&admin, &channel, "관리자 전용").await;
-    // AI-DO answers the create with viewer_is_admin=False: locked even for a manager.
+    // the previous implementation answers the create with viewer_is_admin=False: locked even for a manager.
     assert_eq!(created["locked"], true);
     assert_eq!(created["lockedReason"], "admin_only");
     let id = created["id"].as_str().unwrap();
@@ -2080,7 +2068,7 @@ async fn post_number_lock_never_waits() {
 
 #[tokio::test]
 #[ignore = "needs BOARD_TEST_DATABASE_URL"]
-async fn validation_follows_the_ai_do_schemas() {
+async fn validation_follows_the_schemas() {
     let author = user("author");
     let path = format!("/v1/community/channels/{DEFAULT}/posts");
     for body in [

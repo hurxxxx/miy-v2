@@ -8,7 +8,7 @@ const apiMocks = vi.hoisted(() => ({
   updateSpacePreference: vi.fn(),
 }));
 
-// miy: the hook reads `runtime.api` where AI-DO read the bearer token.
+// miy: the hook reads `runtime.api` where the previous implementation read the bearer token.
 const testApi = vi.hoisted(() => vi.fn());
 vi.mock('../../../platform/runtime/runtime-context', () => ({
   useAppApi: () => testApi,

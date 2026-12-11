@@ -5,22 +5,22 @@
 # 현재 플랫폼 서버 운영·연결 안내
 
 - 확인일: 2026-11-14
-- 업무 포털: **https://v2.dwdcc.kr**
-- 업무 dev 포털(dev 앱 미리보기·시험): **https://v2-dev.dwdcc.kr**
-- 관리·CLI 승인·로그인 콘솔: **https://v2-console.dwdcc.kr** (2026-11-09 이동, 옛 `https://v2.dwdcc.kr:9443`은 301로 넘김)
-- CLI 설치 안내: **https://v2.dwdcc.kr/cli/install**
+- 업무 포털: **https://v2.site.invalid**
+- 업무 dev 포털(dev 앱 미리보기·시험): **https://v2-dev.site.invalid**
+- 관리·CLI 승인·로그인 콘솔: **https://v2-console.site.invalid** (2026-11-09 이동, 옛 `https://v2.site.invalid:9443`은 301로 넘김)
+- CLI 설치 안내: **https://v2.site.invalid/cli/install**
 - 실행 서버·게시 CLI 버전: **0.9.0**, 게시 CLI의 SDK 번들 **0.9.0**(2026-11-13, [CLI 0.9.0 배포](../../releases/cli-0.9.0-2026-11-13-deployment.json)). 다운로드 서버 게시이며 정식 GitHub Release는 아니다
 - 배포 소스: 서버·worker와 게시 CLI `173c6d5cfd35f9d1313fe643701d4af3f374377f`(2026-11-13), 프레임 런타임 `18ce0382165ba67f46dfae89c55c1d9750d50ce9`, 포털 UI `7defdb0`(2026-11-12) 유지. core schema 22
 
 여기서 운영 반영은 이 프로젝트의 기존 개발 서버에 변경분을 배포했다는 뜻이다. 제품 개발 완료나 정식 오픈을 선언한 것은 아니다. 현재 세 출처는 같은 IP의 HTTPS 443을 공유하는 별도 호스트명이며, 도메인 없는 설치는 별도 포트를 지원한다. 출처 배치 계약은 [경계 설계](../../APP-BOUNDARIES.md#영역과-설정)를 따른다.
 
-**현재 서버는 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처 경계를 적용했다.** [사내 최소 계약](../../APP-BOUNDARIES.md#확정-결정)에 따라 업무 앱은 2026-11-12부터 앱마다 `https://v2-app-<키>.dwdcc.kr` 출처의 프레임에서 실행한다([배포 기록](../../releases/app-frames-2026-11-12-deployment.json), [반영 절차](../../APP-FRAMES.md#9-운영-반영-계획)). 프레임 listener는 `127.0.0.1:18184`, 프레임 런타임은 `.local/frame-runtime`이다. 포털은 자기 환경의 설치별 앱 프레임을 열고 관리·device CLI 승인·Keycloak은 콘솔에서 제공한다. portal/dev_portal/console 세션 용도·환경·정확한 Origin·CSRF·응답 제한을 서버가 검사한다. 앱별 DOM·저장소·자격증명 경계와 달리 같은 사이트의 쿠키 간섭·프로세스 분리는 보장하지 않는다. 공개 서버를 내부망 범위로 자동 인정하지 않는다.
+**현재 서버는 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처 경계를 적용했다.** [사내 최소 계약](../../APP-BOUNDARIES.md#확정-결정)에 따라 업무 앱은 2026-11-12부터 앱마다 `https://v2-app-<키>.site.invalid` 출처의 프레임에서 실행한다([배포 기록](../../releases/app-frames-2026-11-12-deployment.json), [반영 절차](../../APP-FRAMES.md#9-운영-반영-계획)). 프레임 listener는 `127.0.0.1:18184`, 프레임 런타임은 `.local/frame-runtime`이다. 포털은 자기 환경의 설치별 앱 프레임을 열고 관리·device CLI 승인·Keycloak은 콘솔에서 제공한다. portal/dev_portal/console 세션 용도·환경·정확한 Origin·CSRF·응답 제한을 서버가 검사한다. 앱별 DOM·저장소·자격증명 경계와 달리 같은 사이트의 쿠키 간섭·프로세스 분리는 보장하지 않는다. 공개 서버를 내부망 범위로 자동 인정하지 않는다.
 
 2026-11-13 `18ce038` 배포에서는 앱 응답별 4MiB와 실제 바이트 수명에 맞춘 64개 슬롯, Core가 앱 전달 전에 거부한 401만 갱신·재전송하는 프레임 동작을 반영했다. 정확한 SHA의 CI 세 개와 로컬 격리 검사를 통과한 뒤 core → 프레임 런타임 순서로 적용했다. core DB 백업·별도 복원, 기존 앱 컨테이너 7개·schema 22·설정·당시 게시 CLI 보존, 연결 22개와 업무 앱 4개의 읽기 검사를 확인했다([배포 기록](../../releases/app-api-response-2026-11-13-deployment.json)). 포털 UI는 변경 입력이 없어 `7defdb0`을 유지한다. 이미 열린 앱은 새로고침/다시 열기 뒤 새 프레임 런타임을 사용한다. 같은 날 후속 `173c6d5` 배포에서 서버·게시 CLI를 위의 0.9.0으로 갱신했다. `7defdb0`의 릴리스 결합·입력 보호·갱신 안내·Nginx log 보완은 [직전 기록](../../releases/app-frames-review-fixes-2026-11-12-deployment.json)에 보존한다.
 
-2026-11-09 사용자 요청으로 콘솔과 로그인 issuer를 `https://v2-console.dwdcc.kr`로 옮겼다([배포 기록](../../releases/console-hostname-2026-11-09-deployment.json)). 서버·UI·schema는 그대로이고, 옛 `:9443`은 같은 경로로 301 redirect한다. 모든 브라우저 사용자는 한 번 다시 로그인하며 CLI credential은 유지된다. 외부 OAuth MCP 클라이언트는 새 issuer로 다시 인증한다. 실제 OIDC로 세 출처 SSO와 CLI·MCP 연결 22개를 확인했다.
+2026-11-09 사용자 요청으로 콘솔과 로그인 issuer를 `https://v2-console.site.invalid`로 옮겼다([배포 기록](../../releases/console-hostname-2026-11-09-deployment.json)). 서버·UI·schema는 그대로이고, 옛 `:9443`은 같은 경로로 301 redirect한다. 모든 브라우저 사용자는 한 번 다시 로그인하며 CLI credential은 유지된다. 외부 OAuth MCP 클라이언트는 새 issuer로 다시 인증한다. 실제 OIDC로 세 출처 SSO와 CLI·MCP 연결 22개를 확인했다.
 
-2026-11-09 사용자 요청으로 dev 앱 전용 포털 `https://v2-dev.dwdcc.kr`을 반영했다([배포 기록](../../releases/dev-portal-2026-11-09-deployment.json)). 설정·Keycloak URI 추가 → 서버와 migration 21 → Nginx dev 포털 블록 → UI 순서로 진행했고, 업무 포털은 이제 prod 앱만 실행한다. 확인 중 2026-11-07 경계 반영 이후 공개 CLI 다운로드가 403이던 회귀를 발견해 서버 `f9d4084`로 고쳤다. 실제 OIDC로 포털·콘솔·dev 포털 SSO와 CLI·MCP 연결 22개를 확인했다.
+2026-11-09 사용자 요청으로 dev 앱 전용 포털 `https://v2-dev.site.invalid`을 반영했다([배포 기록](../../releases/dev-portal-2026-11-09-deployment.json)). 설정·Keycloak URI 추가 → 서버와 migration 21 → Nginx dev 포털 블록 → UI 순서로 진행했고, 업무 포털은 이제 prod 앱만 실행한다. 확인 중 2026-11-07 경계 반영 이후 공개 CLI 다운로드가 403이던 회귀를 발견해 서버 `f9d4084`로 고쳤다. 실제 OIDC로 포털·콘솔·dev 포털 SSO와 CLI·MCP 연결 22개를 확인했다.
 
 2026-11-09 오후에 검토 후속 1단계를 서버·UI `027caab`로 반영했다([배포 기록](../../releases/boundary-followup-2026-11-09-deployment.json)). 같은 호스트 다른 출처의 쿠키 인증 요청(GET·탐색 포함) 거부, `/auth/login`의 탐색 전용, 브라우저에서 시작한 앱 연결의 `admin=false`, 0.5 이전 CLI의 legacy 로그인 종료(410 `cli_upgrade_required`), 포털 안 앱 이동의 같은 탭 복귀가 포함된다. 같은 schema(20)이며 설정·Keycloak은 바꾸지 않았다. `core-rollout.py`의 새 정확한 SHA CI gate를 처음 사용했다.
 
@@ -47,7 +47,7 @@
 - 확인: 일반 IdP·게시 CLI·stdio MCP 연결 17항목, 읽기 위주 화면/API 14항목 PASS. 관리자 실행 관리 목록과 "앱 실행 상태" 패널 7개, 일반 사용자의 새 경로 403을 확인했다. 페이지 오류·차단된 변경 요청·세션 정리 실패는 0건이다. 그룹 구성원 화면(기존 그룹 없음)과 일반 사용자의 앱 렌더링(보이는 실행 앱 없음)은 NOT_RUN이다.
 - 복구 자료: `.local/release-7b43789/core-1/rollback/`의 이전 서버·덤프, `.local/release-7b43789/ui/production-backup/`의 이전 화면. 되돌리기 명령은 배포 결과의 `rollback`에 있다. 실제 운영 rollback은 사용하지 않았다. 게시 CLI와 Windows 설치 파일은 0.7.0(`01e4d49`) 그대로다.
 
-2026-11-04 사용자 요청으로 사용자·그룹 앱 권한, 감사 조회와 리뷰 보완을 운영에 반영했다([배포 결과](../../releases/core-review-2026-11-04-deployment.json), [배포 도구](../../releases/evidence/core-review-20261104-linux/deploy.py)). 이 기록과 아래 2026-11-03 기록은 이전 배포 이력이다.
+2026-11-04 사용자 요청으로 사용자·그룹 앱 권한, 감사 조회와 리뷰 보완을 운영에 반영했다([배포 결과](../../releases/core-review-2026-11-04-deployment.json), [배포 도구](../SITE-EVIDENCE.md)). 이 기록과 아래 2026-11-03 기록은 이전 배포 이력이다.
 
 - 별도 clean checkout에서 빌드한 서버 SHA-256: `59407ce6d8853c8176054fb36afb92fa97585502cea1b5b04483d8a82ce91feb`. serve·worker의 실제 실행 파일도 같은 해시다. DB migration은 17→19, 코어 서비스 중지 구간은 약 35초였다.
 - 반영 전에 실제 운영 덤프를 격리 DB에 복원하고 비특권 소유자로 migration·신규 FK 데이터 작성·rollback을 수행했다. 35개 테이블의 행 수와 전체 행 내용 해시, 소유자·locale·ACL 복원이 일치했다. 서비스 중지 후 다시 받은 최종 백업은 218,503 bytes·1,444행이며, 별도 복원·migration 확인 후 반영했다.
@@ -58,14 +58,14 @@
 
 게시 CLI와 Windows 설치 파일은 기존 0.7.0 배포물을 유지했다. 이번 소스의 CLI 파일 잠금 수정은 아직 사용자 PC 배포물에 포함되지 않는다. Windows 실행 인수는 [별도 절차](../../WINDOWS-ACCEPTANCE.md)로 수행한다.
 
-2026-11-03 [설치 승인·사용자 위임·앱 호출 계약](../../CORE-PERMISSIONS.md)을 포함한 **0.7.0 / 번들 0.8.0**을 운영에 반영했다([배포 기록](../../releases/core-0.7.0-deployment.json), [배포 스크립트](../../releases/evidence/core-0.7.0-linux/deploy.py)).
+2026-11-03 [설치 승인·사용자 위임·앱 호출 계약](../../CORE-PERMISSIONS.md)을 포함한 **0.7.0 / 번들 0.8.0**을 운영에 반영했다([배포 기록](../../releases/core-0.7.0-deployment.json), [배포 스크립트](../SITE-EVIDENCE.md)).
 
 - 서버: 별도 checkout에서 `cargo build --release --locked`, SHA-256 `615f19a4f96b9b3adbdf393dd6c9cb8a7e52bda1dfd2d608ef5ac808da0bbe3d`. 이전 0.6.3 바이너리는 `4573260…`.
 - DB: core migration 15 → 17. 적용 전 서비스 중지 상태에서 `miy_core`를 덤프하고 읽기 가능함을 확인했다. 사전 리허설로 실제 DB 덤프를 일회용 PostgreSQL에 복원해 같은 migration이 통과하고 설치 7건이 보존됨을 확인했다. 실제 설치 7건은 모두 `database`만 요청하므로 0016 이후 추가로 승인할 외부 연결은 없었다.
 - 게시 CLI: GitHub Actions 후보 run `41613023015`(5개 target, 공개 Release 없음)와 Windows 설치 파일 run `41614954095`(`MiySetup-0.7.0-windows-x64.exe`)를 검증·staging한 뒤 게시했다.
 - 확인: 앱 컨테이너·앱·릴리스·설치(릴리스·상태 포함)·권한·사용자 수가 전후 동일, health·설치 안내 0.7.0, 공개 다운로드 7개 해시 일치, 공유 개발 로그인 읽기 전용 브라우저 검사 오류 0건, 게시 0.7.0 Linux CLI로 아래 연결 검사 17개 PASS(정리 실패 0).
 - 되돌리기: `.local/release-0.7.0/rollback/`에 이전 바이너리·CLI/설치 index·DB 덤프(0600)를 보존했다. 배포 스크립트의 `restore()`가 서비스 중지 → 파일 복원 → `pg_restore --clean --single-transaction` → 시작 순서로 되돌린다.
-- 기존 사용자 PC의 0.6.3 CLI는 서버에서 차단되지 않지만 새 기능·번들 0.8.0은 [설치 안내](https://v2.dwdcc.kr/cli/install)의 0.7.0으로 갱신해야 한다. 기존 앱은 `miy app upgrade`로 번들을 전환한다. Windows 설치 파일의 실제 실행은 사용자 수행 범위로 남는다.
+- 기존 사용자 PC의 0.6.3 CLI는 서버에서 차단되지 않지만 새 기능·번들 0.8.0은 [설치 안내](https://v2.site.invalid/cli/install)의 0.7.0으로 갱신해야 한다. 기존 앱은 `miy app upgrade`로 번들을 전환한다. Windows 설치 파일의 실제 실행은 사용자 수행 범위로 남는다.
 
 2026-11-03 웹 화면만 [기본 UI 이식](../../V1-ADOPTION.md#9-플랫폼-화면과-ui-후속-계약) 결과(소스 `98a31cc`)로 교체했다. 이 시점의 서버·worker 실행 파일과 DB는 0.6.3(`8d7d042`)이었고, 같은 날 위 0.7.0 반영으로 교체했다. 새 화면이 쓰는 API 경로·SDK·공유 모듈 설정은 `8d7d042` 화면과 같음을 확인했다. 교체 전 `web/platform/dist`는 `.local/platform-dist-backups/dist-20261103T183736`(파일 해시 목록 `.sha256` 포함)에 보존했고, 열린 탭이 이전 파일을 계속 읽도록 이전 `assets/`와 `remoteEntry`도 새 산출물에 남겼다. 공개 주소에서 공유 개발 로그인으로 홈·앱 레일·기존 앱 화면·운영 영역·관리 화면·모바일 서랍·공개 CLI 설치 화면을 읽기만 하여 확인했고 페이지 오류는 없었다(검사 세션은 로그아웃). 되돌리려면 `mv web/platform/dist web/platform/dist.failed && cp -a .local/platform-dist-backups/dist-20261103T183736 web/platform/dist`를 실행한다. Nginx·서비스 재시작은 필요 없다.
 
@@ -112,19 +112,19 @@ DB·데이터를 변경하는 반영 전에는 변경 범위의 백업·별도 �
 
 | 항목 | 현재 구성 |
 | --- | --- |
-| 대표 주소 | `https://v2.dwdcc.kr` |
+| 대표 주소 | `https://v2.site.invalid` |
 | 업무 웹·API·CLI 설치/다운로드 | prod 포털인 대표 주소, 호스트 Nginx에서 전달 |
-| dev 업무 웹·API | `https://v2-dev.dwdcc.kr`, dev 앱 전용 포털 |
-| 관리·CLI 승인·로그인 | `https://v2-console.dwdcc.kr`, 같은 IP·443의 별도 호스트명(옛 `:9443`은 redirect 전용 사이트) |
+| dev 업무 웹·API | `https://v2-dev.site.invalid`, dev 앱 전용 포털 |
+| 관리·CLI 승인·로그인 | `https://v2-console.site.invalid`, 같은 IP·443의 별도 호스트명(옛 `:9443`은 redirect 전용 사이트) |
 | 플랫폼 API/worker | systemd `miy-v2-serve`, `miy-v2-worker` |
 | 서버 실행 파일 | `/projects/miy-v2/.local/bin/miy-server` |
 | 포털 Core 내부 주소 | `127.0.0.1:18180` |
 | 콘솔 Core 내부 주소 | `127.0.0.1:18182` |
-| IdP | `https://v2-console.dwdcc.kr/identity/realms/miy`(realm `frontendUrl`), 내부 Keycloak `127.0.0.1:18181` |
+| IdP | `https://v2-console.site.invalid/identity/realms/miy`(realm `frontendUrl`), 내부 Keycloak `127.0.0.1:18181` |
 | Keycloak 자원 | 컨테이너 RAM 2GiB, 추가 swap 0. JVM 초기 힙 1GiB·최대 약 1.4GiB([용량 기준](../../CAPACITY.md#인증-서버와-회귀-테스트의-현재-메모리-한도)) |
 | PostgreSQL | 호스트 loopback `127.0.0.1:15432` |
 | 상태·비밀 설정 | `/projects/miy-v2/.local/`, `server.json`, `runtime.env`, `credentials.json` |
-| 직접 HTTP MCP | `https://v2.dwdcc.kr/mcp`, IdP OAuth 인증 |
+| 직접 HTTP MCP | `https://v2.site.invalid/mcp`, IdP OAuth 인증 |
 
 대표 주소는 `MIY_ORIGIN`, dev 포털은 `MIY_DEV_PORTAL_ORIGIN`, 콘솔은 `MIY_CONSOLE_ORIGIN`, 로그인 issuer는 `MIY_ISSUER`로 관리한다. Core의 고정 목적 listener는 `MIY_BIND_ADDR`·`MIY_DEV_PORTAL_BIND_ADDR`·`MIY_CONSOLE_BIND_ADDR`이며 `server.json`의 `origin`·`devPortalOrigin`·`consoleOrigin`과 `bind`·`devPortalBind`·`consoleBind`에 맞춘다. Keycloak은 세 출처의 정확한 callback/logout URI만 허용하고 issuer는 콘솔에 둔다. MCP resource/audience와 CLI context·설치 안내의 서버 주소는 prod 포털을 유지한다. API와 DB의 내부 포트는 사용자 PC의 CLI 설정에 입력하지 않는다. 비밀 설정 파일이나 그 전체 내용을 문서·채팅·Git에 복사하지 않는다.
 
@@ -134,17 +134,17 @@ Keycloak 한도는 현재 컨테이너의 Docker 설정과 저장소 `compose.ya
 
 ```sh
 systemctl status miy-v2-serve miy-v2-worker --no-pager
-curl --fail --silent --show-error https://v2.dwdcc.kr/api/health
-curl --fail --silent --show-error https://v2-console.dwdcc.kr/api/health
-curl --fail --silent --show-error https://v2.dwdcc.kr/api/v1/capabilities
+curl --fail --silent --show-error https://v2.site.invalid/api/health
+curl --fail --silent --show-error https://v2-console.site.invalid/api/health
+curl --fail --silent --show-error https://v2.site.invalid/api/v1/capabilities
 sudo nginx -t
 ```
 
-HTTP 주소 `http://v2.dwdcc.kr`는 현재 410을 반환한다. 사용자 접속·설치 안내에는 위 HTTPS 주소를 사용한다. 두 MIY 서비스는 부팅 시 시작하도록 enabled 상태다. 이번 확인에서 서버의 실제 TLS 인증서 검증과 Nginx 설정 검사를 통과했다.
+HTTP 주소 `http://v2.site.invalid`는 현재 410을 반환한다. 사용자 접속·설치 안내에는 위 HTTPS 주소를 사용한다. 두 MIY 서비스는 부팅 시 시작하도록 enabled 상태다. 이번 확인에서 서버의 실제 TLS 인증서 검증과 Nginx 설정 검사를 통과했다.
 
 ## 2. 사용자 PC의 CLI와 MCP
 
-Windows에서는 [설치 화면](https://v2.dwdcc.kr/cli/install)의 설치 파일을 사용하고 서버 주소에 `https://v2.dwdcc.kr`를 입력한다. 다른 OS도 같은 화면이 제공하는 해당 OS/CPU 배포물과 체크섬을 사용한다. 설치한 뒤 새 터미널에서 다음을 실행한다.
+Windows에서는 [설치 화면](https://v2.site.invalid/cli/install)의 설치 파일을 사용하고 서버 주소에 `https://v2.site.invalid`를 입력한다. 다른 OS도 같은 화면이 제공하는 해당 OS/CPU 배포물과 체크섬을 사용한다. 설치한 뒤 새 터미널에서 다음을 실행한다.
 
 ```sh
 miy --version
@@ -157,7 +157,7 @@ miy doctor --for operate
 서버 주소를 등록하지 않았다면 `miy context init`으로 입력한다. 여러 서버를 사용한다면 명시적으로 추가·선택한다.
 
 ```sh
-miy context add platform --url https://v2.dwdcc.kr
+miy context add platform --url https://v2.site.invalid
 miy context use platform
 miy --context platform auth login
 ```
@@ -223,7 +223,7 @@ Windows·macOS의 실제 사용자 PC에서 설치·인증·개발·배포를 �
 
 ```sh
 node scripts/check-platform-connection.mjs \
-  --origin https://v2.dwdcc.kr \
+  --origin https://v2.site.invalid \
   --cli /absolute/path/to/verified/miy \
   --credentials-file /projects/miy-v2/.local/credentials.json \
   --output /projects/miy-v2/.local/evidence/new-platform-connection-run
@@ -234,7 +234,7 @@ node scripts/check-platform-connection.mjs \
 전체 다운로드만 확인하려면 읽기 전용 명령을 사용한다.
 
 ```sh
-python3 scripts/check-cli-downloads.py --origin https://v2.dwdcc.kr \
+python3 scripts/check-cli-downloads.py --origin https://v2.site.invalid \
   --expected-commit 8d7d04271f9467d8bbdd16308e73715b33e4dc0c
 ```
 
@@ -300,7 +300,7 @@ python3 scripts/ui-rollout.py rollback --release-dir <같은 경로>
 
 **dev 포털 추가 전환(`scripts/dev-portal-settings.py`).** 이 호스트의 실제 반영은 [2026-11-09 배포 기록](../../releases/dev-portal-2026-11-09-deployment.json)에 있고 아래는 도구의 현재 절차다. 개발 단계에서는 짧은 중단·재로그인을 허용하므로 구 바이너리 호환이나 무중단 전환을 새 요구로 만들지 않는다. 운영 반영은 사용자 요청 범위에서 수행한다.
 
-1. `python3 scripts/dev-portal-settings.py inspect --dev-portal-origin <주소>`: 주소·내부 bind·Keycloak `miy-web` 상태를 읽는다. 새 포트는 비어 있어야 하고 호스트명은 다른 활성 Nginx 사이트와 충돌하지 않아야 한다. 현재 소스는 따옴표·여러 줄·대소문자와 주석을 처리해 정확한 `server_name` 충돌을 검사한다. wildcard·정규식 이름 충돌 검사는 이 보완 범위가 아니다. 이 호스트의 dev 주소는 `https://v2-dev.dwdcc.kr`이다.
+1. `python3 scripts/dev-portal-settings.py inspect --dev-portal-origin <주소>`: 주소·내부 bind·Keycloak `miy-web` 상태를 읽는다. 새 포트는 비어 있어야 하고 호스트명은 다른 활성 Nginx 사이트와 충돌하지 않아야 한다. 현재 소스는 따옴표·여러 줄·대소문자와 주석을 처리해 정확한 `server_name` 충돌을 검사한다. wildcard·정규식 이름 충돌 검사는 이 보완 범위가 아니다. 이 호스트의 dev 주소는 `https://v2-dev.site.invalid`이다.
 2. `... apply --dev-portal-origin <주소> --release-dir .local/release-<commit>-dev-portal`: 변경 전에 세 설정 파일의 원본 백업과 복구 manifest를 저장하고, 그 뒤 `server.json`·`runtime.env`·`compose.env`에 dev 키를 추가하며 Keycloak `miy-web`에 dev callback·logout URI를 더한다. 기존 callback/logout URI·web origins·secret·사용자는 보존한다. 현재 소스의 부분 실패 복원은 아래 보완 설명을 따른다.
 3. `core-rollout.py apply --widen-migration 21 ...`: 정확한 SHA CI gate, 실제 dump의 복원·migration 리허설 뒤 서버를 바꾸고 고정된 `0021_dev_portal.sql`(제약 확장만)을 적용한다. 이 시점부터 기존 포털은 dev 앱을 거부한다.
 4. `dev-portal-settings.py nginx-apply --release-dir ... --certificate ... --key ...`: 다시 생성한 설정이 현재 운영 파일과 dev 포털 server 블록 하나만 다를 때만 설치하고 `nginx -t` 후 reload한다.
@@ -308,7 +308,7 @@ python3 scripts/ui-rollout.py rollback --release-dir <같은 경로>
 
 되돌릴 때는 역순으로 `ui-rollout.py rollback`, `nginx-restore`, `core-rollout.py rollback`, `dev-portal-settings.py restore`를 실행한다. schema 21을 읽을 수 있는 이전 서버로 되돌리는 경우 DB는 되돌리지 않는다. 예상하지 못한 제3의 파일·설정 변경은 덮어쓰지 않고 거부한다. dev 설정의 `restore`는 저장한 변경 전·후 상태를 둘 다 허용하므로 적용·복원이 중간에 실패해도 같은 명령으로 다시 실행할 수 있다. 대상 IdP callback/logout URI가 원래부터 있었는지는 복구 manifest와 원본 IdP 백업(`settings-backup/identity.json`)을 함께 사용해 보존·복원한다. **이 부분 실패·재시도 보완은 현재 소스의 [검증 기록](../../releases/boundary-review-fixes-2026-11-09-validation.json)이며 실제 운영 재실행은 NOT_RUN이다.**
 
-**업무 앱 프레임(`scripts/app-frame-settings.py`, `ui-rollout.py --target frame-runtime`).** 2026-11-12 최초 도입은 [첫 배포 기록](../../releases/app-frames-2026-11-12-deployment.json), `7defdb0` 갱신은 [리뷰 보완 배포 기록](../../releases/app-frames-review-fixes-2026-11-12-deployment.json), 각 절차와 되돌리기는 [APP-FRAMES §9](../../APP-FRAMES.md#9-운영-반영-계획)를 따른다. `app-frame-settings.py`의 `inspect`·`apply`·`restore`는 프레임 출처 템플릿(`https://v2-app-{key}.dwdcc.kr`)·내부 bind(`127.0.0.1:18184`)·프레임 런타임 경로를 세 설정 파일에 줄 단위로 추가·복원하며 IdP는 바꾸지 않는다. `nginx-apply`는 다시 생성한 설정이 프레임 server 블록 하나와 포털·dev 포털의 `frame-src`·Referrer-Policy만 더할 때 설치한다. 기존 프레임 블록을 갱신한 2026-11-12 배포에는 재사용하지 않고 `error_log /dev/null;` 한 줄만 추가했다. 최초 도입 렌더러는 실행한 checkout의 정적 경로를 쓰므로 운영 checkout의 도구로 실행한다. `ui-rollout.py --target frame-runtime`은 `.local/frame-runtime`에 자산을 추가하고 `index.html`을 교체한다(첫 rollback은 index만 제거). Core가 프레임 문서마다 index를 읽으므로 재시작은 필요 없다.
+**업무 앱 프레임(`scripts/app-frame-settings.py`, `ui-rollout.py --target frame-runtime`).** 2026-11-12 최초 도입은 [첫 배포 기록](../../releases/app-frames-2026-11-12-deployment.json), `7defdb0` 갱신은 [리뷰 보완 배포 기록](../../releases/app-frames-review-fixes-2026-11-12-deployment.json), 각 절차와 되돌리기는 [APP-FRAMES §9](../../APP-FRAMES.md#9-운영-반영-계획)를 따른다. `app-frame-settings.py`의 `inspect`·`apply`·`restore`는 프레임 출처 템플릿(`https://v2-app-{key}.site.invalid`)·내부 bind(`127.0.0.1:18184`)·프레임 런타임 경로를 세 설정 파일에 줄 단위로 추가·복원하며 IdP는 바꾸지 않는다. `nginx-apply`는 다시 생성한 설정이 프레임 server 블록 하나와 포털·dev 포털의 `frame-src`·Referrer-Policy만 더할 때 설치한다. 기존 프레임 블록을 갱신한 2026-11-12 배포에는 재사용하지 않고 `error_log /dev/null;` 한 줄만 추가했다. 최초 도입 렌더러는 실행한 checkout의 정적 경로를 쓰므로 운영 checkout의 도구로 실행한다. `ui-rollout.py --target frame-runtime`은 `.local/frame-runtime`에 자산을 추가하고 `index.html`을 교체한다(첫 rollback은 index만 제거). Core가 프레임 문서마다 index를 읽으므로 재시작은 필요 없다.
 
 **콘솔 출처 이동(`scripts/console-origin-move.py`).** 콘솔은 OIDC issuer(Keycloak `/identity`)도 함께 제공하고 core는 시작할 때 issuer의 discovery를 읽으므로, 짧은 점검 시간 한 번으로 옮긴다. `inspect`는 대상 주소, 현재 Nginx 파일, 새로 생성한 설정(콘솔 블록과 포털의 CLI 승인 redirect의 콘솔 주소만 바뀌는지), Keycloak `miy-web`, 유휴 core를 읽기만 한다. `apply`는 core를 멈춘 뒤 realm `frontendUrl`과 `miy-web`의 콘솔 callback·logout·web origin만 바꾸고(ids·secret·사용자 유지) 설정 파일을 줄 단위로 고친다. 이어서 Nginx에 새 콘솔과 옛 콘솔 주소의 301 redirect 사이트를 설치하고 core를 시작해 health·issuer·MCP 메타데이터를 확인한다. 어느 단계든 실패하면 Keycloak·파일·Nginx를 백업으로 되돌리고 옛 주소로 core를 시작한다. 나중의 되돌리기는 `restore`다. 모든 브라우저 사용자는 한 번 다시 로그인하고 CLI credential은 유지된다.
 

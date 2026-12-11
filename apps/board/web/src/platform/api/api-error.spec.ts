@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe('API error messages (miy: translated from the error code)', () => {
-  it('uses AI-DO catalog messages for known server codes', () => {
+  it('uses catalog messages for known server codes', () => {
     const error = new ApiError('http', 'community_channel_read_only', 403);
     expect(apiErrorMessage(error, 'fallback')).toBe(
       '읽기 전용 채널에는 글이나 댓글을 작성할 수 없습니다.',
@@ -43,7 +43,7 @@ describe('API error messages (miy: translated from the error code)', () => {
     expect(apiErrorMessage(new Error('boom'), 'fb')).toBe('fb');
   });
 
-  it('maps transport errors to AI-DO style request errors', () => {
+  it('maps transport errors to request errors', () => {
     const http = toApiRequestError(new ApiError('http', 'http_500', 500));
     expect(http).toBeInstanceOf(ApiRequestError);
     expect((http as ApiRequestError).status).toBe(500);

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-11-22",
   "status": "PASS",
-  "scope": "Common features plan D0 (source only): AI-DO design tokens as one source for the frame runtime and portal, Pretendard in app frames, display settings delivery (theme, language, time zone, date format) through the launch form, frame bootstrap, bridge message, frame runtime and SDK, SDK bundle 0.12.0 / CLI 0.17.0, portal and console dark colors. Not published, not deployed. Follow-up in the same series: component npm dependency declarations, common UI 2.0.0 ported from AI-DO's UI package, Tailwind CSS 4 in the app template.",
+  "scope": "Common features plan D0 (source only): previous implementation design tokens as one source for the frame runtime and portal, Pretendard in app frames, display settings delivery (theme, language, time zone, date format) through the launch form, frame bootstrap, bridge message, frame runtime and SDK, SDK bundle 0.12.0 / CLI 0.17.0, portal and console dark colors. Not published, not deployed. Follow-up in the same series: component npm dependency declarations, common UI 2.0.0 ported from previous implementation's UI package, Tailwind CSS 4 in the app template.",
   "source": {
     "repository": "miy-v2",
     "baseCommit": "3f7f0fa",
@@ -53,7 +53,7 @@
     {
       "status": "PASS",
       "command": "MIY_CONFIG_DIR=<empty> bash scripts/check-static.sh all (after common UI 2.0.0 and the template Tailwind setup)",
-      "scope": "scripts layer (build-ui-component --check for 2.0.0, 55 files; token copies; api types; doc links), rust layer (fmt, clippy both builds, cargo test 240 server and 144 client, including the seed test with the template default UI 2.0.0 and the bundle upgrade allow-list), web layer (typecheck; 181 browser checks: common UI 78 = existing 29 + AI-DO primitives 19 + ported model tests 30, portal suites 69, CLI experience 15, surface boundaries 18, HTTP IP 1)."
+      "scope": "scripts layer (build-ui-component --check for 2.0.0, 55 files; token copies; api types; doc links), rust layer (fmt, clippy both builds, cargo test 240 server and 144 client, including the seed test with the template default UI 2.0.0 and the bundle upgrade allow-list), web layer (typecheck; 181 browser checks: common UI 78 = existing 29 + previous implementation primitives 19 + ported model tests 30, portal suites 69, CLI experience 15, surface boundaries 18, HTTP IP 1)."
     },
     {
       "status": "PASS",
@@ -78,7 +78,7 @@
   ],
   "failuresRetained": [
     "cargo test (first run above): preview::tests::backend_listener_falls_back_when_the_gateway_is_not_a_host_address failed on this host because of net.ipv4.ip_nonlocal_bind=1. The preview gateway check was then fixed and the re-run passes; the first result is kept as recorded.",
-    "Input and panel borders keep AI-DO's token value (about 1.3:1 against the surface) by decision; see COMMON-FEATURES-PLAN section 7.",
+    "Input and panel borders keep previous implementation's token value (about 1.3:1 against the surface) by decision; see COMMON-FEATURES-PLAN section 7.",
     "Mobile drawer: the current environment pill is hard to read in light mode (existing issue, unchanged)."
   ],
   "notRun": [
@@ -88,6 +88,7 @@
     "Firefox and WebKit, Windows and macOS clients",
     "Publishing bundle 0.12.0 / CLI 0.17.0 and any server deployment",
     "miy component sync / publish of UI 2.0.0 against a server (the registry candidate is in source only; seeding publishes it and freezes its bytes)",
-    "AI-DO React rendering specs (*.spec.tsx, 6 files) were not ported; the same components are covered in the browser by packages/ui/tests/primitives.spec.ts"
-  ]
+    "previous implementation React rendering specs (*.spec.tsx, 6 files) were not ported; the same components are covered in the browser by packages/ui/tests/primitives.spec.ts"
+  ],
+  "siteIdentifiersOmitted": true
 }

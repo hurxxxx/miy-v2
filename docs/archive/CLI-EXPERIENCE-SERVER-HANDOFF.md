@@ -14,7 +14,7 @@ MIY CLI 0.6.3 개선 소스의 Linux 검증과 서버 반영을 진행해 주세
 저장소: https://github.com/hurxxxx/miy-v2.git
 브랜치: codex/cli-experience-improvements
 후보 소스: 8d7d04271f9467d8bbdd16308e73715b33e4dc0c
-서버: https://v2.dwdcc.kr
+서버: https://v2.site.invalid
 
 기존 작업과 서버 설정을 보존하고 fetch 후 별도 깨끗한 checkout에서 이
 브랜치를 확인하세요. 강제 reset이나 다른 앱/DB/Keycloak 초기화는 하지 마세요.

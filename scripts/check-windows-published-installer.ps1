@@ -1,6 +1,7 @@
 # Public download verification and read-only before/after evidence. Never installs or executes an EXE.
 [CmdletBinding()]
 param(
+    [Parameter(Mandatory = $true)][ValidatePattern('^https://[a-z0-9.-]+(:[0-9]{1,5})?$')][string]$Origin,
     [ValidateSet('Prepare', 'BeforeInstall', 'AfterInstall', 'BeforeUpdate', 'AfterUpdate', 'BeforeRemove', 'AfterRemove')]
     [string]$Phase = 'Prepare',
     [ValidatePattern('^run-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{32}$')][string]$RunId,
@@ -12,7 +13,6 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 # The expected candidate comes from docs/releases/windows-candidate.json: the published version,
 # source commit and the CI-built archive, binary and installer hashes. Update that file per release.
-$origin = $null
 $expectedCommit = $null
 $expectedVersion = $null
 $expectedBundleVersion = $null
@@ -197,11 +197,10 @@ try {
     $repository = Split-Path -Parent $PSScriptRoot
     $stage = 'candidate_pin'
     $pin = Read-Json (Join-Path $repository 'docs\releases\windows-candidate.json')
-    Require ($pin.schemaVersion -eq 1 -and $pin.origin -cmatch '^https://[a-z0-9.-]+(:[0-9]{1,5})?$')
+    Require ($pin.schemaVersion -eq 1)
     Require ($pin.version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -and $pin.bundleVersion -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -and $pin.sourceCommit -cmatch '^[a-f0-9]{40}$')
     Require ($pin.installer.file -ceq ('MiySetup-' + $pin.version + '-windows-x64.exe') -and [long]$pin.installer.bytes -gt 0 -and $pin.installer.sha256 -cmatch '^[a-f0-9]{64}$')
     Require ($pin.archive.file -ceq ('miy-' + $pin.version + '-' + $target + '.zip') -and $pin.archive.sha256 -cmatch '^[a-f0-9]{64}$' -and $pin.archive.binarySha256 -cmatch '^[a-f0-9]{64}$')
-    $origin = [string]$pin.origin
     $expectedVersion = [string]$pin.version
     $expectedCommit = [string]$pin.sourceCommit
     $expectedBundleVersion = [string]$pin.bundleVersion

@@ -1,21 +1,3 @@
-//! Whiteboards: AI-DO 0002af062 domains/whiteboard (router.py, access.py,
-//! hub.py, item_mutations.py, sharing.py, scene_state.py, registry.py).
-//!
-//! Every route is mounted twice, as AI-DO's router was: under
-//! `/v1/whiteboard` (the app-global space, AI-DO's request without a
-//! workspace in app-owned mode) and under `/v1/workspaces/{space_id}/whiteboard`
-//! (AI-DO `rewriteWorkspaceApiPath`). An item route answers only for a board
-//! of that space (AI-DO `load_whiteboard_for_access` filters by the current
-//! workspace).
-//!
-//! Differences forced by miy (docs/PORTING.md §3):
-//! - no Yjs collaboration: one editor saves at a time with the board
-//!   `revision` (a scene save names the revision it started from; an older
-//!   one answers 409 `whiteboard_revision_conflict`);
-//! - no anonymous link shares, PMS/meeting targets or context slots;
-//! - image bytes live in the core storage (files.rs);
-//! - every write locks the board row and decides access again under the
-//!   lock (the space's ACL share lock too) before changing anything.
 use axum::{
     Extension, Json,
     extract::{FromRequest, Path, Query, Request, State},
@@ -86,7 +68,7 @@ impl Target {
 
 // ---------------------------------------------------------------- access
 
-/// AI-DO `WhiteboardAccess`.
+/// the previous implementation `WhiteboardAccess`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Access {
     pub access_level: Option<&'static str>,
@@ -112,7 +94,7 @@ fn level(value: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// AI-DO `max_access_level`.
+/// the previous implementation `max_access_level`.
 fn max_level(left: Option<&'static str>, right: Option<&'static str>) -> Option<&'static str> {
     if level_rank(right) > level_rank(left) {
         right
@@ -121,13 +103,13 @@ fn max_level(left: Option<&'static str>, right: Option<&'static str>) -> Option<
     }
 }
 
-/// AI-DO `resolve_whiteboard_access` with `target_access_level`. The current
+/// the previous implementation `resolve_whiteboard_access` with `target_access_level`. The current
 /// space membership is required for ownership and direct shares to grant
 /// access. The owner has every right. Others take the higher of their direct share and the
-/// targets: the board's space target (AI-DO `workspace_sidebar`) gives space
-/// viewers read, members edit, and admins manage (AI-DO `project_app_workspace_target_access`).
+/// targets: the board's space target gives space
+/// viewers read, members edit, and admins manage.
 /// Other targets (PMS spaces and task lists, meetings) project nothing in
-/// miy, as unknown targets did in AI-DO.
+/// miy, as unknown targets did in the previous implementation.
 pub fn resolve_access(
     board: &Board,
     user_id: &str,
@@ -247,7 +229,7 @@ async fn direct_share<'e>(
     .await?)
 }
 
-/// AI-DO `load_whiteboard_for_user_or_404`: the board of this space when the
+/// the previous implementation `load_whiteboard_for_user_or_404`: the board of this space when the
 /// caller may see it; a trashed board only for those who may manage it.
 pub async fn load_for_user(
     state: &AppState,
@@ -318,7 +300,7 @@ pub async fn lock_for_user(
     })
 }
 
-/// AI-DO `ensure_whiteboard_workspace_access`: listing, creating and the
+/// the previous implementation `ensure_whiteboard_workspace_access`: listing, creating and the
 /// sharing people list need the current space. The global space is everyone's;
 /// an app space needs membership.
 pub async fn require_workspace(
@@ -337,8 +319,8 @@ pub async fn require_workspace(
     Ok(role)
 }
 
-/// AI-DO `target_write_allowed`. Only the board's own space target is known;
-/// any other target (PMS, meetings) is refused like an unknown AI-DO target.
+/// the previous implementation `target_write_allowed`. Only the board's own space target is known;
+/// any other target (PMS, meetings) is refused like an unknown the previous implementation target.
 fn target_write_allowed(
     app: &str,
     target_type: &str,
@@ -373,7 +355,7 @@ pub struct TargetItem {
     is_primary: bool,
 }
 
-/// AI-DO `WhiteboardHubItem` plus `revision` (miy).
+/// the previous implementation `WhiteboardHubItem` plus `revision` (miy).
 #[derive(Serialize, Clone, utoipa::ToSchema)]
 pub struct HubItem {
     pub id: String,
@@ -444,7 +426,7 @@ pub struct Pref {
     last_viewed_at: Option<NaiveDateTime>,
 }
 
-/// App-relative path of a board in this app's frame (AI-DO
+/// App-relative path of a board in this app's frame (the previous implementation
 /// `app_resource_path(workspace, "whiteboard", id)`).
 pub fn board_path(board_id: &str, space_id: &str) -> String {
     if space_id == GLOBAL {
@@ -474,14 +456,14 @@ fn title_case(value: &str) -> String {
     out
 }
 
-/// AI-DO `primary_target`: primary first, then sort order, then age.
+/// the previous implementation `primary_target`: primary first, then sort order, then age.
 fn primary_target(targets: &[Target]) -> Option<&Target> {
     targets
         .iter()
         .min_by_key(|target| (!target.is_primary, target.sort_order, target.created_at))
 }
 
-/// AI-DO `resolve_target_label`.
+/// the previous implementation `resolve_target_label`.
 fn target_label(board: &Board, target: Option<&Target>) -> String {
     match target {
         None => "Unfiled".to_string(),
@@ -490,7 +472,7 @@ fn target_label(board: &Board, target: Option<&Target>) -> String {
     }
 }
 
-/// AI-DO `describe_source` without the PMS and meeting deep links.
+/// the previous implementation `describe_source` without the PMS and meeting deep links.
 fn source_badge(board: &Board) -> String {
     match board.source_app.as_str() {
         "whiteboard" => "Whiteboard".to_string(),
@@ -500,7 +482,7 @@ fn source_badge(board: &Board) -> String {
     }
 }
 
-/// AI-DO `_serialize_whiteboard_item`.
+/// the previous implementation `_serialize_whiteboard_item`.
 pub fn hub_item(
     board: &Board,
     targets: &[Target],
@@ -595,7 +577,7 @@ async fn pref_of(pool: &PgPool, user_id: &str, board_id: &str) -> ApiResult<Pref
         .unwrap_or_default())
 }
 
-/// AI-DO `_serialize_whiteboard_detail` for a loaded board.
+/// the previous implementation `_serialize_whiteboard_detail` for a loaded board.
 async fn detail(state: &AppState, identity: &Identity, loaded: &Loaded) -> ApiResult<Detail> {
     let scene: Value = sqlx::query_scalar("SELECT scene FROM whiteboards WHERE id = $1")
         .bind(&loaded.board.id)
@@ -657,10 +639,10 @@ fn item_param(params: &HashMap<String, String>) -> ApiResult<String> {
 
 // ---------------------------------------------------------------- hub
 
-/// AI-DO `WhiteboardHubView`.
+/// the previous implementation `WhiteboardHubView`.
 const HUB_VIEWS: [&str; 5] = ["all", "mine", "recent", "favorites", "archived"];
 
-/// AI-DO `resolve_whiteboard_hub_view`.
+/// the previous implementation `resolve_whiteboard_hub_view`.
 fn resolve_view(view: Option<&str>, category: Option<&str>) -> ApiResult<&'static str> {
     if let Some(view) = view {
         return HUB_VIEWS
@@ -723,8 +705,8 @@ fn non_empty(query: &HashMap<String, String>, name: &str) -> Option<String> {
     query.get(name).filter(|value| !value.is_empty()).cloned()
 }
 
-/// `GET …/hub`: AI-DO `build_whiteboard_hub_response`. Boards of the current
-/// space the caller may see, filtered and sorted like AI-DO.
+/// `GET …/hub`: the previous implementation `build_whiteboard_hub_response`. Boards of the current
+/// space the caller may see, filtered and sorted.
 #[utoipa::path(
     get, path = "/hub", operation_id = "listWhiteboardHub", tag = "Whiteboards",
     params(
@@ -784,7 +766,7 @@ pub async fn hub(
     let target_id = non_empty(&query, "target_id");
 
     let role = require_workspace(&state, &identity, &space_id).await?;
-    // AI-DO `load_accessible_whiteboards`, with the access predicate in SQL.
+    // the previous implementation `load_accessible_whiteboards`, with the access predicate in SQL.
     let sql = format!(
         "SELECT {BOARD_COLUMNS} FROM whiteboards w WHERE w.workspace_id = $1 AND (w.owner_id = $2 \
            OR EXISTS (SELECT 1 FROM whiteboard_user_shares s WHERE s.whiteboard_id = w.id AND s.user_id = $2) \
@@ -859,7 +841,7 @@ pub async fn hub(
         ));
     }
 
-    // AI-DO `_filter_whiteboards`.
+    // the previous implementation `_filter_whiteboards`.
     let me = identity.user_id.as_str();
     items.retain(|item| match view {
         "mine" => item.trashed_at.is_none() && item.created_by_id == me,
@@ -903,7 +885,7 @@ pub async fn hub(
         });
     }
 
-    // AI-DO `_sort_whiteboards`. Python's `sorted(reverse=True)` keeps equal
+    // the previous implementation `_sort_whiteboards`. Python's `sorted(reverse=True)` keeps equal
     // keys in input order; so does a stable sort with the comparison flipped.
     let reverse = sort_dir != "asc";
     let sort_by = sort_by.as_str();
@@ -981,7 +963,7 @@ fn default_generation_kind() -> String {
     "human".into()
 }
 
-/// AI-DO `CreateWhiteboardRequest`.
+/// the previous implementation `CreateWhiteboardRequest`.
 #[derive(Deserialize, utoipa::ToSchema)]
 pub struct CreateRequest {
     #[schema(min_length = 1, max_length = 200)]
@@ -1053,7 +1035,7 @@ pub(crate) async fn check_scene_files<'e>(
     Ok(ids)
 }
 
-/// `POST …/items`: AI-DO `create_whiteboard_item` / `create_whiteboard_for_user`.
+/// `POST …/items`: the previous implementation `create_whiteboard_item` / `create_whiteboard_for_user`.
 #[utoipa::path(
     post, path = "/items", operation_id = "createWhiteboardItem", tag = "Whiteboards",
     description = "The JSON request is limited to 4 MiB. Images can be reserved after the board is created.",
@@ -1293,10 +1275,10 @@ impl FromRequest<AppState> for UpdateRequest {
     }
 }
 
-/// `PATCH …/items/{item_id}`: AI-DO `update_whiteboard_item`
+/// `PATCH …/items/{item_id}`: the previous implementation `update_whiteboard_item`
 /// (item_mutations.py). A scene save carries `base_revision`, the revision
 /// the editor loaded or last saved. A changed scene from an older revision is
-/// refused with 409 instead of overwriting (AI-DO merged concurrent editors
+/// refused with 409 instead of overwriting (the previous implementation merged concurrent editors
 /// with Yjs). A scene equal to the stored one (ignoring per-viewer editor
 /// state) changes nothing, whatever its revision.
 #[utoipa::path(
@@ -1393,7 +1375,7 @@ pub async fn update_item(
     ))
 }
 
-/// `DELETE …/items/{item_id}`: move to the trash (AI-DO sets `trashed_at`).
+/// `DELETE …/items/{item_id}`: move to the trash.
 /// The people it was shared with lose its notification.
 #[utoipa::path(
     delete, path = "/items/{item_id}", operation_id = "trashWhiteboardItem", tag = "Whiteboards",
@@ -1515,7 +1497,7 @@ pub async fn delete_item_permanently(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// `PUT …/items/{item_id}/target`: AI-DO `_upsert_primary_target`. The only
+/// `PUT …/items/{item_id}/target`: the previous implementation `_upsert_primary_target`. The only
 /// target miy knows is the board's space ("워크스페이스 공개").
 #[utoipa::path(
     put, path = "/items/{item_id}/target", operation_id = "updateWhiteboardTarget", tag = "Whiteboards",
@@ -1591,7 +1573,7 @@ pub async fn update_target(
     ))
 }
 
-/// `DELETE …/items/{item_id}/target`: AI-DO `_delete_primary_target` (back to
+/// `DELETE …/items/{item_id}/target`: the previous implementation `_delete_primary_target` (back to
 /// "비공개").
 #[utoipa::path(
     delete, path = "/items/{item_id}/target", operation_id = "deleteWhiteboardTarget", tag = "Whiteboards",
@@ -1631,7 +1613,7 @@ pub async fn delete_target(
     let access = access_in(&mut tx, &state, &identity, &loaded.board.id).await?;
     tx.commit().await?;
     if !access.can_view {
-        // AI-DO answers through `_lookup_item`, which no longer finds a board
+        // the previous implementation answers through `_lookup_item`, which no longer finds a board
         // the caller cannot see.
         return Err(not_found());
     }
@@ -1705,7 +1687,7 @@ pub async fn toggle_favorite(
     Ok(Json(FavoriteResponse { is_favorite }))
 }
 
-/// `POST …/items/{item_id}/view`: last viewed (AI-DO), and the board's share
+/// `POST …/items/{item_id}/view`: last viewed, and the board's share
 /// notification for the caller is read (miy).
 #[utoipa::path(
     post, path = "/items/{item_id}/view", operation_id = "recordWhiteboardView", tag = "Whiteboards",
@@ -1746,7 +1728,7 @@ pub async fn record_view(
 
 // ---------------------------------------------------------------- sharing
 
-/// AI-DO `ShareableUserItem`; `email` is empty (the directory has none) and
+/// the previous implementation `ShareableUserItem`; `email` is empty (the directory has none) and
 /// `primary_group` names the person's group.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct ShareableUser {
@@ -1764,7 +1746,7 @@ fn directory_unavailable() -> ApiError {
     )
 }
 
-/// `GET …/shareable-users?q=`: AI-DO `list_whiteboard_shareable_users`.
+/// `GET …/shareable-users?q=`: the previous implementation `list_whiteboard_shareable_users`.
 /// People of the current space (an app space: its direct members), not the
 /// caller, at most 30.
 #[utoipa::path(
@@ -1823,7 +1805,7 @@ pub struct UserShareItem {
     access_level: String,
 }
 
-/// AI-DO `WhiteboardSharingResponse`. Link shares are not offered in miy, so
+/// the previous implementation `WhiteboardSharingResponse`. Link shares are not offered in miy, so
 /// `link_share` is always null.
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct SharingResponse {
@@ -1879,7 +1861,7 @@ async fn sharing_response(
     })
 }
 
-/// `GET …/items/{item_id}/sharing`: AI-DO `load_whiteboard_for_share_or_403`.
+/// `GET …/items/{item_id}/sharing`: the previous implementation `load_whiteboard_for_share_or_403`.
 #[utoipa::path(
     get, path = "/items/{item_id}/sharing", operation_id = "getWhiteboardSharing", tag = "Whiteboards",
     params(("item_id" = String, Path)),
@@ -1923,7 +1905,7 @@ pub struct UserShareRequest {
     access_level: String,
 }
 
-/// `PUT …/items/{item_id}/sharing/users/{user_id}`: AI-DO
+/// `PUT …/items/{item_id}/sharing/users/{user_id}`: the previous implementation
 /// `upsert_whiteboard_user_share`, plus a `share` notification to a person
 /// newly given the board (miy).
 #[utoipa::path(
@@ -1961,7 +1943,7 @@ pub async fn upsert_user_share(
     };
     spaces::ensure_exists(&state.pool, &space_id).await?;
     // The directory is read before the board lock is taken; its answer is
-    // used only after the access checks below, in AI-DO's order.
+    // used only after the access checks below, in the original order.
     let person = if user_id == identity.user_id {
         Ok(None)
     } else {
@@ -2116,14 +2098,13 @@ mod tests {
 
     #[test]
     fn private_board_is_owner_only() {
-        // AI-DO test_private_whiteboard_is_owner_only.
         let b = board("owner");
         let access = resolve_access(&b, "other", None, &[], SpaceRole::Admin);
         assert!(!access.can_view);
     }
 
     #[test]
-    fn direct_shares_and_space_roles_combine_like_ai_do() {
+    fn direct_shares_and_space_roles_combine_as_expected() {
         let b = board("owner");
         let read = resolve_access(&b, "other", Some("read"), &[], SpaceRole::Member);
         assert_eq!(read.access_level, Some("read"));
@@ -2147,7 +2128,7 @@ mod tests {
     }
 
     #[test]
-    fn hub_views_and_labels_follow_ai_do() {
+    fn hub_views_and_labels_as_expected() {
         assert_eq!(resolve_view(None, Some("my")).unwrap(), "mine");
         assert_eq!(resolve_view(None, Some("favorite")).unwrap(), "favorites");
         assert_eq!(resolve_view(None, None).unwrap(), "all");

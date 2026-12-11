@@ -1,7 +1,3 @@
-//! The portal home's "내 업무" card (miy platform → app call, manifest
-//! `platformEndpoints.homeCard`): the person's open tasks due today or
-//! overdue, in their time zone, like AI-DO's Today & Overdue view. Read only;
-//! platform calls only.
 use axum::{Extension, Json, extract::State};
 use chrono::{NaiveDate, Utc};
 use miy_app_sdk::Identity;

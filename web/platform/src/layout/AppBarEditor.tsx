@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/AppBarEditor.tsx (0002af062).
-// miy apps have no icon, so a row shows the app's monogram; the dialog takes
-// the full width under the header on a phone, where the rail is a drawer.
 import { ArrowDown, ArrowUp, ChevronDown, RotateCcw, Save, Search } from "lucide-react";
 import { useEffect, useMemo, useState, type RefObject } from "react";
 import { cn } from "@miy/ui";

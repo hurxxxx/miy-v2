@@ -1,6 +1,3 @@
-//! Task lists, folders, milestones, labels and the dashboard summary: AI-DO
-//! service.py (list_task_lists, create_task_list), board_configuration.py,
-//! router.py (milestones, labels, folders, dashboard) and dashboard_summary.py.
 use std::collections::HashMap;
 
 use axum::{
@@ -573,7 +570,7 @@ pub async fn create_task_list(
         Some(key) => key.to_uppercase(),
         None => unique_key(&mut tx, &name).await?,
     };
-    // AI-DO fell back to the request's app space; miy has no such context.
+    // the previous implementation fell back to the request's app space; miy has no such context.
     let Some(team_id) = team_id else {
         return Err(ApiError::conflict("pms.task_list_space_missing"));
     };
@@ -612,7 +609,7 @@ pub async fn create_task_list(
     .await;
     if let Err(error) = inserted {
         if crate::error::is_unique_violation(&error) {
-            // AI-DO let the unique index fail; answer a clear conflict instead.
+            // the previous implementation let the unique index fail; answer a clear conflict instead.
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "pms.task_list_key_exists",
@@ -1346,7 +1343,7 @@ pub async fn delete_folder(
 
 // ── Dashboard ──────────────────────────────────────────────────────────
 
-/// `GET /v1/pms/dashboard/summary`: AI-DO dashboard_summary.py over the
+/// `GET /v1/pms/dashboard/summary`: the previous implementation dashboard_summary.py over the
 /// caller's active (unarchived) lists.
 #[utoipa::path(
     get, path = "/v1/pms/dashboard/summary", operation_id = "getPmsDashboardSummary", tag = "Task lists, folders and labels",

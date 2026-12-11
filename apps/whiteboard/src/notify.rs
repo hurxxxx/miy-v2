@@ -1,17 +1,3 @@
-//! Platform notifications (miy) and the platform → app read-only endpoints.
-//!
-//! AI-DO sent no notification when a whiteboard was shared. miy publishes one
-//! to the platform inbox (`platform:notifications:write`):
-//!
-//! | kind | when | recipient | group key |
-//! | --- | --- | --- | --- |
-//! | `share` | a person is newly given a board (direct share) | that person | `whiteboard:<id>` |
-//!
-//! Changing the access level does not notify again. Removing the share
-//! retracts it for that person; moving the board to the trash or deleting it
-//! retracts the group for everyone; opening the board marks it read.
-//! Publishing happens after the app commit and never undoes it; an uncertain
-//! result is looked up by request ID, not sent again.
 use axum::{Extension, Json, extract::State};
 use miy_app_sdk::{Identity, Notification};
 use serde::{Deserialize, Serialize};

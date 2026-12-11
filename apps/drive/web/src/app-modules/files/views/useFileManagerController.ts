@@ -71,7 +71,7 @@ function isFileDrag(event: DragEvent<HTMLElement>) {
 }
 
 /**
- * AI-DO useFileManagerController with miy's frame runtime: the space comes
+ * the previous implementation useFileManagerController with miy's frame runtime: the space comes
  * from the route, the folder from `?folder=`, the API from `runtime.api`,
  * downloads go through `runtime.download` links and previews through a Blob
  * URL. The RAG status polling and corpus ingress administration are not

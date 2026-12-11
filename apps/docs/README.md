@@ -1,12 +1,12 @@
 # 문서 (`docs`)
 
-블록 편집기로 문서와 페이지 트리를 다루는 miy 공식 업무 앱이다. AI-DO `0002af062`의 `docs` 도메인과 화면을 옮겼다. 편집 시작을 누르면 페이지별 협업 세션에서 같은 문단을 함께 편집할 수 있다. 앱 서버가 병합된 Yjs 상태와 조회용 블록 JSON을 함께 저장한다. 원본과의 차이, 제외 범위, 결정, 프레임 CSP 확인 결과는 [docs/PORTING.md](docs/PORTING.md)에 있다.
+블록 편집기로 문서와 페이지 트리를 다루는 miy 공식 업무 앱이다. 기능 범위와 구현 결정은 [구현 기록](docs/PORTING.md)에 있다.
 
 - 범위: 문서 목록(전체·내 문서·공유받은 문서·비공개·최근, 검색·정렬), 문서 만들기(공간 문서/비공개), 페이지 트리(추가·삭제·끌어서 이동), BlockNote 0.52.1 편집기(이미지 포함), 사용자 공유(읽기·편집), 공개 범위(공간 문서 ↔ 비공개), 즐겨찾기·최근 페이지, 페이지 첨부(10MiB), Markdown 가져오기·내보내기, 전체 보기(발표 모드: 레이저·펜), 복제·이름 변경·삭제(휴지통), 인쇄, 링크 복사.
-- 보강(miy, AI-DO에 없던 기능): 공간별 **휴지통**(복원·영구 삭제), 페이지 **버전 기록**(미리 보기·새 revision으로 복원), 페이지 **댓글**(답글·해결/다시 열기·`@` 멘션과 알림), 공간 **템플릿**(페이지를 템플릿으로 저장·템플릿으로 새 문서/페이지). 결정은 [PORTING §8](docs/PORTING.md#8-보강-휴지통버전-기록댓글템플릿).
+- 보강(miy, 추가 기능): 공간별 **휴지통**(복원·영구 삭제), 페이지 **버전 기록**(미리 보기·새 revision으로 복원), 페이지 **댓글**(답글·해결/다시 열기·`@` 멘션과 알림), 공간 **템플릿**(페이지를 템플릿으로 저장·템플릿으로 새 문서/페이지). 결정은 [PORTING §8](docs/PORTING.md#8-보강-휴지통버전-기록댓글템플릿).
 - 제외: HTML 페이지, 링크 공유(익명·내부 링크), AI 도구·RAG, 회의록 생성, 컬렉션(API 전용이던 기능), PMS 태스크 연결(앱 간 계약 필요), 레거시 경로.
 - 권한 판단은 모두 서버가 한다. 호출자는 게이트웨이가 서명한 신원(`Identity::user_id`)이며 요청 본문의 사용자 값과 플랫폼 관리자 표시는 쓰지 않는다.
-- 공간: **전체 문서**(`global`, AI-DO의 앱 전역 공간 — 앱을 쓸 수 있는 모든 사람이 멤버)와 문서 관리자가 만드는 공간(SDK ACL, 역할 `viewer`·`member`·`admin`). AI-DO의 앱 관리자 역할은 **문서 관리자**(앱 역할, 게시판의 `board_managers`와 같은 방식)가 맡는다.
+- 공간: **전체 문서**(`global`, 이전 구현의 앱 전역 공간 — 앱을 쓸 수 있는 모든 사람이 멤버)와 문서 관리자가 만드는 공간(SDK ACL, 역할 `viewer`·`member`·`admin`). 이전 구현의 앱 관리자 역할은 **문서 관리자**(앱 역할, 게시판의 `board_managers`와 같은 방식)가 맡는다.
 - 요청 권한: `database`, `platform:directory:read`, `platform:files:read`, `platform:files:write`, `platform:notifications:write`.
 - 플랫폼 엔드포인트: `notificationCheck` → `/platform/notification-check`, `homeCard` → `/v1/home-card`("최근 문서"), `search` → `/v1/search`.
 
@@ -16,22 +16,22 @@
 
 | 경로 | 화면 |
 | --- | --- |
-| `/?space=&view=` | 공간의 문서 목록. `view`: `all`·`mine`·`shared`·`private`·`recent`(AI-DO의 `archived`도 주소로는 열리지만 왼쪽 열에서는 휴지통이 대신한다). `create=1`이면 새 문서 창을 연다 |
+| `/?space=&view=` | 공간의 문서 목록. `view`: `all`·`mine`·`shared`·`private`·`recent`(이전 구현의 `archived`도 주소로는 열리지만 왼쪽 열에서는 휴지통이 대신한다). `create=1`이면 새 문서 창을 연다 |
 | `/<docId>?space=&page=&comment=` | 문서: 왼쪽 페이지 트리, 오른쪽 페이지 편집기·첨부·댓글. `comment`는 알림이 가리키는 댓글(펼쳐 보이고 강조). 문서 메뉴에 버전 기록·템플릿으로 저장 |
 | `/trash?space=` | 공간의 휴지통: 관리할 수 있는 문서와 편집할 수 있는 문서의 페이지, 삭제한 묶음마다 한 줄. 복원·영구 삭제 |
 | `/settings` | 문서 설정: 공간 만들기(문서 관리자)·멤버 관리(공간 관리자)·문서 관리자 |
 
-AI-DO 경로 기준(`/docs`, `/docs/<docId>`)도 같은 화면을 연다. 그 밖의 경로는 목록을 보인다. 왼쪽 열에 공간 선택, 새 문서, 라이브러리 항목과 휴지통, 즐겨찾기·최근 페이지(모든 공간), 설정이 있다. 보내지 않은 댓글은 앱을 쓰는 동안 입력란마다 남고, 남아 있으면 포털에 저장하지 않은 작업으로 알린다.
+이전 구현 경로 기준(`/docs`, `/docs/<docId>`)도 같은 화면을 연다. 그 밖의 경로는 목록을 보인다. 왼쪽 열에 공간 선택, 새 문서, 라이브러리 항목과 휴지통, 즐겨찾기·최근 페이지(모든 공간), 설정이 있다. 보내지 않은 댓글은 앱을 쓰는 동안 입력란마다 남고, 남아 있으면 포털에 저장하지 않은 작업으로 알린다.
 
 ## API
 
-UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다(AI-DO와 같은 경로·요청·응답 형태, snake_case). 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 AI-DO 코드의 `.`을 `_`로 바꾼 것이다(예: `docs_doc_not_found`).
+UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다(이전 구현과 같은 경로·요청·응답 형태, snake_case). 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `docs_doc_not_found`).
 
 요청 형식과 상태 코드는 Rust 라우터에서 생성하는 [OpenAPI 명세](docs/openapi.json)에 있다. 생성 및 검사는 [API 가이드](docs/API.md)를 따른다.
 
 | 메서드·경로 | 설명 |
 | --- | --- |
-| `GET /v1/docs/hub?space&view&q&sort_by&sort_dir&page&page_size` | 공간의 문서 중 볼 수 있는 것(AI-DO `DocsHubResponse`). 공간 역할이 없으면 403 `docs_requests_workspace_context_required` |
+| `GET /v1/docs/hub?space&view&q&sort_by&sort_dir&page&page_size` | 공간의 문서 중 볼 수 있는 것(이전 구현 `DocsHubResponse`). 공간 역할이 없으면 403 `docs_requests_workspace_context_required` |
 | `POST /v1/docs/items?space` | 문서 만들기(201). `primary_target`이 `{app:"docs",type:"workspace_sidebar",id:<space>}`이면 공간 문서, 없으면 비공개. `template_id`이면 첫 페이지 본문을 그 공간의 템플릿에서 가져온다 |
 | `GET·PATCH·DELETE /v1/docs/items/{id}` | 문서, 이름·유형 변경(관리 권한), 휴지통으로 이동(204, 파일은 그대로 두고 공유·댓글 알림 회수) |
 | `GET /v1/docs/items/{id}/reference` | 연결용 `{id,title,space_id}`. 현재 사용자가 읽을 수 있는 활성 문서에만 응답 |
@@ -95,7 +95,6 @@ DOCS_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
   cargo test -- --include-ignored --test-threads=1   # 일회용 PostgreSQL과 가짜 코어로 HTTP·DB 테스트까지
 pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm test && pnpm build
 .miy-tools/miy app check
-python3 scripts/gen-i18n-resources.py ../../../ai-do/prod/apps/web/src/platform/i18n/resources.ts web/src/platform/i18n/resources.ts
 ```
 
 `DOCS_TEST_DATABASE_URL`에는 버려도 되는 PostgreSQL만 준다. 테스트가 그 서버에 새 데이터베이스와 `app` 스키마를 만들고 migration을 적용한다. 디렉터리·알림·파일 저장소는 테스트 안의 가짜 코어가 받는다.

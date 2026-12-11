@@ -1,7 +1,3 @@
-//! Tasks: AI-DO service.py (list_tasks, list_assigned_tasks,
-//! list_today_overdue_tasks, list_personal_widget_assigned_tasks,
-//! get_task_detail, create_task, update_task, delete, reorder, bulk) and the
-//! router parts that live there.
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -43,7 +39,7 @@ use crate::workflow::{
 
 // ── Shared helpers ─────────────────────────────────────────────────────
 
-/// The caller's display name for activity messages (AI-DO `user.full_name`).
+/// The caller's display name for activity messages.
 pub async fn actor_name(identity: &Identity) -> String {
     users::names(identity, std::slice::from_ref(&identity.user_id))
         .await
@@ -508,7 +504,7 @@ pub struct WidgetAssignmentsPage {
     workspaces: Vec<WidgetWorkspaceMembership>,
 }
 
-/// AI-DO `TaskFilters` (the export reads the same ones).
+/// the previous implementation `TaskFilters` (the export reads the same ones).
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct TaskFilters {
     pub status_filter: Vec<String>,
@@ -620,7 +616,7 @@ pub fn matches_task_query(task: &TaskRow, reference: &str, q: &str) -> bool {
         || reference.to_lowercase().contains(&q)
 }
 
-/// AI-DO `_task_title_order_key`: lower-cased title where each digit run
+/// the previous implementation `_task_title_order_key`: lower-cased title where each digit run
 /// becomes its length (three digits) and the digits without leading zeros,
 /// compared by code point (`COLLATE "C"`), so "2. 설계" sorts before "10. 시공".
 pub fn natural_title_key(title: &str) -> String {
@@ -681,7 +677,7 @@ fn order_clause(sort_by: &str, descending: bool) -> String {
     }
 }
 
-/// Title order (`_ordered_task_statement(..., "title", ...)`).
+/// Title order (`_ordered_task_statement(..., "title",...)`).
 pub fn sort_by_title(tasks: &mut [TaskRow], descending: bool) {
     tasks.sort_by(|a, b| {
         let ordering = natural_title_key(&a.title)
@@ -825,7 +821,7 @@ pub async fn list_tasks(
 }
 
 /// Open tasks assigned to the caller in their active lists, sorted by due
-/// date (none last) then most recently updated (AI-DO list_assigned_tasks).
+/// date (none last) then most recently updated.
 pub async fn assigned_open_tasks(
     conn: &mut PgConnection,
     user_id: &str,
@@ -1766,7 +1762,7 @@ async fn place_after_former_parent(
     Ok(())
 }
 
-/// AI-DO `update_task`. Returns the serialized task; notifications are
+/// the previous implementation `update_task`. Returns the serialized task; notifications are
 /// published after the commit.
 pub async fn apply_task_update(
     pool: &PgPool,
@@ -2871,7 +2867,7 @@ mod tests {
     }
 
     #[test]
-    fn mention_parsing_matches_ai_do() {
+    fn mention_parsing_as_expected() {
         let id = "0f9e8d7c-6b5a-4321-8fed-cba987654321";
         assert_eq!(
             mentions_in_text(&format!("hi @{id} there")),

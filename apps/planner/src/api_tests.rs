@@ -1,14 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check and PostgreSQL.
-//!
-//! Ports of AI-DO apps/api/tests/test_planner_events.py (planner parts),
-//! test_calendar_events.py (contract parts that apply to the planner source)
-//! and test_personal_widgets.py. Meeting/PMS/availability cases are not ported
-//! with their features.
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   PLANNER_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each run creates a fresh database on that server and applies migrations/.
 use jsonwebtoken::{EncodingKey, Header, encode};
 use reqwest::{Client, Method, Response, StatusCode};
 use serde_json::{Value, json};

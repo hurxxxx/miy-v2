@@ -19,7 +19,7 @@ import {
   syncTimeZonePreference,
 } from './platform/time/time-utils';
 
-// Loaded on demand like AI-DO's docs route (app-modules/docs/routes.ts): the
+// Loaded on demand like the original docs route (app-modules/docs/routes.ts): the
 // block editor (BlockNote with Mantine) is only needed there.
 const DocsView = lazy(() =>
   import('./app-modules/docs/views/DocsView').then((module) => ({
@@ -39,13 +39,13 @@ const DocsSettingsView = lazy(() =>
 
 /**
  * Docs (문서). Routes inside the app frame (platform/runtime/app-location.ts):
- * - `/?space=&view=` — the docs of a space (AI-DO docs hub);
+ * - `/?space=&view=` — the docs of a space;
  * - `/<docId>?space=&page=` — one doc with its page tree and editor;
  * - `/trash?space=` — the space's trash: restore or delete for good (miy);
  * - `/settings` — docs managers and spaces (miy).
  */
 export default function AppRoot({ runtime }: AppProps) {
-  // Display settings are portal choices delivered on every render (AI-DO
+  // Display settings are portal choices delivered on every render (the previous implementation
   // synced the same stores from the signed-in user's profile).
   syncLocale(runtime.settings.locale);
   syncDateFormatPreference(runtime.settings.dateFormat);

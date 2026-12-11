@@ -1,20 +1,3 @@
-/**
- * miy: links and clipboard inside the app frame.
- *
- * AI-DO built links from `window.location.origin` and wrote them with
- * `navigator.clipboard.writeText`. In the frame, `window.location.origin` is
- * the frame's own origin (not the portal), and the portal iframe carries no
- * `allow="clipboard-write"` delegation, so Chromium refuses the async
- * clipboard API there (NotAllowedError, permissions policy).
- *
- * - The portal URL is the portal origin the browser reports in
- *   `location.ancestorOrigins` (Chromium and WebKit; no parent access) plus
- *   `runtime.basePath` and the app path. Without it (Firefox) the link is the
- *   portal-relative path.
- * - Copying tries the async clipboard API, then the legacy `copy` command on
- *   a temporary text field (allowed on a user gesture). When both fail the
- *   caller shows the link for manual copying.
- */
 export function portalOrigin(
   location: Pick<Location, 'ancestorOrigins'> | null | undefined = typeof window ===
   'undefined'

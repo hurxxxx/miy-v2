@@ -16,7 +16,7 @@ import {
 } from '../api/docs-api';
 
 /**
- * A page's version history (miy, 보강; AI-DO kept none): every saved body
+ * A page's version history (miy, 보강; the previous implementation kept none): every saved body
  * revision, newest first, with who saved it and when; a read-only preview;
  * and "restore", which saves that content as a new revision (history is
  * never rewritten). The screen owns the restore itself (`onRestore`), since

@@ -12,8 +12,14 @@
   },
   "catalog": {
     "path": "registry/apps/catalog.json",
-    "defaultProducts": ["planner", "messenger"],
-    "optionalProducts": ["pms", "plm"],
+    "defaultProducts": [
+      "planner",
+      "messenger"
+    ],
+    "optionalProducts": [
+      "pms",
+      "plm"
+    ],
     "publishedProductVersions": 0
   },
   "checks": [
@@ -21,13 +27,24 @@
       "command": "bash scripts/check-static.sh rust",
       "result": "PASS",
       "environment": "독립 Linux 네트워크 네임스페이스, loopback 사용, ip_nonlocal_bind=0",
-      "server": {"passed": 231, "ignored": 7},
-      "client": {"passed": 141}
+      "server": {
+        "passed": 231,
+        "ignored": 7
+      },
+      "client": {
+        "passed": 141
+      }
     },
     {
       "command": "bash scripts/check-static.sh web",
       "result": "PASS",
-      "browserChecks": [29, 54, 15, 15, 1],
+      "browserChecks": [
+        29,
+        54,
+        15,
+        15,
+        1
+      ],
       "coverage": "타입 검사·격리 빌드와 브라우저에서 기본 제공·공식 업무·조직 제작 앱의 사용자 홈 분류 확인"
     },
     {
@@ -53,12 +70,19 @@
       "coverage": "공식 설치 도구 11개, 기동 스크립트 9개, 코어 배포 도구 95개 검사 포함. 현행 0.12.1 API 타입 33개와의 호환 및 API·SDK 타입 동기화 확인"
     },
     {
-      "commands": ["python3 scripts/official-apps.py plan", "python3 scripts/official-apps.py plan --app pms --app plm"],
+      "commands": [
+        "python3 scripts/official-apps.py plan",
+        "python3 scripts/official-apps.py plan --app pms --app plm"
+      ],
       "result": "PASS",
       "coverage": "기본 선택은 플래너·메신저 두 제품. 명시한 PMS·PLM도 실제 제품 버전이 게시되기 전에는 unreleased"
     },
     {
-      "commands": ["bash scripts/runtime-regression/stack-ui.sh up", "node scripts/runtime-regression/check-official-apps.mjs", "bash scripts/runtime-regression/stack-ui.sh down"],
+      "commands": [
+        "bash scripts/runtime-regression/stack-ui.sh up",
+        "node scripts/runtime-regression/check-official-apps.mjs",
+        "bash scripts/runtime-regression/stack-ui.sh down"
+      ],
       "result": "PASS",
       "coverage": [
         "별도 Git 저장소의 시험 플래너 두 버전에서 CLI로 소스 커밋·SHA-256을 계산하고 카탈로그에 등록했다.",
@@ -73,7 +97,17 @@
       "command": "python3 scripts/runtime-regression/run.py",
       "result": "PASS",
       "observations": 131,
-      "suites": {"runtime": 47, "operations": 5, "cli": 6, "auth": 8, "permissions": 26, "delegation": 10, "boundary": 12, "migration": 3, "frames": 14},
+      "suites": {
+        "runtime": 47,
+        "operations": 5,
+        "cli": 6,
+        "auth": 8,
+        "permissions": 26,
+        "delegation": 10,
+        "boundary": 12,
+        "migration": 3,
+        "frames": 14
+      },
       "localEvidence": ".local/evidence/runtime-regression/miy-runtime-regression-ok7tsavu/evidence/runner-result.json",
       "cleanupExitCode": 0
     },
@@ -85,7 +119,11 @@
         "python3 scripts/check-cli-recovery.py --cli target/debug/miy"
       ],
       "result": "PASS",
-      "checks": {"output": 17, "install": 17, "recovery": 10}
+      "checks": {
+        "output": 17,
+        "install": 17,
+        "recovery": 10
+      }
     }
   ],
   "earlierAttempts": [
@@ -111,8 +149,18 @@
     }
   ],
   "notRun": [
-    {"scope": "실제 플래너·메신저·PMS·PLM 업무 기능", "reason": "제품의 소스·최초 릴리스가 별도 개발 대상이다. 통합 검사는 시험용 앱을 사용했다."},
-    {"scope": "Windows 및 빈 서버 VM 설치 인수", "reason": "별도 환경 인수 범위다."},
-    {"scope": "CLI 게시, dwdcc.kr 서버 반영 및 운영 DB migration", "reason": "이번 요청은 소스 변경이다. 현행 서버의 배포 상태는 SERVER-OPERATIONS가 관리한다."}
-  ]
+    {
+      "scope": "실제 플래너·메신저·PMS·PLM 업무 기능",
+      "reason": "제품의 소스·최초 릴리스가 별도 개발 대상이다. 통합 검사는 시험용 앱을 사용했다."
+    },
+    {
+      "scope": "Windows 및 빈 서버 VM 설치 인수",
+      "reason": "별도 환경 인수 범위다."
+    },
+    {
+      "scope": "CLI 게시, site.invalid 서버 반영 및 운영 DB migration",
+      "reason": "이번 요청은 소스 변경이다. 현행 서버의 배포 상태는 SERVER-OPERATIONS가 관리한다."
+    }
+  ],
+  "siteIdentifiersOmitted": true
 }

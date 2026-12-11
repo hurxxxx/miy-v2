@@ -3,7 +3,7 @@ import { apiFetchFile, apiFetchJson } from '../api/client';
 
 /**
  * 관리자 DM 신고 검토(ADR 0025 개정 2026-11-18). 증거는 신고한 메시지와 그 첨부뿐이다.
- * miy: AI-DO `/api/v1/admin/dm-safety` for platform administrators → the
+ * miy: the previous implementation `/api/v1/admin/dm-safety` for platform administrators → the
  * messenger's own `/v1/dm-safety` for its manager role.
  */
 const BASE = '/v1/dm-safety/reports';

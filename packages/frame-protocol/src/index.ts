@@ -32,7 +32,7 @@ export function renewalFailure(status: number, code?: unknown): RenewalFailure {
 
 /**
  * Display settings a person chooses in the portal. Values and names follow
- * AI-DO's personal settings: theme preference, language, time zone and date format.
+ * the original personal settings: theme preference, language, time zone and date format.
  */
 export const THEME_PREFERENCES = ["system", "light", "dark"] as const;
 export type ThemePreference = (typeof THEME_PREFERENCES)[number];

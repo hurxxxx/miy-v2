@@ -9,14 +9,16 @@ import { chromium } from '@playwright/test';
 
 process.umask(0o077);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const origin = 'https://v2.dwdcc.kr';
 const args = process.argv.slice(2), mode = args.shift();
 const values = {};
 for (let i = 0; i < args.length; i += 2) values[args[i]] = args[i + 1];
-if (!['prepare', 'evaluate-v1', 'evaluate-v2', 'cleanup', 'keepalive'].includes(mode) || !values['--output']) {
-  console.error('Usage: node scripts/run-agent-acceptance.mjs prepare|evaluate-v1|evaluate-v2|cleanup --output ABS [--agent codex|claude] [--cli ABS]');
+if (!['prepare', 'evaluate-v1', 'evaluate-v2', 'cleanup', 'keepalive'].includes(mode) || !values['--output'] || !values['--origin']) {
+  console.error('Usage: node scripts/run-agent-acceptance.mjs prepare|evaluate-v1|evaluate-v2|cleanup --output ABS --origin HTTPS_ORIGIN [--agent codex|claude] [--cli ABS]');
   process.exit(2);
 }
+const site = new URL(values['--origin']);
+if (site.protocol !== 'https:' || site.href !== site.origin + '/') throw new Error('expected_https_origin');
+const origin = site.origin;
 const output = resolve(values['--output']);
 const statePath = join(output, 'private', 'state.json');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');

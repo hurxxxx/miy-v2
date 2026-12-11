@@ -1,14 +1,3 @@
-//! Docs managers (문서 관리자), following the board's board_managers pattern.
-//! They take the place of AI-DO's app administrator role for this app: they
-//! create spaces (AI-DO `space_creation_role = "admin"`) and act as admins of
-//! the global docs space (AI-DO: an explicit admin binding on the app_global
-//! workspace), so they may manage space docs there. The platform
-//! administrator flag grants nothing here.
-//!
-//! Bootstrap: while no manager exists, any person who may use the app can
-//! claim the role once (`POST /v1/docs/managers/bootstrap`); the screen
-//! offers it to everyone in that state. Afterwards only managers add or
-//! remove managers, and the last one cannot be removed.
 use axum::{
     Extension, Json,
     extract::{Path, State},

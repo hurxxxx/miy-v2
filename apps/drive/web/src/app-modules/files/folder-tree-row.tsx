@@ -4,7 +4,7 @@ import { cn } from '../../lib/utils';
 import type { FolderNode } from './folder-tree-model';
 
 /**
- * AI-DO folder-tree-row.tsx: a react-router `Link` per folder. The frame has
+ * the previous implementation folder-tree-row.tsx: a react-router `Link` per folder. The frame has
  * no router; the row navigates with `runtime.navigate` (`onOpen`).
  */
 export function FolderTreeRow({

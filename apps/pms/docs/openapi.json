@@ -962,7 +962,7 @@
         "tags": [
           "Task lists, folders and labels"
         ],
-        "summary": "`GET /v1/pms/dashboard/summary`: AI-DO dashboard_summary.py over the\ncaller's active (unarchived) lists.",
+        "summary": "`GET /v1/pms/dashboard/summary`: the previous implementation dashboard_summary.py over the\ncaller's active (unarchived) lists.",
         "operationId": "getPmsDashboardSummary",
         "parameters": [
           {
@@ -4092,7 +4092,7 @@
     },
     "/v1/pms/me": {
       "get": {
-        "summary": "`GET /v1/pms/me` (miy addition): AI-DO's frontend read the signed-in user\nfrom its auth context; the frame gets no user from the platform.",
+        "summary": "`GET /v1/pms/me` (miy addition): the original frontend read the signed-in user\nfrom its auth context; the frame gets no user from the platform.",
         "operationId": "getPmsMe",
         "responses": {
           "200": {
@@ -4123,7 +4123,7 @@
         "tags": [
           "Milestones"
         ],
-        "summary": "`DELETE /v1/pms/milestones/{milestone_id}` (miy; AI-DO had no delete). Its\ntasks keep everything else and lose the milestone (the foreign key sets it\nto NULL); each gets an activity entry. The task rows are locked first, in\nid order, so a task write waiting on its row cannot deadlock with the\ncascade.",
+        "summary": "`DELETE /v1/pms/milestones/{milestone_id}` (miy; the previous implementation had no delete). Its\ntasks keep everything else and lose the milestone (the foreign key sets it\nto NULL); each gets an activity entry. The task rows are locked first, in\nid order, so a task write waiting on its row cannot deadlock with the\ncascade.",
         "operationId": "deletePmsMilestone",
         "parameters": [
           {
@@ -4195,7 +4195,7 @@
         "tags": [
           "Milestones"
         ],
-        "summary": "`PATCH /v1/pms/milestones/{milestone_id}`: AI-DO applies only the fields\nsent with a value (null leaves title, description, status and order as they\nare). miy: an explicit `null` start or due date clears it, so a date set by\nmistake can be removed from the screen.",
+        "summary": "`PATCH /v1/pms/milestones/{milestone_id}`: the previous implementation applies only the fields\nsent with a value (null leaves title, description, status and order as they\nare). miy: an explicit `null` start or due date clears it, so a date set by\nmistake can be removed from the screen.",
         "operationId": "updatePmsMilestone",
         "parameters": [
           {
@@ -5208,7 +5208,7 @@
         "tags": [
           "Spaces"
         ],
-        "summary": "`POST /v1/pms/spaces`: the creator becomes the only owner; the default\nstatuses are seeded with the space (AI-DO `_initialize_pms_space`).",
+        "summary": "`POST /v1/pms/spaces`: the creator becomes the only owner; the default\nstatuses are seeded with the space.",
         "operationId": "createPmsSpace",
         "requestBody": {
           "content": {
@@ -5269,7 +5269,7 @@
         "tags": [
           "Spaces"
         ],
-        "summary": "`DELETE /v1/pms/spaces/{space_id}`: archives the space (AI-DO\n`archive_app_space` sets it inactive; the data stays).",
+        "summary": "`DELETE /v1/pms/spaces/{space_id}`: archives the space (the previous implementation\n`archive_app_space` sets it inactive; the data stays).",
         "description": "Archives the space and retracts its notifications. Archived space data is retained.",
         "operationId": "deletePmsSpace",
         "parameters": [
@@ -8678,7 +8678,7 @@
         "tags": [
           "People"
         ],
-        "summary": "`GET /v1/pms/users`: AI-DO listed active users with PMS access\n(`SpaceUserItem`). The directory lists active users of the platform; who\nmay use this app is checked by the platform when they open it. The\ndirectory has no e-mail, so `email` is empty.",
+        "summary": "`GET /v1/pms/users`: the previous implementation listed active users with PMS access\n(`SpaceUserItem`). The directory lists active users of the platform; who\nmay use this app is checked by the platform when they open it. The\ndirectory has no e-mail, so `email` is empty.",
         "description": "Active people in directory name order. The directory does not provide email addresses.",
         "operationId": "listPmsUsers",
         "responses": {
@@ -11417,7 +11417,7 @@
       },
       "TaskAttachment": {
         "type": "object",
-        "description": "AI-DO `AttachmentItem`.",
+        "description": "the previous implementation `AttachmentItem`.",
         "required": [
           "id",
           "task_id",

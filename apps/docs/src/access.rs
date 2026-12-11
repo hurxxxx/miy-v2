@@ -1,14 +1,3 @@
-//! AI-DO domains/docs/access_context.py: rows, loaders and the native doc
-//! access rule.
-//!
-//! `resolve_native_doc_access`: the owner may do everything; anyone else gets
-//! the best of a direct user share (`read`/`edit`) and the projection of the
-//! space role through the doc's targets (viewer reads, member edits, admin
-//! manages and shares). Link shares and meeting grants are excluded features.
-//! AI-DO also bound each request to a workspace and loaded only docs of that
-//! workspace; here item and page routes resolve the doc's own space, so a
-//! person reaches a doc shared with them without entering its space (AI-DO's
-//! share-token/resource route behaved the same way).
 use chrono::NaiveDateTime;
 use miy_app_sdk::Identity;
 use serde_json::Value;
@@ -46,7 +35,7 @@ pub const DOC_COLUMNS: &str = "id, workspace_id, owner_id, title, doc_type, sour
      source_ref, generation_kind, created_at, updated_at, trashed_at";
 
 #[derive(Clone, Debug, FromRow)]
-#[allow(dead_code)] // `id` is read by the tests and kept for parity with AI-DO.
+#[allow(dead_code)] // `id` is read by the tests and kept for parity with the previous implementation.
 pub struct DocTarget {
     pub id: String,
     pub doc_id: String,
@@ -81,7 +70,7 @@ pub struct NativePage {
 pub const PAGE_COLUMNS: &str = "id, doc_id, parent_id, title, content_format, content_blocks, \
      content_text, sort_order, created_by_id, created_at, updated_at, trashed_at, revision";
 
-/// AI-DO `NativeAccess` (without the matched link share).
+/// the previous implementation `NativeAccess` (without the matched link share).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NativeAccess {
     pub access_level: Option<&'static str>,
@@ -101,7 +90,7 @@ fn rank(level: Option<&str>) -> Option<u8> {
         .map(|(_, rank)| *rank)
 }
 
-/// AI-DO `max_access_level`.
+/// the previous implementation `max_access_level`.
 pub fn max_access_level(levels: &[Option<&'static str>]) -> Option<&'static str> {
     levels
         .iter()
@@ -111,7 +100,7 @@ pub fn max_access_level(levels: &[Option<&'static str>]) -> Option<&'static str>
         .flatten()
 }
 
-/// AI-DO `select_primary_target`: primary first, then sort order, then age.
+/// the previous implementation `select_primary_target`: primary first, then sort order, then age.
 pub fn primary_target(targets: &[DocTarget]) -> Option<&DocTarget> {
     targets.iter().min_by(|a, b| {
         (!a.is_primary, a.sort_order, a.created_at).cmp(&(
@@ -122,7 +111,7 @@ pub fn primary_target(targets: &[DocTarget]) -> Option<&DocTarget> {
     })
 }
 
-/// Is this target the sidebar of the doc's own space (AI-DO
+/// Is this target the sidebar of the doc's own space (the previous implementation
 /// `_is_workspace_sidebar_ref` for the docs adapter)?
 pub fn is_space_sidebar(doc: &NativeDoc, target: &DocTarget) -> bool {
     target.target_app == TARGET_APP
@@ -130,7 +119,7 @@ pub fn is_space_sidebar(doc: &NativeDoc, target: &DocTarget) -> bool {
         && target.target_id == doc.workspace_id
 }
 
-/// AI-DO `project_app_workspace_target_access` (view, edit, manage).
+/// the previous implementation `project_app_workspace_target_access` (view, edit, manage).
 fn project(role: Option<SpaceRole>) -> (bool, bool, bool) {
     match role {
         None => (false, false, false),
@@ -138,7 +127,7 @@ fn project(role: Option<SpaceRole>) -> (bool, bool, bool) {
     }
 }
 
-/// AI-DO `resolve_native_doc_access` with the space role and the direct share
+/// the previous implementation `resolve_native_doc_access` with the space role and the direct share
 /// level already looked up.
 pub fn resolve_access(
     doc: &NativeDoc,
@@ -260,7 +249,7 @@ impl<'a> Viewer<'a> {
     }
 }
 
-/// Lock a doc row for a write (AI-DO serialized page writes through the doc's
+/// Lock a doc row for a write (the previous implementation serialized page writes through the doc's
 /// ORM session; here concurrent page creates and moves of one doc wait for
 /// each other) and decide the caller's access again under that lock.
 pub async fn lock_doc_for_write(
@@ -383,7 +372,7 @@ pub async fn load_page(pool: &PgPool, page_id: &str) -> ApiResult<Option<NativeP
         .await?)
 }
 
-/// AI-DO `split_prefixed_id`.
+/// the previous implementation `split_prefixed_id`.
 fn split_prefixed_id(value: &str) -> (Option<&str>, &str) {
     match value.split_once("__") {
         Some((prefix, raw)) => (Some(prefix), raw),
@@ -399,7 +388,7 @@ pub fn page_not_found() -> ApiError {
     ApiError::not_found("docs.page_not_found", "Page not found.")
 }
 
-/// AI-DO `normalize_doc_id`: raw or `native_doc__<id>`.
+/// the previous implementation `normalize_doc_id`: raw or `native_doc__<id>`.
 pub fn normalize_doc_id(value: &str) -> ApiResult<String> {
     let (prefix, raw) = split_prefixed_id(value);
     if prefix.is_some_and(|prefix| prefix != SOURCE_NATIVE_DOC) {
@@ -408,7 +397,7 @@ pub fn normalize_doc_id(value: &str) -> ApiResult<String> {
     Ok(raw.to_string())
 }
 
-/// AI-DO `normalize_page_id`: raw or `native_doc_page__<id>`.
+/// the previous implementation `normalize_page_id`: raw or `native_doc_page__<id>`.
 pub fn normalize_page_id(value: &str) -> ApiResult<String> {
     let (prefix, raw) = split_prefixed_id(value);
     if prefix.is_some_and(|prefix| prefix != PAGE_SOURCE_NATIVE_DOC) {
@@ -423,7 +412,7 @@ pub struct DocContext {
     pub access: NativeAccess,
 }
 
-/// AI-DO `native_doc_from_item_or_404`: a doc the caller cannot see, and a
+/// the previous implementation `native_doc_from_item_or_404`: a doc the caller cannot see, and a
 /// trashed doc they cannot manage, are both 404.
 pub async fn doc_or_404(viewer: &mut Viewer<'_>, item_id: &str) -> ApiResult<DocContext> {
     let doc_id = normalize_doc_id(item_id)?;
@@ -452,7 +441,7 @@ pub enum Require {
     Edit,
 }
 
-/// AI-DO `native_page_context_from_page_or_404`.
+/// the previous implementation `native_page_context_from_page_or_404`.
 pub async fn page_or_403(
     viewer: &mut Viewer<'_>,
     page_id: &str,
@@ -523,8 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn ids_normalize_like_ai_do_access_context() {
-        // AI-DO test_native_doc_and_page_refs_normalize_raw_and_prefixed_ids
+    fn ids_normalize_like_access_context() {
         assert_eq!(normalize_doc_id("doc-1").unwrap(), "doc-1");
         assert_eq!(normalize_doc_id("native_doc__doc-1").unwrap(), "doc-1");
         assert_eq!(normalize_page_id("page-1").unwrap(), "page-1");

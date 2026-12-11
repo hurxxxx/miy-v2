@@ -1,11 +1,3 @@
-//! Port of AI-DO `domains/planner` (router, service, schemas, models,
-//! event_application, event_projection, event_access) at 0002af062.
-//!
-//! The owner is the verified miy caller (`Identity::user_id`). AI-DO read the
-//! event time zone from the user's profile; miy keeps display settings in the
-//! portal, so the client sends its zone as `?timeZone=` on create (the one
-//! request that stores it). Google Calendar feeds, AI tools, approval previews,
-//! RAG partitions and source access are not part of this release.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -145,9 +137,9 @@ pub struct PlannerEventsResponse {
     pub items: Vec<PlannerEventOut>,
 }
 
-/// event_projection.project_planner_event. AI-DO shows the owner's full name;
+/// event_projection.project_planner_event. the previous implementation shows the owner's full name;
 /// the app has no access to names (no directory permission), so it uses
-/// AI-DO's own fallback, the owner id.
+/// the original own fallback, the owner id.
 pub fn project_planner_event(event: &PlannerEvent) -> PlannerEventOut {
     let (start, end) = serialize_event_bounds(
         event.all_day,
@@ -207,7 +199,7 @@ pub fn new_planner_event(
 }
 
 /// event_application.apply_planner_event_update. Returns whether anything
-/// changed (AI-DO's RagSyncOperation.UPSERT marker).
+/// changed.
 pub fn apply_planner_event_update(
     event: &mut PlannerEvent,
     command: &PlannerEventUpdateRequest,
@@ -597,7 +589,7 @@ pub async fn delete_planner_event(
 
 #[cfg(test)]
 mod tests {
-    //! Port of AI-DO apps/api/tests/test_planner_event_application.py.
+    //! Port of the previous implementation apps/api/tests/test_planner_event_application.py.
     //! (`event_access` principal checks have no counterpart: every request
     //! carries exactly one verified user, and AI callers are not ported.)
     use super::*;
@@ -697,7 +689,7 @@ mod tests {
     fn switching_to_all_day_without_dates_reuses_the_stored_local_dates() {
         let mut event = stored_event();
         // 10:00-11:00 KST on one day becomes [2026-05-04, 2026-05-04): rejected
-        // exactly like AI-DO (the all-day end must be after the start).
+        // exactly like the previous implementation (the all-day end must be after the start).
         let error = apply_planner_event_update(
             &mut event,
             &PlannerEventUpdateRequest {

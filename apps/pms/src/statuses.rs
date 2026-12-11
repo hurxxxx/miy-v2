@@ -1,5 +1,3 @@
-//! Workflow statuses of spaces and task lists: AI-DO status_router.py and
-//! status_lifecycle.py.
 use axum::{
     Extension, Json,
     extract::{Path, State},

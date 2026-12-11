@@ -8,7 +8,7 @@ import { buildPmsSpaceToolPath, buildPmsTaskListToolPath } from './pms-view-rout
 import { taskDonePercent } from './space-overview-model';
 
 /**
- * miy: any PMS user may create a space (AI-DO's `can_create_space` for PMS,
+ * miy: any PMS user may create a space (the original `can_create_space` for PMS,
  * `space_creation_role="user"`); the server still decides.
  */
 const CAN_CREATE_SPACE = true;

@@ -1,9 +1,3 @@
-/**
- * The messenger's screens inside the app frame. AI-DO opened DM only as a
- * floating panel of its shell (personal-widget-registry → FloatingDmWidget);
- * the miy app owns the whole frame, and notifications open a conversation
- * by path.
- */
 export type AppRoute =
   | { kind: 'messenger'; threadId: string }
   | { kind: 'panel'; threadId: string }

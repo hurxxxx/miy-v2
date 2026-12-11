@@ -1,12 +1,3 @@
-/**
- * miy: mentions (COMMON-FEATURES-PLAN §2.2 "보강"; AI-DO 0002af062 had none).
- *
- * The composer keeps the people picked with "@" as drafts (`@이름` labels).
- * When the message is sent the labels still present in the body become
- * ranges `{user_id, start, length}` in UTF-16 code units (JavaScript string
- * indices), which the server checks against the body and the current
- * participants. Deleting the label text drops the mention.
- */
 export interface DmMentionDraft {
   userId: string;
   label: string;

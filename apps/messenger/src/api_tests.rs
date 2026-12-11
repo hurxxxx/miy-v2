@@ -1,16 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! stand-in for the platform backend (directory, Storage, notifications) on
-//! the SDK's local preview transport.
-//!
-//! Ports of AI-DO apps/api/tests/test_dm.py, test_dm_conversation_membership.py,
-//! test_dm_message_flow.py, test_dm_read_state.py, test_dm_safety_db.py and
-//! test_dm_attachment_records.py where the behaviour exists in miy, plus the
-//! miy additions (edit/delete, notifications, mute, manager role).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   MESSENGER_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each run creates a fresh database on that server and applies migrations/.
 use axum::{
     Json, Router,
     body::Bytes,

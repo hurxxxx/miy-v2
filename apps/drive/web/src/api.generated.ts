@@ -9,7 +9,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /files/items/{file_id}/preview` (fileApi; AI-DO `get_file_preview`
+         * `GET /files/items/{file_id}/preview` (fileApi; the previous implementation `get_file_preview`
          *     returned an inline URL): the image bytes for a frame Blob URL. Raster
          *     types only, signature checked, up to 10 MiB.
          */
@@ -172,7 +172,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** `GET /v1/spaces/{space_id}/files?folder_id=` (AI-DO `GET /files`). */
+        /** `GET /v1/spaces/{space_id}/files?folder_id=`. */
         get: operations["browseDriveFiles"];
         put?: never;
         post?: never;
@@ -192,8 +192,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST /v1/spaces/{space_id}/files/archive`: AI-DO `list_archive_entries`
-         *     and its limits. AI-DO streamed a ZIP; miy answers the planned entries and
+         * `POST /v1/spaces/{space_id}/files/archive`: the previous implementation `list_archive_entries`
+         *     and its limits. the previous implementation streamed a ZIP; miy answers the planned entries and
          *     the screen downloads each file with its own link (docs/PORTING.md §3.5).
          */
         post: operations["planDriveDownloads"];
@@ -212,7 +212,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** `POST /v1/spaces/{space_id}/files/bulk-delete` (AI-DO `bulk_delete`). */
+        /** `POST /v1/spaces/{space_id}/files/bulk-delete`. */
         post: operations["trashDriveSelection"];
         delete?: never;
         options?: never;
@@ -229,7 +229,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** `POST /v1/spaces/{space_id}/files/folders` (AI-DO `create_folder`). */
+        /** `POST /v1/spaces/{space_id}/files/folders`. */
         post: operations["createDriveFolder"];
         delete?: never;
         options?: never;
@@ -252,7 +252,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * `PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (AI-DO
+         * `PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (the previous implementation
          *     `update_folder`: rename; visibility is fixed; miy adds a move).
          */
         patch: operations["updateDriveFolder"];
@@ -284,7 +284,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** `POST /v1/spaces/{space_id}/files/search` (AI-DO `search_files`). */
+        /** `POST /v1/spaces/{space_id}/files/search`. */
         post: operations["searchDriveFiles"];
         delete?: never;
         options?: never;
@@ -360,7 +360,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** `DELETE /v1/spaces/{space_id}/files/{file_id}` (AI-DO `delete_file`). */
+        /** `DELETE /v1/spaces/{space_id}/files/{file_id}`. */
         delete: operations["trashDriveFile"];
         options?: never;
         head?: never;
@@ -376,7 +376,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /v1/spaces/{space_id}/files/{file_id}/download` (AI-DO
+         * `GET /v1/spaces/{space_id}/files/{file_id}/download` (the previous implementation
          *     `get_file_download`): a five-minute link for `runtime.download`.
          */
         get: operations["getDriveDownloadLink"];
@@ -649,13 +649,13 @@ export interface components {
             updated_at: string;
         };
         FileSearchRequest: {
-            /** @description Owner name (AI-DO: the source author). */
+            /** @description Owner name. */
             author?: string | null;
-            /** @description Upload time range (AI-DO: the source authored time). */
+            /** @description Upload time range. */
             authored_from?: string | null;
             authored_to?: string | null;
             department?: string | null;
-            /** @description A content type or its prefix (AI-DO: the source document type). */
+            /** @description A content type or its prefix. */
             document_type?: string | null;
             /**
              * Format: int32

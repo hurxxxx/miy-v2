@@ -30,7 +30,7 @@ export function toggleDocsSidebarSection(
 
 /**
  * miy: a doc's route is `/<docId>` under the app base path, with its space in
- * `?space=` (AI-DO linked `/w/<slug>/docs/<docId>` or the docs app route of
+ * `?space=` (the previous implementation linked `/w/<slug>/docs/<docId>` or the docs app route of
  * the holding space, `buildDocsSpaceDocPath`). The global space needs no
  * parameter. The selected page follows in `?page=`.
  */

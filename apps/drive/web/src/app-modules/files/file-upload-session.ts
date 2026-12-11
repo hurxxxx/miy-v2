@@ -6,7 +6,7 @@ import type {
 import type { UploadHandle } from './api/file-transfer';
 
 /**
- * AI-DO apps/web/src/app-modules/files/file-upload-session.ts. AI-DO's
+ * the previous implementation apps/web/src/app-modules/files/file-upload-session.ts. the original
  * window events, records and batch runner are kept; miy changes:
  * - `token`/`workspaceSlug` become the frame client and the drive space;
  * - a batch remembers each file's upload handle (request and upload IDs) so

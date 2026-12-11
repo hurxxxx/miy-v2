@@ -1,9 +1,3 @@
-// Generated from AI-DO apps/web/src/platform/i18n/resources.ts at 0002af062:
-// common, apps.dm, apps.admin.console.dmSafety and apps.pms.taskDetail.me,
-// Korean and English, copied verbatim. miy additions: the keys at the top of
-// apps.dm (edit/delete, older messages, mute, manager screen) and the `errors`
-// namespace (AI-DO server catalog messages for the API error codes, see
-// platform/api/api-error.ts). Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {

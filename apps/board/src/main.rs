@@ -1,8 +1,3 @@
-//! Board (게시판): AI-DO's community board and announcements, ported from
-//! AI-DO 0002af062 (see docs/PORTING.md). The SDK serves this router under
-//! `/api`, so `/v1/community/channels` is reached as `/api/v1/community/...`,
-//! the path AI-DO used. Binary routes under `/files/...` are reached through
-//! the platform file gateway (`runtime.fileApi`).
 use axum::Router;
 use miy_app_sdk::acl::Acl;
 use sqlx::PgPool;

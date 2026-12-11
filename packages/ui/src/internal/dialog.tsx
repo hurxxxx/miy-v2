@@ -1,5 +1,5 @@
 // The dialog of the miy composite components. Not exported from the package:
-// the public Dialog and useConfirm are the AI-DO ones in lib/.
+// the public Dialog and useConfirm are defined in lib/.
 import {
   useCallback,
   useEffect,

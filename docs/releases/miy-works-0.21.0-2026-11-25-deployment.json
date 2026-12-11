@@ -60,11 +60,12 @@
       "code": "preview_cli_upgrade_required",
       "gatewayStarted": false
     },
-    "smoke": "Temporary local scaffold using the mfg-plm registration, local Docker database, real dev portal OIDC, signed app ping, existing-session return and logout"
+    "smoke": "Temporary local scaffold using the [organization-app] registration, local Docker database, real dev portal OIDC, signed app ping, existing-session return and logout"
   },
   "notRun": [
     "Interactive Windows workstation with a real dev portal login",
     "Two distinct real IdP accounts on the shared installation in the same preview. Two distinct accounts were exercised in isolated Chromium profiles."
   ],
-  "beforeFiles": "/srv/miy-prod/evidence/preview-browser-0210/before-galyolea"
+  "beforeFiles": "/srv/miy-prod/evidence/preview-browser-0210/before-galyolea",
+  "siteIdentifiersOmitted": true
 }

@@ -11,7 +11,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * `POST /files/community/posts/{post_id}/media/{id}`: AI-DO's
+         * `POST /files/community/posts/{post_id}/media/{id}`: the original
          *     `resolve_post_media_urls` for one image, answering the bytes. A secret
          *     post accepts its password here.
          */

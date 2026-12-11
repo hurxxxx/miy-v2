@@ -1,5 +1,3 @@
-// Ported from AI-DO apps/web/src/components/picker/IconPickerDialog.tsx and
-// icon-picker-model.ts (0002af062), unchanged apart from the imports.
 import { useEffect, useMemo, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { Check, Search } from "lucide-react";

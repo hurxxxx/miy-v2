@@ -55,7 +55,7 @@ function decodeSegment(value: string): string | null {
 }
 
 /**
- * The app's screens. AI-DO's `/w/:workspaceSlug/files` (+ `?folder=`,
+ * The app's screens. the original `/w/:workspaceSlug/files` (+ `?folder=`,
  * `?view=search`) becomes `/spaces/<id>` with the same query; the trash
  * (보강) is `/spaces/<id>/trash`. `/` picks a space. Unknown paths show it too.
  */

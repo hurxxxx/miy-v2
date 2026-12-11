@@ -1,7 +1,7 @@
 {
   "date": "2026-11-07",
   "status": "PASS",
-  "scope": "Deployment of this project to its existing v2.dwdcc.kr server; no declaration of a public launch or completed product development.",
+  "scope": "Deployment of this project to its existing v2.site.invalid server; no declaration of a public launch or completed product development.",
   "sourceCommit": "a4ad37006c58bc80de61892517cd3e1a153208ba",
   "implementationCommit": "58cecffc497ac3c1da7e19539a2a482d34c1c424",
   "previousServerSourceCommit": "7b437890030f0da6f10dc6a76881891f353f31cf",
@@ -49,9 +49,9 @@
     "publicMaintenanceStartedAt": "2026-11-07T02:44:14Z",
     "publicMaintenanceFinishedBy": "2026-11-07T02:44:36Z",
     "publicMaintenanceApproxSeconds": 22,
-    "portalOrigin": "https://v2.dwdcc.kr",
-    "consoleOrigin": "https://v2.dwdcc.kr:9443",
-    "identityIssuer": "https://v2.dwdcc.kr:9443/identity/realms/miy",
+    "portalOrigin": "https://v2.site.invalid",
+    "consoleOrigin": "https://v2.site.invalid:9443",
+    "identityIssuer": "https://v2.site.invalid:9443/identity/realms/miy",
     "portalBind": "127.0.0.1:18180",
     "consoleBind": "127.0.0.1:18182",
     "schemaBefore": 19,
@@ -330,7 +330,7 @@
       "status": "PASS"
     },
     {
-      "command": "check-platform-connection.mjs --origin https://v2.dwdcc.kr --cli <published-cli> --credentials-file <private> --output <private evidence>",
+      "command": "check-platform-connection.mjs --origin https://v2.site.invalid --cli <published-cli> --credentials-file <private> --output <private evidence>",
       "status": "PASS"
     },
     {
@@ -437,5 +437,6 @@
     "newEvidencePythonSyntax": "PASS",
     "secretPatternScan": "PASS",
     "historicalArchiveAndPriorReleaseRecordsModified": false
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

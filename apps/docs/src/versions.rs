@@ -1,11 +1,3 @@
-//! Page version history (보강, not in AI-DO 0002af062).
-//!
-//! Every saved body revision keeps a version row (the content as saved, the
-//! page title at that moment, who saved it and when). Rows are pruned in the
-//! same transaction to the latest `KEEP_RECENT` revisions plus the last
-//! revision of each older UTC day. Restoring a version writes its content as
-//! a new revision (and a new version row that names the restored revision);
-//! history is never rewritten.
 use axum::{
     Extension, Json,
     extract::{Path, State},

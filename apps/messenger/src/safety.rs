@@ -1,6 +1,3 @@
-//! AI-DO domains/dm/safety.py and safety_application.py: 1:1 blocks, reports
-//! and the moderation-hidden state. Same rules; the commute-app relay source
-//! is not ported.
 use crate::{
     audit,
     error::{ApiError, ApiResult},
@@ -170,7 +167,7 @@ pub async fn blocked_user_ids(
 }
 
 /// Recipients among `recipients` who blocked `sender` (no personal
-/// notification, as AI-DO's mobile push `blocking_pairs`).
+/// notification, as the original mobile push `blocking_pairs`).
 pub async fn recipients_blocking(
     conn: &mut PgConnection,
     recipients: &[String],
@@ -204,7 +201,7 @@ pub struct BlockChange {
 }
 
 /// `safety.set_block`. A new block needs a person the directory lists now
-/// (AI-DO: an existing user row); removing one needs only a valid ID.
+///; removing one needs only a valid ID.
 pub async fn set_block(
     conn: &mut PgConnection,
     pool: &PgPool,
@@ -465,7 +462,7 @@ async fn resolve_target(
         if reported.is_empty() || reported == reporter {
             return Err(invalid_target());
         }
-        // AI-DO first checked that the user row exists; a past or present
+        // the previous implementation first checked that the user row exists; a past or present
         // participant always existed there.
         if !conversation
             .participants
@@ -753,7 +750,7 @@ mod tests {
     }
 
     #[test]
-    fn category_labels_are_ai_do_korean_labels() {
+    fn category_labels_are_korean_labels() {
         assert_eq!(category_label("privacy"), "개인정보 노출");
         assert_eq!(category_label("unknown"), "unknown");
     }

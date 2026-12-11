@@ -1,13 +1,3 @@
-//! Doc pages: AI-DO domains/docs/page_mutations.py (create, update, delete)
-//! and the page routes of router.py/service.py (list, read).
-//!
-//! Real-time co-editing is excluded. AI-DO kept a Yjs document per page
-//! (`docs_collab_documents`) and saved snapshots from the collaborative
-//! editor; here one person edits at a time and every content save carries
-//! `expected_revision`. A save against an older revision answers 409
-//! `docs_page_revision_conflict` and changes nothing; a saved content change
-//! increments `revision`. Titles, parents and order are page metadata and do
-//! not take part in the revision check.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -205,7 +195,7 @@ async fn active_pages(
         .await?)
 }
 
-/// AI-DO access_context.py `validate_native_parent`.
+/// the previous implementation access_context.py `validate_native_parent`.
 pub fn validate_parent(
     pages: &[NativePage],
     parent_id: Option<&str>,
@@ -289,7 +279,7 @@ pub struct CreatePageRequest {
     template_id: Option<String>,
 }
 
-/// AI-DO `create_native_page`.
+/// the previous implementation `create_native_page`.
 #[utoipa::path(
     post, path = "/v1/docs/items/{item_id}/pages", operation_id = "createDocsPage", tag = "Pages",
     params(("item_id" = String, Path)),
@@ -493,7 +483,7 @@ pub async fn lock_page_for_edit(
     Ok((context, page))
 }
 
-/// AI-DO `update_native_page` with the revision check for content saves.
+/// the previous implementation `update_native_page` with the revision check for content saves.
 #[utoipa::path(
     patch, path = "/v1/docs/pages/{page_id}", operation_id = "updateDocsPage", tag = "Pages",
     params(("page_id" = String, Path)),
@@ -570,7 +560,7 @@ pub async fn update_page(
         }
     }
     if payload.content_text.is_some() {
-        // Only block pages exist (AI-DO: content_text belongs to HTML pages).
+        // Only block pages exist.
         return Err(format_mismatch());
     }
     if let Some(next) = payload.sort_order {
@@ -618,7 +608,7 @@ pub async fn update_page(
     ))
 }
 
-/// AI-DO `_collect_native_page_subtree`.
+/// the previous implementation `_collect_native_page_subtree`.
 pub fn subtree(pages: &[NativePage], root: &str) -> Vec<String> {
     let mut by_parent: HashMap<&str, Vec<&str>> = HashMap::new();
     for page in pages {
@@ -644,9 +634,9 @@ pub fn subtree(pages: &[NativePage], root: &str) -> Vec<String> {
     result
 }
 
-/// AI-DO `delete_native_page`: move the page and its live subtree to the
+/// the previous implementation `delete_native_page`: move the page and its live subtree to the
 /// trash. miy keeps their attachments and images until the trash is emptied
-/// (AI-DO released them at once; the trash restore needs them, §8 of
+/// (the previous implementation released them at once; the trash restore needs them, §8 of
 /// docs/PORTING.md). Comment notifications of those pages are retracted.
 #[utoipa::path(
     delete, path = "/v1/docs/pages/{page_id}", operation_id = "deleteDocsPage", tag = "Pages",
@@ -726,7 +716,6 @@ mod tests {
                 .code,
             "docs_page_cannot_be_own_parent"
         );
-        // AI-DO test_native_doc_page_patch_rejects_cycle: Parent under Child.
         assert_eq!(
             validate_parent(&pages, Some("c"), Some("a"))
                 .unwrap_err()
@@ -750,7 +739,7 @@ mod tests {
     }
 
     #[test]
-    fn page_items_keep_ai_do_shape_with_revision() {
+    fn page_items_keep_shape_with_revision() {
         let value = serde_json::to_value(page_item(&page("p", None), true, "Kim")).unwrap();
         assert_eq!(value["source_type"], "native_doc_page");
         assert_eq!(value["source_page_id"], "p");

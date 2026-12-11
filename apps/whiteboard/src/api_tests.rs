@@ -1,17 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! fake core (directory, notifications, files) that the SDK calls with the
-//! signed identity's delegation proof.
-//!
-//! Ports of AI-DO apps/api/tests/test_whiteboard_hub.py,
-//! test_whiteboard_access.py, test_whiteboard_item_mutations.py and
-//! test_whiteboard_target.py (without the collaboration, link-share and
-//! PMS/meeting cases), plus miy additions (revisions, stored images, spaces,
-//! notifications, platform endpoints).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   WHITEWHITEBOARD_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored
-//! Each server start creates a fresh database on that server and applies migrations/.
 use axum::{
     body::{Body, Bytes},
     extract::Request,
@@ -545,7 +531,7 @@ fn admin_identity(user: &str) -> String {
     )
 }
 
-/// The whiteboard routes of a space (AI-DO `/api/v1/workspaces/{slug}/whiteboard`);
+/// The whiteboard routes of a space;
 /// `None` is the app-global space (`/v1/whiteboard`).
 fn wb(space: Option<&str>) -> String {
     match space {
@@ -632,9 +618,7 @@ fn events_for(group_key: &str) -> Vec<Value> {
         .collect()
 }
 
-// ---------------------------------------------------------------- AI-DO cases
-
-/// AI-DO test_whiteboard_create_update_reload_and_archive (in a fresh space,
+/// the previous implementation test_whiteboard_create_update_reload_and_archive (in a fresh space,
 /// so the hub views answer exactly), with miy's base_revision.
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
@@ -788,7 +772,7 @@ async fn create_update_reload_and_archive() {
     .await;
     assert!(!ids(&archived).contains(&id));
 
-    // A board answers only under its own space (AI-DO workspace filter).
+    // A board answers only under its own space.
     let other = create_board(&owner, None, "Global board", false).await;
     expect(
         get(&owner, &format!("{base}/items/{}", id_of(&other))).await,
@@ -797,7 +781,7 @@ async fn create_update_reload_and_archive() {
     .await;
 }
 
-/// AI-DO test_private_whiteboard_is_owner_only.
+/// the previous implementation test_private_whiteboard_is_owner_only.
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
 async fn private_whiteboard_is_owner_only() {
@@ -854,7 +838,7 @@ async fn private_whiteboard_is_owner_only() {
     assert_eq!(forged.status(), StatusCode::UNAUTHORIZED);
 }
 
-/// AI-DO test_whiteboard_user_and_link_shares_grant_access (user shares; link
+/// the previous implementation test_whiteboard_user_and_link_shares_grant_access (user shares; link
 /// shares are not offered in miy), plus the share notification.
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
@@ -1036,7 +1020,7 @@ async fn user_shares_grant_access_and_notify() {
     );
 }
 
-/// AI-DO test_whiteboard_reuses_pms_space_acl, on the app's own space: the
+/// the previous implementation test_whiteboard_reuses_pms_space_acl, on the app's own space: the
 /// space target gives members edit and admins manage; others see nothing.
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
@@ -1274,7 +1258,7 @@ async fn space_members_edit_and_admins_manage() {
     assert_eq!(gone["error"]["code"], "workspace_not_found");
 }
 
-/// AI-DO test_whiteboard_pms_space_target_link_filters_and_sort_order, with
+/// the previous implementation test_whiteboard_pms_space_target_link_filters_and_sort_order, with
 /// the space target (PMS targets are refused in miy).
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
@@ -2076,7 +2060,7 @@ async fn platform_check_and_search_follow_current_access() {
     assert_eq!(found["items"], json!([]));
 }
 
-/// AI-DO hub views: mine, recent and favorites per person.
+/// the previous implementation hub views: mine, recent and favorites per person.
 #[tokio::test]
 #[ignore = "needs WHITEBOARD_TEST_DATABASE_URL"]
 async fn hub_views_are_per_person() {

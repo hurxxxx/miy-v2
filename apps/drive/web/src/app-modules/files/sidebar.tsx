@@ -34,12 +34,12 @@ import { FilesSidebarFolders } from './sidebar-folders';
 type SpaceDialog = { kind: 'create' } | { kind: 'rename' | 'members'; spaceId: string };
 
 /**
- * AI-DO drew the Files navigation in the portal sidebar (manifest navItems
+ * the previous implementation drew the Files navigation in the portal sidebar (manifest navItems
  * `files-all`, `files-search`, `files-chat` and the folder tree,
  * sidebar.tsx). The frame has no portal sidebar, so drive draws the same
- * items on its left with the space (AI-DO workspace) picker above them. The
+ * items on its left with the space picker above them. The
  * documents AI chat is not ported. Space management (create, rename, members
- * with the common ShareEditor, delete) is miy's (AI-DO managed workspaces in
+ * with the common ShareEditor, delete) is miy's (the previous implementation managed workspaces in
  * its admin console).
  */
 export function DriveSidebar({

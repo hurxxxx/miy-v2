@@ -5,7 +5,7 @@ import { Dialog, cn } from "@miy/ui";
 import { platformShortcut } from "@miy/frame-protocol";
 
 /**
- * Ctrl/⌘+K command palette. AI-DO has none; this follows the plan's first
+ * Ctrl/⌘+K command palette. the previous implementation has none; this follows the plan's first
  * version (P1): go to an app or to a platform page. Commands are links the
  * person could already click; the palette grants nothing.
  */

@@ -1,6 +1,3 @@
-//! AI-DO `record_audit_log` wrote to the platform audit table. Messenger keeps
-//! these rows in its own database (`dm_audit_logs`); like AI-DO the payloads
-//! carry no message body, note or file name.
 use crate::{error::ApiResult, time::now_utc};
 use serde_json::Value;
 use sqlx::PgConnection;

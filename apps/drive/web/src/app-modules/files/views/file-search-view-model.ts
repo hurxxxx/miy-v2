@@ -7,7 +7,7 @@ import type {
 export const FILE_SEARCH_PAGE_SIZE = 20;
 export const FILE_SEARCH_MAX_RANKED_RESULTS = 100;
 /**
- * AI-DO offered BM25, semantic and hybrid search over file contents. Drive
+ * the previous implementation offered BM25, semantic and hybrid search over file contents. Drive
  * searches names and metadata only (content and semantic search are M13),
  * so `keyword` is the one strategy and the default.
  */

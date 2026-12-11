@@ -154,7 +154,7 @@ export function applyNewTaskTemplate(
   template: PmsTaskTemplate,
   taskListStatuses?: PmsTaskListStatus[],
 ): NewTaskState {
-  // miy: the template's own task title when it has one (AI-DO used the
+  // miy: the template's own task title when it has one (the previous implementation used the
   // template name), and its formatted description.
   const blocks = template.description_blocks?.length
     ? (template.description_blocks as unknown as BlockContent)

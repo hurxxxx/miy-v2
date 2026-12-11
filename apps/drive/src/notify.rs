@@ -1,14 +1,3 @@
-//! Platform notifications (`platform:notifications:write`).
-//!
-//! AI-DO's files module sent none. Drive tells people when a space is shared
-//! with them, directly or through a directory group (`notify_with_groups`;
-//! kind `share`, group `space:<id>`, path `/spaces/<id>`), retracts it from
-//! people taken off the space and from everyone when the space is deleted,
-//! and marks it read when they open the space. Members of a group taken off
-//! a space lose the notification through the platform recheck
-//! (notificationCheck), since the app cannot list a group's members. Publishing
-//! happens after the app commit and never undoes it; an uncertain result is
-//! looked up by its request ID, not sent again.
 use miy_app_sdk::{Identity, Notification};
 use std::{collections::BTreeSet, time::Duration};
 

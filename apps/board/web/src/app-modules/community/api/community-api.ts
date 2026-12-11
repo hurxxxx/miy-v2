@@ -3,9 +3,9 @@ import { apiFetchJsonWithMappedError } from '../../../platform/api/client';
 import { COMMUNITY_CHANNELS_CHANGED_EVENT } from '../../../platform/community/community-channel-events';
 import type { AppApi } from '../../../platform/runtime/runtime-context';
 
-// miy: AI-DO passed the session credential to every call. The app calls its
+// miy: the previous implementation passed the session credential to every call. The app calls its
 // own API through `runtime.api` (`api` below) with app-relative paths:
-// `/v1/community/...` reaches the server as `/v1/community/...`, AI-DO's
+// `/v1/community/...` reaches the server as `/v1/community/...`, the original
 // path. Images of a post come through the file gateway (`runtime.fileApi`).
 export type FileApi = (path: string, init?: RequestInit) => Promise<Response>;
 
@@ -185,7 +185,7 @@ export function unlockCommunityPost(
 }
 
 /**
- * AI-DO `POST /community/posts/{id}/media/resolve` answered signed proxy URLs.
+ * the previous implementation `POST /community/posts/{id}/media/resolve` answered signed proxy URLs.
  * miy has no public file URL: each image of the post (or of its comments) is
  * downloaded through the app's file route with the same checks (and the
  * post password for a secret post) and handed back as a local Blob URL.

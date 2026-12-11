@@ -1,5 +1,3 @@
-// AI-DO packages/ui/src/lib/data-display/chart-data.spec.ts at 0002af062, moved from vitest to the
-// Playwright runner. The cases and expectations are unchanged.
 import { expect, test } from "@playwright/test";
 
 import type { ChartSeries, ComposedChartSeries } from "../../src/lib/types";

@@ -287,7 +287,7 @@ export const CalendarView = ({
           ref={calendarRef}
           className="min-h-full"
           // miy: FullCalendar follows the portal language, as in the planner
-          // port (AI-DO always used the Korean locale).
+          // port.
           locale={i18n.language}
           dayMaxEvents={false}
           eventClassNames={(event) =>

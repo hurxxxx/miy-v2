@@ -1,15 +1,3 @@
-//! Name and metadata search.
-//!
-//! AI-DO `POST /files/search` ranked file contents with BM25, vectors or both
-//! (domains/files/search.py) over its RAG index. Content and semantic search
-//! are out of scope (COMMON-FEATURES-PLAN §2.2, M13), so drive keeps the
-//! request and response shapes and answers the `keyword` strategy from the
-//! app database: every word of the query must appear in the file name or its
-//! metadata (owner name, folder path, content type). `semantic` and `hybrid`
-//! are refused with 422 `files_search_strategy_unsupported`.
-//!
-//! The portal's integrated search (`platformEndpoints.search`, M12) matches
-//! file names over the spaces the person may open.
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -57,15 +45,15 @@ pub struct FileSearchRequest {
     page_size: u32,
     #[serde(default)]
     source_kind: Option<String>,
-    /// Owner name (AI-DO: the source author).
+    /// Owner name.
     #[serde(default)]
     author: Option<String>,
     #[serde(default)]
     department: Option<String>,
-    /// A content type or its prefix (AI-DO: the source document type).
+    /// A content type or its prefix.
     #[serde(default)]
     document_type: Option<String>,
-    /// Upload time range (AI-DO: the source authored time).
+    /// Upload time range.
     #[serde(default)]
     #[schema(value_type = Option<String>)]
     authored_from: Option<NaiveDateTime>,
@@ -280,7 +268,7 @@ fn score<'a>(
     })
 }
 
-/// `POST /v1/spaces/{space_id}/files/search` (AI-DO `search_files`).
+/// `POST /v1/spaces/{space_id}/files/search`.
 #[utoipa::path(
     post, path = "/v1/spaces/{space_id}/files/search", operation_id = "searchDriveFiles", tag = "Search",
     request_body = FileSearchRequest,

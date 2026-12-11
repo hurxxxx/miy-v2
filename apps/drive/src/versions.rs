@@ -1,7 +1,3 @@
-//! File versions: each uploaded content of a file, pointing at its Core file
-//! (COMMON-FEATURES-PLAN §2.3: the drive owns versions as rows that point at
-//! new file UUIDs). AI-DO kept one storage object per file; a new version is
-//! a miy addition (보강).
 use chrono::NaiveDateTime;
 use miy_app_sdk::{FileStatus, Identity};
 use sqlx::{FromRow, PgExecutor, PgPool};

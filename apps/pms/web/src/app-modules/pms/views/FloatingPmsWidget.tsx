@@ -74,7 +74,7 @@ function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * AI-DO's floating PMS widget (portal dock), shown in miy as the app's side
+ * the original floating PMS widget (portal dock), shown in miy as the app's side
  * panel `/widgets/my-tasks`. The portal-global open requests
  * (`dispatchFloatingPmsOpen`: open a task, create from a personal to-do) and
  * the to-do conversion event are not ported: the platform relays nothing
@@ -162,7 +162,7 @@ export function FloatingPmsWidget({
       if (!api || !targetWorkspaceSlug) return [];
       // miy: the widget's space `slug` is the space id
       // (listPersonalPmsAssignedTasks), so the lists of that space are read
-      // with `team_id`; AI-DO read the space's own workspace-scoped list.
+      // with `team_id`; the previous implementation read the space's own workspace-scoped list.
       const response = await listAllPmsTaskLists(
         api,
         targetWorkspaceSlug,

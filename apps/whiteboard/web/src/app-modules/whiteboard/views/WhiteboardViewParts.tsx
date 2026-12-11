@@ -28,7 +28,7 @@ import {
   whiteboardPreviewReducer,
 } from './whiteboard-preview-loader';
 
-// AI-DO views/WhiteboardViewParts.tsx. Previews read through the app's own
+// the previous implementation views/WhiteboardViewParts.tsx. Previews read through the app's own
 // API clients (and download stored images) instead of the bearer token.
 
 function ownerInitials(name: string): string {

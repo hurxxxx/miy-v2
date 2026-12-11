@@ -55,9 +55,9 @@ function decodeSegment(value: string): string | null {
 }
 
 /**
- * The app's screens. AI-DO's community routes (`/community`,
+ * The app's screens. the original community routes (`/community`,
  * `/community/posts/:postId`) are kept; `/` is the community too. Notices
- * (AI-DO's home announcement boards) and board settings (AI-DO's admin
+ * and board settings (the original admin
  * console sections) are routes of this app. Unknown paths show the community.
  */
 export function resolveAppRoute(pathname: string): AppRoute {

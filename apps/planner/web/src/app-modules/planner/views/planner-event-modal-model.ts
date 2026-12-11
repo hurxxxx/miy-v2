@@ -328,7 +328,7 @@ export function buildPlannerEventSavePayload(
   };
 }
 
-// miy: unsaved-input reporting (runtime.setNavigationState). AI-DO had no
+// miy: unsaved-input reporting (runtime.setNavigationState). the previous implementation had no
 // navigation guard; the dialog compares its fields with how it was opened.
 export type PlannerEventModalEditableFields = Pick<
   PlannerEventModalState,

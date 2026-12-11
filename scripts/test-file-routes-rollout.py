@@ -497,13 +497,13 @@ class FileRoutesRolloutTests(unittest.TestCase):
         self.hooks['test'] = self.fault('restore_test_failed')
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            result = tool.main(['restore', str(self.release)])
+            result = tool.main(['--nginx-site', str(self.site), 'restore', str(self.release)])
         self.assertEqual(result, 1)
         self.assertEqual(json.loads(output.getvalue()),
                          {'status': 'FAIL', 'action': 'restore', 'failure': 'restore_test_failed'})
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            self.assertEqual(tool.main(['restore', str(self.release)]), 0)
+            self.assertEqual(tool.main(['--nginx-site', str(self.site), 'restore', str(self.release)]), 0)
         self.assertEqual(json.loads(output.getvalue())['status'], 'RESTORED')
 
 

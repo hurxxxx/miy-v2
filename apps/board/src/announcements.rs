@@ -1,14 +1,3 @@
-//! Notices (공지): AI-DO domains/announcements/{router,service,schemas}.py.
-//!
-//! Scope `workspace` notices belong to one board space (AI-DO workspace) and
-//! are read by its members; scope `company` notices are read by everyone who
-//! may use the app. Space admins (ACL action `notice.manage`) write space
-//! notices; board managers write company notices (AI-DO: platform admins).
-//! Pinned notices come first, then the newest.
-//!
-//! AI-DO always carried a workspace in the path; company notices here can be
-//! listed and written without one (`/v1/announcements`), and a company notice
-//! keeps no space so deleting a space never removes it.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -101,7 +90,7 @@ fn project(
         id: row.id.clone(),
         workspace_id: row.workspace_id.clone(),
         author_id: row.author_id.clone(),
-        // AI-DO: the author's full name, else the author ID.
+        // the previous implementation: the author's full name, else the author ID.
         author_name: names
             .get(&row.author_id)
             .cloned()
@@ -151,7 +140,7 @@ fn parse_scope(value: &str) -> ApiResult<&'static str> {
     }
 }
 
-/// Whether the caller may write notices of `scope` (AI-DO `_ensure_can_write`).
+/// Whether the caller may write notices of `scope`.
 async fn can_write(
     state: &AppState,
     identity: &Identity,

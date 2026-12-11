@@ -3,7 +3,7 @@
   "purpose": "Characterize same-page authority and cookie boundaries to compare separation proposals; no production changes.",
   "commands": [
     {
-      "command": "/home/dwdcc/.cargo/bin/cargo build --locked",
+      "command": "/home/site-user/.cargo/bin/cargo build --locked",
       "status": "PASS",
       "exitCode": 0
     },
@@ -111,5 +111,6 @@
     "App installations are synthetic SQL fixtures in the disposable database. The loopback app backend verifies HMAC and has a fixed resource-denial response, not a real business application ACL.",
     "The cookie observation uses the real development session on HTTP loopback. It demonstrates lack of cookie port isolation, not a deployed console design.",
     "PASS means expected observations matched, including the risky capabilities; it is not a security acceptance result."
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

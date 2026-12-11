@@ -13,7 +13,7 @@ import { PMS_WORKSPACE_KEY } from '../../../platform/runtime/app-location';
 import { renderWithRuntime, TEST_USER } from '../../../test-utils/runtime';
 import { TaskPickerModal } from './TaskPickerModal';
 
-// miy: the frame runtime replaces AI-DO's token; the user comes from
+// miy: the frame runtime replaces the original token; the user comes from
 // `/v1/pms/me` (no legacy workspace memberships).
 const render = (ui: ReactElement) =>
   renderWithRuntime(ui, { user: { ...TEST_USER, id: 'actor' } });
@@ -174,7 +174,7 @@ describe('PMS task picker app-space scope', () => {
   });
 
   // miy: a fixed list (the parent picker) is read by its id and the server
-  // checks access, so no owner-space choice is needed; AI-DO refused to load
+  // checks access, so no owner-space choice is needed; the previous implementation refused to load
   // a fixed list outside the caller's PMS spaces.
   it('loads a fixed list by id without an owner-space choice', async () => {
     mocks.spaces.mockReturnValue({ choices: [], loading: false, error: false });

@@ -2,7 +2,7 @@ import { browserUser, defaultPreferences, mockSurface } from "./browser-surface"
 import { test, expect, type Page } from "@playwright/test";
 import type { Installation } from "../packages/sdk/src/index";
 
-// The app launcher ported from AI-DO's app bar: the rail's pinned apps, the
+// The app launcher ported from the original app bar: the rail's pinned apps, the
 // all-apps menu by category, the pin editor (PATCH /api/v1/me/preferences) and
 // the console's category editor (/api/v1/launcher/categories). The requests are
 // mocked; Core validation and authorization have their own regression.

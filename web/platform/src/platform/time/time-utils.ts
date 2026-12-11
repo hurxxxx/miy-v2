@@ -1,7 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/time/time-utils.ts (0002af062). The
-// stored preference is the portal's display settings
-// (data/display-settings-store.ts) instead of AI-DO's separate time zone and
-// date format keys.
 import { currentSettings } from '../../data/display-settings-store';
 import {
   formatDateOnlyWithPreference,

@@ -66,7 +66,7 @@ fn hits(rows: Vec<Row>, english: bool) -> SearchResponse {
         .into_iter()
         .map(
             |(id, title, workspace_id, updated_at, space_name, shared)| {
-                // AI-DO's location labels: the space's shared boards, or private.
+                // the original location labels: the space's shared boards, or private.
                 let snippet = if !shared {
                     if english { "Private" } else { "비공개" }.to_string()
                 } else if workspace_id == GLOBAL {

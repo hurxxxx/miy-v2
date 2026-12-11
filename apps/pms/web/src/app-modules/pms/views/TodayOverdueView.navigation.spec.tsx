@@ -103,7 +103,7 @@ function setResults(lists: PmsTaskList[], tasks: PmsTask[]) {
 }
 
 function renderToday() {
-  // AI-DO read the user's profile time zone (UTC in this case); miy reads the
+  // the previous implementation read the user's profile time zone (UTC in this case); miy reads the
   // portal display setting.
   const runtime = createTestRuntime({
     path: '/today',

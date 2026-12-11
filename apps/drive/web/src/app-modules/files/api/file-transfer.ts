@@ -11,7 +11,7 @@ import {
 } from './files-api';
 
 /**
- * Large transfer (miy; replaces AI-DO's single multipart `POST /files/upload`
+ * Large transfer (miy; replaces the original single multipart `POST /files/upload`
  * with XHR progress). Bytes go to platform Storage through the drive
  * backend, never as one JSON body:
  *
@@ -22,7 +22,7 @@ import {
  *    2 GiB): `fileApi('/uploads/<id>/parts?offset=N')`, one part of at most
  *    8 MiB per request, each starting at the committed `received`. After a
  *    failure the upload state is read again and the transfer resumes there;
- * 3. complete (`POST .../uploads/<id>/complete`), safe to repeat.
+ * 3. complete (`POST.../uploads/<id>/complete`), safe to repeat.
  *
  * `runtime.fileApi` reports bytes sent within each request. Resume offsets
  * still come from the server's committed `received` count.

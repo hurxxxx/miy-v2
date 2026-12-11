@@ -1,6 +1,6 @@
 import { StatusSlot } from '@miy/ui';
 
-// From AI-DO platform/admin/admin-shared-model.ts and admin-shared-components.tsx.
+// From the previous implementation platform/admin/admin-shared-model.ts and admin-shared-components.tsx.
 export const FORM_FIELD_CLASS =
   'app-text-body w-full rounded-lg border border-app-border bg-app-bg px-3 py-2 text-app-ink outline-none transition-colors focus:border-app-accent';
 

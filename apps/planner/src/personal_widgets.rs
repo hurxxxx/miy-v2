@@ -1,6 +1,3 @@
-//! Port of AI-DO `domains/personal_widgets` (router, service, schemas,
-//! models) at 0002af062: the caller's own to-do list and single memo.
-//! The PMS "assigned tasks" endpoint belongs to the PMS app and is not ported.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -169,7 +166,7 @@ pub async fn create_todo(
     title: &str,
 ) -> ApiResult<PersonalTodoItemOut> {
     let now = now_utc();
-    // One statement computes the next sort order and inserts, like AI-DO's
+    // One statement computes the next sort order and inserts, like the original
     // max(sort_order) + TODO_SORT_STEP.
     let row = sqlx::query_as::<_, PersonalTodoItem>(&format!(
         "INSERT INTO personal_todo_items \

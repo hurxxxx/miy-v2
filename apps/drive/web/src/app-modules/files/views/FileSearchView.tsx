@@ -34,7 +34,7 @@ import {
 const keepFrameSession = () => undefined;
 
 /**
- * AI-DO FileSearchView. miy: the space replaces the workspace, the client
+ * the previous implementation FileSearchView. miy: the space replaces the workspace, the client
  * wraps `runtime.api`, a download is a `runtime.download` link, and the
  * strategy choice is hidden while name and metadata search is the only one.
  */

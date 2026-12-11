@@ -28,7 +28,7 @@
   font-size: 16px;
   font-weight: 700;
 }
-/* Not .grid: that is a Tailwind utility the screens ported from AI-DO use. */
+/* Not.grid: that is a Tailwind utility the screens ported from the previous implementation use. */
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));

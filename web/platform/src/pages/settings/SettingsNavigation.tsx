@@ -1,5 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/SettingsNavigation.tsx
-// (0002af062). Release notes and the desktop app are AI-DO products.
 import { Bell, Palette, Shield, User } from 'lucide-react';
 import { cn } from '@miy/ui';
 

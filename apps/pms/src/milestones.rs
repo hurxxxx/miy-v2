@@ -1,11 +1,3 @@
-//! Milestones: AI-DO router.py (list_milestones, create_milestone,
-//! update_milestone), plus what miy adds for the reinforcement (docs/PORTING.md
-//! §10.1): space-wide milestones (list_id NULL) next to list milestones, delete,
-//! and an explicit `null` that clears a date.
-//!
-//! Reading follows the list or space; writing needs the space owner or admin
-//! role, as AI-DO's `_require_list_owner`. Every write takes the parent lock
-//! (space, then list) and checks the role after it.
 use std::collections::HashMap;
 
 use axum::{
@@ -156,7 +148,7 @@ async fn serialize_milestones(
                 .get(&milestone.id)
                 .cloned()
                 .unwrap_or_default();
-            // AI-DO judged milestone completion without the list's workflow.
+            // the previous implementation judged milestone completion without the list's workflow.
             let completed = tasks
                 .iter()
                 .filter(|(status, _)| is_done_status(status, None))
@@ -195,7 +187,7 @@ async fn serialize_milestones(
         .collect())
 }
 
-/// AI-DO's `sort_by`/`sort_dir` (sort_order, due_date, updated_at) and pages.
+/// the original `sort_by`/`sort_dir` (sort_order, due_date, updated_at) and pages.
 async fn milestone_page(
     conn: &mut PgConnection,
     params: &Params,
@@ -520,7 +512,7 @@ async fn milestone_for_manager(
     .ok_or_else(|| ApiError::not_found("pms.milestone_not_found"))
 }
 
-/// `PATCH /v1/pms/milestones/{milestone_id}`: AI-DO applies only the fields
+/// `PATCH /v1/pms/milestones/{milestone_id}`: the previous implementation applies only the fields
 /// sent with a value (null leaves title, description, status and order as they
 /// are). miy: an explicit `null` start or due date clears it, so a date set by
 /// mistake can be removed from the screen.
@@ -608,7 +600,7 @@ pub async fn update_milestone(
     Ok(Json(item))
 }
 
-/// `DELETE /v1/pms/milestones/{milestone_id}` (miy; AI-DO had no delete). Its
+/// `DELETE /v1/pms/milestones/{milestone_id}` (miy; the previous implementation had no delete). Its
 /// tasks keep everything else and lose the milestone (the foreign key sets it
 /// to NULL); each gets an activity entry. The task rows are locked first, in
 /// id order, so a task write waiting on its row cannot deadlock with the

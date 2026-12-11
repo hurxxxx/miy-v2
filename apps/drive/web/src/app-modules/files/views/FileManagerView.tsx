@@ -43,7 +43,7 @@ import {
 } from './useFileManagerController';
 
 /**
- * AI-DO apps/web/src/app-modules/files/views/FileManagerView.tsx: the same
+ * the previous implementation apps/web/src/app-modules/files/views/FileManagerView.tsx: the same
  * header, breadcrumbs, visibility controls, drop zone, selection bar, tiles
  * and folder dialog. Not ported: the RAG status badge and the corpus ingress
  * access dialog (RAG is out of scope). Added (보강): rename, move and

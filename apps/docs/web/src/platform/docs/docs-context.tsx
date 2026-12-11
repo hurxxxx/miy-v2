@@ -17,7 +17,7 @@ import {
 } from './docs-admin-api';
 
 /**
- * Replaces AI-DO's `useAuth().user` and the launcher's space list: whether the
+ * Replaces the original `useAuth().user` and the launcher's space list: whether the
  * caller is a docs manager and which docs spaces they may enter (with their
  * role). Presentation only; the server checks every action again.
  */
@@ -82,7 +82,7 @@ export function useDocsApp(): DocsAppContextValue {
   return useContext(DocsAppContext);
 }
 
-/** AI-DO's app administrator for this app: the docs manager. */
+/** the original app administrator for this app: the docs manager. */
 export function useIsDocsManager(): boolean {
   return Boolean(useDocsApp().me?.isManager);
 }

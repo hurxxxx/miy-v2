@@ -1,8 +1,3 @@
-/*
- * Design tokens come from @miy/tokens (AI-DO's --ui-* set), the same source the
- * frame runtime serves to apps. Only shell layout constants that have no shared
- * token are declared here.
- */
 @import "@miy/tokens/tokens.css";
 
 :root {

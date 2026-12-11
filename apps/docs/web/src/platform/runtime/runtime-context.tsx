@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { AppRuntime } from '@miy/sdk';
 
 /**
- * Replaces AI-DO's `useAuth()` (token + user profile). The frame runtime gives
+ * Replaces the original `useAuth()` (token + user profile). The frame runtime gives
  * the app its own API client and the portal display settings; the server takes
  * the caller identity from the gateway, never from the client.
  */

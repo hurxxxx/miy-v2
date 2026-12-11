@@ -1,11 +1,3 @@
-//! Error responses.
-//!
-//! AI-DO raises `localized_http_exception(code="pms.task_not_found")` and the
-//! client shows the server's translated `detail`. miy's browser transport
-//! (`runtime.api`) keeps only `error.code`, and accepts it only when it matches
-//! `^[a-z][a-z0-9_]*$`. So the code is AI-DO's code with `.` replaced by `_`,
-//! the message is AI-DO's English catalog text (src/error_catalog.rs), and the
-//! UI translates the code with AI-DO's Korean/English catalog.
 use axum::{
     Json,
     extract::{FromRequest, Request, rejection::JsonRejection},
@@ -48,7 +40,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
-    /// `code` is AI-DO's dotted catalog code; the message comes from its catalog.
+    /// `code` is the original dotted catalog code; the message comes from its catalog.
     pub fn code(status: StatusCode, code: &str) -> Self {
         let message = error_catalog::message(code).unwrap_or("Request failed.");
         Self::new(status, code, message)

@@ -1,5 +1,3 @@
-//! Status workflow rules: AI-DO domains/pms/workflow.py, the defaults of
-//! status_lifecycle.py and task_update_plan.py, unchanged.
 use serde::Serialize;
 
 pub const TASK_STATUS_LABELS: &[(&str, &str)] = &[
@@ -254,7 +252,7 @@ pub fn priority_label(priority: &str) -> String {
 /// dropped), else the first six ASCII characters, else "LS".
 pub fn auto_key_from_name(name: &str) -> String {
     // NFKD then `encode("ascii", "ignore")`: accents drop, other non-ASCII
-    // characters vanish. AI-DO's class `[^A-Za-z0-9\\s]` (a raw string, so a
+    // characters vanish. the original class `[^A-Za-z0-9\\s]` (a raw string, so a
     // literal backslash and the letter s) then keeps letters, digits and
     // backslashes only: whitespace is removed too. Reproduced exactly.
     let cleaned: String = name
@@ -502,7 +500,7 @@ mod tests {
     }
 
     #[test]
-    fn status_slug_matches_ai_do() {
+    fn status_slug_as_expected() {
         assert_eq!(status_slug("  Waiting On Vendor "), "waiting_on_vendor");
         assert_eq!(status_slug("검토 중"), "검토_중");
         assert_eq!(status_slug(&"x".repeat(50)).len(), 40);

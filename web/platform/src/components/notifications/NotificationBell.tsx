@@ -5,7 +5,7 @@ import { useUnreadNotifications } from "../../data/notifications";
 import { NotificationPanel } from "./NotificationPanel";
 
 /**
- * The header bell with the unread badge and AI-DO's notification panel. Only
+ * The header bell with the unread badge and the original notification panel. Only
  * the business portals have an inbox; the console renders nothing.
  */
 export function NotificationBell({

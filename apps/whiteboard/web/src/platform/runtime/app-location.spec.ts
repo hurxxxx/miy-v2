@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { GLOBAL_SPACE_ID, readSpaceId, resolveAppRoute } from './app-location';
 
 describe('app location', () => {
-  it('maps AI-DO whiteboard routes into the frame', () => {
+  it('maps whiteboard routes into the frame', () => {
     expect(resolveAppRoute('/')).toEqual({ kind: 'hub' });
     expect(resolveAppRoute('')).toEqual({ kind: 'hub' });
     expect(resolveAppRoute('/b-1')).toEqual({ kind: 'board', whiteboardId: 'b-1' });

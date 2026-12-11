@@ -5,12 +5,5 @@
   "bundleVersion": "0.18.0",
   "sourceCommit": "90496d82692b932df97722435bd6d40fc4404189",
   "cliReleaseRun": 47788136215,
-  "record": "miy-works-0.28.0-2026-12-07.json",
-  "otherHosts": {
-    "https://portal.dwdcc.kr": {
-      "version": "0.13.0",
-      "sourceCommit": "f8228e1c583264fab22cc9847d47e614212a5751",
-      "record": "dwdcc-0.13.0-2026-11-18-deployment.json"
-    }
-  }
+  "record": "miy-works-0.28.0-2026-12-07.json"
 }

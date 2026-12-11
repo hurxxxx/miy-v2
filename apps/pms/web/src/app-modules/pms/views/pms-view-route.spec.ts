@@ -13,7 +13,7 @@ import {
 } from './pms-view-route';
 
 describe('PMS view route resolver', () => {
-  // miy: paths are app-relative (`/lists/<id>`, `/spaces/<id>`); AI-DO built
+  // miy: paths are app-relative (`/lists/<id>`, `/spaces/<id>`); the previous implementation built
   // `/w/<workspaceSlug>/pms/...`. The workspace argument is ignored.
   it('builds PMS navigation ids and workspace paths from route inputs', () => {
     expect(buildPmsTaskListToolId('list-1')).toBe('pms-list-list-1');

@@ -1,9 +1,3 @@
-// Launcher API of the portal and the console, ported from AI-DO's
-// apps/web/src/platform/admin/admin-api.ts (listAdminAppBarCategories,
-// createAdminAppBarCategory, deleteAdminAppBarCategory,
-// updateAdminAppBarCategoryLayout at 0002af062) onto miy's Core API: categories
-// live at /api/v1/launcher/categories (camelCase JSON, console administrators
-// write), and a person's pinned apps are `preferences.pinnedApps`.
 import { ApiError, request } from "@miy/sdk";
 import type { Preferences } from "./session";
 

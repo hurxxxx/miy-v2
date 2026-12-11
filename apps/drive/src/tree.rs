@@ -1,8 +1,3 @@
-//! Folders and files of a space and who may see or change them: AI-DO
-//! domains/files/service.py (`list_accessible_folders`, `list_accessible_files`,
-//! `require_file_access`, `_record_visible`, `_ensure_can_manage_record`,
-//! `_ensure_can_delete_rows`, `_ensure_can_ingest_under_parent`) and
-//! browse_projection.py, without the RAG corpus branches.
 use chrono::NaiveDateTime;
 use serde::Serialize;
 use sqlx::{FromRow, PgExecutor, Postgres, Transaction};
@@ -64,12 +59,12 @@ pub const FILE_SELECT: &str = "SELECT f.id, f.workspace_id, f.folder_id, f.owner
      (SELECT count(*) FROM file_manager_file_versions v WHERE v.file_id = f.id AND v.status = 'ready') AS version_count \
      FROM file_manager_files f";
 
-/// AI-DO `_record_visible`.
+/// the previous implementation `_record_visible`.
 pub fn record_visible(visibility: &str, owner_id: &str, access: &SpaceAccess) -> bool {
     access.is_admin() || owner_id == access.user_id || visibility == "workspace"
 }
 
-/// AI-DO `serialize_folder_item(...).can_manage` / `serialize_file_item(...).can_delete`.
+/// the previous implementation `serialize_folder_item(...).can_manage` / `serialize_file_item(...).can_delete`.
 pub fn can_manage(owner_id: &str, access: &SpaceAccess) -> bool {
     access.is_admin() || owner_id == access.user_id
 }
@@ -118,7 +113,7 @@ pub fn normalize_visibility(value: &str) -> ApiResult<String> {
     Ok(normalized)
 }
 
-/// AI-DO `_normalize_name`: trimmed, not empty, at most 255 characters.
+/// the previous implementation `_normalize_name`: trimmed, not empty, at most 255 characters.
 pub fn normalize_name(value: &str) -> ApiResult<String> {
     let name = value.trim();
     if name.is_empty() {
@@ -130,7 +125,7 @@ pub fn normalize_name(value: &str) -> ApiResult<String> {
     Ok(name.chars().take(255).collect())
 }
 
-/// Active (not trashed) folders of a space, AI-DO's order.
+/// Active (not trashed) folders of a space, the original order.
 pub async fn active_folders<'e, E: PgExecutor<'e>>(
     executor: E,
     space_id: &str,
@@ -145,7 +140,7 @@ pub async fn active_folders<'e, E: PgExecutor<'e>>(
         .await?)
 }
 
-/// AI-DO `list_accessible_folders`: visible folders whose whole parent chain
+/// the previous implementation `list_accessible_folders`: visible folders whose whole parent chain
 /// is visible.
 pub fn accessible_folders(folders: Vec<Folder>, access: &SpaceAccess) -> Vec<Folder> {
     let by_id: HashSet<&str> = folders.iter().map(|f| f.id.as_str()).collect();
@@ -185,7 +180,7 @@ pub async fn list_accessible_folders<'e, E: PgExecutor<'e>>(
     ))
 }
 
-/// AI-DO `list_accessible_files`: visible ready files in accessible folders
+/// the previous implementation `list_accessible_files`: visible ready files in accessible folders
 /// (or at the root).
 pub async fn list_accessible_files<'e, E: PgExecutor<'e>>(
     executor: E,
@@ -223,7 +218,7 @@ pub async fn load_file<'e, E: PgExecutor<'e>>(
         .await?)
 }
 
-/// AI-DO `require_file_access`: 404 for a missing, deleted or other-space
+/// the previous implementation `require_file_access`: 404 for a missing, deleted or other-space
 /// file, 403 when it is not visible or sits in an inaccessible folder.
 pub async fn require_file_access(
     pool: &sqlx::PgPool,
@@ -451,7 +446,7 @@ async fn discover_scope(
     Ok((folders.into_iter().collect(), files.into_iter().collect()))
 }
 
-/// AI-DO `_lock_tree_delete_scope` / `_lock_leaf_files_for_delete`: lock the
+/// the previous implementation `_lock_tree_delete_scope` / `_lock_leaf_files_for_delete`: lock the
 /// selected folders with their subtrees and the selected files in id order,
 /// then discover again so rows added before the locks are covered too. Every
 /// selected item must exist (404 otherwise).
@@ -514,7 +509,7 @@ pub async fn lock_tree_scope(
     ))
 }
 
-/// AI-DO `_ensure_can_delete_rows`: admins may; anyone else must own every
+/// the previous implementation `_ensure_can_delete_rows`: admins may; anyone else must own every
 /// row of the scope (a subtree with someone else's file is refused).
 pub fn ensure_can_change_rows(
     access: &SpaceAccess,
@@ -532,7 +527,7 @@ pub fn ensure_can_change_rows(
     Ok(())
 }
 
-/// AI-DO `_ensure_can_ingest_under_parent` and `resolve_file_ingress_policy`:
+/// the previous implementation `_ensure_can_ingest_under_parent` and `resolve_file_ingress_policy`:
 /// workspace members add at the root; inside a folder they must own it
 /// unless they are a space admin.
 pub fn ensure_can_ingest(access: &SpaceAccess, parent: Option<&Folder>) -> ApiResult<()> {
@@ -548,7 +543,7 @@ pub fn ensure_can_ingest(access: &SpaceAccess, parent: Option<&Folder>) -> ApiRe
     Ok(())
 }
 
-/// The browse response's `ingest_block_reason` (AI-DO FileIngressBlockReason
+/// The browse response's `ingest_block_reason` (the previous implementation FileIngressBlockReason
 /// without the corpus reasons).
 pub fn ingest_block_reason(access: &SpaceAccess, parent: Option<&Folder>) -> Option<&'static str> {
     match ensure_can_ingest(access, parent) {

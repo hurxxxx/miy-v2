@@ -1,12 +1,3 @@
-// Generated from AI-DO (commit 0002af062) apps/web/src/platform/i18n/resources.ts:
-// common, shell.searchSpace, shell.appRuntime, the PMS shell.nav titles,
-// apps.pms (Korean and English, verbatim), plus the `errors`
-// namespace from AI-DO's server catalog (core/i18n_catalog.py, codes with `.`
-// replaced by `_`; see platform/api/api-error.ts). miy additions:
-// apps.pms.{unsavedChanges, sidebarLabel, attachmentPreviewFailed,
-// milestoneSettings, customFields, templateSettings, savedFilters, resourceLinks},
-// apps.pms.taskDetail.{sendComment, retryAttachments} and the reinforcement
-// error codes. Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {

@@ -45,10 +45,10 @@ import {
 import { viewFromSearch, type WhiteboardHubView } from './views/whiteboard-hub-model';
 
 /**
- * AI-DO app-modules/whiteboard manifest.ts nav items (All, My, Recent,
- * Favorites, Trash) and sidebar.tsx's create action. AI-DO drew them in the
+ * the previous implementation app-modules/whiteboard manifest.ts nav items (All, My, Recent,
+ * Favorites, Trash) and sidebar.tsx's create action. the previous implementation drew them in the
  * portal's sub-sidebar; the frame draws them at its left edge and links
- * become `runtime.navigate`. miy addition: the space picker (AI-DO's
+ * become `runtime.navigate`. miy addition: the space picker (the original
  * workspace switcher lived in the portal shell), with space creation and the
  * members editor (SDK resource ACL).
  */

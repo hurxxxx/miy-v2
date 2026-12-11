@@ -1,7 +1,7 @@
 {
   "date": "2026-11-05",
   "status": "PASS",
-  "origin": "https://v2.dwdcc.kr",
+  "origin": "https://v2.site.invalid",
   "sourceCommit": "7b437890030f0da6f10dc6a76881891f353f31cf",
   "deployedChanges": [
     "dec457ec827e54b39c6cd1ea6c43a9f19d482aa1 core: recheck administrators for user state and registration decisions",
@@ -200,5 +200,6 @@
     "docs/releases/evidence/core-runtime-management-20261105-linux/fetch-published-cli.py": "a563e38f0f26bd7c2cbd0a62ee751aa99c32058d4abf75d55d08ca9c1a0cfc9b",
     "docs/releases/evidence/core-runtime-management-20261105-linux/ui-postdeploy-smoke.mjs": "6d63b44847c3d123acb842123314ea9b52a10814c947b4a94e16f5d7f5898243",
     "docs/releases/evidence/core-runtime-management-20261105-linux/postdeploy-preservation.py": "67be985146cabac313d9977dbad0f6238ea2a0a90c9a6d9ea79ee65ce8ab172f"
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

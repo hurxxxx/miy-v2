@@ -10,8 +10,8 @@ import { buildFolderTreeModel } from './folder-tree-model';
 import { FILES_CHANGED_EVENT } from './file-upload-session';
 
 /**
- * AI-DO sidebar-folders.tsx: the space's folder tree, reloaded on
- * `files:changed`. AI-DO drew it with `@pierre/trees` (a shadow-DOM web
+ * the previous implementation sidebar-folders.tsx: the space's folder tree, reloaded on
+ * `files:changed`. the previous implementation drew it with `@pierre/trees` (a shadow-DOM web
  * component) when the folder paths were unique and fell back to its own
  * `FolderTreeRow` list otherwise; drive always uses that list
  * (docs/PORTING.md §3.10). A late answer for another space is ignored.

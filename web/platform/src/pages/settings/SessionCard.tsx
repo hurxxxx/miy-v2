@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/SessionCard.tsx (0002af062).
-// miy shows which surface the session signed in to, and no IP address: the
-// Core does not take a client address from the reverse proxy.
 import { Button } from '@miy/ui';
 import { formatDateTime } from '../../platform/time/time-utils';
 

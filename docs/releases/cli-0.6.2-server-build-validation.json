@@ -8,10 +8,10 @@
   "cliVersion": "0.6.2",
   "bundleVersion": "0.7.1",
   "target": {
-    "origin": "https://v2.dwdcc.kr",
+    "origin": "https://v2.site.invalid",
     "appId": "todo-win-20261029",
     "environment": "dev",
-    "url": "https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029",
+    "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029",
     "installationId": "0ef7e3f6-d9eb-4a8d-ae05-f06c603f80b4"
   },
   "originalCheckout": {
@@ -56,7 +56,7 @@
       "context": "todo-dev",
       "imageId": "sha256:a2928906b0dfb2334bc417daf99b0616cbce323ae5a1bc443f8d859f0e1deedd",
       "jobId": "74b5b3ad-bad5-4142-82f3-3cf059ba4659",
-      "origin": "https://v2.dwdcc.kr",
+      "origin": "https://v2.site.invalid",
       "platform": "linux/amd64",
       "sourceCommit": "ae12ef719b161e759f9e36d8e3404895b3537dc4",
       "userId": "00000000-0000-4000-8000-000000000001",
@@ -333,5 +333,6 @@
     "todo-final-desktop.png": "cb9e35e08688fd6a9dc0bfc3709043469631e31edc395f380aa38ef63b9754b4",
     "server-api-regression.json": "020847862e67ed894a96d46950a2b8cbe6c29a0ffe7e6f05d88becd7519a95a7",
     "server-build.txt": "6bcef769bd0482ab82a6d3c4cfd0ff40feade6e12ad54ee4453af670c705aff8"
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

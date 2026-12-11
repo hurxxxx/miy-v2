@@ -75,7 +75,7 @@ function usePlannerEventModalElement({
 }: PlannerEventModalContentProps) {
   const { t } = useTranslation(['apps', 'common']);
   const [timeZone] = useState(initialTimeZone);
-  // miy: the app's own API client replaces AI-DO's auth token.
+  // miy: the app's own API client replaces the original auth token.
   const token = useAppApi();
   const [state, dispatch] = useReducer(
     plannerEventModalReducer,

@@ -70,7 +70,7 @@
     }
   ],
   "notRun": [
-    "production rollout; v2.dwdcc.kr still runs 3406d9f (binary 59407ce6...)",
+    "production rollout; v2.site.invalid still runs 3406d9f (binary 59407ce6...)",
     "production user state or registration writes",
     "Windows/macOS installation acceptance",
     "real OIDC identity-provider login in the new checks"
@@ -103,5 +103,6 @@
       "binarySha256": "00fed168b9ee9c4df8ec2a37eca75844a53bfdf43815acd757632cb508f0867c",
       "isolatedExecutable": "/tmp/miy-runtime-regression-9gmkbckw/bin/miy-runtime-tests"
     }
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

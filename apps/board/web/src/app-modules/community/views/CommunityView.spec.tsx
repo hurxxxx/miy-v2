@@ -29,7 +29,6 @@ import {
 } from '../api/community-api';
 import { CommunityView } from './CommunityView';
 
-// Ported from AI-DO app-modules/community/views/CommunityView.spec.tsx. AI-DO
 // rendered the view in a router with a session credential; miy renders it
 // with a frame runtime whose `navigate` moves `location`, and the API
 // functions receive `runtime.api` (`api` below).

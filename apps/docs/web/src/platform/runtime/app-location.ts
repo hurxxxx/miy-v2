@@ -59,10 +59,10 @@ export const SETTINGS_PATH = '/settings';
 export const TRASH_PATH = '/trash';
 
 /**
- * The app's screens. AI-DO's docs routes were `/w/:slug/docs` (the list) and
+ * The app's screens. the original docs routes were `/w/:slug/docs` (the list) and
  * `/w/:slug/docs/:docId` (a doc, `?page=` selects the page); here they are
  * `/` and `/:docId` under the app base path, with the space in `?space=`.
- * `/docs` and `/docs/:docId` (AI-DO's route base) open the same screens.
+ * `/docs` and `/docs/:docId` open the same screens.
  * `/settings` holds docs managers and spaces and `/trash` the space's trash
  * (miy, 보강). HTML pages
  * (`/:docId/html/:pageId`) and share links (`/docs/shared/:token`) are not

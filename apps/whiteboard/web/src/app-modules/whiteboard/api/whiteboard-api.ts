@@ -15,7 +15,7 @@ import {
 } from './whiteboard-routes';
 
 /**
- * AI-DO app-modules/whiteboard/api/whiteboard-api.ts. Every call takes the
+ * the previous implementation app-modules/whiteboard/api/whiteboard-api.ts. Every call takes the
  * app's own API client (`runtime.api`) and the current space instead of the
  * bearer token and workspace slug. Removed with their features: the
  * collaboration session and snapshot, link shares and shared-link routes,

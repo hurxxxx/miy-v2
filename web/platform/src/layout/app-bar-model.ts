@@ -140,7 +140,7 @@ export const UNCATEGORIZED_GROUP_ID = "__uncategorized";
 
 /**
  * The person's apps grouped by the administrator's categories, in category
- * order; apps in no category follow in one group. Ported from AI-DO's
+ * order; apps in no category follow in one group. Ported from the original
  * buildEditorCategoryGroups (AppBarEditor.tsx), shared here by the launcher
  * menu and the editor.
  */

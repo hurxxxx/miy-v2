@@ -1,4 +1,3 @@
-//! Naive UTC timestamps, as AI-DO stores them (`utcnow_naive`).
 use chrono::{NaiveDateTime, Timelike, Utc};
 
 /// Now in naive UTC, truncated to the microseconds PostgreSQL keeps.

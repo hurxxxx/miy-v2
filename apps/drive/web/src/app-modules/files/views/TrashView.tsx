@@ -34,7 +34,7 @@ export function trashPayload(items: readonly TrashItem[], keys: ReadonlySet<stri
 }
 
 /**
- * miy (보강): the trash. AI-DO deleted for good (soft delete plus storage
+ * miy (보강): the trash. the previous implementation deleted for good (soft delete plus storage
  * removal). The layout follows the file manager (header, selection bar,
  * list); restoring returns an item to its folder, or to the space root when
  * that folder is gone.

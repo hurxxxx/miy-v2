@@ -1,6 +1,3 @@
-//! Response and request shapes of AI-DO domains/dm/schemas.py and
-//! domains/ugc_policy/schemas.py, field for field. Datetimes are the naive
-//! UTC ISO strings Pydantic produced. miy additions are marked.
 use serde::{Deserialize, Serialize};
 
 // Schema enums describe string values validated by the messenger domain.
@@ -79,7 +76,7 @@ pub struct DmMessageAttachmentItem {
     pub content_type: String,
     pub size_bytes: i64,
     pub is_image: bool,
-    /// miy: an app file path for `runtime.fileApi` (AI-DO: a signed URL).
+    /// miy: an app file path for `runtime.fileApi`.
     pub download_url: String,
     #[schema(required = true)]
     pub preview_url: Option<String>,
@@ -297,7 +294,7 @@ pub struct DmSendMessageRequest {
     pub mentions: Option<Vec<crate::mentions::Mention>>,
 }
 
-/// miy: author edit (`PATCH .../messages/{id}`).
+/// miy: author edit (`PATCH.../messages/{id}`).
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DmEditMessageRequest {
@@ -308,7 +305,7 @@ pub struct DmEditMessageRequest {
     pub mentions: Option<Vec<crate::mentions::Mention>>,
 }
 
-/// miy: mute switch (`PUT .../mute`).
+/// miy: mute switch (`PUT.../mute`).
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct DmMuteRequest {
@@ -338,7 +335,7 @@ pub struct UgcTermsAcceptRequest {
     pub version: String,
 }
 
-/// miy: attachment reservation. AI-DO received the multipart file here; miy
+/// miy: attachment reservation. the previous implementation received the multipart file here; miy
 /// reserves platform storage first and the bytes follow through the file
 /// gateway (`runtime.fileApi`).
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

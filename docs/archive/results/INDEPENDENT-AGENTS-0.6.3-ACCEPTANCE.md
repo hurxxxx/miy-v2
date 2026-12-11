@@ -30,7 +30,7 @@
 | 업무 단위 검사 v1→v2 | 4→7개 통과 | 7→10개 통과 |
 | 업무 소스 원본 | [Codex 예제](../../../examples/ai-assets-codex/README.md) | [Claude 예제](../../../examples/ai-assets-claude/README.md) |
 
-[Codex 앱](https://v2.dwdcc.kr/environments/dev/apps/qa-ai-codex-mvz9422x)과 [Claude 앱](https://v2.dwdcc.kr/environments/dev/apps/qa-ai-claude-mvz9422x)은 dev에 남겨뒀다. 검증용 developer 소유의 보존 레코드가 앱마다 하나씩 있다. 다른 사용자로 로그인하면 자기 데이터만 보이는 것이 정상이다. 보존 레코드의 UUID·이름·수량과 전체 이미지 digest는 구조화 증거에 있다.
+[Codex 앱](https://v2.site.invalid/environments/dev/apps/qa-ai-codex-mvz9422x)과 [Claude 앱](https://v2.site.invalid/environments/dev/apps/qa-ai-claude-mvz9422x)은 dev에 남겨뒀다. 검증용 developer 소유의 보존 레코드가 앱마다 하나씩 있다. 다른 사용자로 로그인하면 자기 데이터만 보이는 것이 정상이다. 보존 레코드의 UUID·이름·수량과 전체 이미지 digest는 구조화 증거에 있다.
 
 ![Codex v2 실제 화면](../../releases/independent-agents-0.6.3/codex-v2.png)
 

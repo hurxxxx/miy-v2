@@ -242,7 +242,7 @@
   "changedFiles": [
     "crates/miy/src/development_regression.rs",
     "crates/miy/src/worker.rs",
-    "docs/AI-DO-COMMON-MIGRATION.md",
+    "docs/COMMON-FEATURE-SCOPE.md",
     "docs/APP-BOUNDARIES.md",
     "docs/APP-FRAMES.md",
     "docs/CHECKS.md",
@@ -267,7 +267,7 @@
     "scripts/test-pilot-flow.mjs"
   ],
   "documentSha256": {
-    "docs/AI-DO-COMMON-MIGRATION.md": "19fce2a7c8be644a1abcf56435fd9b0c2e46fb36c5e86fd17d4c05f3eda92c5a",
+    "docs/COMMON-FEATURE-SCOPE.md": "19fce2a7c8be644a1abcf56435fd9b0c2e46fb36c5e86fd17d4c05f3eda92c5a",
     "docs/APP-BOUNDARIES.md": "02636237d30ccca7eb662f585a3926abc73ec1ecb42c2462e11d8d11c3129517",
     "docs/APP-FRAMES.md": "c55ba88958109dcc48104f8bdfb9ccdd743c2bf8017d5fe0795023ca0a9a00f0",
     "docs/CHECKS.md": "73e828bb1522d0f905fc9be8acf12928f4711bfee3145b00a816159e6160bad4",
@@ -375,5 +375,6 @@
       }
     ],
     "notRunOnMergedTree": "Web checks, the client CLI contract checks and the disposable full stack. This follow-up does not change their inputs; they ran on 42324ad alone (docs/releases/server-build-only-2026-11-16-validation.json) and run in CI after the push. Deployment, the actual proxy restore and the pilot harness on a real server remain NOT_RUN as recorded above."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

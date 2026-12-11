@@ -1,11 +1,3 @@
-//! Board spaces (공간): the miy stand-in for AI-DO workspaces, which owned
-//! workspace notices (announcements scope "workspace").
-//!
-//! Membership is the SDK resource ACL (kind `space`), so a space can be shared
-//! with people and directory groups. Roles keep AI-DO's workspace distinction:
-//! `member` reads the space's notices; `admin` also writes them (AI-DO
-//! `workspace_role_allows(role, "admin")`) and manages the members. Board
-//! managers create spaces; the creator is the protected owner.
 use axum::{
     Extension, Json,
     extract::{Path, State},

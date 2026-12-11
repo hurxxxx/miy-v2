@@ -7,7 +7,7 @@ import { renderWithRuntime } from '../../../test-utils/runtime';
 import { NewTaskModal } from './NewTaskModal';
 
 // miy: renders inside a test frame runtime and current-user context instead of
-// AI-DO's mocked `useAuth()`; the editor is the app's own BlockNote port and
+// the original mocked `useAuth()`; the editor is the app's own BlockNote port and
 // editor image upload (`useMediaUpload`) is not ported.
 const render = (ui: Parameters<typeof renderWithRuntime>[0]) =>
   renderWithRuntime(ui);

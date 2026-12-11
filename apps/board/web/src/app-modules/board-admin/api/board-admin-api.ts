@@ -4,9 +4,9 @@ import { emitCommunityChannelsChanged } from '../../../platform/community/commun
 import type { AppApi } from '../../../platform/runtime/runtime-context';
 
 /**
- * The community parts of AI-DO platform/admin/admin-api.ts (channel manager)
+ * The community parts of the previous implementation platform/admin/admin-api.ts (channel manager)
  * and platform/admin/admin-dm-safety-api.ts (filter terms), on `runtime.api`.
- * AI-DO reached them from the platform admin console; the board serves them
+ * the previous implementation reached them from the platform admin console; the board serves them
  * to board managers (`/v1/community/admin/...`).
  */
 export type AdminCommunityChannelItem = components['schemas']['ChannelOut'];

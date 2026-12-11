@@ -1,5 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/i18n/i18n.ts (0002af062): the same
-// i18next options. The initial language is the stored display setting.
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { readStoredSettings } from "../../data/display-settings-store";

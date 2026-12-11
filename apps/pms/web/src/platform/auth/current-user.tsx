@@ -12,7 +12,7 @@ import { ContentState } from '@miy/ui';
 import { useRuntime } from '../runtime/runtime-context';
 
 /**
- * Replaces AI-DO's `useAuth()` user. AI-DO's auth provider held the signed-in
+ * Replaces the original `useAuth()` user. the original auth provider held the signed-in
  * user's profile (id, primary department, time zone, system roles) and a
  * bearer token. In miy the server takes the caller from the gateway's signed
  * identity, so there is no token in app code; the screens read who they are

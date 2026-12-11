@@ -1,4 +1,4 @@
 {
   "protocol": "miy.component/v1",
-  "defaults": { "ui": "2.1.0" }
+  "defaults": { "ui": "2.1.1" }
 }

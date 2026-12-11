@@ -1,5 +1,3 @@
-//! Response projection: AI-DO domains/dm/serialization.py,
-//! thread_projection.py and read_state.message_read_state.
 use crate::{
     attachments::is_previewable_image_content_type,
     error::{ApiError, ApiResult},
@@ -533,7 +531,7 @@ mod tests {
 
     // test_dm_conversation_display.py
     #[test]
-    fn display_names_follow_ai_do_rules() {
+    fn display_names_follow_rules() {
         let names = names();
         let direct = conversation(
             "direct",

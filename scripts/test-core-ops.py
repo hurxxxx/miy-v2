@@ -632,6 +632,8 @@ class CoreRolloutTests(OfflineTest):
     def setUp(self):
         super().setUp()
         self.rollout = load('core_rollout_under_test', ROOT / 'scripts/core-rollout.py')
+        self.rollout.DB = 'test-postgres'
+        self.rollout.KEYCLOAK = 'test-identity'
         self.rollout.LIVE = self.root
         self.rollout.CGROUP_ROOT = self.root / 'cgroup'
         (self.root / '.local/bin').mkdir(parents=True)
@@ -706,7 +708,7 @@ class CoreRolloutTests(OfflineTest):
         self.assertFalse(release.exists())
 
     def test_health_and_cli_checks_follow_the_installed_origin_including_rollback(self):
-        for origin, allow_http in (('https://portal.dwdcc.kr', False),
+        for origin, allow_http in (('https://portal.example.test', False),
                                    ('https://192.0.2.10:8443', False),
                                    ('http://portal.example.test:8080', True)):
             with self.subTest(origin=origin):

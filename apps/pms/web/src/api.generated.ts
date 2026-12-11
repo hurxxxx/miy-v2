@@ -152,7 +152,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /v1/pms/dashboard/summary`: AI-DO dashboard_summary.py over the
+         * `GET /v1/pms/dashboard/summary`: the previous implementation dashboard_summary.py over the
          *     caller's active (unarchived) lists.
          */
         get: operations["getPmsDashboardSummary"];
@@ -526,7 +526,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /v1/pms/me` (miy addition): AI-DO's frontend read the signed-in user
+         * `GET /v1/pms/me` (miy addition): the original frontend read the signed-in user
          *     from its auth context; the frame gets no user from the platform.
          */
         get: operations["getPmsMe"];
@@ -549,7 +549,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * `DELETE /v1/pms/milestones/{milestone_id}` (miy; AI-DO had no delete). Its
+         * `DELETE /v1/pms/milestones/{milestone_id}` (miy; the previous implementation had no delete). Its
          *     tasks keep everything else and lose the milestone (the foreign key sets it
          *     to NULL); each gets an activity entry. The task rows are locked first, in
          *     id order, so a task write waiting on its row cannot deadlock with the
@@ -559,7 +559,7 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * `PATCH /v1/pms/milestones/{milestone_id}`: AI-DO applies only the fields
+         * `PATCH /v1/pms/milestones/{milestone_id}`: the previous implementation applies only the fields
          *     sent with a value (null leaves title, description, status and order as they
          *     are). miy: an explicit `null` start or due date clears it, so a date set by
          *     mistake can be removed from the screen.
@@ -736,7 +736,7 @@ export interface paths {
         put?: never;
         /**
          * `POST /v1/pms/spaces`: the creator becomes the only owner; the default
-         *     statuses are seeded with the space (AI-DO `_initialize_pms_space`).
+         *     statuses are seeded with the space.
          */
         post: operations["createPmsSpace"];
         delete?: never;
@@ -756,7 +756,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * `DELETE /v1/pms/spaces/{space_id}`: archives the space (AI-DO
+         * `DELETE /v1/pms/spaces/{space_id}`: archives the space (the previous implementation
          *     `archive_app_space` sets it inactive; the data stays).
          * @description Archives the space and retracts its notifications. Archived space data is retained.
          */
@@ -1225,7 +1225,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /v1/pms/users`: AI-DO listed active users with PMS access
+         * `GET /v1/pms/users`: the previous implementation listed active users with PMS access
          *     (`SpaceUserItem`). The directory lists active users of the platform; who
          *     may use this app is checked by the platform when they open it. The
          *     directory has no e-mail, so `email` is empty.
@@ -1881,7 +1881,7 @@ export interface components {
             page_size: number;
             total: number;
         };
-        /** @description AI-DO `AttachmentItem`. */
+        /** @description the previous implementation `AttachmentItem`. */
         TaskAttachment: {
             content_type: string;
             created_at: string;

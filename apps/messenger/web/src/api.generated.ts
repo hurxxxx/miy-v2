@@ -29,7 +29,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * `GET /files/dm/attachments/{id}/content` (AI-DO's signed `content` URL).
+         * `GET /files/dm/attachments/{id}/content`.
          * @description Streams an authorized attachment with the stored media type.
          */
         get: operations["downloadDmAttachmentContent"];
@@ -328,7 +328,7 @@ export interface paths {
         };
         /** miy: `GET /v1/dm-safety/terms-settings`. */
         get: operations["getTermsSettings"];
-        /** miy: `PUT /v1/dm-safety/terms-settings` (AI-DO `AI_DO_UGC_*` settings). */
+        /** miy: `PUT /v1/dm-safety/terms-settings`. */
         put: operations["putTermsSettings"];
         post?: never;
         delete?: never;
@@ -349,7 +349,7 @@ export interface paths {
         post?: never;
         /**
          * miy: `DELETE /v1/dm/attachments/{id}` cancels an unsent attachment the
-         *     caller reserved (AI-DO left removed composer files unreferenced).
+         *     caller reserved.
          */
         delete: operations["cancelDmAttachment"];
         options?: never;
@@ -558,8 +558,8 @@ export interface paths {
         get?: never;
         /**
          * miy: `PUT /v1/dm/conversations/{id}/mute` sets the caller's `muted_at`
-         *     (AI-DO kept the column for its commute-app relay). Muted conversations
-         *     publish no platform notifications to that person.
+         *     . Muted conversations
+         *      publish no platform notifications to that person.
          */
         put: operations["muteDmConversation"];
         post?: never;
@@ -580,7 +580,7 @@ export interface paths {
         put?: never;
         /**
          * `POST /v1/dm/conversations/{id}/participants`: any participant of a group
-         *     may invite (AI-DO `add_participants`).
+         *     may invite.
          */
         post: operations["addDmConversationParticipants"];
         delete?: never;
@@ -833,7 +833,7 @@ export interface components {
             user_ids: string[];
         };
         /**
-         * @description miy: attachment reservation. AI-DO received the multipart file here; miy
+         * @description miy: attachment reservation. the previous implementation received the multipart file here; miy
          *     reserves platform storage first and the bytes follow through the file
          *     gateway (`runtime.fileApi`).
          */
@@ -897,7 +897,7 @@ export interface components {
             recipient_user_id?: string | null;
             title?: string | null;
         };
-        /** @description miy: author edit (`PATCH .../messages/{id}`). */
+        /** @description miy: author edit (`PATCH.../messages/{id}`). */
         DmEditMessageRequest: {
             body?: string | null;
             /** @description Mention ranges of the new trimmed body (replace the old ones). */
@@ -918,7 +918,7 @@ export interface components {
             content_type: string;
             conversation_id: string;
             created_at: string;
-            /** @description miy: an app file path for `runtime.fileApi` (AI-DO: a signed URL). */
+            /** @description miy: an app file path for `runtime.fileApi`. */
             download_url: string;
             filename: string;
             id: string;
@@ -971,7 +971,7 @@ export interface components {
             sender_id: string;
             sender_name: string;
         };
-        /** @description miy: mute switch (`PUT .../mute`). */
+        /** @description miy: mute switch (`PUT.../mute`). */
         DmMuteRequest: {
             muted: boolean;
         };

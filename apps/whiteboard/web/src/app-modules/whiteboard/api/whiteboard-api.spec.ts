@@ -11,7 +11,7 @@ import {
 } from './whiteboard-api';
 import { whiteboardApiRoutes } from './whiteboard-routes';
 
-// AI-DO api/whiteboard-api.spec.ts: `runtime.api` with app-relative paths in
+// the previous implementation api/whiteboard-api.spec.ts: `runtime.api` with app-relative paths in
 // place of `fetch`, the space ID in place of the workspace slug rewrite.
 describe('whiteboard scene codec', () => {
   it('compacts duplicate element ids with the last element winning', () => {

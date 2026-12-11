@@ -18,7 +18,7 @@
     },
     {
       "name": "Published CLI downloads",
-      "command": "python3 scripts/check-cli-downloads.py --origin https://v2.dwdcc.kr --expected-commit 173c6d5cfd35f9d1313fe643701d4af3f374377f",
+      "command": "python3 scripts/check-cli-downloads.py --origin https://v2.site.invalid --expected-commit 173c6d5cfd35f9d1313fe643701d4af3f374377f",
       "status": "PASS",
       "observed": "7 downloads, 250,963,545 bytes, version 0.9.0, commit and hashes match."
     },
@@ -144,7 +144,7 @@
     },
     {
       "status": "NOT_RUN",
-      "scope": "New app created and deployed on https://v2.dwdcc.kr with the published CLI (check-server-development-flow.mjs --run)",
+      "scope": "New app created and deployed on https://v2.site.invalid with the published CLI (check-server-development-flow.mjs --run)",
       "reason": "It creates an app, grants, a database and a deployment on the running server."
     },
     {
@@ -205,5 +205,6 @@
     "improvements": "docs/releases/pilot-improvements-2026-11-15-validation.json",
     "deployment": "docs/releases/pilot-0.10.0-2026-11-15-deployment.json",
     "note": "Gaps P1 to P3 and boundary findings 1, 2 (first part), 4 and 5 were fixed; P4 was closed by the real-server pilot flow with the published 0.10.0 CLI. Boundary finding 3 (egress) and the unverified SDK of locally built images remain open decisions. The check-server-development-flow.mjs tool named under notRun predates app frames; check-pilot-flow.mjs was used instead."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

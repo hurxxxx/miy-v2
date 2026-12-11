@@ -34,10 +34,10 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 /**
- * miy: AI-DO showed report review in its admin console for platform
+ * miy: the previous implementation showed report review in its admin console for platform
  * administrators (admin-dm-safety-section). The messenger shows the same
  * section inside the app for its own manager role, with the role's members
- * and the content rule settings AI-DO kept in server settings.
+ * and the content rule settings the previous implementation kept in server settings.
  */
 export function DmSafetyPage({
   onBack,

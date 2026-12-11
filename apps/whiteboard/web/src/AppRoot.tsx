@@ -16,7 +16,7 @@ import {
   syncTimeZonePreference,
 } from './platform/time/time-utils';
 
-// Loaded on demand like AI-DO's whiteboard route (app-modules/whiteboard/routes.ts).
+// Loaded on demand like the original whiteboard route (app-modules/whiteboard/routes.ts).
 const WhiteboardView = lazy(() =>
   import('./app-modules/whiteboard/views/WhiteboardView').then((module) => ({
     default: module.WhiteboardView,
@@ -26,8 +26,8 @@ const WhiteboardView = lazy(() =>
 /**
  * Whiteboard (화이트보드). Routes inside the app frame
  * (platform/runtime/app-location.ts):
- * - `/?view=&space=` — the hub (AI-DO `/w/:workspaceSlug/whiteboard`);
- * - `/<id>?space=` — one board (AI-DO `/w/:workspaceSlug/whiteboard/:id`).
+ * - `/?view=&space=` — the hub;
+ * - `/<id>?space=` — one board.
  */
 export default function AppRoot({ runtime }: AppProps) {
   const { locale, dateFormat, timeZone } = runtime.settings;

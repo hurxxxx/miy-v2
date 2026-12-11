@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/i18n/locales.ts (0002af062). The
-// chosen language is part of the display settings (data/settings.tsx), so the
-// separate locale storage key of AI-DO is not used here.
 import { DEFAULT_SETTINGS, LOCALES } from "@miy/frame-protocol";
 
 export const DEFAULT_LOCALE = DEFAULT_SETTINGS.locale;

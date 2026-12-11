@@ -1,21 +1,3 @@
-//! Images embedded in page bodies (`media:<id>` in BlockNote image blocks).
-//!
-//! AI-DO uploaded them to its object storage (`POST /media/upload`), linked
-//! them to the page (`POST /media/link`, resource type `docs_native_page`,
-//! and again by `sync_embedded_media` on every save) and resolved
-//! `media:<id>` to a signed proxy URL for viewers who may read the page. In
-//! miy the bytes live in the core storage (`platform:files:*`, 10 MiB) and
-//! reach the frame only through this app (same flow as the board app):
-//!
-//! 1. `POST /v1/media/upload` records the intent (request ID), reserves a core
-//!    file and answers AI-DO's `{id, url: "media:<id>"}`;
-//! 2. the frame streams the bytes with `runtime.fileApi('/media/<id>/content',
-//!    {method: 'PUT'})`;
-//! 3. `POST /v1/media/link` or the page save links the uploader's unlinked
-//!    images to the page and attaches them in the core once;
-//! 4. viewers fetch `GET /files/media/<id>/content` after the page's view check
-//!    (AI-DO `can_resolve_media` / `can_access_docs_native_page`);
-//! 5. permanently deleting the page releases them (files.rs, trash.rs).
 use axum::{
     Extension, Json,
     body::Body,
@@ -36,7 +18,7 @@ use crate::{
 };
 
 pub const RESOURCE_DOCS_NATIVE_PAGE: &str = "docs_native_page";
-/// AI-DO accepted SVG too; the miy file gateway and the common preview embed
+/// the previous implementation accepted SVG too; the miy file gateway and the common preview embed
 /// raster images only, so SVG is left out.
 const ALLOWED_IMAGE_TYPES: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 
@@ -59,7 +41,7 @@ pub struct Linked {
     pub file_id: String,
 }
 
-/// AI-DO `MEDIA_ID_PATTERN = media:([0-9a-f-]{36})`, all distinct matches.
+/// the previous implementation `MEDIA_ID_PATTERN = media:([0-9a-f-]{36})`, all distinct matches.
 pub fn media_ids_in(text: &str) -> Vec<String> {
     let mut ids = Vec::new();
     let bytes = text.as_bytes();
@@ -84,8 +66,8 @@ pub fn media_ids_in(text: &str) -> Vec<String> {
     ids
 }
 
-/// Scan a page body and link the uploader's new media to the page (AI-DO
-/// `sync_embedded_media`). AI-DO also unlinked media that left the body; miy
+/// Scan a page body and link the uploader's new media to the page (the previous implementation
+/// `sync_embedded_media`). the previous implementation also unlinked media that left the body; miy
 /// keeps them linked while the page exists because older versions (version
 /// history, 보강) still show them. They are released when the page is
 /// permanently deleted. Linked rows still `ready` are returned for attaching
@@ -349,7 +331,7 @@ pub async fn upload_content(
 }
 
 /// `GET /files/media/{id}/content`: the uploader's own unlinked image (editor
-/// preview) or an image of a page the caller may read (AI-DO
+/// preview) or an image of a page the caller may read (the previous implementation
 /// `can_resolve_media` for `docs_native_page`).
 #[utoipa::path(
     get, path = "/files/media/{media_id}/content", operation_id = "downloadDocsMedia", tag = "Embedded media",
@@ -396,7 +378,7 @@ pub struct LinkRequest {
     resource_id: String,
 }
 
-/// `POST /v1/media/link` (AI-DO media/router.py `link_media`): link the
+/// `POST /v1/media/link`: link the
 /// caller's unlinked uploads to a page they may edit.
 #[utoipa::path(
     post, path = "/v1/media/link", operation_id = "linkDocsMedia", tag = "Embedded media",
@@ -463,7 +445,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn media_ids_are_found_like_ai_do_pattern() {
+    fn media_ids_are_found_like_pattern() {
         let a = "00000000-0000-4000-8000-000000000001";
         let b = "00000000-0000-4000-8000-0000000000ab";
         let body = format!(

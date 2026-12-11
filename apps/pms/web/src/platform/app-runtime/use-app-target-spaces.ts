@@ -5,12 +5,12 @@ import { PMS_WORKSPACE_KEY } from '../runtime/app-location';
 import { useAppApi } from '../runtime/runtime-context';
 
 /**
- * AI-DO apps/web/src/platform/app-runtime/use-app-target-spaces.ts for the
- * PMS app only. AI-DO read the platform's app-space catalog
+ * the previous implementation apps/web/src/platform/app-runtime/use-app-target-spaces.ts for the
+ * PMS app only. the previous implementation read the platform's app-space catalog
  * (`/api/v1/apps/pms/spaces`); in miy the PMS spaces are the app's own, so the
  * choices come from `GET /v1/pms/spaces` (each space's `workspace_key` and
  * `current_user_role`). The first choice is the PMS-wide catalog
- * (`app_global`, every list the caller can read), as AI-DO's global space.
+ * (`app_global`, every list the caller can read), as the original global space.
  * Viewers are left out unless `includeViewers`.
  */
 export interface AppTargetSpaceChoice {

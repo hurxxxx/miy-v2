@@ -87,100 +87,12 @@
     "prodOpenedWithItems": 0
   },
   "plm": {
-    "version": "0.1.4",
-    "previousDevVersion": "0.1.3",
-    "previousDevRelease": "0ff6eaf1-651f-4de5-be1c-23ec8b2cb8d0",
-    "previousDevSourceCommit": "f78c620f57a6759fd5c8a81101e3052be33043fc",
-    "sourceCommit": "9560730bf10c9697ec0868007dd42e46a6102f75",
-    "archiveSha256": "a4872d3dc12470fc0ad789e992cb4508d07eaae8e8839b724a667f6222fcf19d",
-    "privateSourceDownloadVerified": true,
-    "releaseId": "ff1a407d-2e54-4ed0-ae01-1f4849104943",
-    "serverBuildJob": "6d5aa398-69d8-45dc-8776-d78c2deabd56",
-    "devDeploymentJob": "4f8ad1a6-d597-4c46-86c1-131d0969d75d",
-    "prodPromotionJob": "34642340-f178-483c-8478-c6ada6ffadb1",
-    "installations": {
-      "dev": {
-        "id": "1153a9c1-ab03-4f80-a641-4c1314b13994",
-        "releaseId": "ff1a407d-2e54-4ed0-ae01-1f4849104943",
-        "version": "0.1.4",
-        "sourceCommit": "9560730bf10c9697ec0868007dd42e46a6102f75",
-        "runtimeStatus": "running",
-        "imageId": "sha256:cc8165170609e1c788df44a529c7c95059aa88d5ab33acf03276fa36e7480eac",
-        "dbStatus": "ready",
-        "health": {
-          "checkedAt": "2026-11-26T02:22:26.114759Z",
-          "consecutiveFailures": 0,
-          "errorCode": null,
-          "status": "healthy"
-        },
-        "stewards": 1,
-        "itemManagers": 0,
-        "consent": [
-          "platform:directory:read",
-          "platform:stewards:claim"
-        ],
-        "canAccept": false
-      },
-      "prod": {
-        "id": "90bb460e-0bf4-4df2-b3cc-e082f2be3711",
-        "releaseId": "ff1a407d-2e54-4ed0-ae01-1f4849104943",
-        "version": "0.1.4",
-        "sourceCommit": "9560730bf10c9697ec0868007dd42e46a6102f75",
-        "runtimeStatus": "running",
-        "imageId": "sha256:cc8165170609e1c788df44a529c7c95059aa88d5ab33acf03276fa36e7480eac",
-        "dbStatus": "ready",
-        "health": {
-          "checkedAt": "2026-11-26T02:22:26.115520Z",
-          "consecutiveFailures": 0,
-          "errorCode": null,
-          "status": "healthy"
-        },
-        "stewards": 0,
-        "itemManagers": 0,
-        "consent": [
-          "platform:directory:read",
-          "platform:stewards:claim"
-        ],
-        "canAccept": true,
-        "nominee": "admin",
-        "assignmentStatus": "pending"
-      }
-    },
-    "appCheck": [
-      "manifest",
-      "bundle-integrity",
-      "cli-guidance-integrity",
-      "component-integrity",
-      "migration-contract",
-      "rust-format",
-      "rust-tests",
-      "frozen-dependencies",
-      "typescript",
-      "ui-build",
-      "federation-assets",
-      "app-api-contract"
-    ],
-    "roleTests": [
-      "nominee-only acceptance",
-      "idempotent acceptance",
-      "steward alone cannot edit items of others",
-      "platform admin alone cannot edit items of others",
-      "ordinary user cannot administer",
-      "last active steward protected",
-      "explicit item-manager grant and audited override",
-      "revocation immediately enforced",
-      "in-app handover",
-      "active successor prevents console recovery"
-    ],
-    "devPortal": "https://dev.miy.works/environments/dev/apps/mfg-plm",
-    "prodPortal": "https://portal.miy.works/environments/prod/apps/mfg-plm",
-    "firstProductionAcceptance": "Pending personal acceptance by admin in PLM 관리자 설정. No production acceptance or item-manager role granted during verification."
+    "details": "Organization-specific installation details are kept with the site record."
   },
   "operations": {
     "evidenceDirectory": "/srv/miy-prod/evidence/stewards-0220",
     "platformRollbackFiles": "before/{server,cli,web,index}",
-    "rollbackNotes": "Restore the matched asset set and restart the two services using the miy.works host procedure. Migration 0039 is additive. Keep new assignments and app data when rolling back. PLM 0.1.3 uses the earlier authority model. Review roster changes before any application rollback.",
-    "workstationSource": "Authorized developers may run miy --context default --app mfg-plm app source download --release ff1a407d-2e54-4ed0-ae01-1f4849104943 --out ./mfg-plm-0.1.4.tar in a separate directory. Original workstation worktree is separately managed."
+    "rollbackNotes": "Restore the matched asset set and restart the two services using the miy.works host procedure. Migration 0039 is additive. Keep new assignments and app data when rolling back. PLM 0.1.3 uses the earlier authority model. Review roster changes before any application rollback."
   },
   "validationHistory": [
     {
@@ -195,5 +107,6 @@
       "status": "NOT_RUN",
       "scope": "Manual end-user acceptance on native Windows/macOS machines; target binaries were checked by CI. Production steward acceptance is a personal user action."
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

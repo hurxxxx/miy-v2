@@ -20,7 +20,7 @@ function personalTodoPath({ todo_id }: Todo['patch']['parameters']['path']): str
   return todoPath.replace('{todo_id}', encodeURIComponent(todo_id));
 }
 
-// miy: `api` (runtime.api) replaces AI-DO's bearer token; paths are app
+// miy: `api` (runtime.api) replaces the original bearer token; paths are app
 // relative and reach /api/v1/personal-widgets/... as before.
 export function listPersonalTodos(
   api: AppApi,

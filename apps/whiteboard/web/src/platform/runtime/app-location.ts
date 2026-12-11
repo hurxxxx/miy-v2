@@ -54,7 +54,7 @@ function decodeSegment(value: string): string | null {
 }
 
 /**
- * The app's screens. AI-DO's whiteboard routes were
+ * The app's screens. the original whiteboard routes were
  * `/w/:workspaceSlug/whiteboard` (the hub) and
  * `/w/:workspaceSlug/whiteboard/:whiteboardId` (a board). The app frame is
  * the whiteboard, so they are `/` and `/:whiteboardId`; the space is the
@@ -70,7 +70,7 @@ export function resolveAppRoute(pathname: string): AppRoute {
   return { kind: 'hub' };
 }
 
-/** The app-global space (AI-DO app_global), the server's reserved ID. */
+/** The app-global space, the server's reserved ID. */
 export const GLOBAL_SPACE_ID = 'global';
 
 /** The current space from `?space=` (the global space when absent). */

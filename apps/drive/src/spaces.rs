@@ -1,7 +1,3 @@
-//! Drive spaces (공간): the miy stand-in for AI-DO workspaces (access.rs).
-//! Any person who may use the app creates a space and becomes its protected
-//! owner (`admin`); admins rename it, manage its members with the common
-//! ShareEditor (people and directory groups by name) and delete it.
 use axum::{
     Extension, Json,
     extract::{Path, State},

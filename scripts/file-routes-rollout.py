@@ -36,7 +36,7 @@ import sys
 import tempfile
 
 STATE = Path('/projects/miy-v2/.local')
-SITE = Path('/etc/nginx/sites-available/v2.dwdcc.kr')
+SITE = None
 COPY = STATE / 'nginx-miy.conf'
 RECORD = 'nginx-deployment.json'
 STATUSES = {'PREPARED', 'APPLYING', 'NGINX_APPLIED', 'FAIL', 'ROLLED_BACK',
@@ -383,6 +383,7 @@ def publication_lock():
 
 
 def main(argv=None):
+    global SITE
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_subparsers(dest='action', required=True)
     prepare_parser = actions.add_parser('prepare')
@@ -393,7 +394,11 @@ def main(argv=None):
     prepare_parser.add_argument('key')
     for action in ('apply', 'restore'):
         actions.add_parser(action).add_argument('release', type=Path)
+    parser.add_argument('--nginx-site', type=Path, required=True, help='absolute path to the installed site configuration')
     args = parser.parse_args(argv)
+    if not args.nginx_site.is_absolute():
+        parser.error('--nginx-site must be an absolute path')
+    SITE = args.nginx_site
     old_umask = os.umask(0o077)
     try:
         with publication_lock():

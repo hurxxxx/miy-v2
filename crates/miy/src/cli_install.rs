@@ -35,11 +35,13 @@ fn powershell_quote(value: &str) -> String {
 
 // A console-only CLI can ship with the server while personal installations
 // continue to use the separately published, checksum-verified release.
+const PUBLIC_CLI_028: &str = "0.28.0";
 const PREVIOUS_PUBLIC_CLI: &str = "0.25.0";
 
 fn supported_version(version: &str) -> ApiResult<&'static str> {
     match version {
         crate::cli_guidance::VERSION => Ok(crate::cli_guidance::VERSION),
+        PUBLIC_CLI_028 => Ok(PUBLIC_CLI_028),
         PREVIOUS_PUBLIC_CLI => Ok(PREVIOUS_PUBLIC_CLI),
         _ => Err(ApiError::unavailable("cli_release_version_mismatch")),
     }
@@ -385,8 +387,11 @@ pub(crate) fn public_update_guide(origin: &str) -> ApiResult<Value> {
         update["cliVersion"] = json!(version);
         update["bundleVersion"] = json!("0.17.1");
         update["guidanceVersion"] = json!("1.2.1");
-        update["releaseNotes"] = notes_for_version(version);
+    } else if version == PUBLIC_CLI_028 {
+        update["cliVersion"] = json!(version);
+        update["bundleVersion"] = json!("0.18.0");
     }
+    update["releaseNotes"] = notes_for_version(version);
     Ok(update)
 }
 
@@ -463,6 +468,10 @@ mod tests {
             notes_for_version(PREVIOUS_PUBLIC_CLI)["releases"][0]["cliVersion"],
             PREVIOUS_PUBLIC_CLI
         );
+        assert_eq!(supported_version(PUBLIC_CLI_028).unwrap(), PUBLIC_CLI_028);
+        let published_notes = notes_for_version(PUBLIC_CLI_028);
+        assert_eq!(published_notes["releases"][0]["cliVersion"], PUBLIC_CLI_028);
+        assert_eq!(published_notes["releases"][0]["bundleVersion"], "0.18.0");
         assert!(supported_version("0.0.1").is_err());
     }
 

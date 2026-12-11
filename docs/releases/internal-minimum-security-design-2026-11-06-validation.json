@@ -10,7 +10,7 @@
     "comparison": "File SHA-256 before and after; archive, existing releases/evidence and IMPLEMENTATION-RESULTS are unchanged."
   },
   "decisions": {
-    "trust_scope": "Restricted internal company access and company-controlled approved apps/developers; public v2.dwdcc.kr is not automatically accepted under this scope.",
+    "trust_scope": "Restricted internal company access and company-controlled approved apps/developers; public v2.site.invalid is not automatically accepted under this scope.",
     "ui": "Keep iframe-free MF/AppRoot, integrated routing, independent app builds, published SDKs and business data.",
     "origins": "Two HTTPS origins on one IP: portal for both dev/prod, console for management, CLI approval and Keycloak /identity. Domain/DNS/additional IP are not required.",
     "authentication": "Add portal/console browser purpose and fixed server ingress/route checks. Reuse current OIDC, miy-web client, realm/sub, CLI flows and token lifetimes.",
@@ -246,5 +246,6 @@
       "before_sha256": "a68f4ab09e0a834018ca16be245ad1886d4f322abebacee90f97c5df61898c46",
       "after_sha256": "e46d602adceb8f8bad5ff0c920da16e1fcf019940df7a597d9aaecf47c9d778f"
     }
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

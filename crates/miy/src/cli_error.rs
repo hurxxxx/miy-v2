@@ -362,7 +362,7 @@ mod tests {
 
     #[test]
     fn diagnostic_paths_only_identify_known_preview_operations() {
-        let path = "/api/v1/preview/apps/mfg-plm/browser/context";
+        let path = "/api/v1/preview/apps/example-inventory/browser/context";
         assert_eq!(preview_request_path(path), Some(path));
         assert!(preview_request_path("/api/v1/unknown/private-id").is_none());
         assert!(

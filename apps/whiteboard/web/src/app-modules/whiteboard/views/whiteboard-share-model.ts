@@ -11,7 +11,7 @@ export interface WhiteboardShareUserRow {
 }
 
 /**
- * AI-DO views/whiteboard-share-model.ts without the link share URL (link
+ * the previous implementation views/whiteboard-share-model.ts without the link share URL (link
  * shares are not offered in miy).
  */
 export interface WhiteboardSharePresenter {

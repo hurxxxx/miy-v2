@@ -1,9 +1,3 @@
-//! Copy selected tasks, with their subtasks, into a task list the caller can
-//! edit: AI-DO task_copy.py. Assignees, labels, milestones and custom fields
-//! carry over only when the target has a match; `unmatched` counts the rest.
-//! With `reset_progress` the copies start in the target's first status with
-//! their checklists unchecked and no dates or assignees. Description images
-//! are not cloned (AI-DO media is not ported).
 use std::collections::{HashMap, HashSet};
 
 use axum::{

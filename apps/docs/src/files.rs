@@ -1,13 +1,3 @@
-//! Core Storage bookkeeping shared by page attachments and body images.
-//!
-//! AI-DO collected object-store keys while trashing a page or doc and removed
-//! the objects after the commit (`cleanup_media_for_resource`,
-//! `collect_page_attachment_storage_keys`, `_remove_docs_storage_objects`).
-//! miy keeps the same order with the core file API (CONTRACT "Small
-//! attachments"): the app reference is removed and the detach work recorded
-//! (`status = 'detaching'`) in the business transaction, and the core file is
-//! detached (or cancelled, when it never got attached) after the commit. Work
-//! the core did not confirm is finished by the next release.
 use miy_app_sdk::{FileStatus, Identity};
 use sqlx::{PgPool, Postgres, Transaction};
 
@@ -67,7 +57,7 @@ pub async fn release_for_pages(
     }));
     released.extend(release_attachments_where(tx, "page_id = ANY($1)", page_ids).await?);
     // Attachments that never got bytes have nothing to detach; drop their rows
-    // with the page (AI-DO deleted every attachment row of a trashed page).
+    // with the page.
     sqlx::query(
         "UPDATE docs_page_attachments SET status = 'detached' \
          WHERE page_id = ANY($1) AND status = 'pending'",

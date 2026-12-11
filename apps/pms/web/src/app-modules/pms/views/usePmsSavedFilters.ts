@@ -46,7 +46,7 @@ type LoadedState = {
 };
 
 /**
- * miy reinforcement: the saved filters of one view, kept on the server (AI-DO
+ * miy reinforcement: the saved filters of one view, kept on the server (the previous implementation
  * kept them in browser storage). A list answering for a view the person has
  * already left is dropped. `onOpeningDefault` runs once when a view's filters
  * first arrive with an "open with" filter; the screen decides whether the

@@ -16,7 +16,7 @@ import {
 import { useRuntime } from '../runtime/runtime-context';
 
 /**
- * The spaces the person may open (AI-DO: the workspace bootstrap context).
+ * The spaces the person may open.
  * Reloaded after space changes; a late answer never replaces a newer one.
  */
 interface DriveContextValue {

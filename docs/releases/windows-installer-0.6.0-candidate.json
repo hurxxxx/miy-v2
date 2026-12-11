@@ -17,8 +17,8 @@
   "serverSourceCommit": "2f7d453c225634f5573ed1bc236ff5b94ab9007f",
   "buildRun": "https://github.com/hurxxxx/miy-v2/actions/runs/40653364755",
   "artifact": "https://github.com/hurxxxx/miy-v2/actions/runs/40653364755/artifacts/12800492945",
-  "installerUrl": "https://v2.dwdcc.kr/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe",
-  "checksumUrl": "https://v2.dwdcc.kr/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe.sha256",
+  "installerUrl": "https://v2.site.invalid/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe",
+  "checksumUrl": "https://v2.site.invalid/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe.sha256",
   "nativeWindows": {
     "os": "Windows Server 2022 x64",
     "powershellVersion": "5.1.20348.5756",
@@ -230,5 +230,6 @@
     "User Windows 11 full development and deployment with Docker Desktop and independent AI sessions"
   ],
   "authenticodeSigned": false,
-  "githubReleasePublished": false
+  "githubReleasePublished": false,
+  "siteIdentifiersOmitted": true
 }

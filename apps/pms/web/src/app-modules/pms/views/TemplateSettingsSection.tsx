@@ -46,7 +46,7 @@ const INPUT_CLASS =
   'app-text-body min-w-0 rounded border border-app-border bg-app-surface-sidebar px-2 py-1 text-app-ink focus:border-app-accent focus:outline-none';
 
 /**
- * miy reinforcement: the task templates of a space (AI-DO kept templates per
+ * miy reinforcement: the task templates of a space (the previous implementation kept templates per
  * list and had no screen to make them). Members, admins and owners write a
  * template by hand or edit one saved from a task; viewers read them.
  */

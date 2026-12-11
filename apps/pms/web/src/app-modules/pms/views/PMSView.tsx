@@ -1515,7 +1515,7 @@ function usePMSViewElement(): ReactNode {
     searchParams,
   ]);
 
-  // AI-DO also told the portal's personal to-do widget which to-do became
+  // the previous implementation also told the portal's personal to-do widget which to-do became
   // this task (`PERSONAL_TODO_PMS_TASK_CREATED_EVENT`). miy relays nothing
   // between app frames, so only the list reloads.
   const handleNewTaskCreated = useCallback(() => {
@@ -1571,8 +1571,8 @@ function usePMSViewElement(): ReactNode {
         </PmsCenteredStateBlock>
       );
     }
-    // miy: one PMS per installation, so `/` is AI-DO's app-first global
-    // overview (`/pms`, entryBehavior "overview"). AI-DO's workspace route
+    // miy: one PMS per installation, so `/` is the original app-first global
+    // overview (`/pms`, entryBehavior "overview"). the original workspace route
     // instead redirected to the first space.
     return (
       <>

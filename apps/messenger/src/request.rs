@@ -1,8 +1,3 @@
-//! AI-DO domains/dm/request_normalization.py.
-//!
-//! miy: route IDs may be up to 256 characters (AI-DO 36). Conversation,
-//! message and attachment IDs are still the app's UUIDs; user IDs are the
-//! platform's subjects, which may be longer than a UUID.
 use crate::error::{ApiError, ApiResult};
 
 pub const DM_ROUTE_ID_MAX_LENGTH: usize = 256;
@@ -112,7 +107,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn route_ids_follow_ai_do_pattern() {
+    fn route_ids_follow_pattern() {
         assert!(is_dm_route_id("abc-DEF_123"));
         assert!(is_dm_route_id(&"a".repeat(256)));
         assert!(!is_dm_route_id(&"a".repeat(257)));

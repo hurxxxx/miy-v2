@@ -8,7 +8,7 @@ import { searchDmMessages, type DmSearchHit } from '../api/dm-api';
 import { formatDmMessageTime } from './dm-time';
 
 /**
- * miy: message search (COMMON-FEATURES-PLAN §2.2 "보강"; AI-DO had none).
+ * miy: message search (COMMON-FEATURES-PLAN §2.2 "보강"; the previous implementation had none).
  * Text only, in the open conversation or in all conversations the caller is
  * in now; a hit jumps to the message. Only the newest request's answer is
  * shown (late answers of an earlier query or scope are dropped).

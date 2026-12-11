@@ -227,10 +227,13 @@ describe('whiteboard hub model', () => {
     const storage = memoryStorage();
 
     expect(readStoredLayoutMode(storage)).toBe('cards');
+    storage.setItem('ai-do:whiteboard:view-mode', 'list');
+    expect(readStoredLayoutMode(storage)).toBe('list');
     writeStoredLayoutMode('list', storage);
     expect(readStoredLayoutMode(storage)).toBe('list');
     writeStoredLayoutMode('cards', storage);
     expect(storage.getItem(VIEW_MODE_STORAGE_KEY)).toBe('cards');
+    expect(readStoredLayoutMode(storage)).toBe('cards');
     expect(readStoredLayoutMode(null)).toBe('cards');
   });
 

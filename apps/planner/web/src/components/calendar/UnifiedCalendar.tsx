@@ -8,7 +8,7 @@
 //   - headerToolbar disabled — host owns the toolbar (Planner toolbar is preserved)
 //   - user timeZone with KST default, firstDay: 0 (Sun-first per user pref), weekNumbers ISO, locale ko
 //     (miy: the locale follows the portal language; English uses FullCalendar's built-in en)
-//   - Sunday rendered in red (CSS via .fc-day-sun in fullcalendar-theme.css)
+//   - Sunday rendered in red (CSS via.fc-day-sun in fullcalendar-theme.css)
 //   - selectable + editable + eventDurationEditable
 //   - dayMaxEvents defaults to 2 with "+N더" expansion (Korean density per D6)
 //   - Source-type colors via CalendarEvent.color (D5)
@@ -156,7 +156,7 @@ export interface UnifiedCalendarProps {
   /** IANA timezone used by FullCalendar. Defaults to Korea Standard Time. */
   timeZone?: string;
   /**
-   * miy: display language (`ko-KR` or `en-US`). AI-DO always used the Korean
+   * miy: display language (`ko-KR` or `en-US`). the previous implementation always used the Korean
    * locale; the planner now follows the portal language setting.
    */
   locale?: string;

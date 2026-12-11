@@ -20,7 +20,7 @@ export interface DmAttachmentActionApi {
   getPreviewUrl(attachmentId: string): Promise<DmAttachmentUrlResponse>;
   /**
    * miy: read the file path with the frame credential and hand back a local
-   * object URL (AI-DO opened the signed URL directly).
+   * object URL.
    */
   loadObjectUrl?(path: string): Promise<string>;
   revokeObjectUrl?(url: string): void;

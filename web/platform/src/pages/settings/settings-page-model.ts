@@ -1,7 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/settings-page-model.ts
-// (0002af062). miy keeps one display name (AI-DO had display and full names),
-// changes passwords on the identity provider's own form, and has no default
-// workspace: there is no platform-wide workspace.
 import type { DateFormat, Locale, ThemePreference } from '@miy/frame-protocol';
 
 import { normalizeLocale } from '../../platform/i18n';

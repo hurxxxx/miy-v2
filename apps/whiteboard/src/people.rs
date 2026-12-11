@@ -1,11 +1,3 @@
-//! Names and user lists from the platform directory (`platform:directory:read`).
-//!
-//! AI-DO joined its `users` table for display names and author search. In miy
-//! the people live in the core: names are read per request with stable IDs
-//! (at most 100 per call), and a failed directory call only leaves names out
-//! (AI-DO's own fallback for a missing name), never fails the request.
-//! AI-DO's `users` lookups for sharing (`shareable-users`, the share target
-//! check) read the directory too.
 use miy_app_sdk::{DirectoryKind, DirectoryQuery, Identity};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -47,7 +39,7 @@ where
     names
 }
 
-/// One person by stable ID when the directory still lists them (AI-DO
+/// One person by stable ID when the directory still lists them (the previous implementation
 /// `select(User).where(User.id == user_id, User.status == "active")`).
 /// `Err` when the directory could not be read.
 pub async fn find_user(identity: &Identity, user_id: &str) -> Result<Option<(String, String)>, ()> {
@@ -67,7 +59,7 @@ pub async fn find_user(identity: &Identity, user_id: &str) -> Result<Option<(Str
     }
 }
 
-/// A person offered for sharing: AI-DO `ShareableUserItem` (`id`, `email`,
+/// A person offered for sharing: the previous implementation `ShareableUserItem` (`id`, `email`,
 /// `full_name`). The directory exposes no e-mail, so `primary_group` carries
 /// the person's group name for the second line instead.
 pub struct DirectoryPerson {
@@ -76,7 +68,7 @@ pub struct DirectoryPerson {
     pub primary_group: Option<String>,
 }
 
-/// AI-DO `list_whiteboard_shareable_users`: active people whose name matches
+/// the previous implementation `list_whiteboard_shareable_users`: active people whose name matches
 /// `q` (all people when empty), name order, at most `limit`. One directory
 /// page; `Err` when the directory could not be read.
 pub async fn search_people(

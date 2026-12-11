@@ -25,7 +25,7 @@ export const EMPTY_SELECTED_TASK_IDS = new Set<string>();
 /**
  * The filters a list opens with. miy: the person's "open with" saved filter
  * comes from the server after the list opens (`usePmsSavedFilters`), so a list
- * starts unfiltered; AI-DO read it synchronously from browser storage.
+ * starts unfiltered; the previous implementation read it synchronously from browser storage.
  */
 export function createDefaultTaskFilterParamsForList(
   _taskListId: string,

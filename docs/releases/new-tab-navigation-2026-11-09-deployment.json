@@ -65,7 +65,7 @@
   "postDeploymentChecks": [
     {
       "status": "PASS",
-      "command": "node scripts/check-platform-connection.mjs --origin https://v2.dwdcc.kr --cli /projects/miy-v2/.local/evidence/internal-boundaries-20261106/published-cli/miy --credentials-file /projects/miy-v2/.local/credentials.json --output /projects/miy-v2/.local/evidence/new-tab-navigation-20261109-deploy/connection-01",
+      "command": "node scripts/check-platform-connection.mjs --origin https://v2.site.invalid --cli /projects/miy-v2/.local/evidence/internal-boundaries-20261106/published-cli/miy --credentials-file /projects/miy-v2/.local/credentials.json --output /projects/miy-v2/.local/evidence/new-tab-navigation-20261109-deploy/connection-01",
       "scope": "Ordinary OIDC, portal-to-console SSO, published CLI device approval/status/doctor, generated stdio MCP and own-session cleanup.",
       "passCount": 20,
       "cleanupFailures": [],
@@ -225,5 +225,6 @@
       "scope": "Ordinary-user personal CLI link and wrong-console-app-route guidance on production",
       "reason": "Covered by shared link implementation and mocked UI tests; production browser checks used developer and administrator contexts."
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

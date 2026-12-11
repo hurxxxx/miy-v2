@@ -37,7 +37,7 @@ export interface UseCalendarEventsResult {
 export function useCalendarEvents(
   options: UseCalendarEventsOptions,
 ): UseCalendarEventsResult {
-  // miy: the app's own API client replaces AI-DO's auth token.
+  // miy: the app's own API client replaces the original auth token.
   const api = useAppApi();
   const { from, to, sources, useMockData = true } = options;
   const [{ error, events, loading, refreshToken }, dispatch] = useReducer(

@@ -38,10 +38,10 @@ function errorText(error: unknown, fallback: string): string {
 }
 
 /**
- * Board settings for board managers (miy). AI-DO kept these in its platform
+ * Board settings for board managers (miy). the previous implementation kept these in its platform
  * admin console: the community channel manager (admin-community-section) and
  * the DM safety filter terms (admin-dm-safety-section). Board managers are a
- * miy addition (they replace AI-DO's platform administrator for this app).
+ * miy addition (they replace the original platform administrator for this app).
  */
 export function BoardAdminView() {
   const { t } = useTranslation('apps');
@@ -100,7 +100,7 @@ export function BoardAdminView() {
   );
 }
 
-/** AI-DO admin-dm-safety-section.tsx `DmSafetyFilterTerms`, for the board. */
+/** the previous implementation admin-dm-safety-section.tsx `DmSafetyFilterTerms`, for the board. */
 function FilterTerms() {
   const { t } = useTranslation('apps');
   const { api } = useRuntime();

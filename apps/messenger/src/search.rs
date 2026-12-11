@@ -1,9 +1,3 @@
-//! Message search (COMMON-FEATURES-PLAN §2.2 "보강"; AI-DO 0002af062 had
-//! none) and the portal's integrated search (`platformEndpoints.search`).
-//!
-//! Text only: the message body, case-insensitive substring. Only conversations
-//! the caller is an active participant of now, only messages they can see
-//! there (joined before), never deleted or moderation-hidden messages.
 use crate::{
     conversations::query_limit,
     error::{ApiError, ApiResult},

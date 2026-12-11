@@ -1,6 +1,3 @@
-//! Reactions (COMMON-FEATURES-PLAN §2.2 "보강"; AI-DO 0002af062 showed an
-//! empty reaction button only). A small fixed set; one row per (message,
-//! person, reaction); only current active participants who see the message.
 use crate::{
     error::{ApiError, ApiResult},
     live,

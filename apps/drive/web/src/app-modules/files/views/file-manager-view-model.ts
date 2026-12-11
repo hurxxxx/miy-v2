@@ -3,7 +3,7 @@ import { formatDateTime } from '../../../platform/time/time-utils';
 
 import type { FileItem } from '../api/files-api';
 
-// AI-DO file-manager-view-model.ts without the RAG status presentation and
+// the previous implementation file-manager-view-model.ts without the RAG status presentation and
 // polling (RAG is not ported).
 
 export const IMAGE_PREVIEW_ZOOM_MIN = 0.5;

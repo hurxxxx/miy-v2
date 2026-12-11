@@ -10,10 +10,10 @@ import {
 import type { AppApi, AppFileApi } from '../../../platform/runtime/runtime-context';
 
 /**
- * AI-DO apps/web/src/app-modules/docs/api/docs-api.ts for miy.
+ * the previous implementation apps/web/src/app-modules/docs/api/docs-api.ts for miy.
  *
  * - Calls go through `runtime.api` with app-relative paths (`/v1/docs/...`
- *   reaches `/api/v1/docs/...`, AI-DO's path). AI-DO took a bearer token and
+ *   reaches `/api/v1/docs/...`, the original path). the previous implementation took a bearer token and
  *   rewrote paths to `/api/v1/workspaces/{slug}/docs/...`; the space-scoped
  *   calls here add `?space=<id>` instead (`spaceId` in place of
  *   `workspaceSlug`).
@@ -353,8 +353,8 @@ async function recoverAttachmentStep<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
- * miy: AI-DO posted the file as multipart form data. Here the server first
- * records the attachment (`POST .../attachments` with name, type, size and a
+ * miy: the previous implementation posted the file as multipart form data. Here the server first
+ * records the attachment (`POST.../attachments` with name, type, size and a
  * request ID), then the bytes go through the platform's bounded file gateway
  * (`runtime.fileApi`, `PUT /docs/attachments/<id>/content`), which answers
  * the finished attachment. An uncertain answer is retried with the same

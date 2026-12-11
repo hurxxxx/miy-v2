@@ -8,7 +8,7 @@ import {
 } from './useTaskListLabelsController';
 import type { AppApi } from '../../../platform/runtime/runtime-context';
 
-// miy: the screens pass `runtime.api` where AI-DO passed the bearer token.
+// miy: the screens pass `runtime.api` where the previous implementation passed the bearer token.
 const testApi = vi.fn() as unknown as AppApi;
 
 const createTaskListLabel = vi.fn();

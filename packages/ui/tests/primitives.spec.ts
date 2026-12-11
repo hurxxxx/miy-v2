@@ -1,5 +1,3 @@
-// The AI-DO primitives of common UI 2.0.0, built the way an app builds them:
-// Tailwind entry CSS with theme.css, platform tokens, components from source.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -181,7 +179,7 @@ test("Dialog keeps focus inside, closes on Escape, its close button and the over
   expect(await focusInside(dialog)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
-  // AI-DO's Dialog is opened by state, not by a Radix trigger, so it has no
+  // the original Dialog is opened by state, not by a Radix trigger, so it has no
   // element to hand focus back to: focus is left on the document body.
   expect(
     await page.evaluate(() => document.activeElement === document.body),

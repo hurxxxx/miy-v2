@@ -1,16 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/admin/admin-apps-section.tsx
-// (0002af062): AppBarCategoriesAdmin, CategoryIconButton,
-// AdminAppCategoryItem and copyAdminAppBarCategory, with EmptyPanel and
-// FORM_FIELD_CLASS from admin-shared-components.tsx / admin-shared-model.ts.
-// What miy changes:
-// - the arrangement is /api/v1/launcher/categories (camelCase, CSRF header) and
-//   the assignable apps are the platform catalog (GET /api/v1/apps), named as
-//   the catalog names them and drawn with their monogram (apps have no icon);
-// - the icon keys are the launcher's fixed list (no server-supplied keys);
-// - a failed read is shown in place with a retry instead of a toast, as the
-//   other console sections do;
-// - it is one section of the console's administration page, under the title
-//   AI-DO gives its tab, so its headings sit one level lower.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowRight, ArrowUp, Plus, RefreshCw, Save, Search, Trash2, X } from "lucide-react";

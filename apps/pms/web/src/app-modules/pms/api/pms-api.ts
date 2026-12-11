@@ -193,7 +193,7 @@ export type PmsTemplateSubtask = {
   labels: PmsTemplateLabel[];
 };
 
-/** miy: a template belongs to a space (AI-DO: a list) and holds the whole
+/** miy: a template belongs to a space and holds the whole
  *  task: description, checklist, labels by name and direct subtasks. */
 export type PmsTaskTemplate = Omit<
   ApiSchema<'TaskTemplateItem'>,
@@ -222,7 +222,7 @@ export type PmsTaskTemplatesResponse = Omit<
 
 // ── Custom Fields ───────────────────────────────────────────────────
 
-/** AI-DO had text, number, date and select; miy adds multi select and user. */
+/** the previous implementation had text, number, date and select; miy adds multi select and user. */
 export type PmsCustomFieldType =
   | 'text'
   | 'number'
@@ -322,7 +322,7 @@ function mapPmsTransportError(error: unknown): unknown {
 
 /**
  * miy: every call goes through the app's own `runtime.api` with an
- * app-relative path (`/v1/pms/...` reaches the Rust `/api/v1/pms/...`). AI-DO
+ * app-relative path (`/v1/pms/...` reaches the Rust `/api/v1/pms/...`). the previous implementation
  * sent a bearer token and rewrote the path into the caller's workspace
  * (`/api/v1/workspaces/<slug>/pms/...`). The `workspaceSlug` parameters of
  * the exported functions are kept so the ported screens stay unchanged; miy
@@ -966,7 +966,7 @@ export async function listAllAssignedTasks(
 }
 
 /**
- * AI-DO read the personal widget's `/api/v1/personal-widgets/pms/tasks/assigned`
+ * the previous implementation read the personal widget's `/api/v1/personal-widgets/pms/tasks/assigned`
  * (open assigned tasks across every PMS space, each with its space). miy
  * composes the same response from the app's own endpoints: the spaces
  * (`/v1/pms/spaces`), the active lists (`/v1/pms/lists`, for each task's space)
@@ -1269,8 +1269,8 @@ export function canRetryAttachmentUpload(error: unknown): boolean {
 }
 
 /**
- * miy: AI-DO posted the file as multipart form data. Here the server first
- * records the attachment (`POST .../attachments` with name, type and size),
+ * miy: the previous implementation posted the file as multipart form data. Here the server first
+ * records the attachment (`POST.../attachments` with name, type and size),
  * then the bytes go through the platform's bounded file gateway
  * (`runtime.fileApi`, `PUT /pms/attachments/<id>/content`), which answers the
  * finished `AttachmentItem`. An uncertain response is retried with the same
@@ -1711,7 +1711,7 @@ export function deleteTaskListStatus(
 const FILENAME_UNSAFE = '\\/:*?"<>|';
 
 /**
- * The name AI-DO's server gave the file (`task_export.content_disposition`):
+ * The name the original server gave the file (`task_export.content_disposition`):
  * the list name with characters Windows refuses replaced by spaces, or the
  * list key when nothing is left, plus " (필터 적용)" for a filtered file. miy
  * reads the export through `runtime.apiBlob`, which returns no headers, so the

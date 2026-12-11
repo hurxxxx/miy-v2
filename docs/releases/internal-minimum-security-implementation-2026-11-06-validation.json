@@ -89,8 +89,8 @@
   "ip_authentication_runs": [
     {
       "summary": ".local/miy-https-6f7a6f5aa6bb/summary.json",
-      "origin": "https://128.1.253.101:56289",
-      "consoleOrigin": "https://128.1.253.101:37095",
+      "origin": "https://192.0.2.1:56289",
+      "consoleOrigin": "https://192.0.2.1:37095",
       "https": true,
       "serverSha256": "3b4d3f66852bb4663f5cedcef737ba4b16dfed9b939606259fe29bcab77062b1",
       "webSource": "/projects/miy-v2/.local/evidence/internal-boundaries-20261106/tls-platform",
@@ -113,8 +113,8 @@
     },
     {
       "summary": ".local/miy-http-b4332fe921e2/summary.json",
-      "origin": "http://128.1.253.101:58475",
-      "consoleOrigin": "http://128.1.253.101:37935",
+      "origin": "http://192.0.2.1:58475",
+      "consoleOrigin": "http://192.0.2.1:37935",
       "https": false,
       "serverSha256": "3b4d3f66852bb4663f5cedcef737ba4b16dfed9b939606259fe29bcab77062b1",
       "webSource": "/projects/miy-v2/.local/evidence/internal-boundaries-20261106/tls-platform",
@@ -137,8 +137,8 @@
     },
     {
       "summary": ".local/miy-https-6d56599705ab/summary.json",
-      "origin": "https://128.1.253.101:57299",
-      "consoleOrigin": "https://128.1.253.101:43617",
+      "origin": "https://192.0.2.1:57299",
+      "consoleOrigin": "https://192.0.2.1:43617",
       "https": true,
       "serverSha256": "39d31dd7772e423f44b49730082e609348700a1eae3440bbf1ebea9f6a360ef7",
       "cliSha256": "47e1930cb3e6a2d278faf39e195b9da162a524b2f220c48ed05efd27e1198e85",
@@ -897,5 +897,6 @@
   "compatibility_protection": {
     "checked_unchanged_files": 66,
     "scope": "Existing templates/registry/packages, prior core migrations, API schema and dependency locks compared to the pre-implementation working tree."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

@@ -16,7 +16,7 @@
 
 ## 2026-10-30 서버 반영 후 Windows 재확인
 
-서버 측 `f72c049`·`39b5640`의 [Linux 반영 기록](CLI-0.6.3-LINUX-VALIDATION.md)을 동기화한 뒤 실제 `https://v2.dwdcc.kr`을 Windows에서 재확인했다. `/api/health` 200, 서버·설치 안내 **0.6.3**, 배포물 소스 `8d7d042`가 일치한다. [실제 다운로드·CLI·브라우저 검증 결과](../../releases/cli-0.6.3-windows-postdeploy-validation.json)를 보존한다.
+서버 측 `f72c049`·`39b5640`의 [Linux 반영 기록](CLI-0.6.3-LINUX-VALIDATION.md)을 동기화한 뒤 실제 `https://v2.site.invalid`을 Windows에서 재확인했다. `/api/health` 200, 서버·설치 안내 **0.6.3**, 배포물 소스 `8d7d042`가 일치한다. [실제 다운로드·CLI·브라우저 검증 결과](../../releases/cli-0.6.3-windows-postdeploy-validation.json)를 보존한다.
 
 공개 Windows 설치 파일 SHA-256 `662f8a59c098ac4b2cbde4041799a99f0c6e21f193bbe8b31d2098f6095233af`, ZIP `1403083b604b77036785d07c42f13c6aad754ea7ae6ff7de94bb15e0a1eb72e3`을 실제 내려받아 checksum URL·내장 ZIP·CLI 출처와 대조했다. 내장 `miy.exe`의 해시 `055bc8655c706b586f1d8517cb719ac8cd1335107e2815aef10747fa3b7565e3`, `miy 0.6.3` 실행, 기존 default/admin 인증 재사용이 통과했다. Docker가 없는 로컬 빌드는 예상한 exit 7과 `miy app build --remote` recovery를 반환했다. 전역 CLI 설치는 변경하지 않았다.
 
@@ -26,7 +26,7 @@
 
 ## Linux 후속 완료 — 새 CI 설치기 0.6.3 게시
 
-아래 Windows 로컬 기록 이후 [Linux 검증과 서버 반영](CLI-0.6.3-LINUX-VALIDATION.md)을 수행했다. [설치 안내](https://v2.dwdcc.kr/cli/install)는 이제 `8d7d042`의 검증된 CI CLI와 설치기를 제공한다. 기존 Windows 로컬 `0db21c3` 파일과 해시는 다르다. 서버·UI·index 0.6.3 반영, 실제 390px Todo와 기존 DB/레코드 보존을 확인했다. 이번 CI 설치기를 사용자 Windows 11에서 실행한 결과와 실제 IdP 정상 로그인은 아직 **NOT_RUN**이다.
+아래 Windows 로컬 기록 이후 [Linux 검증과 서버 반영](CLI-0.6.3-LINUX-VALIDATION.md)을 수행했다. [설치 안내](https://v2.site.invalid/cli/install)는 이제 `8d7d042`의 검증된 CI CLI와 설치기를 제공한다. 기존 Windows 로컬 `0db21c3` 파일과 해시는 다르다. 서버·UI·index 0.6.3 반영, 실제 390px Todo와 기존 DB/레코드 보존을 확인했다. 이번 CI 설치기를 사용자 Windows 11에서 실행한 결과와 실제 IdP 정상 로그인은 아직 **NOT_RUN**이다.
 
 ## 2026-10-29 CLI 0.6.3 설치·로그인·모바일 개선 검증
 
@@ -65,7 +65,7 @@ Docker Desktop을 설치하지 않고 기본 `app dev`의 Rust 서버·React 정
 | 브라우저·API | 로컬 추가·완료·새로고침, 배포 후 기존 데이터 표시·완료 취소·새로고침, 배포 API CRUD PASS. release 헤더 누락은 예상한 409로 거부 |
 | 데이터 보존·정리 | 같은 DB UUID·스키마·기존 Todo와 테스트 Todo의 ID·데이터 유지. 서버 브라우저의 변경을 재시작한 로컬에서도 확인. 테스트용 레코드만 삭제, 원래 Todo 보존, 백엔드·포트·개발 세션 정리 PASS |
 
-배포 이미지 `sha256:386e71c86012e6a55c579fc2482bf255fb3cbab8f83f99c0d3bb50799164a75f`는 서버 빌드 영수증과 일치한다. 앱 소스는 `f7e898161688f114edbc81941cb7592cda358b1e`, Windows CLI SHA-256은 `98fa982280fb041b1136a11bdf499979e9ce6133536ae51bd8b05d54888d9b13`이다. [실제 개발 앱](https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029)은 정상 실행 상태로 남겼고 해당 release에 범위를 명시한 구조화 인수 기록을 저장했다.
+배포 이미지 `sha256:386e71c86012e6a55c579fc2482bf255fb3cbab8f83f99c0d3bb50799164a75f`는 서버 빌드 영수증과 일치한다. 앱 소스는 `f7e898161688f114edbc81941cb7592cda358b1e`, Windows CLI SHA-256은 `98fa982280fb041b1136a11bdf499979e9ce6133536ae51bd8b05d54888d9b13`이다. [실제 개발 앱](https://v2.site.invalid/environments/dev/apps/todo-win-20261029)은 정상 실행 상태로 남겼고 해당 release에 범위를 명시한 구조화 인수 기록을 저장했다.
 
 최초 strict Clippy는 Windows에서 새 closure 두 곳의 `result_large_err`로 실패했다. 오류 원인을 보존하는 `anyhow::Result`로 수정하고 재검사했다. 원격 빌드 fixture는 Python의 Windows CRLF와 기본 인코딩 때문에 소스 해시가 달라 실패했으므로 UTF-8/LF를 명시하고 Windows CMD trap을 추가했다. 잘못된 로그 cursor와 손상된 영수증의 오류 계약도 추가 검증했다. 검사 완화나 lint suppression은 사용하지 않았다.
 
@@ -94,7 +94,7 @@ Docker Desktop을 설치하지 않고 기본 `app dev`의 Rust 서버·React 정
 
 ## CLI 0.6 인수 준비 — 2026-10-28
 
-현재 CLI 후보는 `b67798b`, GUI 설치기 후보는 `94a02c7`이다. 설치기 자체의 Windows Server 네이티브 검사 24개와 게시 증거는 [GUI 설치 안내](../../releases/windows-installer-0.6.0-candidate.json)에 기록한다. [설치 화면](https://v2.dwdcc.kr/cli/install)에서 Windows GUI 설치 파일을 받는다. [설치 안내](../cli/WINDOWS-INSTALLER.md)처럼 빈 입력란에 회사 서버 주소를 입력한다. ZIP과 PowerShell 명령도 보조 경로로 유지한다. [후보 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949)의 Windows Server 2022에서 단위 95개, 출력 11그룹, 서버 등록 9그룹, PowerShell 5.1/7 설치 각각 9개가 통과했다. 사용자의 실제 Windows 11 인수는 아직 NOT_RUN이며 [핵심 흐름 테스트](CORE-TESTING-0.6.md)부터 진행한다.
+현재 CLI 후보는 `b67798b`, GUI 설치기 후보는 `94a02c7`이다. 설치기 자체의 Windows Server 네이티브 검사 24개와 게시 증거는 [GUI 설치 안내](../../releases/windows-installer-0.6.0-candidate.json)에 기록한다. [설치 화면](https://v2.site.invalid/cli/install)에서 Windows GUI 설치 파일을 받는다. [설치 안내](../cli/WINDOWS-INSTALLER.md)처럼 빈 입력란에 회사 서버 주소를 입력한다. ZIP과 PowerShell 명령도 보조 경로로 유지한다. [후보 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949)의 Windows Server 2022에서 단위 95개, 출력 11그룹, 서버 등록 9그룹, PowerShell 5.1/7 설치 각각 9개가 통과했다. 사용자의 실제 Windows 11 인수는 아직 NOT_RUN이며 [핵심 흐름 테스트](CORE-TESTING-0.6.md)부터 진행한다.
 
 서버 URL은 사용자가 명시하거나 홈페이지 설치 명령의 `-Server URL`로 전달한다. 기본 IP·도메인은 없다. 주소를 생략한 대화형 설치는 URL을 질문하며, 비대화형 설치는 실행 파일만 설치하고 `contextInitialization.status=required`와 `miy context init`을 안내한다. 이후 `miy context init` 또는 최초 대화형 로그인에서 등록한다. `-NonInteractive`/`--no-input`에서는 입력을 기다리지 않는다. 기존 설정은 보존하고 다른 요청 주소는 `activeOrigin`, `requestedOrigin`, `serverMismatch`로 구분한다.
 

@@ -1,11 +1,3 @@
-//! Docs items: AI-DO domains/docs/router.py (items, hub, targets, favorites,
-//! recent pages, view records, shareable users, user sharing), service.py
-//! (`list_hub` and its filters) and hub_projection.py (serializers).
-//!
-//! Paths stay AI-DO's under the app API (`/v1/docs/...` reaches
-//! `/api/v1/docs/...`). AI-DO bound the workspace through the URL
-//! (`/api/v1/workspaces/{slug}/docs/...`); the space-scoped routes here take
-//! `?space=<id>` (the global space when absent), see spaces.rs.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -113,7 +105,7 @@ pub fn doc_edit_required() -> ApiError {
     ApiError::forbidden("docs.doc_edit_access_required", "Doc edit access required.")
 }
 
-/// AI-DO `touch_native_doc`: strictly later than the previous value.
+/// the previous implementation `touch_native_doc`: strictly later than the previous value.
 pub async fn touch_doc(tx: &mut Transaction<'_, Postgres>, doc: &NativeDoc) -> ApiResult<()> {
     let mut next = now_utc();
     if next <= doc.updated_at {
@@ -127,7 +119,7 @@ pub async fn touch_doc(tx: &mut Transaction<'_, Postgres>, doc: &NativeDoc) -> A
     Ok(())
 }
 
-/// The doc ID as its app route (AI-DO `app_resource_path` for docs).
+/// The doc ID as its app route.
 pub fn doc_path(doc_id: &str) -> String {
     format!("/{}", urlencode_segment(doc_id))
 }
@@ -144,7 +136,7 @@ pub fn urlencode_segment(value: &str) -> String {
     out
 }
 
-/// AI-DO registry.py `describe_source(...).badge`.
+/// the previous implementation registry.py `describe_source(...).badge`.
 fn source_badge(source_app: &str) -> String {
     match source_app {
         "docs" => "Docs".into(),
@@ -167,7 +159,7 @@ fn source_badge(source_app: &str) -> String {
     }
 }
 
-/// AI-DO `resolve_target_label` for the docs target adapter.
+/// the previous implementation `resolve_target_label` for the docs target adapter.
 pub fn location_label(doc: &NativeDoc, targets: &[DocTarget]) -> &'static str {
     match access::primary_target(targets) {
         Some(target) if access::is_space_sidebar(doc, target) => "Workspace Docs",
@@ -324,7 +316,7 @@ pub struct Listed {
     pub pref: Option<Pref>,
 }
 
-/// Serialize docs for the caller, keeping only those they may view (AI-DO
+/// Serialize docs for the caller, keeping only those they may view (the previous implementation
 /// `load_accessible_native_docs` + `_serialize_native_item`), with batched
 /// reads of targets, counts, direct shares, preferences and owner names.
 pub async fn list_visible(viewer: &mut Viewer<'_>, docs: Vec<NativeDoc>) -> ApiResult<Vec<Listed>> {
@@ -418,7 +410,7 @@ async fn load_prefs(
     .collect())
 }
 
-/// AI-DO `_lookup_item`: one doc the caller may see, serialized.
+/// the previous implementation `_lookup_item`: one doc the caller may see, serialized.
 pub async fn lookup_item(viewer: &mut Viewer<'_>, item_id: &str) -> ApiResult<HubItem> {
     let context = access::doc_or_404(viewer, item_id).await?;
     let mut listed = list_visible(viewer, vec![context.doc]).await?;
@@ -458,11 +450,11 @@ pub struct HubQuery {
     #[serde(default)]
     #[param(value_type = DocType)]
     doc_type: Option<String>,
-    /// AI-DO's PMS space filter (docs linked to that PMS space's tasks). PMS
+    /// the original PMS space filter (docs linked to that PMS space's tasks). PMS
     /// links are not ported, so a value matches no doc.
     #[serde(default)]
     space_id: Option<String>,
-    /// miy: the docs space (AI-DO's workspace slug in the path).
+    /// miy: the docs space.
     #[serde(default)]
     space: Option<String>,
 }
@@ -477,7 +469,7 @@ const VIEWS: [&str; 7] = [
     "archived",
 ];
 
-/// AI-DO `_matches_doc_view`.
+/// the previous implementation `_matches_doc_view`.
 fn matches_view(listed: &Listed, view: &str, user_id: &str) -> bool {
     let doc = &listed.doc;
     let live = doc.trashed_at.is_none();
@@ -500,7 +492,7 @@ fn matches_view(listed: &Listed, view: &str, user_id: &str) -> bool {
     }
 }
 
-/// AI-DO `_sort_docs` (a stable sort, reversed unless ascending).
+/// the previous implementation `_sort_docs` (a stable sort, reversed unless ascending).
 pub fn sort_items(items: &mut [Listed], sort_by: &str, sort_dir: &str) {
     let key = |listed: &Listed| -> (String, NaiveDateTime, i64) {
         let doc = &listed.doc;
@@ -674,7 +666,7 @@ fn validate_target(payload: &TargetPayload) -> ApiResult<()> {
     Ok(())
 }
 
-/// AI-DO `_target_write_allowed`: the doc's own space sidebar is always
+/// the previous implementation `_target_write_allowed`: the doc's own space sidebar is always
 /// allowed; other apps' targets (PMS spaces, meetings) are not ported.
 fn target_allowed(space_id: &str, payload: &TargetPayload) -> ApiResult<()> {
     if payload.app == TARGET_APP && payload.kind == TARGET_SIDEBAR && payload.id == space_id {
@@ -741,7 +733,7 @@ impl SpaceQuery {
 pub fn validate_content_format(value: Option<&str>) -> ApiResult<()> {
     match value {
         None | Some("block") => Ok(()),
-        // AI-DO also accepted "html"; HTML pages are excluded.
+        // the previous implementation also accepted "html"; HTML pages are excluded.
         Some(_) => Err(ApiError::validation(
             "content_format: Input should be 'block'",
         )),
@@ -896,7 +888,7 @@ pub async fn create_item(
     Ok((StatusCode::CREATED, Json(item)))
 }
 
-/// AI-DO `_upsert_primary_target`: clear the primary flag, then insert or
+/// the previous implementation `_upsert_primary_target`: clear the primary flag, then insert or
 /// update the matching target as the primary one.
 async fn insert_primary_target(
     tx: &mut Transaction<'_, Postgres>,
@@ -982,7 +974,7 @@ pub async fn get_reference(
     }))
 }
 
-/// Lock a doc for a write and apply AI-DO `native_doc_from_item_or_404`.
+/// Lock a doc for a write and apply the previous implementation `native_doc_from_item_or_404`.
 pub async fn lock_item(
     tx: &mut Transaction<'_, Postgres>,
     state: &AppState,
@@ -1079,9 +1071,9 @@ pub async fn update_item(
     Ok(Json(lookup_item(&mut viewer, &context.doc.id).await?))
 }
 
-/// AI-DO `_trash_doc_item`: move the doc and its live pages to the trash and
+/// the previous implementation `_trash_doc_item`: move the doc and its live pages to the trash and
 /// retract its share and comment notifications. miy keeps the attachments
-/// and images until the trash is emptied (AI-DO released them at once; the
+/// and images until the trash is emptied (the previous implementation released them at once; the
 /// trash restore needs them, docs/PORTING.md §8). Trashing a doc that is
 /// already in the trash changes nothing.
 #[utoipa::path(
@@ -1135,7 +1127,7 @@ pub async fn delete_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// AI-DO `duplicate_doc_item` + `_clone_page_tree`: a copy owned by the
+/// the previous implementation `duplicate_doc_item` + `_clone_page_tree`: a copy owned by the
 /// caller in the same space, with the same targets and the live page tree.
 #[utoipa::path(
     post, path = "/v1/docs/items/{item_id}/duplicate", operation_id = "duplicateDocsItem", tag = "Documents",
@@ -1631,9 +1623,9 @@ pub async fn list_recent_pages(
     ))
 }
 
-/// AI-DO `_list_docs_space_recent_pages`: read the view history in batches and
+/// the previous implementation `_list_docs_space_recent_pages`: read the view history in batches and
 /// stop once `limit` rows are still readable. The page title is the live
-/// page's current title (AI-DO kept the title stored at view time).
+/// page's current title.
 pub async fn recent_pages(
     viewer: &mut Viewer<'_>,
     spaces: &HashMap<String, Space>,
@@ -1726,9 +1718,9 @@ pub struct ShareableQuery {
     q: Option<String>,
 }
 
-/// AI-DO `list_shareable_users`: active people matching `q` (at most 30),
+/// the previous implementation `list_shareable_users`: active people matching `q` (at most 30),
 /// without the caller. miy reads them from the platform directory, which has
-/// no e-mail; `email` stays empty. AI-DO also kept only workspace members; the
+/// no e-mail; `email` stays empty. the previous implementation also kept only workspace members; the
 /// platform leaves out people who may not use the app when it delivers.
 #[utoipa::path(
     get, path = "/v1/docs/shareable-users", operation_id = "listDocsShareableUsers", tag = "Documents",
@@ -1759,7 +1751,7 @@ pub async fn list_shareable_users(
     ))
 }
 
-/// AI-DO `_serialize_sharing_response` (no link share: excluded feature).
+/// the previous implementation `_serialize_sharing_response` (no link share: excluded feature).
 async fn sharing_response(
     pool: &PgPool,
     identity: &Identity,
@@ -1869,7 +1861,7 @@ pub async fn upsert_user_share(
             "access_level: Input should be 'read' or 'edit'",
         ));
     };
-    // The person must be active in the directory now (AI-DO: an active user).
+    // The person must be active in the directory now.
     let names = people::display_names(&identity, [user_id.clone()]).await;
     let mut tx = state.pool.begin().await?;
     let context = lock_item(&mut tx, &state, &identity, &item_id).await?;
@@ -1959,7 +1951,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn badges_follow_ai_do_source_adapters() {
+    fn badges_follow_source_adapters() {
         assert_eq!(source_badge("docs"), "Docs");
         assert_eq!(source_badge("pms"), "PMS");
         assert_eq!(source_badge("meeting"), "Meeting");

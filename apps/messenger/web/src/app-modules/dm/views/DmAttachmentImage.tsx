@@ -4,7 +4,7 @@ import { useAuth } from '../../../platform/auth/auth-provider';
 import { loadDmAttachmentObjectUrl } from '../api/dm-api';
 
 /**
- * miy: AI-DO showed image attachments with `<img src={signed URL}>`. The
+ * miy: the previous implementation showed image attachments with `<img src={signed URL}>`. The
  * frame has no cookie or signed URL, so the image is read through
  * `runtime.fileApi` and shown from a local object URL. URLs are kept for the
  * frame's lifetime (bounded) so polling re-renders do not download again.

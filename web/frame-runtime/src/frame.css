@@ -1,8 +1,3 @@
-/*
- * Baseline of every app frame document. The platform serves the tokens and the
- * font from the app origin, so all apps share one look without being rebuilt.
- * Body rules mirror AI-DO's base layer (ai-do packages/ui/styles.css).
- */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 @import "@miy/tokens/tokens.css";
 

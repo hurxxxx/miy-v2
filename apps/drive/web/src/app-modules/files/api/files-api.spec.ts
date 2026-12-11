@@ -13,7 +13,7 @@ import {
 } from './files-api';
 
 /**
- * AI-DO files-api.spec.ts stubbed `fetch` and checked the workspace path.
+ * the previous implementation files-api.spec.ts stubbed `fetch` and checked the workspace path.
  * miy calls `runtime.api` / `runtime.fileApi` with space-relative paths.
  */
 function client(response: unknown = {}) {
@@ -77,7 +77,7 @@ describe('Files search API', () => {
 });
 
 describe('drive API (miy)', () => {
-  it('browses a folder and posts selections in AI-DO snake case', async () => {
+  it('browses a folder and posts selections in snake case', async () => {
     const { api, client: drive } = client({ entries: [] });
     await browseFiles(drive, 's', 'f/1');
     expect(api).toHaveBeenLastCalledWith('/v1/spaces/s/files?folder_id=f%2F1', {

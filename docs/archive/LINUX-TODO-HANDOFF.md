@@ -19,7 +19,7 @@ MIY Todo 앱의 Linux 빌드·개발서버 배포 검증을 이어서 진행해 
 docs/releases/cli-0.6.1-native-windows-validation.json을 읽어 주세요.
 이 변경의 CLI는 0.6.1, 개발 번들은 0.7.1입니다.
 
-목표 서버는 https://v2.dwdcc.kr 이며 기존 등록 앱 ID는 todo-win-20261029입니다.
+목표 서버는 https://v2.site.invalid 이며 기존 등록 앱 ID는 todo-win-20261029입니다.
 Windows에서는 사용자가 선택한 admin 계정으로 실제 로그인했고 등록 승인까지
 완료했습니다. 사용자별 목록이므로 기존 레코드는 같은 admin 사용자로 확인해야 합니다.
 

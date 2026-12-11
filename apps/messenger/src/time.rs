@@ -1,4 +1,3 @@
-//! Naive UTC timestamps, as AI-DO stores them (`utcnow_naive`).
 use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
 
 /// Now in naive UTC, truncated to the microseconds PostgreSQL keeps.
@@ -23,7 +22,7 @@ pub fn iso_opt(value: Option<NaiveDateTime>) -> Option<String> {
 }
 
 /// A query datetime (`before`). An offset is converted to UTC; a value
-/// without one is taken as UTC, as AI-DO compared it with naive UTC columns.
+/// without one is taken as UTC, as the previous implementation compared it with naive UTC columns.
 pub fn parse_query_datetime(value: &str) -> Option<NaiveDateTime> {
     let value = value.trim();
     if let Ok(parsed) = DateTime::parse_from_rfc3339(value) {

@@ -55,7 +55,7 @@ function tint(color: string, percent: number): string {
 interface PlannerInsightsPanelProps {
   locale: string;
   /**
-   * miy: the sources this planner lists. AI-DO always showed the four tiles
+   * miy: the sources this planner lists. the previous implementation always showed the four tiles
    * (PMS due, PMS schedule, meetings, personal events); other apps' sources
    * are not aggregated in this release, so only listed sources get a tile.
    */

@@ -17,7 +17,7 @@
 
 ## 개발 단계 원칙 (실제 운영 전환 전까지)
 
-`dwdcc.kr`의 miy 서버는 "운영" 주소로 부르지만 **아직 개발 중인 서버**다. 실제 서비스 운영으로 바뀌면 사용자가 이 절을 다시 정한다. 그 전까지는 운영을 고려한 의사결정을 하지 않는다.
+실제 업무 운영 전까지 이 설치는 개발 단계로 관리한다. 실제 서비스 운영으로 바뀌면 사용자가 이 절을 다시 정한다. 그 전까지는 운영을 고려한 의사결정을 하지 않는다.
 
 - 서비스 재시작, 짧은 중단, 사용자 재로그인, 외부 클라이언트 재인증을 이유로 설계를 미루거나 바꾸지 않는다. 유지보수 창이나 무중단 전환을 계획하지 않는다.
 - 리팩토링·아키텍처 변경에서 하위 호환을 유지하지 않아도 된다. 구 API·구 CLI·구 번들·구 설정 형식을 위한 호환 경로, 이전 형식 fallback, 단계적 전환 계층을 기본으로 넣지 않는다. 필요하면 새 버전으로 끊고 CLI·SDK·웹·문서를 함께 바꾼다.
@@ -29,13 +29,9 @@
 
 **호스트 구분:** 실제 작업본·상태 경로·서비스를 먼저 확인한다. **miy.works 호스트**는 상위 `../AGENTS.md`를 따른다. 개발·빌드 작업본은 `/projects/miy-v2/dev`, Nginx의 정적 배포 디렉터리는 `/projects/miy-v2/prod/web/platform/dist`다. 비공개 상태와 서비스·DB 이름은 [서버 운영 안내의 miy.works 절](docs/SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)에 있다.
 
-**아래 운영 경계는 dwdcc.kr 사내 호스트에 적용한다.** 소스는 `/projects/miy-v2`, 서비스는 `miy-v2-*`, 주소 입력 정본은 `.local/addresses.json`이다. `.local`은 `portal.dwdcc.kr`·`console.dwdcc.kr`·`dev2.dwdcc.kr`의 운영 상태이고 Nginx는 `web/platform/dist`를 제공한다. `dev.dwdcc.kr`은 별도 AI-DO 서비스다.
-
-- `pnpm build`나 기본 `vite build`로 `web/platform/dist`를 덮어쓰지 않는다. 검증 빌드는 `--outDir .local/evidence/...` 또는 `scripts/check-static.sh`를 쓴다. 운영 화면 교체는 [서버 운영 안내](docs/SERVER-OPERATIONS.md)의 백업·추가·`index.html` 교체 절차로만 한다.
-- 운영 `.local`을 대상으로 다음을 실행하지 않는다: `scripts/check.sh`(origin 가드로 거부됨), `services.py`, `up.sh`, `down.sh`, `compose up`, `bootstrap.py`, `seed`, `configure-identity.py`.
-- 일회용 검증은 격리 도구만 쓴다: `check-static.sh`, `runtime-regression/run.py`, `server-ui.config.ts`, `stack-ui.sh`. 격리 스택은 `MIY_STATE_DIR`과 `MIY_DATABASE_CONTAINER`를 반드시 따로 지정한다(기본값은 운영 DB 컨테이너).
-- 운영 컨테이너(`miy-v2-validation-*`, 운영 `miy-app-*`)·네트워크·볼륨과 운영 DB를 변경하거나 지우지 않는다.
-- 운영 반영(서비스 재시작 포함)과 DB migration 적용은 사용자가 요청할 때 한다. 요청된 반영에 따르는 재시작·짧은 중단·재로그인은 따로 확인받지 않는다. DB나 데이터를 바꾸는 반영만 변경 범위의 백업과 별도 영역 복원 확인을 먼저 한다.
+- 포털 검증 빌드는 별도 출력 디렉터리를 사용한다. 공개 정적 파일 교체와 서비스 재시작은 사용자 요청이 있을 때 진행한다.
+- 검사는 설치별 경로·서비스·컨테이너를 확인한 후 실행한다. 로컬 검증 스택 도구를 현재 설치에 실행하지 않는다. DB·데이터를 변경하는 반영은 해당 범위를 백업하고 복원을 확인한다.
+- 새 공식 앱·공용 UI·템플릿·문서에는 사이트별 브랜드, 사내 업무 목록, 실제 조직 앱 ID와 다른 설치의 주소·운영 기록을 포함하지 않는다.
 
 ## 비밀
 

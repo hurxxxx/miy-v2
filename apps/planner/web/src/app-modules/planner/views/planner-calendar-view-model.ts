@@ -6,7 +6,7 @@ export type TimelineRangeDays = (typeof TIMELINE_RANGE_OPTIONS)[number];
 
 export const DEFAULT_TIMELINE_RANGE_DAYS: TimelineRangeDays = 28;
 
-const TIMELINE_RANGE_STORAGE_KEY = 'ai-do:planner-timeline-range-days';
+const TIMELINE_RANGE_STORAGE_KEY = 'miy:planner-timeline-range-days';
 type PlannerDateFormatterKind =
   | 'timelineStartSameYear'
   | 'timelineStartWithYear'
@@ -66,7 +66,7 @@ export function readTimelineRangeDays(): TimelineRangeDays {
   }
 
   try {
-    const rawValue = window.localStorage.getItem(TIMELINE_RANGE_STORAGE_KEY);
+    const rawValue = (window.localStorage.getItem(TIMELINE_RANGE_STORAGE_KEY) ?? window.localStorage.getItem('ai-do:planner-timeline-range-days'));
     const parsedValue = rawValue ? Number(rawValue) : NaN;
     return isTimelineRangeDays(parsedValue)
       ? parsedValue

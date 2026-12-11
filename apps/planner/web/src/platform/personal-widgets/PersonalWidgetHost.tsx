@@ -1,14 +1,3 @@
-// Port of AI-DO apps/web/src/platform/personal-widgets/PersonalWidgetHost.tsx
-// (0002af062). The markup, classes and behaviour of the to-do and memo panels
-// are unchanged. What miy changed:
-// - The state and actions moved into `usePersonalWidgets` so the same panel
-//   also renders as its own narrow route (`/widgets/todos`, `/widgets/memos`,
-//   see PersonalWidgetPanelRoute) for a later secondary frame (M5).
-// - The dock is shown next to the planner screen (AI-DO showed it in the
-//   portal shell). Other apps' dock panels (DM, PMS, Today Planner) and the
-//   "convert to PMS" action are not part of this release.
-// - `runtime.api` replaces the auth token, and unsaved/in-flight work is
-//   reported with runtime.setNavigationState (useNavigationDirty).
 import {
   useCallback,
   useEffect,
@@ -86,7 +75,7 @@ function readStoredPreferences(): PersonalWidgetPreferences {
   // miy: the frame's storage can be unavailable; fall back like a first visit.
   try {
     return parsePersonalWidgetPreferences(
-      window.localStorage.getItem(PERSONAL_WIDGET_STORAGE_KEY),
+      (window.localStorage.getItem(PERSONAL_WIDGET_STORAGE_KEY) ?? window.localStorage.getItem('ai-do.personalWidget.v1')),
     );
   } catch {
     return DEFAULT_PERSONAL_WIDGET_PREFERENCES;
@@ -453,7 +442,7 @@ export function usePersonalWidgets() {
 
 export type PersonalWidgetsState = ReturnType<typeof usePersonalWidgets>;
 
-/** The panel body (AI-DO's `activePanelSection === 'personal'` section). */
+/** The panel body. */
 export function PersonalWidgetSection({
   activeWidget,
   state,
@@ -821,7 +810,7 @@ export function PersonalWidgetSection({
   );
 }
 
-/** Header button reloading the active widget (AI-DO `reloadPersonalWidget`). */
+/** Header button reloading the active widget. */
 export function PersonalWidgetReloadButton({
   activeWidget,
   state,
@@ -858,7 +847,7 @@ export function PersonalWidgetReloadButton({
 }
 
 /**
- * The right-edge dock with the floating to-do/memo panel, as in AI-DO's
+ * The right-edge dock with the floating to-do/memo panel, as in the original
  * shell. `onOpenPanelRoute` opens the same widget as its own narrow route.
  */
 export function PersonalWidgetHost({

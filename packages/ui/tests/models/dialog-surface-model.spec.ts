@@ -1,7 +1,3 @@
-// AI-DO packages/ui/src/lib/overlay/dialog-surface-model.spec.ts at 0002af062, moved from vitest to the
-// Playwright runner. The cases and expectations are unchanged. The two cases
-// that need a document ran in jsdom there; here they run in the browser, on
-// the module the fixture server serves.
 import { expect, test, type Page } from "@playwright/test";
 import { join } from "node:path";
 

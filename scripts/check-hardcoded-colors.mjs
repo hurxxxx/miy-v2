@@ -2,7 +2,7 @@
 // miy-authored screens take colors from the --ui-* tokens (packages/tokens) so
 // light and dark stay consistent. This rejects color literals (hex, rgb(),
 // hsl()) in the portal, the frame runtime and the miy composite components of
-// the common UI. Code copied from AI-DO keeps its original values and is not
+// the common UI. Code copied from the previous implementation keeps its original values and is not
 // scanned (packages/ui/src/lib, styles.css). A line may carry `color-allow:`
 // with a reason when a fixed color is intended.
 import { readdirSync, readFileSync, statSync } from "node:fs";

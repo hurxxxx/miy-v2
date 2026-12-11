@@ -1,7 +1,7 @@
 import { browserUser, defaultPreferences, mockSurface } from "./browser-surface";
 import { test, expect, type Page, type Route } from "@playwright/test";
 
-// The personal settings page ported from AI-DO: what the portal sends to
+// The personal settings page ported from the previous implementation: what the portal sends to
 // PATCH /api/v1/me/preferences and /api/v1/me/sessions, and how the page and
 // the shell follow the saved choice. The Core regression covers the server.
 test.beforeEach(async ({ page }) => { await mockSurface(page); });

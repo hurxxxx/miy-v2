@@ -45,7 +45,7 @@ function appendQuery(path: string, params: URLSearchParams): string {
 }
 
 /**
- * miy: the app's own path. AI-DO built `/w/<workspaceSlug>/pms<suffix>` and
+ * miy: the app's own path. the previous implementation built `/w/<workspaceSlug>/pms<suffix>` and
  * fell back to `/` without a workspace; inside the frame every path is
  * app-relative, so the workspace and app prefix are dropped.
  */
@@ -112,7 +112,7 @@ function resolvePmsWorkspaceViewRoute(
         : { kind: 'spaceOverview', spaceId: runtimeSpaceId };
     return null;
   }
-  // miy: app-relative paths (`/lists/<id>`, `/spaces/<id>`); AI-DO matched
+  // miy: app-relative paths (`/lists/<id>`, `/spaces/<id>`); the previous implementation matched
   // `/w/<workspaceSlug>/pms/...`.
   const routeRest = pathname?.replace(/^\/+/, '') ?? '';
   if (!routeRest) {

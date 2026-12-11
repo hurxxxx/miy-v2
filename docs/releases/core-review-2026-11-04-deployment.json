@@ -1,7 +1,7 @@
 {
   "date": "2026-11-04",
   "status": "PASS",
-  "origin": "https://v2.dwdcc.kr",
+  "origin": "https://v2.site.invalid",
   "sourceCommit": "3406d9f5b9c8afbc55a0e3e8752cb178c61db0de",
   "deploymentToolCommit": "f55bc34",
   "deploymentPerformed": true,
@@ -144,5 +144,6 @@
     "docs/releases/evidence/core-review-20261104-linux/ui-rollout.py": "befd619f10c1be2eeb5043781a9346bdae9f45a246109a47a1e040a84c165e1c",
     "docs/releases/evidence/core-review-20261104-linux/ui-postdeploy-smoke.mjs": "d8223cbd572e04db9e57a218ac5c4b37b2f41cdad98efa5fc687a89ef63ee431",
     "scripts/check-platform-connection.mjs": "62868e0f7d0ae685a067652e0aa33a0146fdcd581658f4faf3d2d5bbe7a2a0c9"
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

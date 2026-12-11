@@ -1,13 +1,3 @@
-//! Report review and messenger settings for managers: AI-DO
-//! domains/dm/safety_admin.py and domains/admin/dm_safety_router.py
-//! (`/admin/dm-safety/*` → `/v1/dm-safety/*`), plus the user-side report,
-//! block and terms endpoints of domains/dm/router.py.
-//!
-//! miy: AI-DO allowed its platform administrators. Messenger declares its own
-//! manager role (`dm_safety_managers`), granted inside the app. The first
-//! manager claims the empty role (`POST /v1/dm-safety/managers/claim`, only
-//! while nobody holds it); afterwards managers grant and revoke it. The
-//! platform administrator flag is not used. See docs/PORTING.md §4.
 use crate::{
     attachments, audit,
     conversations::query_limit,
@@ -660,7 +650,7 @@ fn optional_url(field: &str, value: Option<String>) -> ApiResult<Option<String>>
     Ok(value)
 }
 
-/// miy: `PUT /v1/dm-safety/terms-settings` (AI-DO `AI_DO_UGC_*` settings).
+/// miy: `PUT /v1/dm-safety/terms-settings`.
 #[utoipa::path(
     put, path = "/v1/dm-safety/terms-settings", operation_id = "putTermsSettings",
     request_body = TermsSettingsRequest,

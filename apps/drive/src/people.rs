@@ -1,11 +1,3 @@
-//! Names and the caller's groups from the platform directory
-//! (`platform:directory:read`).
-//!
-//! AI-DO joined its `users` table for owner names (`display_name or
-//! full_name`). In miy the people live in the core: names are read per
-//! request with stable IDs (at most 100 per call), and a failed directory call
-//! only leaves names out (AI-DO's own fallback for a missing owner), never
-//! fails the request.
 use miy_app_sdk::{DirectoryKind, DirectoryQuery, Identity};
 use std::{
     collections::{BTreeSet, HashMap},

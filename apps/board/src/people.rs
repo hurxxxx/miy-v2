@@ -1,9 +1,3 @@
-//! Names and user lists from the platform directory (`platform:directory:read`).
-//!
-//! AI-DO joined its `users` table for display names and author search. In miy
-//! the people live in the core: names are read per request with stable IDs
-//! (at most 100 per call), and a failed directory call only leaves names out
-//! (AI-DO's own fallback for a missing name), never fails the request.
 use miy_app_sdk::{DirectoryKind, DirectoryQuery, Identity};
 use std::{
     collections::{BTreeSet, HashMap},
@@ -45,7 +39,7 @@ where
     names
 }
 
-/// IDs of people whose name matches `q` (AI-DO matched display or full name
+/// IDs of people whose name matches `q` (the previous implementation matched display or full name
 /// with ILIKE). Up to five directory pages.
 pub async fn search_user_ids(identity: &Identity, q: &str) -> Vec<String> {
     let mut ids = Vec::new();

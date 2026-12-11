@@ -1,14 +1,3 @@
-//! Task templates: AI-DO task_list_customization.py and router.py (list,
-//! create, update, delete; the new-task dialog fills title, status and priority
-//! from one). miy reinforcement (docs/PORTING.md §10.3): a template belongs to
-//! a space instead of a list, holds the whole task (description, checklist,
-//! labels by name and color, direct subtasks with their checklists and labels),
-//! can be saved from an existing task, and creating a task with `template_id`
-//! adds the checklist, labels and subtasks in the same transaction.
-//!
-//! Space members read templates; members, admins and owners (editors) create,
-//! change and delete them, as AI-DO let list editors. Writes share-lock the
-//! space and check the caller's role after the lock.
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -257,7 +246,7 @@ fn objects<'a>(value: &'a Value, name: &str, max: usize) -> ApiResult<Vec<&'a Ma
         .collect()
 }
 
-/// `[{text}]`, 1–500 characters each. AI-DO stored free dictionaries; only the
+/// `[{text}]`, 1–500 characters each. the previous implementation stored free dictionaries; only the
 /// text is kept (a checklist made from a template starts unchecked).
 pub fn checklist_content(value: &Value) -> ApiResult<Value> {
     let mut result = Vec::new();

@@ -1,10 +1,3 @@
-//! AI-DO domains/ugc_policy: terms acceptance (terms.py), banned words
-//! (content_filter.py) and the single gate before user-authored writes
-//! (guard.py).
-//!
-//! miy: AI-DO read the terms version, switch, document URL and contact from
-//! its settings (`AI_DO_UGC_*`); messenger keeps them in `dm_terms_settings`
-//! (AI-DO defaults), changed by messenger managers.
 use crate::{
     audit,
     error::{ApiError, ApiResult, is_unique_violation},
@@ -139,7 +132,7 @@ pub async fn require_terms_accepted(conn: &mut PgConnection, user_id: &str) -> A
 }
 
 fn removable(c: char) -> bool {
-    // Python `\s` (str.isspace) plus AI-DO's invisible and separator lists.
+    // Python `\s` (str.isspace) plus the original invisible and separator lists.
     c.is_whitespace()
         || ('\u{1c}'..='\u{1f}').contains(&c)
         || ('\u{200B}'..='\u{200F}').contains(&c)

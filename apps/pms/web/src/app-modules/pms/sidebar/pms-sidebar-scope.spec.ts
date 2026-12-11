@@ -46,7 +46,7 @@ describe('PMS sidebar explicit resource scope', () => {
   });
 
   // miy: the app runs on the workspace-route shape without an app runtime;
-  // paths are app-relative (AI-DO: `/w/<slug>/pms/...`).
+  // paths are app-relative.
   it('preserves explicit legacy routing when no app runtime exists', () => {
     expect(
       pmsSidebarSpaceKey({

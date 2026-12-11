@@ -151,7 +151,7 @@ button.rail-item {
   color: var(--ui-color-static-white);
 }
 /*
- * The launcher menu and pin editor use AI-DO's Tailwind classes. The portal's
+ * The launcher menu and pin editor use the original Tailwind classes. The portal's
  * unlayered link colour (base.css) would beat their text utilities, so links
  * there take the colour from the layers again.
  */

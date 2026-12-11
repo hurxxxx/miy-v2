@@ -119,7 +119,7 @@ function DocsSidebarSpaceLabel({ label }: { label: string | null }) {
 }
 
 /**
- * AI-DO app-modules/docs/sidebar.tsx (DocsSidebarExtras): favorites and
+ * the previous implementation app-modules/docs/sidebar.tsx (DocsSidebarExtras): favorites and
  * recent pages across every docs space the person may enter
  * (`scope=docs_spaces`). Links become `runtime.navigate`.
  */
@@ -268,8 +268,8 @@ export function DocsSidebarExtras({
 }
 
 /**
- * AI-DO docs manifest navItems (the docs-notes item needs meetings: left
- * out). AI-DO's "보관됨" view listed trashed docs without a way back; miy
+ * the previous implementation docs manifest navItems (the docs-notes item needs meetings: left
+ * out). the original "보관됨" view listed trashed docs without a way back; miy
  * replaces it with the space's trash (`/trash`, restore and delete for good).
  */
 const NAV_ITEMS = [
@@ -289,7 +289,7 @@ export function docsListPath(spaceId: string | null, view?: string | null): stri
 }
 
 /**
- * The docs app's left column (miy). AI-DO drew the space chooser, the
+ * The docs app's left column (miy). the previous implementation drew the space chooser, the
  * library navigation and the create action in the portal shell
  * (manifest navItems, sidebar-config.ts `docs-create-doc`); the frame draws
  * them at its left edge. Settings (docs managers, spaces) is a miy screen.

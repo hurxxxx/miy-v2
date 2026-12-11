@@ -38,7 +38,7 @@ _shared = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_shared)
 require, digest, env_values, env_patch, private_write = (
     _shared.require, _shared.digest, _shared.env_values, _shared.env_patch, _shared.private_write)
-run, port_free, SITE, ENABLED = _shared.run, _shared.port_free, _shared.SITE, _shared.ENABLED
+run, port_free, ENABLED = _shared.run, _shared.port_free, _shared.ENABLED
 FILES = ('server.json', 'runtime.env', 'compose.env')
 # Ports browsers refuse to load (Fetch "bad port"); Core skips them in a pool too.
 BAD_PORTS = {1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87, 95, 101, 102,
@@ -262,7 +262,8 @@ def frame_only_change(live, candidate, sources):
     return {'frameBlockLines': frame.count('\n'), 'portalHeaderLocations': head.count(added)}
 
 
-def nginx_apply(state, release, certificate, key, site=SITE, sudo=('sudo', '-n')):
+def nginx_apply(state, release, certificate, key, site=None, sudo=('sudo', '-n')):
+    require(site is not None and site.is_absolute(), 'absolute_nginx_site_required')
     live = site.read_bytes()
     rendered_copy = state / 'nginx-miy.conf'
     require(rendered_copy.read_bytes() == live, 'live_nginx_differs_from_rendered_copy')
@@ -296,7 +297,8 @@ def nginx_apply(state, release, certificate, key, site=SITE, sudo=('sudo', '-n')
     return {'status': 'NGINX_APPLIED', 'previousSha256': digest(live), 'nginxSha256': digest(candidate), **change}
 
 
-def nginx_restore(state, release, site=SITE, sudo=('sudo', '-n')):
+def nginx_restore(state, release, site=None, sudo=('sudo', '-n')):
+    require(site is not None and site.is_absolute(), 'absolute_nginx_site_required')
     backup = (release / 'nginx-backup.conf').read_bytes()
     candidate = (release / 'nginx-candidate.conf').read_bytes()
     require(site.read_bytes() == candidate, 'live_nginx_changed_since_apply')
@@ -318,6 +320,7 @@ def main(argv=None):
     parser.add_argument('--release-dir', type=Path)
     parser.add_argument('--certificate', type=Path)
     parser.add_argument('--key', type=Path)
+    parser.add_argument('--nginx-site', type=Path, help='absolute path for nginx-apply and nginx-restore')
     args = parser.parse_args(argv)
     state = args.state_dir.resolve()
     try:
@@ -336,9 +339,9 @@ def main(argv=None):
             result = restore(state, release)
         elif args.action == 'nginx-apply':
             require(args.certificate and args.key, 'missing_certificate_or_key')
-            result = nginx_apply(state, release, args.certificate, args.key)
+            result = nginx_apply(state, release, args.certificate, args.key, site=args.nginx_site)
         else:
-            result = nginx_restore(state, release)
+            result = nginx_restore(state, release, site=args.nginx_site)
     except (RuntimeError, OSError, KeyError, ValueError) as error:
         code = str(error) if isinstance(error, RuntimeError) else type(error).__name__
         print(json.dumps({'status': 'FAIL', 'action': args.action, 'failure': code}))

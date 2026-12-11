@@ -1,9 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/useAppBarController.ts
-// (0002af062): the launcher menu and pin editor state, closing on navigation
-// and on a press outside, and the editor's reset and save flow. miy reads the
-// categories from GET /api/v1/launcher/categories when the menu opens (AI-DO
-// had them in its workspace bootstrap), saves the pins with
-// PATCH /api/v1/me/preferences, and closes the menus on Escape.
 import { ApiError, request } from "@miy/sdk";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";

@@ -1,11 +1,3 @@
-//! Custom fields per list and their values on tasks: AI-DO
-//! task_list_customization.py and router.py (list/create/delete fields, read
-//! and set values), with what miy adds for the reinforcement (docs/PORTING.md
-//! §10.2): multi select and user fields, editing a field's name and options,
-//! reordering, typed validation of values, and filters and sorting by a field.
-//!
-//! Fields are managed by the space owner or admin (AI-DO `_require_list_owner`)
-//! under the list lock; values are written by list editors under the task lock.
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -30,7 +22,7 @@ use crate::models::{TaskRow, new_id, utcnow};
 use crate::tasks::{natural_title_key, validate_member_users};
 use crate::users;
 
-/// AI-DO had text, number, date and select (single). miy adds multi_select and
+/// the previous implementation had text, number, date and select (single). miy adds multi_select and
 /// user (one space member).
 pub const FIELD_TYPES: &[&str] = &["text", "number", "date", "select", "multi_select", "user"];
 const MAX_FIELDS_PER_LIST: i64 = 50;

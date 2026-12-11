@@ -13,9 +13,6 @@
  * The names only point at the --ui-* design tokens. The token values are
  * supplied by the platform (the frame runtime delivers them to app frames),
  * so this file declares none.
- *
- * Copied unchanged from AI-DO apps/web/src/index.css at 0002af062: the
- * @custom-variant line and the @theme block.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 

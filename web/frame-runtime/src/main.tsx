@@ -412,7 +412,7 @@ function appSettings(settings: FrameSettings, systemDark: boolean): AppSettings 
     dateFormat: settings.dateFormat,
   };
 }
-/** `.dark` is what AI-DO styles key on; the attribute is what common UI 1.1.0 keys on. */
+/** `.dark` is what the previous implementation styles key on; the attribute is what common UI 1.1.0 keys on. */
 function applyDocumentSettings(settings: AppSettings) {
   if (!boot.settingsAware) return;
   const root = document.documentElement;

@@ -10,7 +10,7 @@ import { hydrateSceneFiles } from '../api/whiteboard-files';
 import { WHITEBOARD_PREVIEW_BACKGROUND_COLOR } from './whiteboard-colors';
 
 /**
- * AI-DO views/whiteboard-preview-loader.ts. The loader takes the app's API
+ * the previous implementation views/whiteboard-preview-loader.ts. The loader takes the app's API
  * clients instead of the bearer token, and the default renderer downloads the
  * board's stored images first (miy keeps them out of the scene).
  */

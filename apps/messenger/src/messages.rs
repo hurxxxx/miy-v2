@@ -1,6 +1,3 @@
-//! Messages: AI-DO domains/dm/message_application.py, message_flow.py,
-//! message_delivery.py and message_history.py, plus the miy author edit and
-//! delete (COMMON-FEATURES-PLAN §2.2 "메신저의 메시지 수정·삭제 기준").
 use crate::{
     attachments, audit,
     conversations::query_limit,
@@ -168,7 +165,7 @@ async fn attachments_to_link(
                 "This attachment was already sent.",
             ));
         }
-        // miy: the bytes must have arrived (AI-DO stored them before the row).
+        // miy: the bytes must have arrived.
         if row.storage_status != "uploaded" {
             return Err(ApiError::unprocessable(
                 "dm.attachment_not_uploaded",

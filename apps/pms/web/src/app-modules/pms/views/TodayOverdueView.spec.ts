@@ -11,7 +11,7 @@ vi.mock('../api/pms-api', () => ({
 }));
 
 const listAllPmsTaskListsMock = vi.mocked(listAllPmsTaskLists);
-// miy: the screens pass `runtime.api` where AI-DO passed the bearer token.
+// miy: the screens pass `runtime.api` where the previous implementation passed the bearer token.
 const api = vi.fn() as unknown as AppApi;
 const listAllTodayOverdueTasksMock = vi.mocked(listAllTodayOverdueTasks);
 

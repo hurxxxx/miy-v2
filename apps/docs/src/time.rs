@@ -1,4 +1,3 @@
-//! Naive UTC timestamps, as AI-DO stores them (`utcnow_naive`).
 use chrono::{NaiveDateTime, Timelike, Utc};
 use serde::Serializer;
 

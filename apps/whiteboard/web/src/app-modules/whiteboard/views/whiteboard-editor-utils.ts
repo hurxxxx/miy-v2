@@ -1,7 +1,3 @@
-/**
- * AI-DO views/whiteboard-editor-utils.ts without the collaboration helpers
- * (live status labels, user colors, Yjs state encoding, WebSocket URLs).
- */
 export type SaveStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error';
 
 export function waitFor(ms: number): Promise<void> {

@@ -6,16 +6,16 @@ import { i18n } from '../i18n';
 import { apiErrorMessage } from './api-error';
 
 /**
- * AI-DO apps/web/src/platform/api/client.ts for the miy frame. AI-DO called
+ * the previous implementation apps/web/src/platform/api/client.ts for the miy frame. the previous implementation called
  * `fetch` with a bearer token; a miy app calls its own API through
  * `runtime.api` / `runtime.fileApi` with the frame's in-memory credential.
  *
- * The ported screens and models keep AI-DO's `token` argument: it is an
+ * The ported screens and models keep the original `token` argument: it is an
  * opaque marker (see platform/auth/auth-provider.tsx) and the requests go
  * through the runtime bound here, never a credential in app code. Paths are
  * app relative (`/v1/dm/...` reaches `/api/v1/dm/...`).
  *
- * The thrown `ApiRequestError` keeps AI-DO's shape (status + displayable
+ * The thrown `ApiRequestError` keeps the original shape (status + displayable
  * message); the message is the translated error code (api-error.ts) or the
  * localized `common:feedback` text, and `payload.code` the server code.
  */
@@ -103,7 +103,7 @@ export async function apiFetchJsonWithMappedError<T, TError extends Error = Erro
   }
 }
 
-/** The server error code of an `ApiRequestError` (AI-DO `dmErrorCode`). */
+/** The server error code of an `ApiRequestError`. */
 export function apiErrorCode(error: unknown): string | null {
   if (!(error instanceof ApiRequestError)) return null;
   const payload = error.payload;

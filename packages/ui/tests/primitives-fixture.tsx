@@ -1,5 +1,3 @@
-// A gallery of the AI-DO primitives next to the miy composite components, built
-// the way an app builds them: Tailwind entry CSS, platform tokens, common UI.
 import {
   StrictMode,
   useEffect,
@@ -315,7 +313,7 @@ function Overlays() {
         open={drawer}
         onOpenChange={setDrawer}
         title="공유 설정"
-        description="miy 조합 컴포넌트를 AI-DO 서랍 안에 둔 예"
+        description="조합 컴포넌트를 서랍에 배치한 예"
         closeLabel="서랍 닫기"
       >
         <div className="pt-3">
@@ -345,7 +343,7 @@ function Gallery({ inShell = false }: { inShell?: boolean }) {
     <Container className="mx-auto grid max-w-[1100px] gap-4 p-4">
       <Topbar
         breadcrumb="공용 UI 2.0.0"
-        title="AI-DO 기본 요소와 miy 조합 컴포넌트"
+        title="기본 요소와 조합 컴포넌트"
         description="Tailwind CSS 4 · Radix UI · 플랫폼 토큰"
         actions={
           <>

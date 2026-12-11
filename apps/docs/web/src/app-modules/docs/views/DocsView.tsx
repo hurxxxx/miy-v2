@@ -144,12 +144,12 @@ import { useDocsPageContentSaveController } from './useDocsPageContentSaveContro
 import { useDocsViewState } from './useDocsViewState';
 
 /*
- * AI-DO apps/web/src/app-modules/docs/views/DocsView.tsx for miy. The list
- * (hub) and the doc editor keep AI-DO's markup, handlers and strings. What
+ * the previous implementation apps/web/src/app-modules/docs/views/DocsView.tsx for miy. The list
+ * (hub) and the doc editor keep the original markup, handlers and strings. What
  * miy changed, all recorded in docs/PORTING.md:
  *
  * - routing: `runtime.location`/`runtime.navigate` instead of react-router;
- *   the space is `?space=` (AI-DO's workspace slug), the page `?page=`;
+ *   the space is `?space=`, the page `?page=`;
  * - API: `runtime.api`/`runtime.fileApi` instead of the bearer token;
  * - single-editor saving with revisions instead of the Yjs collaborative
  *   editor and its realtime page-tree events (conflict notice in
@@ -1627,7 +1627,7 @@ export const DocsView = ({ docId }: { docId: string | null }) => {
   const activePageSourceId = activePage?.source_page_id ?? null;
   const activePageUploadFile = useMemo(() => {
     if (!activePageSourceId) return uploadFile;
-    // AI-DO createLinkedUploadFile: link the upload to the page at once.
+    // the previous implementation createLinkedUploadFile: link the upload to the page at once.
     return async (file: File) => {
       const url = await uploadFile(file);
       void linkUploadsToPage([url], activePageSourceId);
@@ -2462,7 +2462,7 @@ export const DocsView = ({ docId }: { docId: string | null }) => {
   };
 
   // miy: the person search asks the platform directory for each query
-  // (AI-DO loaded the first 30 workspace members once and filtered them).
+  //.
   useEffect(() => {
     if (!showShareModal) return;
     const query = inviteQuery.trim();

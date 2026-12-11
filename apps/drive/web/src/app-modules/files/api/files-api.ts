@@ -14,7 +14,7 @@ import {
 } from '../../../platform/api/client';
 
 /**
- * AI-DO apps/web/src/app-modules/files/api/files-api.ts. AI-DO passed a
+ * the previous implementation apps/web/src/app-modules/files/api/files-api.ts. the previous implementation passed a
  * bearer `token` and the workspace slug; miy passes the frame runtime
  * (`runtime.api` for JSON, `runtime.fileApi` for bytes) and the drive space
  * ID, which replaces the workspace in the path
@@ -191,7 +191,7 @@ export function bulkDeleteFileItems(
   });
 }
 
-/** AI-DO `downloadFileArchive` posted the selection and got a ZIP. */
+/** the previous implementation `downloadFileArchive` posted the selection and got a ZIP. */
 export function planFileArchive(
   client: DriveClient,
   spaceId: string,
@@ -232,7 +232,7 @@ export function getFileVersionDownloadUrl(
 }
 
 /**
- * AI-DO `getFilePreviewUrl` returned an inline URL. The frame has no public
+ * the previous implementation `getFilePreviewUrl` returned an inline URL. The frame has no public
  * file URL: the image bytes come through the file gateway into a Blob
  * (`fileApi('/items/<id>/preview')` reaches `/api/files/items/<id>/preview`).
  */
@@ -478,7 +478,7 @@ export function emptyTrash(client: DriveClient, spaceId: string): Promise<void> 
 
 // ------------------------------------------------------------------ errors
 
-/** Map a transport failure to the AI-DO style error (abort stays abort). */
+/** Map a transport failure to the previous implementation style error (abort stays abort). */
 export function mapTransportError(error: unknown): unknown {
   const mapped = toApiRequestError(error);
   return mapped instanceof ApiRequestError ? toFilesApiError(mapped) : mapped;

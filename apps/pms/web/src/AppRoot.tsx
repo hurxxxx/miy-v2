@@ -16,7 +16,7 @@ import {
   syncTimeZonePreference,
 } from './platform/time/time-utils';
 
-// Loaded on demand like AI-DO's PMS routes (app-modules/pms/routes.ts).
+// Loaded on demand like the original PMS routes (app-modules/pms/routes.ts).
 const PMSView = lazy(() =>
   import('./app-modules/pms/views/PMSView').then((module) => ({
     default: module.PMSView,
@@ -47,11 +47,11 @@ const FloatingPmsWidget = lazy(() =>
  * PMS. Routes inside the app frame (app-relative, see
  * platform/runtime/app-location.ts):
  * - `/`, `/spaces/:spaceId`, `/lists/:taskListId` — PMSView (overview, space,
- *   list with AI-DO's query parameters such as `?task=`, `?tab=`);
+ *   list with the original query parameters such as `?task=`, `?tab=`);
  * - `/assigned`, `/today` — my tasks views;
  * - `/tasks/:taskId` — notification / home card destination;
- * - `/widgets/my-tasks` — the side panel (AI-DO's floating PMS widget).
- * The wide routes show AI-DO's PMS sidebar as the frame's left column.
+ * - `/widgets/my-tasks` — the side panel.
+ * The wide routes show the original PMS sidebar as the frame's left column.
  */
 export default function AppRoot({ runtime }: AppProps) {
   const { locale, dateFormat, timeZone } = runtime.settings;
@@ -77,7 +77,7 @@ export default function AppRoot({ runtime }: AppProps) {
   return (
     <RuntimeProvider runtime={appRuntime}>
       <AppFeedback>
-        {/* AI-DO's shell (app/shell/AppContent.tsx) wrapped app screens in the
+        {/* the original shell (app/shell/AppContent.tsx) wrapped app screens in the
             same motion features; PMS uses `m.*` components. */}
         <LazyMotion features={domAnimation}>
           <AppScreens runtime={appRuntime} />
@@ -87,7 +87,7 @@ export default function AppRoot({ runtime }: AppProps) {
   );
 }
 
-/** AI-DO's app root provided the feedback toasts with these labels. */
+/** the original app root provided the feedback toasts with these labels. */
 function AppFeedback({ children }: { children: ReactNode }) {
   const { t } = useTranslation('common');
   return (

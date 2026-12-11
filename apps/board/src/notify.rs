@@ -1,19 +1,3 @@
-//! Platform notifications (보강) and the platform → app read-only endpoints.
-//!
-//! AI-DO created an in-app notification plus a bot DM for a comment on one's
-//! post (domains/community/notifications.py) and had no notice notifications.
-//! miy publishes to the platform inbox (`platform:notifications:write`):
-//!
-//! | kind | when | recipients | group key |
-//! | --- | --- | --- | --- |
-//! | `comment` | someone comments on a post | the post author (not self; for an admin-only channel only a board manager) | `post:<id>` |
-//! | `notice` | a notice is published | company: every directory user; space: the space's direct user members (not the author) and the current members of its group subjects | `notice:<id>` |
-//!
-//! Deleting the post or notice retracts its group; removing someone from a
-//! space retracts that space's notices for them; reading the post (author) or
-//! notice marks the group read. Publishing happens after the app commit and
-//! never undoes it; an uncertain result is looked up by request ID, not sent
-//! again.
 use axum::{Extension, Json, extract::State};
 use miy_app_sdk::{Identity, Notification};
 use serde::{Deserialize, Serialize};
@@ -157,7 +141,7 @@ pub async fn mark_read(identity: &Identity, group_key: &str) {
     let _ = tokio::time::timeout(CALL_TIMEOUT, identity.mark_notifications_read(group_key)).await;
 }
 
-/// AI-DO `_community_post_url`: `/community/posts/<id>` plus `?channel=` off
+/// the previous implementation `_community_post_url`: `/community/posts/<id>` plus `?channel=` off
 /// the default channel.
 pub fn post_path(loaded: &LoadedPost) -> String {
     let path = format!("/community/posts/{}", loaded.post.id);
@@ -168,7 +152,7 @@ pub fn post_path(loaded: &LoadedPost) -> String {
     }
 }
 
-/// AI-DO `create_comment_notification` rules with the Korean copy of
+/// the previous implementation `create_comment_notification` rules with the Korean copy of
 /// `_notification_copy` (the app does not know the recipient's language). The
 /// line names no body text; an anonymous comment names no commenter.
 pub async fn comment_created(

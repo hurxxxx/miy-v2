@@ -22,12 +22,12 @@
     "cliAuthentication": "Existing user-approved admin CLI session reused; credentials not inspected"
   },
   "target": {
-    "origin": "https://v2.dwdcc.kr",
+    "origin": "https://v2.site.invalid",
     "appId": "todo-win-20261029",
     "environment": "dev",
     "version": "0.1.2",
     "sourceCommit": "f7e898161688f114edbc81941cb7592cda358b1e",
-    "url": "https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029",
+    "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029",
     "installationId": "0ef7e3f6-d9eb-4a8d-ae05-f06c603f80b4",
     "releaseId": "871549de-041d-4fa7-8c17-b8e7b3c54e47",
     "imageId": "sha256:386e71c86012e6a55c579fc2482bf255fb3cbab8f83f99c0d3bb50799164a75f",
@@ -314,5 +314,6 @@
   "localEvidenceDirectory": "C:\\projects\\miy-v2\\.local\\evidence\\windows-server-build\\20261029-131310",
   "screenshot": "evidence/cli-0.6.2-windows-server-build/deployed-final.jpg",
   "screenshotSha256": "d4787ee4a4e1876c96de2ec217cafa636ff3e6a4219d864eac3c9525fe67c559",
-  "secrets": "No tokens, cookies, CSRF, preview entry URLs, database URLs or private authentication storage copied into this report."
+  "secrets": "No tokens, cookies, CSRF, preview entry URLs, database URLs or private authentication storage copied into this report.",
+  "siteIdentifiersOmitted": true
 }

@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/notification-panel-model.ts
-// (0002af062). In miy every notification opens its app's frame at the app's
-// path, so AI-DO's DM/issue/route branches become one app destination.
 import type { PortalNotification } from '../../data/notifications';
 
 export type NotificationPanelState = {

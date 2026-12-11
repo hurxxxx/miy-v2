@@ -6,7 +6,7 @@
 
 이 문서는 **구현·실행 절차 준비 완료, 이번 사용자 Windows 실행은 `NOT_RUN`** 상태다. 사용자가 나중에 Windows에서 실행한 뒤 결과를 추가한다. Windows Server CI 통과를 이 표의 Windows 11 통과로 옮기지 않는다. 기존 [Windows 검증](WINDOWS-VALIDATION.md), [이전 0.6.3 Windows 게시 후 확인](../../releases/cli-0.6.3-windows-postdeploy-validation.json), [설치기 설명](../cli/WINDOWS-INSTALLER.md)은 별도 이력이며 덮어쓰지 않는다.
 
-대상은 CLI **0.6.3**, SDK bundle **0.7.1**, [공개 설치 안내](https://v2.dwdcc.kr/cli/install)다. 2026-11-02에 읽은 [공개 API](https://v2.dwdcc.kr/api/v1/cli/install)는 아래 출처를 반환했다. 저장소를 main에 통합한 commit과 이미 게시한 바이너리의 source commit은 서로 다를 수 있다. 설치 파일의 출처를 main HEAD로 다시 표시하지 않는다.
+대상은 CLI **0.6.3**, SDK bundle **0.7.1**, [공개 설치 안내](https://v2.site.invalid/cli/install)다. 2026-11-02에 읽은 [공개 API](https://v2.site.invalid/api/v1/cli/install)는 아래 출처를 반환했다. 저장소를 main에 통합한 commit과 이미 게시한 바이너리의 source commit은 서로 다를 수 있다. 설치 파일의 출처를 main HEAD로 다시 표시하지 않는다.
 
 | 항목 | 2026-11-02에 확인한 공개 값 |
 |---|---|
@@ -73,7 +73,7 @@ $beforeInstall = 'step-실제성공출력' # 실제 step 값
 사용자가 탐색기에서 `$installer`에 해당하는 **검증된 파일을 직접 열고** 다음을 확인한다. 스크립트는 GUI를 열거나 버튼을 누르지 않는다.
 
 1. 설치 전 서버 주소 입력란·연결 확인·설치·CLI 제거 상태를 관찰한다. 새 환경에서는 제거할 설치가 없고, 서버 주소를 입력할 수 있어야 한다.
-2. `https://v2.dwdcc.kr`를 입력하고 연결 확인 후 **설치**를 누른다. 관리자 승격 없이 `%LOCALAPPDATA%\Programs\miy\bin`에 설치되는지 확인한다.
+2. `https://v2.site.invalid`를 입력하고 연결 확인 후 **설치**를 누른다. 관리자 승격 없이 `%LOCALAPPDATA%\Programs\miy\bin`에 설치되는지 확인한다.
 3. 완료 화면, 같은 버전의 설치 버튼 비활성화, CLI 제거 활성화를 확인한다. 창을 닫고 다시 열어도 같은 상태인지 기록한다.
 
 ```powershell

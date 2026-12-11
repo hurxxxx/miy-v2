@@ -1,8 +1,3 @@
-//! Drive (드라이브): AI-DO's Files module, ported from AI-DO 0002af062 (see
-//! docs/PORTING.md). The SDK serves this router under `/api`; AI-DO's
-//! workspace-scoped `/api/v1/files/...` paths become
-//! `/api/v1/spaces/{space_id}/files/...`. Binary routes under `/files/...`
-//! are reached through the platform file gateway (`runtime.fileApi`).
 use axum::Router;
 use miy_app_sdk::acl::Acl;
 use sqlx::PgPool;

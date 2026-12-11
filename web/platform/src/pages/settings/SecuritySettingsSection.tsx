@@ -1,7 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/SecuritySettingsSection.tsx
-// (0002af062). The password changes on the identity provider's own form, so
-// this section links to it instead of holding password fields; the CLI
-// sessions keep their existing page.
 import { ExternalLink, KeyRound, Terminal } from 'lucide-react';
 import { Button, StatusSlot } from '@miy/ui';
 

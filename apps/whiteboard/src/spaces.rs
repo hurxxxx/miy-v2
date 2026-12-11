@@ -1,19 +1,3 @@
-//! Whiteboard spaces (공간): the miy stand-in for AI-DO workspaces.
-//!
-//! AI-DO ran the whiteboard in app-owned mode: one `app_global` space where
-//! every person with app access is a member, plus `app_space` workspaces with
-//! member/admin bindings. Here:
-//!
-//! - [`GLOBAL`] (`"global"`) is the app-global space. Every person who may use
-//!   the app is a `member` (AI-DO `decide_space_access`: no binding in the
-//!   global space means member). Nobody is its admin: AI-DO's admin bindings
-//!   there were given by platform administrators, and the platform admin flag
-//!   grants nothing in miy.
-//! - A row of `whiteboard_spaces` is an app space. Its members are the SDK
-//!   resource ACL (kind `space`) with AI-DO's two roles: `member` edits the
-//!   space's shared boards, `viewer` may read them, and `admin` also manages them (rename, trash, share)
-//!   and the members. Any app user may create a space and becomes its
-//!   protected admin.
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -73,7 +57,7 @@ pub fn space_key(space_id: &str) -> ResourceKey {
     }
 }
 
-/// The caller's role in a space (AI-DO `app_space_role_allows`).
+/// The caller's role in a space.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SpaceRole {
     None,
@@ -127,7 +111,7 @@ pub struct SpacesResponse {
     spaces: Vec<SpaceOut>,
 }
 
-/// AI-DO `workspace.not_found`.
+/// the previous implementation `workspace.not_found`.
 pub fn space_not_found() -> ApiError {
     ApiError::not_found("workspace.not_found", "Workspace not found.")
 }

@@ -1,7 +1,7 @@
 import type { DocsComment, DocsCommentMention } from '../api/docs-api';
 
 /**
- * Page comments (miy, 보강; AI-DO Docs had none). Pure helpers for the
+ * Page comments (miy, 보강; the previous implementation Docs had none). Pure helpers for the
  * comment composer's `@` mentions and the thread list.
  */
 

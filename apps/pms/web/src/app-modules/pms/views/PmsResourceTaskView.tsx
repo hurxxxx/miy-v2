@@ -9,11 +9,11 @@ import { buildPmsTaskListToolPath } from './pms-view-route';
 /**
  * `/tasks/:taskId`: where notifications and the home card point (miy).
  *
- * AI-DO had two locators: the list route with `?task=` and the single-task
+ * the previous implementation had two locators: the list route with `?task=` and the single-task
  * share route `/resources/pms/:spaceKey/tasks/:taskId` (this view). Here the
  * task is read first; a person who can open its list goes on to the list with
  * the task open (replacing this address), and a person who can read only this
- * task (a specific share) sees AI-DO's read-only single-task view.
+ * task (a specific share) sees the original read-only single-task view.
  *
  * Specific task shares are read-only and never load the list or space directory.
  */

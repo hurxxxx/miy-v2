@@ -1,13 +1,3 @@
-//! Community board: channels, posts, comments and read marks.
-//!
-//! Port of AI-DO domains/community/{router,service,schemas,models}.py at
-//! 0002af062 (docs/PORTING.md). Rules, status codes and response shapes are
-//! AI-DO's. What changed for miy:
-//! - the platform administrator is the board manager (managers.rs);
-//! - names come from the platform directory (people.rs);
-//! - embedded images are core files behind the app (media.rs);
-//! - comment notifications go to the platform notification inbox (notify.rs);
-//! - posts and comments pass the banned-word filter (ugc.rs, 보강).
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},
@@ -97,7 +87,7 @@ pub struct Comment {
 
 const COMMENT_COLUMNS: &str = "id, post_id, author_id, parent_comment_id, is_anonymous, is_deleted, body, created_at, updated_at";
 
-/// The caller as AI-DO's checks see it: `viewer_is_admin` is the board manager.
+/// The caller as the original checks see it: `viewer_is_admin` is the board manager.
 #[derive(Clone, Debug)]
 pub struct Viewer {
     pub id: String,
@@ -1263,7 +1253,7 @@ pub async fn list_posts(
     }))
 }
 
-/// Take the channel's next post number without ever waiting for it (AI-DO
+/// Take the channel's next post number without ever waiting for it (the previous implementation
 /// `_next_post_number`): the counter row is locked FOR NO KEY UPDATE NOWAIT
 /// until commit, so a concurrent writer is refused at once with 409
 /// `community.post_number_busy` and takes no number.
@@ -1376,7 +1366,7 @@ pub async fn create_post(
     upsert_post_read(&mut tx, &post_id, &viewer.id).await?;
     tx.commit().await?;
     media::attach_linked(&state.pool, &identity, &linked).await;
-    // AI-DO answers with the author's unlocked view and viewer_is_admin=False.
+    // the previous implementation answers with the author's unlocked view and viewer_is_admin=False.
     let detail = get_post_detail(&state.pool, &identity, &post_id, true, &viewer.id, false)
         .await?
         .ok_or_else(post_not_found)?;
@@ -1870,7 +1860,6 @@ mod tests {
         }
     }
 
-    // AI-DO test_require_author_or_admin_allows_author_and_admin_only
     #[test]
     fn require_author_or_admin_allows_author_and_admin_only() {
         let author = Viewer {
@@ -1892,7 +1881,6 @@ mod tests {
         assert_eq!(error.code, "community_not_author");
     }
 
-    // AI-DO test_channel_admin_contract_rejects_blank_name
     #[test]
     fn channel_admin_contract_rejects_blank_name() {
         let request: ChannelRequest =
@@ -1913,7 +1901,7 @@ mod tests {
     }
 
     #[test]
-    fn locked_reasons_follow_ai_do() {
+    fn locked_reasons_as_expected() {
         let mut secret = post("author");
         secret.is_secret = true;
         let open = channel();

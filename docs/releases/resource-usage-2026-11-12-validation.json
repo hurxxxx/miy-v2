@@ -114,7 +114,7 @@
     "safety": "Private owned root, exclusive lock, process-group reaping, live process/bind-mount checks, symlink refusal and explicit payload allowlist.",
     "debugOverride": "MIY_RUNTIME_KEEP_WORK=1",
     "sigkill": "NOT automatic; inspect the owned run and explicitly retry cleanup.",
-    "command": "env -u MIY_RUNTIME_KEEP_WORK -u MIY_RUNTIME_REGRESSION_DIR PATH=\"/home/dwdcc/.cargo/bin:$PATH\" python3 scripts/runtime-regression/run.py",
+    "command": "env -u MIY_RUNTIME_KEEP_WORK -u MIY_RUNTIME_REGRESSION_DIR PATH=\"/home/site-user/.cargo/bin:$PATH\" python3 scripts/runtime-regression/run.py",
     "attempts": [
       {
         "status": "FAIL",
@@ -239,7 +239,7 @@
     },
     {
       "status": "PASS",
-      "command": "node scripts/check-platform-connection.mjs --origin https://v2.dwdcc.kr --cli .local/release-bcb6356-checks/cli/miy --credentials-file <private-file> --output .local/resource-limits-20261112/platform-connection",
+      "command": "node scripts/check-platform-connection.mjs --origin https://v2.site.invalid --cli .local/release-bcb6356-checks/cli/miy --credentials-file <private-file> --output .local/resource-limits-20261112/platform-connection",
       "scope": "Real OIDC, portal/dev portal/console sessions, CLI and MCP after the 2GiB live limit.",
       "observations": 22,
       "cleanupFailures": [],
@@ -284,5 +284,6 @@
       "command": "Final JSON, code/configuration SHA-256 and payload-retention assertions",
       "result": "Only logs/results and small ownership/configuration evidence remain."
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

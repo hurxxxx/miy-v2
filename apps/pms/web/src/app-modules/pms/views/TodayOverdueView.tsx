@@ -58,7 +58,7 @@ export const TodayOverdueView = ({
 }) => {
   const { t } = useTranslation('apps');
   const api = useAppApi();
-  // AI-DO read the signed-in user's profile time zone; miy uses the portal
+  // the previous implementation read the signed-in user's profile time zone; miy uses the portal
   // display setting.
   const timeZoneSetting = useRuntime().settings.timeZone;
   const runtime = useOptionalAppRuntime();

@@ -107,7 +107,7 @@
     },
     {
       "id": "production-inspect",
-      "command": "python3 scripts/dev-portal-settings.py inspect --dev-portal-origin https://v2.dwdcc.kr:9444",
+      "command": "python3 scripts/dev-portal-settings.py inspect --dev-portal-origin https://v2.site.invalid:9444",
       "status": "PASS",
       "observed": "READY: port 9444 free, miy-web has 2 callbacks and 2 web origins; read-only."
     },
@@ -149,5 +149,6 @@
   "limitations": [
     "Same-host port separation shares cookies: dev code can still plant a portal session cookie when none exists (login CSRF) or flood cookies; hostnames are recommended where a domain exists.",
     "Until the production transition, the existing portal still runs dev and prod apps together."
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

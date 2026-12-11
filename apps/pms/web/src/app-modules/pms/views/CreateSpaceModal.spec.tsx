@@ -17,7 +17,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 // miy: the current user comes from the frame's `/v1/pms/me` context, and there
-// is no app-first runtime (any PMS user may create a space). AI-DO also
+// is no app-first runtime (any PMS user may create a space). the previous implementation also
 // refreshed the portal's app/space catalog after creating a space
 // (`reloadGlobalApps`); miy has no such catalog in the app, so those
 // assertions are gone.

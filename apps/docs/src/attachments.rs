@@ -1,25 +1,3 @@
-//! Files attached to one page: AI-DO domains/docs/attachments.py and the
-//! attachment routes of router.py.
-//!
-//! AI-DO took a multipart upload (50 MB) into its object store and streamed
-//! downloads back through authenticated routes. miy uses the core storage
-//! (`platform:files:*`, 10 MiB per file) in the contract's order:
-//!
-//! 1. `POST /v1/docs/pages/{page_id}/attachments` with `{request_id, filename,
-//!    content_type, size_bytes}` records the intent, reserves a core file and
-//!    answers the attachment (`status: pending`). Repeating the same request
-//!    ID with the same file answers the same row (a lost answer is recovered
-//!    this way, never by deleting).
-//! 2. The frame streams the bytes with `runtime.fileApi(PUT
-//!    /docs/attachments/{id}/content)`; the server stores them, attaches the
-//!    core file to `docs_attachment:<id>` (request ID = attachment ID) and
-//!    answers the finished attachment. Repeating it reports the stored state.
-//! 3. `GET /files/docs/attachments/{id}/content` streams the bytes to anyone
-//!    who may read the page; `DELETE /v1/docs/attachments/{id}` needs edit
-//!    access and detaches the core file after the commit.
-//!
-//! Every file call checks the page access first. Lists show finished
-//! attachments only.
 use axum::{
     Extension, Json,
     body::Body,
@@ -61,7 +39,7 @@ pub struct Attachment {
 const COLUMNS: &str = "id, page_id, filename, content_type, size_bytes, file_id, status, \
      uploaded_by_id, created_at";
 
-/// AI-DO `normalize_page_attachment_filename`: the leaf name only, trimmed to
+/// the previous implementation `normalize_page_attachment_filename`: the leaf name only, trimmed to
 /// the column width with a short extension kept.
 pub fn normalize_filename(filename: Option<&str>) -> String {
     let normalized = filename
@@ -142,7 +120,7 @@ async fn load(pool: &PgPool, attachment_id: &str) -> ApiResult<Attachment> {
         .ok_or_else(attachment_not_found)
 }
 
-/// AI-DO `list_page_attachments`: oldest first, readers may list.
+/// the previous implementation `list_page_attachments`: oldest first, readers may list.
 #[utoipa::path(
     get, path = "/v1/docs/pages/{page_id}/attachments", operation_id = "listDocsPageAttachments", tag = "Attachments",
     params(("page_id" = String, Path)),
@@ -199,7 +177,7 @@ pub struct ReserveRequest {
     size_bytes: i64,
 }
 
-/// Step 1: record and reserve (AI-DO `upload_page_attachment` up to the
+/// Step 1: record and reserve (the previous implementation `upload_page_attachment` up to the
 /// object write). Editing the page is required.
 #[utoipa::path(
     post, path = "/v1/docs/pages/{page_id}/attachments", operation_id = "reserveDocsPageAttachment", tag = "Attachments",
@@ -437,7 +415,7 @@ pub async fn upload_content(
     )))
 }
 
-/// AI-DO `open_page_attachment_content`: always a download of an opaque type.
+/// the previous implementation `open_page_attachment_content`: always a download of an opaque type.
 #[utoipa::path(
     get, path = "/files/docs/attachments/{attachment_id}/content", operation_id = "downloadDocsPageAttachment", tag = "Attachments",
     params(("attachment_id" = String, Path)),
@@ -474,7 +452,7 @@ pub async fn download(
         )
     })?;
     // Rendering an uploaded text/html or image/svg+xml would be stored XSS
-    // (AI-DO); the frame saves the blob under the attachment's name.
+    //; the frame saves the blob under the attachment's name.
     response.headers_mut().insert(
         header::CONTENT_TYPE,
         HeaderValue::from_static(DEFAULT_CONTENT_TYPE),
@@ -482,7 +460,7 @@ pub async fn download(
     Ok(response)
 }
 
-/// AI-DO `delete_page_attachment`: editing the page is required.
+/// the previous implementation `delete_page_attachment`: editing the page is required.
 #[utoipa::path(
     delete, path = "/v1/docs/attachments/{attachment_id}", operation_id = "deleteDocsPageAttachment", tag = "Attachments",
     params(("attachment_id" = String, Path)),
@@ -527,7 +505,6 @@ mod tests {
 
     #[test]
     fn filenames_are_reduced_to_a_leaf_name() {
-        // AI-DO test_filename_is_reduced_to_a_leaf_name
         assert_eq!(normalize_filename(None), "unnamed");
         assert_eq!(normalize_filename(Some("  ")), "unnamed");
         assert_eq!(normalize_filename(Some("report.pdf")), "report.pdf");

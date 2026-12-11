@@ -1,6 +1,6 @@
 # 화이트보드 (`whiteboard`)
 
-Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. AI-DO `0002af062`의 `whiteboard` 도메인과 화면을 옮기고, 보드 이미지를 플랫폼 Storage로 분리했다(보강). 원본과의 차이, 결정과 프레임 CSP 확인 결과는 [docs/PORTING.md](docs/PORTING.md)에 있다.
+Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. 기능 범위와 구현 결정은 [구현 기록](docs/PORTING.md)에 있다.
 
 - 범위: 보드 목록(전체·내 보드·최근·즐겨찾기·휴지통, 검색, 정렬, 카드·목록 보기, 비공개/워크스페이스 공개 구역, 미리보기), Excalidraw 편집(라이브러리 5종, 그리드, 선택 요소 삭제), 공개 범위 변경, 사용자 공유(읽기·편집), 휴지통·복원·영구 삭제, PNG·SVG·Excalidraw JSON 내보내기, 공간.
 - 편집 시작을 누르면 보드별 공동편집 세션에 연결된다. 도형과 삭제 표시, 순서, 이미지 참조, 공용 장면 설정을 동기화한다. 버전 기록에서 장면을 확인하고 복원할 수 있다.
@@ -11,7 +11,7 @@ Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. AI-DO 
 
 ## 화면 경로
 
-앱 기준 경로(`runtime.location`)다. AI-DO의 `/w/:workspaceSlug/whiteboard[/:whiteboardId]`에서 워크스페이스는 `?space=`(없으면 전사 공간)가 된다.
+앱 기준 경로(`runtime.location`)다. 이전 구현의 `/w/:workspaceSlug/whiteboard[/:whiteboardId]`에서 워크스페이스는 `?space=`(없으면 전사 공간)가 된다.
 
 | 경로 | 화면 |
 | --- | --- |
@@ -22,11 +22,11 @@ Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. AI-DO 
 
 앱 디렉터리에서 `pnpm api:generate`를 실행하면 라우터에서 HTTP 명세와 Web 타입을 갱신한다. [OpenAPI 명세](docs/openapi.json) · [Web 타입](web/src/api.generated.ts)
 
-UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다. 전사 공간은 `/v1/whiteboard/...`, 앱 공간은 `/v1/workspaces/{space_id}/whiteboard/...`를 사용한다. 항목 경로는 그 공간의 보드에 답하며, 공간을 지정하지 않은 연결 조회는 보드가 실제로 속한 공간의 권한을 확인한다. 보드 생성·수정의 JSON 본문 한도는 4MiB다. 보드 요청·응답은 snake_case이고 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 AI-DO 코드의 `.`을 `_`로 바꾼다. 예를 들어 `whiteboard_not_found`를 반환한다.
+UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다. 전사 공간은 `/v1/whiteboard/...`, 앱 공간은 `/v1/workspaces/{space_id}/whiteboard/...`를 사용한다. 항목 경로는 그 공간의 보드에 답하며, 공간을 지정하지 않은 연결 조회는 보드가 실제로 속한 공간의 권한을 확인한다. 보드 생성·수정의 JSON 본문 한도는 4MiB다. 보드 요청·응답은 snake_case이고 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 이전 구현 코드의 `.`을 `_`로 바꾼다. 예를 들어 `whiteboard_not_found`를 반환한다.
 
 | 메서드·경로(`…` = 화이트보드 경로) | 설명 |
 | --- | --- |
-| `GET …/hub?view&category&q&sort_by&sort_dir&page&page_size&source_app&source_kind&target_app&target_type&target_id` | 볼 수 있는 보드(AI-DO 필터·정렬, `page_size` 최대 200). 앱 공간은 멤버만 |
+| `GET …/hub?view&category&q&sort_by&sort_dir&page&page_size&source_app&source_kind&target_app&target_type&target_id` | 볼 수 있는 보드(이전 구현 필터·정렬, `page_size` 최대 200). 앱 공간은 멤버만 |
 | `POST …/items` | 보드 만들기(201) `{title, scene?, primary_target?, …}`. `primary_target`은 그 공간의 `whiteboard/workspace_sidebar/<spaceId>`만 받는다 |
 | `GET …/items/{id}` | 보드(장면 포함, `revision`) |
 | `GET …/items/{id}/reference` | 연결용 `{id,title,space_id}`. 현재 사용자가 읽을 수 있는 활성 보드에만 응답 |
@@ -73,4 +73,4 @@ pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm test && pnpm bu
 .miy-tools/miy app check
 ```
 
-`WHITEBOARD_TEST_DATABASE_URL`에는 버려도 되는 PostgreSQL만 준다. 테스트가 그 서버에 새 데이터베이스와 `app` 스키마를 만들고 migration을 적용한다. 디렉터리·알림·파일 저장소는 테스트 안의 가짜 코어가 받는다. AI-DO의 i18n 문구는 `node scripts/gen-i18n-resources.mjs <AI-DO resources.ts> web/src/platform/i18n/resources.ts`로 다시 만든다.
+`WHITEBOARD_TEST_DATABASE_URL`에는 버려도 되는 PostgreSQL만 준다. 테스트가 그 서버에 새 데이터베이스와 `app` 스키마를 만들고 migration을 적용한다. 디렉터리·알림·파일 저장소는 테스트 안의 가짜 코어가 받는다. 화면 문구는 `web/src/platform/i18n/resources.ts`에서 관리한다.

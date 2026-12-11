@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/ProfilePage.tsx and
-// ProfilePageContent.tsx (0002af062): the same layout, navigation and sections
-// that miy has (profile, appearance, security).
 import { LogOut } from 'lucide-react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 

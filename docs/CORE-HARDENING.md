@@ -8,7 +8,7 @@
 
 디스크·DB 연결 보호와 변경 범위의 최소 백업·별도 영역 복원 확인은 구현해 사용하고 있다. 실제 데이터 변경 때마다 이 보호를 수행하며, 전체 백업 제품·호스트 updater·나머지 자원 예약·빈 서버 종합 인수는 베타 전 과제로 구분한다. [사내 최소 보안](APP-BOUNDARIES.md)은 prod 포털·dev 포털·콘솔 세 출처와 목적별 세션·환경 제한·콘솔 device 승인을 구현·반영했다. 별도 IdP·전 credential 재설계·자동 CA·전 앱 전환 도구를 먼저 만들지 않는다. 공통 기능의 잔여 인수와 후속 구현은 PLAN 순서를 따른다.
 
-2026-11-03 사용자 결정에 따라 1·2차 이후 [기본 UI/UX 이식](V1-ADOPTION.md#9-플랫폼-화면과-ui-후속-계약)을 진행했다. ai-do를 원본으로 라이트 테마·한국어·새 설치 기준의 UI-1~4를 구현하고 UI-5 통합 검증을 마쳤으며, v2.dwdcc.kr에 웹 화면과 0.7.0 서버·migration 17·공개 CLI를 반영했다([배포 기록](releases/core-0.7.0-deployment.json)). 운영·권한 교훈은 공식 miy v1에서 참고하며, 현재 공통 기능·UX의 직접 이식 원본은 [AI-DO 대상 목록](AI-DO-COMMON-MIGRATION.md)을 따른다. 플랫폼의 사용자·그룹별 앱 사용 권한과 앱 내부의 선택적 데이터 공간을 유지한다. 각 기능의 회귀 검사는 계속 수행하고 현재 실행 순서는 [추진 계획](PLAN.md)을 따른다.
+2026-11-03 사용자 결정에 따라 1·2차 이후 [기본 UI/UX 이식](V1-ADOPTION.md#9-플랫폼-화면과-ui-후속-계약)을 진행했다. 이전 구현을 원본으로 라이트 테마·한국어·새 설치 기준의 UI-1~4를 구현하고 UI-5 통합 검증을 마쳤으며, v2.이전 설치에 웹 화면과 0.7.0 서버·migration 17·공개 CLI를 반영했다([배포 기록](releases/core-0.7.0-deployment.json)). 운영·권한 교훈은 공식 miy v1에서 참고하며, 현재 공통 기능·UX의 직접 이식 원본은 [공통 기능 목록](COMMON-FEATURE-SCOPE.md)을 따른다. 플랫폼의 사용자·그룹별 앱 사용 권한과 앱 내부의 선택적 데이터 공간을 유지한다. 각 기능의 회귀 검사는 계속 수행하고 현재 실행 순서는 [추진 계획](PLAN.md)을 따른다.
 
 운영 서버·UI와 게시 CLI의 현재 배포 소스는 [운영 안내](SERVER-OPERATIONS.md)를 따른다. 문서·소스 수정만으로 후속 배포를 주장하지 않으며 기존 서비스·데이터 보존 경계를 지킨다. 새 인수는 격리 환경에서 수행하고 사용자 Windows 11 검증은 추후 사용자가 수행한다. 현재 절차·출처 검사기는 [Windows 인수](WINDOWS-ACCEPTANCE.md)에 준비했고 실행은 NOT_RUN이다. [0.6.3 인수 기록](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md)은 당시 범위로 보존한다.
 
@@ -86,9 +86,9 @@
 
 ## 4차: 백업·복원과 호스트 코어 updater
 
-**현재 상태: core DB의 변경 범위 백업·별도 영역 복원 확인과 core/UI 반영·복구 도구를 구현해 실제 배포에 사용했다. 전체 플랫폼·앱 DB·파일을 묶는 백업 제품, 범용 호스트 updater와 새 서버 종합 복원은 미완료다.** 현재 도구와 실제 적용 범위는 [운영 안내](SERVER-OPERATIONS.md#6-변경-전-최소-백업과-복원-확인)를 따른다.
+**현재 상태: core DB의 변경 범위 백업·별도 영역 복원 확인과 core/UI 반영·복구 도구를 구현해 실제 배포에 사용했다. 전체 플랫폼·앱 DB·파일을 묶는 백업 제품, 범용 호스트 updater와 새 서버 종합 복원은 미완료다.** 현재 도구와 실제 적용 범위는 [운영 안내](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)를 따른다.
 
-현재의 [서버 실행 안내](RUNNING.md)는 명시적 설정 생성·core migration·서비스 배포 절차를 제공한다. [0.6.3 배포 스크립트 이력](releases/evidence/cli-0.6.3-linux/deploy.py)은 특정 경로의 바이너리·UI·index 복구를 수행한다. 이를 DB migration 복원, 범용 updater, 플랫폼 전체 백업으로 표시하지 않는다. 프로젝트 CLI 파일 transaction의 backup도 별도 기능이다.
+현재의 [서버 실행 안내](RUNNING.md)는 명시적 설정 생성·core migration·서비스 배포 절차를 제공한다. [0.6.3 배포 스크립트 이력](archive/SITE-EVIDENCE.md)은 특정 경로의 바이너리·UI·index 복구를 수행한다. 이를 DB migration 복원, 범용 updater, 플랫폼 전체 백업으로 표시하지 않는다. 프로젝트 CLI 파일 transaction의 backup도 별도 기능이다.
 
 완료 기준:
 

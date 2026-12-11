@@ -6,8 +6,7 @@ import { i18n } from '../../../platform/i18n/i18n';
 import { RuntimeProvider } from '../../../platform/runtime/runtime-context';
 import { AnnouncementsBoard } from './AnnouncementsBoard';
 
-// Ported from AI-DO app-modules/home/views/WorkspaceHomeView/AnnouncementsBoard.spec.tsx.
-// AI-DO derived "may create" from the Home space role or the platform admin
+// the previous implementation derived "may create" from the Home space role or the platform admin
 // role; miy takes the space's canManage (space admin, from the server) and
 // the board manager flag. The notice's own canManage still decides edit/delete.
 const board = vi.hoisted(() => ({ manager: false }));

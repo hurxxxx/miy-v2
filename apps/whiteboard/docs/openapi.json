@@ -1258,7 +1258,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/hub`: AI-DO `build_whiteboard_hub_response`. Boards of the current\nspace the caller may see, filtered and sorted like AI-DO.",
+        "summary": "`GET …/hub`: the previous implementation `build_whiteboard_hub_response`. Boards of the current\nspace the caller may see, filtered and sorted.",
         "operationId": "listWhiteboardHub",
         "parameters": [
           {
@@ -1458,7 +1458,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`POST …/items`: AI-DO `create_whiteboard_item` / `create_whiteboard_for_user`.",
+        "summary": "`POST …/items`: the previous implementation `create_whiteboard_item` / `create_whiteboard_for_user`.",
         "description": "The JSON request is limited to 4 MiB. Images can be reserved after the board is created.",
         "operationId": "createWhiteboardItem",
         "requestBody": {
@@ -1629,7 +1629,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`DELETE …/items/{item_id}`: move to the trash (AI-DO sets `trashed_at`).\nThe people it was shared with lose its notification.",
+        "summary": "`DELETE …/items/{item_id}`: move to the trash.\nThe people it was shared with lose its notification.",
         "operationId": "trashWhiteboardItem",
         "parameters": [
           {
@@ -1701,7 +1701,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PATCH …/items/{item_id}`: AI-DO `update_whiteboard_item`\n(item_mutations.py). A scene save carries `base_revision`, the revision\nthe editor loaded or last saved. A changed scene from an older revision is\nrefused with 409 instead of overwriting (AI-DO merged concurrent editors\nwith Yjs). A scene equal to the stored one (ignoring per-viewer editor\nstate) changes nothing, whatever its revision.",
+        "summary": "`PATCH …/items/{item_id}`: the previous implementation `update_whiteboard_item`\n(item_mutations.py). A scene save carries `base_revision`, the revision\nthe editor loaded or last saved. A changed scene from an older revision is\nrefused with 409 instead of overwriting (the previous implementation merged concurrent editors\nwith Yjs). A scene equal to the stored one (ignoring per-viewer editor\nstate) changes nothing, whatever its revision.",
         "description": "The JSON request is limited to 4 MiB. Scene saves require base_revision and use 409 for conflicting newer changes.",
         "operationId": "updateWhiteboardItem",
         "parameters": [
@@ -2260,7 +2260,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/items/{item_id}/sharing`: AI-DO `load_whiteboard_for_share_or_403`.",
+        "summary": "`GET …/items/{item_id}/sharing`: the previous implementation `load_whiteboard_for_share_or_403`.",
         "operationId": "getWhiteboardSharing",
         "parameters": [
           {
@@ -2341,7 +2341,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PUT …/items/{item_id}/sharing/users/{user_id}`: AI-DO\n`upsert_whiteboard_user_share`, plus a `share` notification to a person\nnewly given the board (miy).",
+        "summary": "`PUT …/items/{item_id}/sharing/users/{user_id}`: the previous implementation\n`upsert_whiteboard_user_share`, plus a `share` notification to a person\nnewly given the board (miy).",
         "operationId": "upsertWhiteboardUserShare",
         "parameters": [
           {
@@ -2547,7 +2547,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PUT …/items/{item_id}/target`: AI-DO `_upsert_primary_target`. The only\ntarget miy knows is the board's space (\"워크스페이스 공개\").",
+        "summary": "`PUT …/items/{item_id}/target`: the previous implementation `_upsert_primary_target`. The only\ntarget miy knows is the board's space (\"워크스페이스 공개\").",
         "operationId": "updateWhiteboardTarget",
         "parameters": [
           {
@@ -2646,7 +2646,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`DELETE …/items/{item_id}/target`: AI-DO `_delete_primary_target` (back to\n\"비공개\").",
+        "summary": "`DELETE …/items/{item_id}/target`: the previous implementation `_delete_primary_target` (back to\n\"비공개\").",
         "operationId": "deleteWhiteboardTarget",
         "parameters": [
           {
@@ -2727,7 +2727,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`POST …/items/{item_id}/view`: last viewed (AI-DO), and the board's share\nnotification for the caller is read (miy).",
+        "summary": "`POST …/items/{item_id}/view`: last viewed, and the board's share\nnotification for the caller is read (miy).",
         "operationId": "recordWhiteboardView",
         "parameters": [
           {
@@ -2791,7 +2791,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/shareable-users?q=`: AI-DO `list_whiteboard_shareable_users`.\nPeople of the current space (an app space: its direct members), not the\ncaller, at most 30.",
+        "summary": "`GET …/shareable-users?q=`: the previous implementation `list_whiteboard_shareable_users`.\nPeople of the current space (an app space: its direct members), not the\ncaller, at most 30.",
         "operationId": "listWhiteboardShareableUsers",
         "parameters": [
           {
@@ -2886,7 +2886,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/hub`: AI-DO `build_whiteboard_hub_response`. Boards of the current\nspace the caller may see, filtered and sorted like AI-DO.",
+        "summary": "`GET …/hub`: the previous implementation `build_whiteboard_hub_response`. Boards of the current\nspace the caller may see, filtered and sorted.",
         "operationId": "listWhiteboardHubInSpace",
         "parameters": [
           {
@@ -3095,7 +3095,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`POST …/items`: AI-DO `create_whiteboard_item` / `create_whiteboard_for_user`.",
+        "summary": "`POST …/items`: the previous implementation `create_whiteboard_item` / `create_whiteboard_for_user`.",
         "description": "The JSON request is limited to 4 MiB. Images can be reserved after the board is created.",
         "operationId": "createWhiteboardItemInSpace",
         "parameters": [
@@ -3286,7 +3286,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`DELETE …/items/{item_id}`: move to the trash (AI-DO sets `trashed_at`).\nThe people it was shared with lose its notification.",
+        "summary": "`DELETE …/items/{item_id}`: move to the trash.\nThe people it was shared with lose its notification.",
         "operationId": "trashWhiteboardItemInSpace",
         "parameters": [
           {
@@ -3367,7 +3367,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PATCH …/items/{item_id}`: AI-DO `update_whiteboard_item`\n(item_mutations.py). A scene save carries `base_revision`, the revision\nthe editor loaded or last saved. A changed scene from an older revision is\nrefused with 409 instead of overwriting (AI-DO merged concurrent editors\nwith Yjs). A scene equal to the stored one (ignoring per-viewer editor\nstate) changes nothing, whatever its revision.",
+        "summary": "`PATCH …/items/{item_id}`: the previous implementation `update_whiteboard_item`\n(item_mutations.py). A scene save carries `base_revision`, the revision\nthe editor loaded or last saved. A changed scene from an older revision is\nrefused with 409 instead of overwriting (the previous implementation merged concurrent editors\nwith Yjs). A scene equal to the stored one (ignoring per-viewer editor\nstate) changes nothing, whatever its revision.",
         "description": "The JSON request is limited to 4 MiB. Scene saves require base_revision and use 409 for conflicting newer changes.",
         "operationId": "updateWhiteboardItemInSpace",
         "parameters": [
@@ -3980,7 +3980,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/items/{item_id}/sharing`: AI-DO `load_whiteboard_for_share_or_403`.",
+        "summary": "`GET …/items/{item_id}/sharing`: the previous implementation `load_whiteboard_for_share_or_403`.",
         "operationId": "getWhiteboardSharingInSpace",
         "parameters": [
           {
@@ -4070,7 +4070,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PUT …/items/{item_id}/sharing/users/{user_id}`: AI-DO\n`upsert_whiteboard_user_share`, plus a `share` notification to a person\nnewly given the board (miy).",
+        "summary": "`PUT …/items/{item_id}/sharing/users/{user_id}`: the previous implementation\n`upsert_whiteboard_user_share`, plus a `share` notification to a person\nnewly given the board (miy).",
         "operationId": "upsertWhiteboardUserShareInSpace",
         "parameters": [
           {
@@ -4294,7 +4294,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`PUT …/items/{item_id}/target`: AI-DO `_upsert_primary_target`. The only\ntarget miy knows is the board's space (\"워크스페이스 공개\").",
+        "summary": "`PUT …/items/{item_id}/target`: the previous implementation `_upsert_primary_target`. The only\ntarget miy knows is the board's space (\"워크스페이스 공개\").",
         "operationId": "updateWhiteboardTargetInSpace",
         "parameters": [
           {
@@ -4402,7 +4402,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`DELETE …/items/{item_id}/target`: AI-DO `_delete_primary_target` (back to\n\"비공개\").",
+        "summary": "`DELETE …/items/{item_id}/target`: the previous implementation `_delete_primary_target` (back to\n\"비공개\").",
         "operationId": "deleteWhiteboardTargetInSpace",
         "parameters": [
           {
@@ -4492,7 +4492,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`POST …/items/{item_id}/view`: last viewed (AI-DO), and the board's share\nnotification for the caller is read (miy).",
+        "summary": "`POST …/items/{item_id}/view`: last viewed, and the board's share\nnotification for the caller is read (miy).",
         "operationId": "recordWhiteboardViewInSpace",
         "parameters": [
           {
@@ -4565,7 +4565,7 @@
         "tags": [
           "Whiteboards"
         ],
-        "summary": "`GET …/shareable-users?q=`: AI-DO `list_whiteboard_shareable_users`.\nPeople of the current space (an app space: its direct members), not the\ncaller, at most 30.",
+        "summary": "`GET …/shareable-users?q=`: the previous implementation `list_whiteboard_shareable_users`.\nPeople of the current space (an app space: its direct members), not the\ncaller, at most 30.",
         "operationId": "listWhiteboardShareableUsersInSpace",
         "parameters": [
           {
@@ -4736,7 +4736,7 @@
       },
       "CreateRequest": {
         "type": "object",
-        "description": "AI-DO `CreateWhiteboardRequest`.",
+        "description": "the previous implementation `CreateWhiteboardRequest`.",
         "required": [
           "title"
         ],
@@ -4877,7 +4877,7 @@
       },
       "HubItem": {
         "type": "object",
-        "description": "AI-DO `WhiteboardHubItem` plus `revision` (miy).",
+        "description": "the previous implementation `WhiteboardHubItem` plus `revision` (miy).",
         "required": [
           "id",
           "workspace_id",
@@ -5290,7 +5290,7 @@
       },
       "ShareableUser": {
         "type": "object",
-        "description": "AI-DO `ShareableUserItem`; `email` is empty (the directory has none) and\n`primary_group` names the person's group.",
+        "description": "the previous implementation `ShareableUserItem`; `email` is empty (the directory has none) and\n`primary_group` names the person's group.",
         "required": [
           "id",
           "email",
@@ -5342,7 +5342,7 @@
       },
       "SharingResponse": {
         "type": "object",
-        "description": "AI-DO `WhiteboardSharingResponse`. Link shares are not offered in miy, so\n`link_share` is always null.",
+        "description": "the previous implementation `WhiteboardSharingResponse`. Link shares are not offered in miy, so\n`link_share` is always null.",
         "required": [
           "whiteboard_id",
           "owner_id",

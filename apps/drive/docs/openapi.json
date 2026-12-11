@@ -10,7 +10,7 @@
         "tags": [
           "File transfer"
         ],
-        "summary": "`GET /files/items/{file_id}/preview` (fileApi; AI-DO `get_file_preview`\nreturned an inline URL): the image bytes for a frame Blob URL. Raster\ntypes only, signature checked, up to 10 MiB.",
+        "summary": "`GET /files/items/{file_id}/preview` (fileApi; the previous implementation `get_file_preview`\nreturned an inline URL): the image bytes for a frame Blob URL. Raster\ntypes only, signature checked, up to 10 MiB.",
         "operationId": "previewDriveImage",
         "parameters": [
           {
@@ -1025,7 +1025,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`GET /v1/spaces/{space_id}/files?folder_id=` (AI-DO `GET /files`).",
+        "summary": "`GET /v1/spaces/{space_id}/files?folder_id=`.",
         "operationId": "browseDriveFiles",
         "parameters": [
           {
@@ -1115,7 +1115,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`POST /v1/spaces/{space_id}/files/archive`: AI-DO `list_archive_entries`\nand its limits. AI-DO streamed a ZIP; miy answers the planned entries and\nthe screen downloads each file with its own link (docs/PORTING.md §3.5).",
+        "summary": "`POST /v1/spaces/{space_id}/files/archive`: the previous implementation `list_archive_entries`\nand its limits. the previous implementation streamed a ZIP; miy answers the planned entries and\nthe screen downloads each file with its own link (docs/PORTING.md §3.5).",
         "operationId": "planDriveDownloads",
         "parameters": [
           {
@@ -1226,7 +1226,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`POST /v1/spaces/{space_id}/files/bulk-delete` (AI-DO `bulk_delete`).",
+        "summary": "`POST /v1/spaces/{space_id}/files/bulk-delete`.",
         "operationId": "trashDriveSelection",
         "parameters": [
           {
@@ -1330,7 +1330,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`POST /v1/spaces/{space_id}/files/folders` (AI-DO `create_folder`).",
+        "summary": "`POST /v1/spaces/{space_id}/files/folders`.",
         "operationId": "createDriveFolder",
         "parameters": [
           {
@@ -1521,7 +1521,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (AI-DO\n`update_folder`: rename; visibility is fixed; miy adds a move).",
+        "summary": "`PATCH /v1/spaces/{space_id}/files/folders/{folder_id}` (the previous implementation\n`update_folder`: rename; visibility is fixed; miy adds a move).",
         "operationId": "updateDriveFolder",
         "parameters": [
           {
@@ -1744,7 +1744,7 @@
         "tags": [
           "Search"
         ],
-        "summary": "`POST /v1/spaces/{space_id}/files/search` (AI-DO `search_files`).",
+        "summary": "`POST /v1/spaces/{space_id}/files/search`.",
         "operationId": "searchDriveFiles",
         "parameters": [
           {
@@ -2264,7 +2264,7 @@
         "tags": [
           "Files and folders"
         ],
-        "summary": "`DELETE /v1/spaces/{space_id}/files/{file_id}` (AI-DO `delete_file`).",
+        "summary": "`DELETE /v1/spaces/{space_id}/files/{file_id}`.",
         "operationId": "trashDriveFile",
         "parameters": [
           {
@@ -2473,7 +2473,7 @@
         "tags": [
           "File transfer"
         ],
-        "summary": "`GET /v1/spaces/{space_id}/files/{file_id}/download` (AI-DO\n`get_file_download`): a five-minute link for `runtime.download`.",
+        "summary": "`GET /v1/spaces/{space_id}/files/{file_id}/download` (the previous implementation\n`get_file_download`): a five-minute link for `runtime.download`.",
         "operationId": "getDriveDownloadLink",
         "parameters": [
           {
@@ -3890,14 +3890,14 @@
               "string",
               "null"
             ],
-            "description": "Owner name (AI-DO: the source author)."
+            "description": "Owner name."
           },
           "authored_from": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Upload time range (AI-DO: the source authored time)."
+            "description": "Upload time range."
           },
           "authored_to": {
             "type": [
@@ -3916,7 +3916,7 @@
               "string",
               "null"
             ],
-            "description": "A content type or its prefix (AI-DO: the source document type)."
+            "description": "A content type or its prefix."
           },
           "page": {
             "type": "integer",

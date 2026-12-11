@@ -1,6 +1,6 @@
 {
   "date": "2026-11-03",
-  "origin": "https://v2.dwdcc.kr",
+  "origin": "https://v2.site.invalid",
   "status": "PASS",
   "rollbackUsed": false,
   "sourceCommit": "01e4d4924f8c8fc4e11720c1af81adf17ddb20bf",
@@ -56,5 +56,6 @@
     "platformConnection": "scripts/check-platform-connection.mjs with published 0.7.0 Linux CLI: 17 PASS, cleanup failures 0"
   },
   "rollback": "private backups in .local/release-0.7.0/rollback (binary, release/installer indexes, miy_core.dump 0600); restore() in deploy.py",
-  "deployedAt": "2026-11-03T09:58:05Z"
+  "deployedAt": "2026-11-03T09:58:05Z",
+  "siteIdentifiersOmitted": true
 }

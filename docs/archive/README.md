@@ -25,7 +25,7 @@
 | [최초 제품 로드맵](PLAN-INITIAL-ROADMAP.md) | 현재 순서는 PLAN만 사용 |
 | [V0~V1 구현](IMPLEMENTATION-V0-V1.md), [MF 검증](VALIDATION-MODULE-FEDERATION.md) | 당시 같은 페이지 실행의 계획. 현재 경계·프레임 계약과 구분 |
 | [이전 권한 계약](CORE-PERMISSIONS-0.7.0.md) | `22c219d` 소스 고정 비교본 |
-| [기본 UI-1~5 이식](UIUX-MIGRATION-UI1-5.md) | ai-do 기반 완료 이력 |
+| [기본 UI-1~5 이식](UIUX-MIGRATION-UI1-5.md) | 이전 구현 기반 완료 이력 |
 | [프론트엔드 비교](design/FRONTEND.md) | 기술 선택은 현재 STACK, 앱 실행은 APP-FRAMES |
 | [플랫폼 UI 후속 책임](design/UIUX-MIGRATION.md) | 현재 책임·V1 ID는 V1-ADOPTION에 통합 |
 | [CLI 0.5 구현 계획](cli/CLI-0.5-IMPLEMENTATION-PLAN.md) | 현재 사용법은 RUNNING, 검사는 CHECKS |

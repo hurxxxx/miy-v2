@@ -10,7 +10,7 @@ import {
 import { RuntimeProvider } from '../platform/runtime/runtime-context';
 
 /**
- * Test helpers for the ported component specs (miy). AI-DO specs rendered in
+ * Test helpers for the ported component specs (miy). the previous implementation specs rendered in
  * a `MemoryRouter` and mocked `useAuth()`; here a fake frame runtime carries
  * the location, navigation and API, and the current user comes from the
  * context `PmsCurrentUserProvider` fills from `/v1/pms/me`.

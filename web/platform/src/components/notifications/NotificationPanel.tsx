@@ -1,7 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/NotificationPanel.tsx
-// (0002af062): the same panel, list and actions. Differences: a notification
-// shows its app's name where AI-DO showed a body line (miy notifications carry
-// no message body), and opening one goes to its app's frame at the app's path.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';

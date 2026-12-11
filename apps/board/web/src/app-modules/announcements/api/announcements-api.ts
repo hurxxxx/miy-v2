@@ -3,7 +3,7 @@ import { apiFetchJsonWithMappedError } from '../../../platform/api/client';
 import type { AppApi } from '../../../platform/runtime/runtime-context';
 
 /**
- * AI-DO app-modules/announcements/api/announcements-api.ts. AI-DO sent the
+ * the previous implementation app-modules/announcements/api/announcements-api.ts. the previous implementation sent the
  * session token and rewrote the path into the current workspace
  * (`rewriteWorkspaceApiPath`). miy calls `runtime.api` (`api`) and puts the
  * board space in the path: `/v1/spaces/<id>/announcements`; company notices

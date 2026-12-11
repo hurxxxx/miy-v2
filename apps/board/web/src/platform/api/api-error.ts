@@ -3,11 +3,11 @@ import { isApiError } from '@miy/sdk';
 import { i18n } from '../i18n';
 
 /**
- * AI-DO showed the server's translated error `detail`. miy's `runtime.api`
+ * the previous implementation showed the server's translated error `detail`. miy's `runtime.api`
  * throws an `ApiError` that carries only a code (the server's
- * `{error:{code}}`), so the translation happens here with AI-DO's server
+ * `{error:{code}}`), so the translation happens here with the original server
  * catalog messages (`errors` namespace). Unknown codes, network failures and
- * aborted requests use the screen's own fallback message, as AI-DO did when
+ * aborted requests use the screen's own fallback message, as the previous implementation did when
  * the server gave no detail.
  */
 const ERROR_PARAMS: Record<string, Record<string, unknown>> = {
@@ -26,7 +26,7 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * miy (banned words, 보강): AI-DO's board screens show their own fixed failure
+ * miy (banned words, 보강): the original board screens show their own fixed failure
  * text. A post or comment refused by the banned-word filter shows the
  * catalog sentence instead, so the writer knows why; every other failure
  * keeps the screen's text.

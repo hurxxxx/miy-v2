@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-11-10",
   "status": "PARTIAL",
-  "scope": "Follow-up after the user adopted business app frames (D1, docs/APP-FRAMES.md): UI-only validation fixtures in frames, existing bundle 0.8.0 apps in frames, expired frame credential cleanup, and production rollout tooling and plan for P2 https://v2-app-{key}.dwdcc.kr. Isolated tools only; production was inspected read-only and not changed. The earlier proof of concept records stay in app-frames-poc-2026-11-10-validation.json and app-frames-poc-2026-11-10-second-validation.json.",
+  "scope": "Follow-up after the user adopted business app frames (D1, docs/APP-FRAMES.md): UI-only validation fixtures in frames, existing bundle 0.8.0 apps in frames, expired frame credential cleanup, and production rollout tooling and plan for P2 https://v2-app-{key}.site.invalid. Isolated tools only; production was inspected read-only and not changed. The earlier proof of concept records stay in app-frames-poc-2026-11-10-validation.json and app-frames-poc-2026-11-10-second-validation.json.",
   "decisions": {
     "by": "user",
     "adoption": "After the second proof of concept report listed the steps that follow adoption, the user asked to proceed with the next steps (D1 adopted). Production rollout stays a plan until the user requests it."
@@ -35,7 +35,7 @@
         },
         {
           "status": "FAIL",
-          "observed": "127 observations PASS but run.py exited 1: its cleanup compared a pre-existing container that disappeared during the run, a GitLab CI runner job container of another project (runner-…-wait-for-service) removed by its own runner. The 13 regression resources were removed"
+          "observed": "127 observations PASS but run.py exited 1: its cleanup compared a pre-existing container that disappeared during the run, a CI runner job container of another project (runner-…-wait-for-service) removed by its own runner. The 13 regression resources were removed"
         }
       ]
     },
@@ -85,7 +85,7 @@
     {
       "check": "scripts/app-frame-settings.py inspect on the production state (read-only)",
       "status": "PASS",
-      "observed": "READY for https://v2-app-{key}.dwdcc.kr with bind 127.0.0.1:18184: bind port free, no enabled Nginx site names v2-app-, frame runtime not installed yet. Arbitrary *.dwdcc.kr names resolve to the server and the certificate SAN is *.dwdcc.kr (valid until 2027-01-23)"
+      "observed": "READY for https://v2-app-{key}.site.invalid with bind 127.0.0.1:18184: bind port free, no enabled Nginx site names v2-app-, frame runtime not installed yet. Arbitrary *.site.invalid names resolve to the server and the certificate SAN is *.site.invalid (valid until 2027-01-23)"
     },
     {
       "check": "scripts/check-static.sh",
@@ -144,5 +144,6 @@
     "on": "2026-11-11",
     "base": "1c7893e",
     "note": "The uncommitted changes in the shared checkout were completed Codex work from 2026-11-09 (boundary review fixes), not a live session; they were re-verified (git diff --check, check-static.sh scripts PASS) and committed unchanged as 1c7893e before the rebase"
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

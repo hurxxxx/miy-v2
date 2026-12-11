@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const version = "2.1.0";
-const bundleVersion = "0.18.0";
+const version = "2.1.1";
+const bundleVersion = "0.18.1";
 const source = join(root, "packages/ui/src");
 const destination = join(root, "registry/components/ui", version);
 
@@ -67,14 +67,14 @@ installed component or use platform administrator APIs as a data provider.
 AppShell supports an adjustable desktop sidebar and a mobile app menu.
 The app supplies its own navigation, labels and routes.
 
-The lib/ directory holds AI-DO's
+The lib/ directory holds the shared
 primitives, layout, overlay, data display and feedback components (Tailwind
 CSS 4, Radix UI, lucide-react). The block editor is not included. The miy
 composite components remain: DirectoryPicker, ShareEditor, FileTransferPanel
 and FileImagePreview, with formatByteSize, requestId and moveItem. The 1.x
 Field, Loading and classNames are gone (use Input, ContentState and cn), and
 Button, IconButton, Badge, Panel, ContentState, Dialog, useConfirm and
-usePrompt are now the AI-DO ones with AI-DO's props.
+usePrompt use the public primitives’ props.
 
 ## npm packages
 
@@ -102,9 +102,9 @@ The paths are for an entry CSS in web/src. Without the @source line Tailwind
 does not see the component classes and the components render unstyled.
 theme.css registers the color and font names the classes use (bg-ui-*,
 text-ui-*, border-ui-*, bg-app-*) and the class based dark variant. app.css
-adds AI-DO's app-level classes (app-text-*, app-control*, app-field-input*,
+adds the app-level classes (app-text-*, app-control*, app-field-input*,
 app-menu-*, card, sidebar-*), its base rules and the light-mode legibility
-floor, so screens ported from AI-DO keep their look.
+floor for text contrast.
 
 Import components from the installed index. It loads styles.css, so the app
 does not import that file. The workspace equivalent is @miy/ui.

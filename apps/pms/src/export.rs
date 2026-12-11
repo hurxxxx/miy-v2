@@ -1,7 +1,3 @@
-//! Excel export of a task list: AI-DO task_export.py (openpyxl) with
-//! rust_xlsxwriter. Same sheet, columns, Korean labels, tree order, formats,
-//! widths, frozen header and filter. Without a filter the file holds the whole
-//! list (archived tasks too); with one it holds the rows the list shows.
 use std::collections::{HashMap, HashSet};
 
 use axum::{
@@ -143,7 +139,7 @@ pub fn order_tasks(tasks: &[TaskRow]) -> Vec<(usize, TaskRow)> {
     ordered
 }
 
-/// The file name the screen uses (AI-DO `content_disposition`).
+/// The file name the screen uses.
 pub fn export_filename(list_name: &str, list_key: &str, filtered: bool) -> String {
     let unsafe_chars = "\\/:*?\"<>|";
     let name: String = list_name

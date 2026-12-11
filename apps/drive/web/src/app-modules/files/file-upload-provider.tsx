@@ -48,7 +48,7 @@ import {
 } from './file-upload-session';
 
 /**
- * AI-DO apps/web/src/app-modules/files/file-upload-provider.tsx: one batch at
+ * the previous implementation apps/web/src/app-modules/files/file-upload-provider.tsx: one batch at
  * a time, a floating panel with per-batch progress, success/failure toasts
  * and window events for the views. miy additions (the platform file
  * transfer candidate's acceptance): cancel a running batch, and retry a

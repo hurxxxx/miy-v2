@@ -208,9 +208,11 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
 function Maintenance({ guide }: { guide: InstallGuide }) {
   const { t, i18n } = useTranslation("portal");
   const language = i18n.language.startsWith("ko") ? "ko" : "en";
+  const publishedIndex = releaseNotes.releases.findIndex((release) => release.cliVersion === guide.cliVersion);
+  const publishedNotes = publishedIndex === -1 ? [] : releaseNotes.releases.slice(publishedIndex);
   return <>
     <h3>{t("cliInstall.releaseNotes")}</h3>
-    {releaseNotes.releases.map((release) => <section key={release.cliVersion}>
+    {publishedNotes.map((release) => <section key={release.cliVersion}>
       <h4>CLI {release.cliVersion} · SDK {release.bundleVersion} · <time>{release.date}</time></h4>
       <p>{release[language].change}</p><p>{release[language].action}</p>
     </section>)}

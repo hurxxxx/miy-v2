@@ -12,7 +12,7 @@ import { PMSView } from './PMSView';
 import { dispatchPmsSpaceChanged } from './pms-events';
 
 // miy: PMSView runs on the app-relative routes (`/lists/<id>`, `/`) with the
-// frame runtime; AI-DO's version of this spec ran it in the app-first space
+// frame runtime; the original version of this spec ran it in the app-first space
 // runtime (`/pms/s/<key>/...`) with workspace-scoped API paths.
 const state = vi.hoisted(() => ({
   user: {

@@ -1,19 +1,3 @@
-//! Uploads (AI-DO `POST /files/upload`, multipart up to 250 MB, stored in
-//! MinIO). miy keeps bytes only in platform Storage:
-//!
-//! 1. `POST /v1/spaces/{space}/files/uploads` writes the file and version rows
-//!    with the request ID, then reserves Storage: one request (`single`, up
-//!    to 10 MiB) or ranges (`parts`, up to 2 GiB). The same request ID
-//!    recovers a lost answer.
-//! 2. The browser streams the bytes through `runtime.fileApi`:
-//!    `PUT /files/uploads/{id}/content` (single) or
-//!    `PUT /files/uploads/{id}/parts?offset=N` with up to 8 MiB per request
-//!    (parts), resuming from the committed `received` after a failure.
-//! 3. `POST .../uploads/{id}/complete` publishes the bytes (Core hashes a
-//!    parts file), rechecks access under locks, commits the version as the
-//!    file's current one and only then attaches the Core file.
-//!
-//! `DELETE .../uploads/{id}` cancels an unfinished upload.
 use axum::{
     Extension, Json,
     body::Body,

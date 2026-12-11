@@ -33,12 +33,12 @@ import {
 /**
  * Drive (드라이브). Routes inside the app frame (platform/runtime/app-location.ts):
  * - `/` — opens the last or first space (or offers to create one);
- * - `/spaces/<id>?folder=` — the file manager (AI-DO FileManagerView);
+ * - `/spaces/<id>?folder=` — the file manager;
  * - `/spaces/<id>?view=search&q=` — name and metadata search (FileSearchView);
  * - `/spaces/<id>/trash` — the trash (보강).
  */
 export default function AppRoot({ runtime }: AppProps) {
-  // Display settings are portal choices delivered on every render (AI-DO
+  // Display settings are portal choices delivered on every render (the previous implementation
   // synced the same stores from the signed-in user's profile).
   syncLocale(runtime.settings.locale);
   syncDateFormatPreference(runtime.settings.dateFormat);
@@ -123,7 +123,7 @@ function AppScreens({ runtime }: AppProps) {
   );
 }
 
-/** `/`: AI-DO opened the current workspace; drive opens the last space. */
+/** `/`: the previous implementation opened the current workspace; drive opens the last space. */
 function SpacePicker() {
   const { t } = useTranslation(['apps', 'common']);
   const navigate = useAppNavigate();

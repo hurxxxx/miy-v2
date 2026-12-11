@@ -26,7 +26,7 @@ import {
   getErrorMessage,
 } from './admin-shared';
 
-// AI-DO platform/admin/admin-community-section.tsx: the platform admin
+// the previous implementation platform/admin/admin-community-section.tsx: the platform admin
 // console's community channel manager, served to board managers. miy: the API
 // client is `runtime.api` (`api`) and unsaved edits are reported.
 

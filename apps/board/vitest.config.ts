@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { resolve } from "node:path";
 
-// AI-DO runs its web tests in jsdom with globals and a setup that loads i18n
+// the previous implementation runs its web tests in jsdom with globals and a setup that loads i18n
 // (apps/web/vite.config.mts). The ported specs assume a Korean host clock.
 process.env.TZ = "Asia/Seoul";
 

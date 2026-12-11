@@ -197,7 +197,7 @@
     }
   ],
   "notRun": [
-    "production rollout; v2.dwdcc.kr still runs 3406d9f (binary 59407ce6...)",
+    "production rollout; v2.site.invalid still runs 3406d9f (binary 59407ce6...)",
     "core-rollout.py apply/rollback against production (only the read-only inspect ran)",
     "ui-rollout.py apply/rollback against the production dist (only the rehearsal copy changed)",
     "Windows/macOS installation acceptance",
@@ -234,5 +234,6 @@
     "tests/admin-access.spec.ts": "7c413e000155b7798e9e87dab0ff8de1fdee0b950503cfd1e6e115728abff4ad",
     "tests/runtime-health.spec.ts": "66eb74ed02c65c0f92ddf61eb4f278d8911a7e8df96c2c14e882f0a1d92222c2"
   },
-  "runtimeManagementCommit": "bedf96ffaec2ac52ee68a6d647b41c4c18592d0a"
+  "runtimeManagementCommit": "bedf96ffaec2ac52ee68a6d647b41c4c18592d0a",
+  "siteIdentifiersOmitted": true
 }

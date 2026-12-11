@@ -9,7 +9,7 @@ import {
 
 describe('file search view model', () => {
   // miy: `keyword` (name and metadata) is the only and default strategy;
-  // AI-DO's semantic/hybrid URLs fall back to it.
+  // the original semantic/hybrid URLs fall back to it.
   it('round-trips safe Files search URL criteria within the ranked window', () => {
     const parsed = parseFileSearchParams(
       new URLSearchParams('view=search&q= release plan &strategy=keyword&page=3'),

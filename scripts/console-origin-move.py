@@ -160,7 +160,7 @@ def candidate_nginx(state, target, certificate, key, site, sudo):
     return live, candidate
 
 
-def inspect(state, console_origin, certificate, key, core, identity=Identity, site=settings_tool.SITE,
+def inspect(state, console_origin, certificate, key, core, identity=Identity, site=None,
             sudo=('sudo', '-n'), enabled=None):
     target = plan(state, console_origin, enabled)
     candidate_nginx(state, target, certificate, key, site, sudo)
@@ -209,7 +209,7 @@ def full_restore(state, release, core, identity, site, sudo, legacy_site_path, l
     return {'status': 'RESTORED', 'consoleOrigin': record['old']}
 
 
-def apply(state, release, console_origin, certificate, key, core, identity=Identity, site=settings_tool.SITE,
+def apply(state, release, console_origin, certificate, key, core, identity=Identity, site=None,
           sudo=('sudo', '-n'), enabled=None, legacy_site_path=LEGACY_SITE, legacy_link=LEGACY_LINK):
     target = plan(state, console_origin, enabled)
     live, candidate = candidate_nginx(state, target, certificate, key, site, sudo)
@@ -278,7 +278,10 @@ def main(argv=None):
     parser.add_argument('--release-dir', type=Path)
     parser.add_argument('--certificate', type=Path)
     parser.add_argument('--key', type=Path)
+    parser.add_argument('--nginx-site', type=Path, required=True, help='absolute path to the installed site configuration')
     args = parser.parse_args(argv)
+    if not args.nginx_site.is_absolute():
+        parser.error('--nginx-site must be an absolute path')
     state = args.state_dir.resolve()
     core = load('core_rollout', 'core-rollout.py')
     try:
@@ -289,11 +292,11 @@ def main(argv=None):
             release = args.release_dir.resolve()
             require(release.is_relative_to(state), 'release_dir_must_be_under_state')
         if args.action == 'inspect':
-            result = inspect(state, args.console_origin, args.certificate, args.key, core)
+            result = inspect(state, args.console_origin, args.certificate, args.key, core, site=args.nginx_site)
         elif args.action == 'apply':
-            result = apply(state, release, args.console_origin, args.certificate, args.key, core)
+            result = apply(state, release, args.console_origin, args.certificate, args.key, core, site=args.nginx_site)
         else:
-            result = full_restore(state, release, core, Identity, settings_tool.SITE, ('sudo', '-n'),
+            result = full_restore(state, release, core, Identity, args.nginx_site, ('sudo', '-n'),
                                   LEGACY_SITE, LEGACY_LINK)
     except (RuntimeError, OSError, KeyError, ValueError) as error:
         code = str(error) if isinstance(error, RuntimeError) else type(error).__name__

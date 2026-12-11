@@ -1,19 +1,3 @@
-//! Trash (보강, not in AI-DO 0002af062: AI-DO trashed docs and pages but had
-//! no restore, and released their files at once).
-//!
-//! - `GET /v1/docs/trash?space=` lists what was moved to the trash in a space:
-//!   trashed docs the caller may manage, and pages of live docs the caller may
-//!   edit, one entry per deletion (a page and the subpages trashed with it).
-//! - Restoring a doc restores the pages trashed with it (same moment); pages
-//!   trashed earlier stay in the trash as page entries. Restoring a page
-//!   restores the subpages trashed with it. If its parent is still in the
-//!   trash, the page goes to the top of the doc's page tree (the parent is
-//!   not restored with it).
-//! - Permanent deletion (the doc's owner or a space admin, i.e. who may
-//!   manage the doc) removes the rows; the attachments and images are marked
-//!   for release in the same transaction and detached from the core after the
-//!   commit (files.rs). There is no automatic retention: the trash empties
-//!   only by hand.
 use axum::{
     Extension, Json,
     extract::{Path, Query, State},

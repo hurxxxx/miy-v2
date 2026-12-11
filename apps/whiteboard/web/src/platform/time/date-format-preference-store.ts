@@ -4,7 +4,7 @@ import {
   normalizeDateFormatPreference,
 } from './zoned-date-formatter';
 
-export const DATE_FORMAT_STORAGE_KEY = 'ai-do:date-format';
+export const DATE_FORMAT_STORAGE_KEY = 'miy:date-format';
 
 // miy: AppRoot syncs `runtime.settings.dateFormat` here on every render. A
 // frame whose storage is blocked keeps the synced value in memory instead.

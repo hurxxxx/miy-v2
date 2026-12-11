@@ -1,13 +1,3 @@
-//! User switch (M6, docs/CORE-PERMISSIONS.md "사용자 전환"), ported from
-//! AI-DO's impersonation: a console administrator signs in as a person. The
-//! result is that person's ordinary portal session, with the same lifetime,
-//! CSRF and sign-out. The session records who started it, so it ends when that
-//! administrator is disabled or loses administration, and the start is audited.
-//!
-//! The console receives a one-time code and opens the target portal at
-//! `/switch-user#<code>`; the portal page posts the code to its own
-//! `/auth/switch`. A fragment never reaches a server log or a Referer, and the
-//! exchange is a same-origin request on the target portal.
 use crate::{
     State,
     auth::{BrowserPurpose, Principal, cookie, encrypt, random},

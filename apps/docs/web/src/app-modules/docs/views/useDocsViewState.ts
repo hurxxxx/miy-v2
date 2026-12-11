@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-// AI-DO useDocsViewState without the PMS task links, PMS space choices and
+// the previous implementation useDocsViewState without the PMS task links, PMS space choices and
 // the link-share state (features not ported).
 
 import type {

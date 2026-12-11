@@ -12,7 +12,7 @@ export interface PersonalWidgetTodoLike {
   sortOrder: number;
 }
 
-export const PERSONAL_WIDGET_STORAGE_KEY = 'ai-do.personalWidget.v1';
+export const PERSONAL_WIDGET_STORAGE_KEY = 'miy.personalWidget.v1';
 
 export const DEFAULT_PERSONAL_WIDGET_PREFERENCES: PersonalWidgetPreferences = {
   activeWidget: 'todo',

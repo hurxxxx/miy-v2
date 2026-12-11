@@ -32,7 +32,7 @@ import { useRuntime } from '../../../platform/runtime/runtime-context';
 import { AnnouncementsBoard } from './AnnouncementsBoard';
 
 /**
- * Notices screen (miy). AI-DO showed two AnnouncementsBoards on the workspace
+ * Notices screen (miy). the previous implementation showed two AnnouncementsBoards on the workspace
  * home: the current workspace's notices and the company notices. Here the
  * workspace is a board space chosen on this screen (`?space=`); the company
  * board needs no space. Board managers create spaces; a space admin manages

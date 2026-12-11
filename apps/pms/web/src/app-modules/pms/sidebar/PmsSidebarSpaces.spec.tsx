@@ -18,7 +18,7 @@ import * as pmsApi from '../api/pms-api';
 import type { PmsSpace, PmsTaskList } from '../api/pms-api';
 import { PmsSidebarSpaces } from './PmsSidebarSpaces';
 
-// miy: PMS runs without AI-DO's app-first runtime (`useOptionalAppRuntime()`
+// miy: PMS runs without the original app-first runtime (`useOptionalAppRuntime()`
 // is null), on the workspace-route shape with app-relative paths. The cases
 // that only exercised the app-first runtime (canonical `/pms/s/<key>` links,
 // `can_create_space`, runtime space switches) and the excluded Docs feature

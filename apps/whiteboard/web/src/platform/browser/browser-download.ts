@@ -1,5 +1,3 @@
-// AI-DO apps/web/src/platform/browser/browser-download.ts, the Blob download
-// only (the frame allows downloads; the other helpers navigated the window).
 export type BrowserDownloadAnchor = {
   href: string;
   download: string;

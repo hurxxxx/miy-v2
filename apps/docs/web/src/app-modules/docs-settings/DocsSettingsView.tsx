@@ -53,7 +53,7 @@ function useDirectoryLabels() {
 }
 
 /**
- * Docs settings (miy). AI-DO kept docs spaces in the platform launcher (the
+ * Docs settings (miy). the previous implementation kept docs spaces in the platform launcher (the
  * space chooser and app-space administration) and the app role in the admin
  * console; here docs managers (board_managers pattern) create spaces, and a
  * space admin manages its members with the common ShareEditor (SDK ACL).

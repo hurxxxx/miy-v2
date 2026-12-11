@@ -9,7 +9,7 @@ import { buildWhiteboardSharePresenter } from './whiteboard-share-model';
 function user(id: string, fullName: string): ShareableUserItem {
   return {
     id,
-    email: `${id}@ai-do.local`,
+    email: `${id}@example.test`,
     full_name: fullName,
     primary_group: null,
   };

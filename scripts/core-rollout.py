@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Maintained core rollout for this dwdcc.kr host: replace the server binary, same schema.
+"""Maintained core rollout for a checkout-based installation: replace the server binary, same schema.
 
 Run the copy inside the frozen source checkout of the commit being deployed; any other copy is
 refused. The candidate's source must carry exactly the live core migration set. This tool never
@@ -54,8 +54,8 @@ import urllib.request
 from server_addresses import canonical_origin
 
 LIVE = pathlib.Path('/projects/miy-v2')
-DB = 'miy-v2-validation-postgres-1'
-KEYCLOAK = 'miy-v2-validation-keycloak-1'
+DB = os.environ.get('MIY_DATABASE_CONTAINER')
+KEYCLOAK = os.environ.get('MIY_IDENTITY_CONTAINER')
 SERVICES = ['miy-v2-serve', 'miy-v2-worker']
 # These states require an independent process check: failed/inactive can retain cgroup processes.
 STOPPED_STATES = ('inactive', 'failed')
@@ -1009,6 +1009,7 @@ def main(argv=None):
     parser.add_argument('--cli-installers', type=pathlib.Path, help='staged Windows installer (stage-windows-installer.py output)')
     args = parser.parse_args(argv)
     try:
+        require(DB and KEYCLOAK and DB != KEYCLOAK, 'database_and_identity_containers_required')
         if args.action == 'inspect':
             result = {'status': 'READY', 'sourceCommit': args.commit, **public(preflight(args))}
         else:

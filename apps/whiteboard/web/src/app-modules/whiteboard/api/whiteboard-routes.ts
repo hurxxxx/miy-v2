@@ -10,7 +10,7 @@ export type WhiteboardHubRouteParams = Omit<
 >;
 
 /**
- * AI-DO called `/api/v1/whiteboard` and rewrote it to
+ * the previous implementation called `/api/v1/whiteboard` and rewrote it to
  * `/api/v1/workspaces/{slug}/whiteboard` for the current workspace
  * (`rewriteWorkspaceApiPath`). miy's `runtime.api` takes app-relative paths
  * (`/v1/...` reaches the app's `/api/v1/...`); the app-global space keeps the

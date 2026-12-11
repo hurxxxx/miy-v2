@@ -2,16 +2,16 @@ import { useParams } from '../router';
 import type { PmsRouteParams } from '../runtime/app-location';
 
 /**
- * AI-DO apps/web/src/platform/app-runtime, reduced to what the PMS screens
+ * the previous implementation apps/web/src/platform/app-runtime, reduced to what the PMS screens
  * import.
  *
- * AI-DO ran PMS either in its app-first runtime (`/pms`, `/pms/s/:spaceKey`,
+ * the previous implementation ran PMS either in its app-first runtime (`/pms`, `/pms/s/:spaceKey`,
  * one runtime per platform space) or on the workspace routes
  * (`/w/:workspaceSlug/pms/...`, `useOptionalAppRuntime()` null). miy has one
  * PMS per installation and addresses spaces and lists by id
  * (`/spaces/:spaceId`, `/lists/:taskListId`), which is the workspace-route
  * shape, so the ported screens take their no-runtime branches. The global
- * overview, which AI-DO showed only in the app-first runtime, is opened
+ * overview, which the previous implementation showed only in the app-first runtime, is opened
  * directly at `/` (see PMSView.tsx).
  */
 export interface AppRuntime {

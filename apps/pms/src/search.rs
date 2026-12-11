@@ -1,7 +1,3 @@
-//! The portal's integrated search (miy platform → app call, manifest
-//! `platformEndpoints.search`), a miy addition: tasks this person may read
-//! whose title or reference matches, newest first. AI-DO's own search
-//! projection is not ported (M12). Read only; platform calls only.
 use axum::{Extension, Json, extract::State};
 use chrono::{TimeZone, Utc};
 use miy_app_sdk::Identity;

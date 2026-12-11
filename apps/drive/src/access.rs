@@ -1,24 +1,3 @@
-//! Space access: the miy stand-in for AI-DO workspace roles.
-//!
-//! AI-DO files belonged to a workspace whose members had a role (`viewer`,
-//! `member`, `admin`, `owner`; domains/auth/app_space_roles.py). Drive keeps
-//! that in its own spaces with the SDK resource ACL (kind `space`), so a space
-//! can be shared with people and directory groups:
-//!
-//! | AI-DO workspace role | drive space role | ACL actions |
-//! | --- | --- | --- |
-//! | viewer | `viewer` | `space.read` |
-//! | member | `member` | `space.read`, `files.write` |
-//! | admin, owner | `admin` | `space.read`, `files.write`, `space.admin`, `acl.manage` |
-//!
-//! The creator of a space is its protected owner (an `admin` grant). The
-//! platform administrator flag grants nothing.
-//!
-//! A frame request reads the caller's current directory groups once and
-//! evaluates the role from the grants in SQL (the same predicate the SDK ACL
-//! uses). Writes lock the space row and their own rows first and then check
-//! again with the SDK (`require_in`, which holds the ACL share lock) before
-//! changing anything.
 use chrono::NaiveDateTime;
 use miy_app_sdk::{
     Identity,
@@ -118,12 +97,12 @@ pub struct SpaceAccess {
 }
 
 impl SpaceAccess {
-    /// AI-DO `is_workspace_admin`.
+    /// the previous implementation `is_workspace_admin`.
     pub fn is_admin(&self) -> bool {
         self.role == Role::Admin
     }
 
-    /// AI-DO `app_space_role_allows(role, "member")`: may add files and folders.
+    /// the previous implementation `app_space_role_allows(role, "member")`: may add files and folders.
     pub fn is_member(&self) -> bool {
         self.role >= Role::Member
     }
@@ -313,7 +292,7 @@ mod tests {
     use miy_app_sdk::acl::Acl;
 
     #[tokio::test]
-    async fn roles_keep_ai_do_workspace_ranks_and_viewer_is_the_default() {
+    async fn roles_keep_workspace_ranks_and_viewer_is_the_default() {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://localhost/unused")
             .unwrap();

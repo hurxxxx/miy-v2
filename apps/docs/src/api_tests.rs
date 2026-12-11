@@ -1,17 +1,3 @@
-//! HTTP tests through the real SDK gateway-identity check, PostgreSQL and a
-//! fake core (directory, notifications, files) that the SDK calls with the
-//! signed identity's delegation proof.
-//!
-//! Ports of AI-DO apps/api/tests/test_docs_hub.py, test_docs_page_mutations.py,
-//! test_docs_page_attachments.py, test_docs_content_formats.py and
-//! test_docs_cross_space_prefs.py (the cases that apply without link shares,
-//! HTML pages, PMS and meetings), plus miy additions (revisions, spaces,
-//! docs managers, notifications, platform endpoints, media).
-//!
-//! They need a disposable PostgreSQL server, so they are ignored by default:
-//!   DOCS_TEST_DATABASE_URL=postgres://USER:PASSWORD@127.0.0.1:PORT/postgres \
-//!     cargo test -- --include-ignored --test-threads=1
-//! Each server start creates a fresh database on that server and applies migrations/.
 use axum::{
     body::{Body, Bytes},
     extract::Request,
@@ -688,7 +674,7 @@ async fn the_platform_admin_flag_grants_nothing() {
 
 // ---------------------------------------------------------------- hub and sharing
 
-/// AI-DO test_docs_native_docs_and_direct_user_share_grant_docs_access.
+/// the previous implementation test_docs_native_docs_and_direct_user_share_grant_docs_access.
 #[tokio::test]
 #[ignore = "needs DOCS_TEST_DATABASE_URL"]
 async fn native_docs_and_direct_user_share_grant_docs_access() {
@@ -990,7 +976,7 @@ async fn global_space_docs_follow_member_and_manager_roles() {
     )
     .await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
-    // Moving the doc to private hides it from members (AI-DO allowed editors to move).
+    // Moving the doc to private hides it from members.
     expect(
         delete(&owner, &format!("/v1/docs/items/{doc_id}/target")).await,
         StatusCode::OK,
@@ -1262,7 +1248,7 @@ async fn attachment_file(attachment: &Value) -> String {
         .unwrap()
 }
 
-/// AI-DO test_native_doc_page_patch_rejects_cycle.
+/// the previous implementation test_native_doc_page_patch_rejects_cycle.
 #[tokio::test]
 #[ignore = "needs DOCS_TEST_DATABASE_URL"]
 async fn native_doc_page_patch_rejects_cycle() {
@@ -1312,13 +1298,12 @@ async fn native_doc_page_patch_rejects_cycle() {
     .await;
     assert_eq!(missing["error"]["code"], "docs_parent_page_not_found");
     assert_eq!(missing["error"]["message"], "Parent page not found.");
-    // AI-DO test_create_native_page_module_rejects_doc_prefixed_parent_id
     let prefixed = post(&owner, &format!("/v1/docs/items/{doc_id}/pages"),
         json!({"title": "x", "parent_id": format!("native_doc__{}", parent["id"].as_str().unwrap())})).await;
     assert_eq!(prefixed.status(), StatusCode::NOT_FOUND);
 }
 
-/// AI-DO test_update_native_page_module_updates_metadata and
+/// the previous implementation test_update_native_page_module_updates_metadata and
 /// test_delete_native_page_module_trashes_subtree, test_docs_content_formats.
 #[tokio::test]
 #[ignore = "needs DOCS_TEST_DATABASE_URL"]
@@ -1560,7 +1545,7 @@ async fn content_saves_check_the_revision() {
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }
 
-/// AI-DO test_duplicate_doc_via_read_share_creates_private_copy_for_recipient.
+/// the previous implementation test_duplicate_doc_via_read_share_creates_private_copy_for_recipient.
 #[tokio::test]
 #[ignore = "needs DOCS_TEST_DATABASE_URL"]
 async fn duplicate_doc_via_read_share_creates_private_copy_for_recipient() {
@@ -1738,7 +1723,7 @@ async fn upload_attachment(user: &str, page_id: &str, name: &str, bytes: &[u8]) 
     expect(stored, StatusCode::OK).await
 }
 
-/// AI-DO test_attachment_round_trip_lists_uploads_in_order,
+/// the previous implementation test_attachment_round_trip_lists_uploads_in_order,
 /// test_attachment_delete_removes_row_and_object,
 /// test_attachment_over_the_size_limit_is_refused,
 /// test_trashing_a_page_takes_its_attachments_with_it and

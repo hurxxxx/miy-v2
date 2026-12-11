@@ -1,13 +1,3 @@
-//! Access rules: AI-DO domains/pms/access.py.
-//!
-//! A space is readable by its direct members (viewer, member, admin, owner).
-//! Neither an app administrator nor the platform administrator flag bypasses
-//! membership (AI-DO's `resolve_space_access`: "an app admin manages settings,
-//! not data in someone else's workspace"); `Identity::admin` is never read.
-//! A single task is also readable through an active explicit grant
-//! (pms_task_user_access), which gives read of that task only. AI-DO also
-//! required the caller's PMS app access; in miy the platform only forwards
-//! requests of people who may use this app.
 use sqlx::PgConnection;
 
 use crate::error::{ApiError, ApiResult};
@@ -324,7 +314,7 @@ pub async fn ensure_task_readable(
     Err(ApiError::forbidden("pms.task_access_required"))
 }
 
-/// AI-DO `_get_task_for_user(require_editor=True)`: the task row locked and the
+/// the previous implementation `_get_task_for_user(require_editor=True)`: the task row locked and the
 /// list checked for editing.
 pub async fn task_for_editor(
     conn: &mut PgConnection,

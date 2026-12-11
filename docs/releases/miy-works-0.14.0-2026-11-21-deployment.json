@@ -166,7 +166,7 @@
   "notRun": [
     {
       "status": "NOT_RUN",
-      "scope": "dwdcc.kr update to 0.14.0",
+      "scope": "site.invalid update to 0.14.0",
       "reason": "Not requested; that host keeps 0.13.0"
     },
     {
@@ -179,5 +179,6 @@
       "scope": "Recreating the live database container to observe reattachment",
       "reason": "Not done only for verification; covered by the isolated regression"
     }
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

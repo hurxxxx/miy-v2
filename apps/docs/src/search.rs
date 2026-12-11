@@ -1,9 +1,3 @@
-//! The portal's integrated search (manifest `platformEndpoints.search`): docs
-//! the person may read now whose title, page titles or page text match. Read
-//! only, platform calls only. Readability is decided in the same statement as
-//! the match (notify::READABLE_BY_CALLER), so nothing hidden is counted or
-//! shown. AI-DO searched docs through its RAG/OpenSearch projection
-//! (search_projection.py, excluded); this matches text with ILIKE.
 use axum::{Extension, Json, extract::State};
 use miy_app_sdk::Identity;
 use serde::Deserialize;

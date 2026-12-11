@@ -1,20 +1,3 @@
-//! Attachments: AI-DO domains/dm/attachment_policy.py, attachment_records.py,
-//! attachment_application.py and attachment_links.py, on the platform
-//! Storage API (`Identity::files_*`, 10 MiB per file).
-//!
-//! AI-DO received a multipart upload and stored the bytes itself, then handed
-//! out signed URLs. miy:
-//! 1. `POST /v1/dm/conversations/{id}/attachments` checks the conversation
-//!    ACL, block, terms and file name, persists the reservation intent and
-//!    reserves Storage (`files_create`).
-//! 2. The bytes stream through the file gateway (`runtime.fileApi`) to
-//!    `PUT /files/dm/attachments/{id}/content` (`files_upload`); the first
-//!    512 bytes decide the content type as AI-DO's sniffing did.
-//! 3. Sending links the row to the message, commits, then `files_attach`.
-//! 4. Downloads go through `GET /files/dm/attachments/{id}/content`
-//!    (`files_download`) after the ACL check; there is no public URL.
-//! 5. Deleting a message releases its files (`files_detach`) after commit,
-//!    unless a report on the message is open.
 use crate::{
     error::{ApiError, ApiJson, ApiResult},
     request::{is_uuid, route_id},
@@ -392,7 +375,7 @@ pub async fn upload_dm_attachment_content(
 }
 
 /// miy: `DELETE /v1/dm/attachments/{id}` cancels an unsent attachment the
-/// caller reserved (AI-DO left removed composer files unreferenced).
+/// caller reserved.
 #[utoipa::path(
     delete, path = "/v1/dm/attachments/{attachment_id}", operation_id = "cancelDmAttachment",
     params(
@@ -757,7 +740,7 @@ pub async fn stream_file(identity: &Identity, row: &AttachmentRow) -> ApiResult<
     Ok(response)
 }
 
-/// `GET /files/dm/attachments/{id}/content` (AI-DO's signed `content` URL).
+/// `GET /files/dm/attachments/{id}/content`.
 #[utoipa::path(
     get, path = "/files/dm/attachments/{attachment_id}/content", operation_id = "downloadDmAttachmentContent",
     description = "Streams an authorized attachment with the stored media type.",

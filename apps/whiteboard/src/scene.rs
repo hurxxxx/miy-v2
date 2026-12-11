@@ -1,20 +1,18 @@
-//! Excalidraw scenes as AI-DO stored them (domains/whiteboard/scene_state.py),
-//! plus the miy rule that image bytes live in the core storage.
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
-/// AI-DO `PERSISTED_SCENE_APP_STATE_KEYS`: editor state that belongs to the
+/// the previous implementation `PERSISTED_SCENE_APP_STATE_KEYS`: editor state that belongs to the
 /// board. Everything else in `appState` (selection, scroll, zoom, name) is
 /// per viewer and never makes a save count as a change.
 pub const PERSISTED_APP_STATE_KEYS: [&str; 3] =
     ["gridModeEnabled", "gridSize", "viewBackgroundColor"];
 
-/// AI-DO `empty_scene()`.
+/// the previous implementation `empty_scene()`.
 pub fn empty_scene() -> Value {
     json!({"elements": [], "appState": {}, "files": {}})
 }
 
-/// AI-DO `scene_for_compare`.
+/// the previous implementation `scene_for_compare`.
 pub fn for_compare(scene: &Value) -> Value {
     let Some(object) = scene.as_object() else {
         return for_compare(&empty_scene());
@@ -42,7 +40,7 @@ pub fn for_compare(scene: &Value) -> Value {
     json!({"elements": elements, "appState": app_state, "files": files})
 }
 
-/// AI-DO `scene_matches` (sorted-key JSON equality of the comparable parts).
+/// the previous implementation `scene_matches` (sorted-key JSON equality of the comparable parts).
 pub fn matches(left: &Value, right: &Value) -> bool {
     for_compare(left) == for_compare(right)
 }
@@ -58,7 +56,7 @@ pub enum FileProblem {
 
 /// The storage row IDs named by `scene.files` (`{"<excalidraw id>": {"id",
 /// "mimeType", "storage": "<row id>", …}}`). An entry with image bytes
-/// (`dataURL`) or without `storage` is refused: AI-DO kept data URLs in the
+/// (`dataURL`) or without `storage` is refused: the previous implementation kept data URLs in the
 /// scene; miy keeps the bytes in the core storage (10 MiB per file).
 pub fn storage_ids(scene: &Value) -> Result<BTreeSet<String>, FileProblem> {
     let mut ids = BTreeSet::new();
@@ -88,7 +86,6 @@ mod tests {
 
     #[test]
     fn transient_editor_state_is_not_a_change() {
-        // AI-DO test_whiteboard_hub / test_update_command_preserves_updated_at_for_noop_scene.
         let stored = json!({
             "elements": [{"id": "text-1", "type": "text", "text": "hello"}],
             "appState": {"viewBackgroundColor": "#ffffff"},

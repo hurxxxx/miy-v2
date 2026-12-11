@@ -1,6 +1,3 @@
-// Ported unchanged from AI-DO apps/web/src/platform/workspaces/workspace-app-icons.ts
-// (0002af062): the icon keys a launcher category may use and the lucide icon
-// each key draws. miy has no workspaces, so the exports drop that prefix.
 import {
   Activity,
   AirVent,

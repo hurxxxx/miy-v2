@@ -444,7 +444,7 @@ const DM_HINT_COALESCE_MS = 120;
 const DM_TYPING_SEND_MS = 3000;
 const DM_TYPING_TTL_MS = 6000;
 
-/** miy: page size of the message list (AI-DO DEFAULT_DM_MESSAGE_LIMIT). */
+/** miy: page size of the message list. */
 const DM_MESSAGE_PAGE = 50;
 
 function useDMViewElement({
@@ -1793,7 +1793,7 @@ function useDMViewElement({
   const handleRemovePendingAttachment = (localId: string) => {
     const removed = pendingAttachments.find((item) => item.localId === localId);
     dispatchComposerAttachments({ type: 'remove', localId });
-    // miy: release the unsent reservation (AI-DO left it unreferenced).
+    // miy: release the unsent reservation.
     if (token && removed?.attachment) {
       void cancelDmAttachment(token, removed.attachment.id).catch(() => undefined);
     }

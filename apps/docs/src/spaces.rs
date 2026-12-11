@@ -1,18 +1,3 @@
-//! Docs spaces (공간): the miy stand-in for AI-DO's app-owned workspaces of the
-//! docs app (`Workspace.kind` `app_global` / `app_space`, owner app `docs`).
-//!
-//! - The global space (`id = 'global'`, seeded by migration 0003) is AI-DO's
-//!   `app_global` docs workspace: every person who may use the app is a
-//!   `member` there without a binding (AI-DO `decide_space_access`), and docs
-//!   managers are its admins (AI-DO: an explicit admin binding).
-//! - Other spaces are AI-DO's `app_space`s. Membership is the SDK resource ACL
-//!   (kind `space`) with AI-DO's app-space roles `viewer`, `member` and
-//!   `admin` (owner = the protected creator with `admin`). Docs managers create
-//!   them (AI-DO `space_creation_role = "admin"`).
-//!
-//! A space role projects onto the docs whose primary target is that space's
-//! sidebar (`docs/workspace_sidebar/<space id>`): viewer reads, member edits,
-//! admin also manages and shares (AI-DO `project_app_workspace_target_access`).
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -74,7 +59,7 @@ pub fn space_key(space_id: &str) -> ResourceKey {
     }
 }
 
-/// AI-DO `AppSpaceRole` without `owner` (the ACL's protected creator).
+/// the previous implementation `AppSpaceRole` without `owner` (the ACL's protected creator).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SpaceRole {
@@ -163,7 +148,7 @@ pub fn space_not_found() -> ApiError {
     ApiError::not_found("workspace.not_found", "Workspace not found.")
 }
 
-/// AI-DO `docs.requests_workspace_context_required` (403): the caller has no
+/// the previous implementation `docs.requests_workspace_context_required` (403): the caller has no
 /// role in the space the request names.
 pub fn space_access_required() -> ApiError {
     ApiError::forbidden(
@@ -201,7 +186,7 @@ async fn allows(acl: &Acl, identity: &Identity, space_id: &str, action: &str) ->
     }
 }
 
-/// The caller's role in a space for a frame request (AI-DO
+/// The caller's role in a space for a frame request (the previous implementation
 /// `resolve_space_access(...).role`); `None` when they are not a member.
 pub async fn space_role(
     state: &AppState,
@@ -349,7 +334,7 @@ async fn resource_ids(acl: &Acl, identity: &Identity, action: &str) -> ApiResult
 }
 
 /// The spaces the caller may enter with their role: the global space first,
-/// then the others by name (AI-DO `resolve_space_roles`).
+/// then the others by name.
 pub async fn enterable_spaces(
     state: &AppState,
     identity: &Identity,
@@ -597,7 +582,7 @@ pub async fn update_space(
 
 /// Delete a space. A space that still holds live docs is refused (409); the
 /// trashed docs left in it go with it, and their files are released in the
-/// core (AI-DO trashed a workspace instead; miy has no workspace trash).
+/// core.
 #[utoipa::path(
     delete, path = "/v1/spaces/{space_id}", operation_id = "deleteDocsSpace", tag = "Spaces",
     params(("space_id" = String, Path)),
@@ -849,7 +834,7 @@ mod tests {
     }
 
     #[test]
-    fn roles_are_ordered_like_ai_do_app_space_roles() {
+    fn roles_are_ordered_like_app_space_roles() {
         assert!(SpaceRole::Viewer < SpaceRole::Member);
         assert!(SpaceRole::Member < SpaceRole::Admin);
         assert_eq!(SpaceRole::from_grant("member"), Some(SpaceRole::Member));

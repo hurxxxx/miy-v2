@@ -2,7 +2,6 @@
 // The registry package is generated from this maintained source, never the reverse.
 import "./styles.css";
 
-// AI-DO UI package (packages/ui/src/index.ts at 0002af062), editor excluded.
 export * from "./lib/types";
 export * from "./lib/utils/cn";
 export * from "./lib/primitives/button";

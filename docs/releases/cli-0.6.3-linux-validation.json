@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "recordedAt": "2026-10-29T06:55:49.994009+00:00",
   "status": "DEPLOYED_AND_AUTOMATED_CHECKS_PASSED_WITH_NOT_RUN_ITEMS",
-  "origin": "https://v2.dwdcc.kr",
+  "origin": "https://v2.site.invalid",
   "cliVersion": "0.6.3",
   "sdkBundleVersion": "0.7.1",
   "source": {
@@ -184,20 +184,20 @@
     ],
     "publicDownloads": {
       "verified": true,
-      "serverUrl": "https://v2.dwdcc.kr",
+      "serverUrl": "https://v2.site.invalid",
       "commit": "8d7d04271f9467d8bbdd16308e73715b33e4dc0c",
       "version": "0.6.3",
       "downloads": 7,
       "bytes": 249147486
     },
     "installerDownload": {
-      "url": "https://v2.dwdcc.kr/cli/installers/8d7d04271f9467d8bbdd16308e73715b33e4dc0c/MiySetup-0.6.3-windows-x64.exe",
+      "url": "https://v2.site.invalid/cli/installers/8d7d04271f9467d8bbdd16308e73715b33e4dc0c/MiySetup-0.6.3-windows-x64.exe",
       "sha256": "662f8a59c098ac4b2cbde4041799a99f0c6e21f193bbe8b31d2098f6095233af",
       "bytes": 6105600
     }
   },
   "preservedTodo": {
-    "url": "https://v2.dwdcc.kr/environments/dev/apps/todo-win-20261029",
+    "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029",
     "installation": {
       "id": "0ef7e3f6-d9eb-4a8d-ae05-f06c603f80b4",
       "appId": "todo-win-20261029",
@@ -252,7 +252,7 @@
       "expiresIn": 0
     },
     "idpLoginFormReached": true,
-    "actualIdpLogin": "NOT_RUN: user confirmation pending; human entry requested at https://v2.dwdcc.kr/auth/login",
+    "actualIdpLogin": "NOT_RUN: user confirmation pending; human entry requested at https://v2.site.invalid/auth/login",
     "actualConsumedIdpCallback": "NOT_RUN: no genuine successful IdP callback replayed; missing/invalid/unknown-state cases are separate"
   },
   "historicalFailures": [
@@ -388,7 +388,7 @@
     {
       "name": "fmt",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "fmt",
         "--all",
         "--",
@@ -405,7 +405,7 @@
     {
       "name": "server-check",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "check",
         "--locked",
         "--workspace"
@@ -421,7 +421,7 @@
     {
       "name": "server-clippy",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "clippy",
         "--locked",
         "--workspace",
@@ -441,7 +441,7 @@
     {
       "name": "server-tests",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "test",
         "--locked",
         "--workspace"
@@ -459,7 +459,7 @@
     {
       "name": "server-release-build",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "build",
         "--locked",
         "--release",
@@ -477,7 +477,7 @@
     {
       "name": "client-check",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "check",
         "--locked",
         "--workspace",
@@ -494,7 +494,7 @@
     {
       "name": "client-clippy",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "clippy",
         "--locked",
         "--workspace",
@@ -515,7 +515,7 @@
     {
       "name": "client-tests",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "test",
         "--locked",
         "--workspace",
@@ -534,7 +534,7 @@
     {
       "name": "client-build",
       "command": [
-        "/home/dwdcc/.cargo/bin/cargo",
+        "/home/site-user/.cargo/bin/cargo",
         "build",
         "--locked",
         "--bin",
@@ -756,7 +756,7 @@
         "python3",
         "scripts/check-cli-downloads.py",
         "--origin",
-        "https://v2.dwdcc.kr",
+        "https://v2.site.invalid",
         "--expected-commit",
         "8d7d04271f9467d8bbdd16308e73715b33e4dc0c"
       ],
@@ -831,5 +831,6 @@
       "sha256": "3473edd9c2a8f49e3d1cd55eb31da4b0a5cbbef0bfd8deaed545c3c1508e66a6"
     }
   ],
-  "credentialEvidencePolicy": "No tokens, cookies, authentication codes, DB connection strings or personal credential stores are copied to committed evidence."
+  "credentialEvidencePolicy": "No tokens, cookies, authentication codes, DB connection strings or personal credential stores are copied to committed evidence.",
+  "siteIdentifiersOmitted": true
 }

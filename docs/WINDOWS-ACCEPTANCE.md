@@ -26,7 +26,7 @@ Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 �
 
 ZIP을 신뢰한 배포 위치에서 받고 게시된 SHA-256과 대조한 다음 별도 디렉터리에 풀어 설치 스크립트를 실행한다. ZIP 내부에는 `miy.exe`, `release.json`, 설치·갱신·제거 스크립트와 공통 라이브러리가 있다. 설치 스크립트 자체도 검증한 ZIP 또는 확인한 소스 checkout에서 사용한다.
 
-일반 사용자 계정의 Windows x64 PowerShell 5.1/7에서 다음과 같이 실행한다. 기본 설치 위치는 `%LOCALAPPDATA%\Programs\miy\bin`이다. 예제의 파일명과 SHA-256은 dwdcc.kr에 게시한 0.13.0 Windows x64 ZIP의 값이다. 다른 후보를 검사할 때는 해당 후보의 파일명과 해시를 함께 확인한다.
+일반 사용자 계정의 Windows x64 PowerShell 5.1/7에서 다음과 같이 실행한다. 기본 설치 위치는 `%LOCALAPPDATA%\Programs\miy\bin`이다. 예제의 파일명과 SHA-256은 이전 설치에 게시한 0.13.0 Windows x64 ZIP의 값이다. 다른 후보를 검사할 때는 해당 후보의 파일명과 해시를 함께 확인한다.
 
 ```powershell
 $ExpectedSha256 = '884e34ced100f863643ccd1bf4a067dc0106a7b351c4a40839fb4da5935cca17'
@@ -86,9 +86,9 @@ miy --context internal auth login
 | 설치 파일 | `MiySetup-0.13.0-windows-x64.exe`, 6,509,056 bytes, SHA-256 `e14a5a926184dba5d4c2f47e52943ae770b0df0a05c364d2b523b4523cd30587` | Windows 설치 파일 CI run `44312595757` |
 | CLI ZIP | `miy-0.13.0-x86_64-pc-windows-msvc.zip`, SHA-256 `884e34ced100f863643ccd1bf4a067dc0106a7b351c4a40839fb4da5935cca17` | CLI 후보 CI run `44309765293` |
 | ZIP 안 `miy.exe` | SHA-256 `e9c9db6e98dac8c5aae88e44f3ba55ae587689beb785face3303b78ab4390eea` | 같은 run |
-| 기록 | [0.13.0 배포 기록](releases/dwdcc-0.13.0-2026-11-18-deployment.json) | 2026-11-18 다운로드 서버 게시 |
+| 기록 | [0.13.0 배포 기록](releases/site-0.13.0-2026-11-18-deployment.json) | 2026-11-18 다운로드 서버 게시 |
 
-2026-11-18 Linux에서 `https://portal.dwdcc.kr`의 공개 API·EXE·ZIP·`.sha256`을 읽어 위 후보의 버전·출처·파일 해시·EXE 크기가 일치함을 확인했다. 이 공개 확인에서는 Windows 파일을 실행하지 않았다. 별도로 Windows Server 2022 CI에서 설치·갱신·보존·제거·화면 상태 등 24항목을 통과했다(PowerShell 5.1.20348.5773). 두 결과 모두 Windows 11 사용자 인수를 대신하지 않는다.
+2026-11-18 Linux에서 당시 배포 포털의 공개 API·EXE·ZIP·`.sha256`을 읽어 위 후보의 버전·출처·파일 해시·EXE 크기가 일치함을 확인했다. 이 공개 확인에서는 Windows 파일을 실행하지 않았다. 별도로 Windows Server 2022 CI에서 설치·갱신·보존·제거·화면 상태 등 24항목을 통과했다(PowerShell 5.1.20348.5773). 두 결과 모두 Windows 11 사용자 인수를 대신하지 않는다.
 
 검사기는 실행할 때마다 API를 다시 읽고 다음을 모두 확인한다. API가 다른 후보로 바뀌었거나 후보 파일과 다르면 중단한다.
 
@@ -133,9 +133,10 @@ miy --context internal auth login
 
 ```powershell
 $checker = '.\scripts\check-windows-published-installer.ps1'
+$portalOrigin = Read-Host '설치 파일을 게시한 포털의 HTTPS 주소'
 $shell = (Get-Process -Id $PID).Path
 $PSVersionTable.PSVersion.ToString()
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase Prepare
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase Prepare
 if ($LASTEXITCODE -ne 0) { throw 'Prepare failed; do not run the downloaded installer.' }
 ```
 
@@ -172,7 +173,7 @@ $installer = Join-Path $evidenceRoot ('downloads\' + $candidate.installerFile)
 
 ```powershell
 $project = 'D:\한글 작업\보존할 프로젝트' # 로컬에서만 사용; 결과표에 원문을 적지 않는다
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase BeforeInstall -RunId $run -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase BeforeInstall -RunId $run -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'BeforeInstall failed.' }
 $beforeInstall = 'step-실제성공출력'
 ```
@@ -180,11 +181,11 @@ $beforeInstall = 'step-실제성공출력'
 사용자가 탐색기에서 `$installer`에 해당하는 **검증된 파일을 직접 열고** 다음을 확인한다. 검사기는 GUI를 열거나 버튼을 누르지 않는다.
 
 1. 설치 전 서버 주소 입력란, 연결 확인, 설치, CLI 제거 상태를 관찰한다.
-2. dwdcc.kr 호스트는 `https://portal.dwdcc.kr`를 입력하고 연결 확인 후 **설치**를 누른다. 다른 설치는 해당 업무 포털 주소를 사용한다. 관리자 승격 없이 `%LOCALAPPDATA%\Programs\miy\bin`에 설치되는지 확인한다.
+2. 설치 대상 포털의 실제 HTTPS 주소를 입력하고 표시된 버전과 파일 해시를 확인한다.
 3. 완료 화면을 확인한다. 같은 버전의 설치 버튼이 비활성화되고 CLI 제거가 활성화되는지 보고, 창을 다시 열어도 같은지 기록한다.
 
 ```powershell
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase AfterInstall -RunId $run -BaselineStep $beforeInstall -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase AfterInstall -RunId $run -BaselineStep $beforeInstall -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'AfterInstall failed; preserve the evidence and inspect before retrying.' }
 ```
 
@@ -198,11 +199,11 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterInstall failed; preserve the evidence and
 - 갱신 전에 사용자가 `miy auth status`를 실행하고 성공 여부·종료코드만 기록한다. 로그인이나 refresh가 필요했다면 그 뒤에 BeforeUpdate를 찍는다.
 
 ```powershell
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase BeforeUpdate -RunId $run -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase BeforeUpdate -RunId $run -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'BeforeUpdate failed.' }
 $beforeUpdate = 'step-실제성공출력'
 # 사용자가 검증된 EXE를 열고 기존 서버 표시를 확인한 뒤 GUI에서 갱신한다.
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase AfterUpdate -RunId $run -BaselineStep $beforeUpdate -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase AfterUpdate -RunId $run -BaselineStep $beforeUpdate -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'AfterUpdate failed; do not erase the old state or journal.' }
 ```
 
@@ -218,11 +219,11 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterUpdate failed; do not erase the old state
 해당 시험 설치를 제거하기로 한 경우에만 진행한다. 업무용 기존 설치를 자동으로 제거하거나 덮어쓰지 않는다.
 
 ```powershell
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase BeforeRemove -RunId $run -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase BeforeRemove -RunId $run -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'BeforeRemove failed.' }
 $beforeRemove = 'step-실제성공출력'
 # 사용자가 같은 GUI의 CLI 제거를 직접 누르고 완료를 확인한다.
-& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Phase AfterRemove -RunId $run -BaselineStep $beforeRemove -ProjectPath $project
+& $shell -NoLogo -NoProfile -NonInteractive -File $checker -Origin $portalOrigin -Phase AfterRemove -RunId $run -BaselineStep $beforeRemove -ProjectPath $project
 if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 ```
 
@@ -236,7 +237,7 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 
 | 항목 | 현재 상태 | 근거 |
 |---|---|---|
-| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-11-18, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.13.0 게시 기록](releases/dwdcc-0.13.0-2026-11-18-deployment.json). Windows에서 파일을 실행한 결과가 아님 |
+| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-11-18, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.13.0 게시 기록](releases/site-0.13.0-2026-11-18-deployment.json). Windows에서 파일을 실행한 결과가 아님 |
 | Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-11-18, 24항목) | CI run `44312595757`, PowerShell 5.1.20348.5773. Windows 11 사용자 인수와 별도 |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |

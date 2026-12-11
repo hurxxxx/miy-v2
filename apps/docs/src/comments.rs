@@ -1,29 +1,3 @@
-//! Page comments (보강, not in AI-DO 0002af062: AI-DO docs had no comments
-//! and no working mentions).
-//!
-//! - Anyone who may read a page comments on it; a thread is a root comment
-//!   and its replies (one level, like the board's comments).
-//! - The author edits a comment; the author or someone who manages the doc
-//!   deletes it. A deleted comment with replies stays as a placeholder.
-//! - Someone who may edit the doc, or the thread's author, resolves and
-//!   reopens a thread.
-//! - `@` mentions name people from the platform directory (`mention_ids`).
-//!
-//! Notifications (`platform:notifications:write`), one line per comment:
-//!
-//! | kind | recipients | group key |
-//! | --- | --- | --- |
-//! | `comment` | the doc owner and the thread's participants, except the author and the people mentioned | `comment:<id>` |
-//! | `mention` | the people mentioned, except the author | `mention:<id>` |
-//!
-//! Only people who may read the page now receive them (the platform-call
-//! readability rule, notify::user_can_read_page). The app cannot see another
-//! person's groups (the directory answers only the caller's own), so people
-//! who read the page only through a group are left out (fail closed). Deleting the comment retracts both groups;
-//! removing a mention retracts it for that person; trashing the page or doc,
-//! removing a share, making a doc private or removing someone from a space
-//! retracts them for everyone who can no longer read the page. Opening the
-//! page's comments marks them read.
 use axum::{
     Extension, Json,
     extract::{Path, State},

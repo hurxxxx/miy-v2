@@ -10,7 +10,7 @@
 
 당시 CLI·설치기 소스는 `8d7d04271f9467d8bbdd16308e73715b33e4dc0c`다. [CLI CI 40826960538](https://github.com/hurxxxx/miy-v2/actions/runs/40826960538)의 정확한 Windows 행을 [설치기 CI 40830813012](https://github.com/hurxxxx/miy-v2/actions/runs/40830813012)에 전달했다. 네이티브 검사 24개와 Linux 패키지 검사 19개가 통과했고, 실제 서버에 동일한 CLI/installer index와 0.6.3 서버/UI를 반영했다. [Linux 검증 보고서](../results/CLI-0.6.3-LINUX-VALIDATION.md)에 검사·출처·남은 IdP 확인 범위를 기록한다.
 
-[이전 설치 파일](https://v2.dwdcc.kr/cli/installers/8d7d04271f9467d8bbdd16308e73715b33e4dc0c/MiySetup-0.6.3-windows-x64.exe): 6,105,600 bytes, SHA-256 `662f8a59c098ac4b2cbde4041799a99f0c6e21f193bbe8b31d2098f6095233af`. [index](../../releases/windows-installer-0.6.3-candidate.json)의 CLI ZIP/실행 파일 해시도 당시 게시 CLI와 일치했다. 기존 0.6.0 파일은 되돌림을 위해 보존했다. 사용자 Windows 11에서 이 CI 파일의 새 실행은 별도 확인 사항이다.
+[이전 설치 파일](https://v2.site.invalid/cli/installers/8d7d04271f9467d8bbdd16308e73715b33e4dc0c/MiySetup-0.6.3-windows-x64.exe): 6,105,600 bytes, SHA-256 `662f8a59c098ac4b2cbde4041799a99f0c6e21f193bbe8b31d2098f6095233af`. [index](../../releases/windows-installer-0.6.3-candidate.json)의 CLI ZIP/실행 파일 해시도 당시 게시 CLI와 일치했다. 기존 0.6.0 파일은 되돌림을 위해 보존했다. 사용자 Windows 11에서 이 CI 파일의 새 실행은 별도 확인 사항이다.
 
 ## CLI 0.6.3 Windows 구현·로컬 후보 준비 이력
 
@@ -35,7 +35,7 @@ Windows 11 x64 사용자는 회사 MIY 홈페이지의 `/cli/install`에서 **Wi
 
 ## 이전 설치 후보 — 0.6.0
 
-설치기 소스 `94a02c7`의 [Windows 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/40653364755)가 통과했다. 내장 CLI는 검증된 `b67798b`의 0.6.0이며, 설치 파일은 약 5.7 MiB다. [현재 서버에서 다운로드](https://v2.dwdcc.kr/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe)하거나 [설치 홈페이지](https://v2.dwdcc.kr/cli/install)를 이용한다.
+설치기 소스 `94a02c7`의 [Windows 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/40653364755)가 통과했다. 내장 CLI는 검증된 `b67798b`의 0.6.0이며, 설치 파일은 약 5.7 MiB다. [현재 서버에서 다운로드](https://v2.site.invalid/cli/installers/94a02c7741d8dd413345abcc110c9d6fe2a153b4/MiySetup-0.6.0-windows-x64.exe)하거나 [설치 홈페이지](https://v2.site.invalid/cli/install)를 이용한다.
 
 Windows Server 2022 / PowerShell 5.1에서 실제 설치 파일의 24개 검사가 통과했다. 설치 전·설치 후·재실행·제거 후, 다른 버전·복구 대기·설정 오류·작업 중의 버튼 상태와 자동 연결 선택을 확인했다. 화면에는 서버 주소 입력 하나와 연결 확인·설치·제거 버튼만 표시한다. 상태 확인은 설치 파일·설정·ACL을 변경하지 않는다.
 

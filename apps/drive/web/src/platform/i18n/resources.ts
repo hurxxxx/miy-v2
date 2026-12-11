@@ -1,10 +1,3 @@
-// Generated from AI-DO apps/web/src/platform/i18n/resources.ts at 0002af062:
-// common and apps.files, Korean and English, copied verbatim apart from two
-// sentences that name the workspace (a drive space). miy additions:
-// apps.drive (AI-DO shell nav labels, spaces, rename, move, versions, trash,
-// upload cancel/retry, bundle download) and the `errors` namespace (AI-DO
-// server catalog messages for the API error codes, see
-// platform/api/api-error.ts). Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {

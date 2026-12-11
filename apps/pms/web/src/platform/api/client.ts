@@ -6,14 +6,14 @@ import type { AppApi } from '../runtime/runtime-context';
 import { apiErrorMessage } from './api-error';
 
 /**
- * AI-DO apps/web/src/platform/api/client.ts, reduced to what the app uses
- * (copied from the planner port). AI-DO called `fetch` with a bearer token;
+ * the previous implementation apps/web/src/platform/api/client.ts, reduced to what the app uses
+ * (copied from the planner port). the previous implementation called `fetch` with a bearer token;
  * miy apps call their own API through `runtime.api` (the frame's credential,
  * no token in app code), with app-relative paths (`/v1/pms/spaces` reaches
  * `/api/v1/...`).
  *
- * The thrown `ApiRequestError` keeps AI-DO's shape (status + displayable
- * message). AI-DO's message was the server's translated `detail` or
+ * The thrown `ApiRequestError` keeps the original shape (status + displayable
+ * message). the original message was the server's translated `detail` or
  * "Request failed with N."; here it is the translated error code
  * (api-error.ts) or the matching localized `common:feedback` text.
  */

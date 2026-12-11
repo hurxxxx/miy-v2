@@ -1,10 +1,3 @@
-//! Mentions (COMMON-FEATURES-PLAN §2.2 "보강"; AI-DO 0002af062 had none).
-//!
-//! A message carries structured mention ranges: the user ID and the range of
-//! the stored (trimmed) body, in UTF-16 code units as the browser counts. A
-//! range starts with "@" and names a current active participant of the
-//! conversation when the message is written. The body text stays the source
-//! of what people read; the ranges only mark it.
 use crate::{
     error::{ApiError, ApiResult},
     request::is_dm_route_id,

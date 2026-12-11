@@ -1,6 +1,3 @@
-//! Response shapes shared by the routes: AI-DO projections.py
-//! (`serialize_task_summary`) and service.py `_serialize_task_list`, with the
-//! related rows loaded in batches instead of ORM relationships.
 use std::collections::HashMap;
 
 use chrono::NaiveDate;
@@ -347,7 +344,7 @@ pub struct TaskSummary {
     updated_at: String,
 }
 
-/// AI-DO `serialize_task_summary` (`TaskItem`).
+/// the previous implementation `serialize_task_summary` (`TaskItem`).
 pub fn serialize_task(task: &TaskRow, context: &TaskContext) -> TaskSummary {
     let workflow = context.workflow(&task.list_id);
     let assignee_ids = context.assignee_ids(task);
@@ -528,7 +525,7 @@ pub struct TaskListItem {
     updated_at: String,
 }
 
-/// AI-DO `_serialize_task_list` (`TaskListItem`).
+/// the previous implementation `_serialize_task_list` (`TaskListItem`).
 #[allow(clippy::too_many_arguments)]
 pub fn serialize_task_list(
     list: &TaskListRow,

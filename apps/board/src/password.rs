@@ -1,5 +1,3 @@
-//! Secret-post passwords, hashed like AI-DO domains/auth/security.py:
-//! `pbkdf2_sha256$600000$<salt hex>$<digest hex>` with a 16-byte random salt.
 use sha2::Sha256;
 
 const PASSWORD_SCHEME: &str = "pbkdf2_sha256";
@@ -70,7 +68,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hashes_verify_and_match_ai_do_format() {
+    fn hashes_verify_and_match_format() {
         let encoded = hash_password("secret-pw");
         let parts: Vec<&str> = encoded.split('$').collect();
         assert_eq!(parts[0], "pbkdf2_sha256");

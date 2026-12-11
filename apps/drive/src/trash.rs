@@ -1,9 +1,3 @@
-//! Trash (보강). AI-DO soft-deleted rows (`deleted_at`) and removed their
-//! storage objects at once; miy keeps deleted items restorable: a delete
-//! moves the selected items with their subtrees to the trash (files.rs
-//! `trash_items`), and only an explicit permanent delete or emptying the
-//! trash removes the rows and then, after that commit, releases the Core
-//! files (cleanup.rs).
 use axum::{
     Extension, Json,
     extract::{Path, State},

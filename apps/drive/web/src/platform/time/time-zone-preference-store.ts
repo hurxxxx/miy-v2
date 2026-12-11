@@ -3,7 +3,7 @@ import {
   normalizeTimeZone,
 } from './zoned-date-formatter';
 
-export const TIME_ZONE_STORAGE_KEY = 'ai-do:time-zone';
+export const TIME_ZONE_STORAGE_KEY = 'miy:time-zone';
 
 // miy: AppRoot syncs `runtime.settings.timeZone` here on every render. A
 // frame whose storage is blocked keeps the synced value in memory instead.

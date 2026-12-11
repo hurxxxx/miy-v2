@@ -1,10 +1,3 @@
-// Generated from AI-DO apps/web/src/platform/i18n/resources.ts at 0002af062:
-// common, apps.community, the announcement keys of apps.home,
-// apps.admin.console.community and the filter-term keys of
-// apps.admin.console.dmSafety, Korean and English, copied verbatim. miy
-// additions: apps.board (board shell, managers, spaces, filter scope) and the
-// `errors` namespace (AI-DO server catalog messages for the API error codes,
-// see platform/api/api-error.ts). Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {

@@ -1,25 +1,3 @@
-//! Board images in the core storage (보강, `platform:files:*`).
-//!
-//! AI-DO kept every image of a board inline in the scene: Excalidraw's
-//! `files` map held `{id, mimeType, dataURL, …}` and the whole scene was
-//! saved with it. In miy the bytes go to the core storage (10 MiB per file)
-//! and the scene keeps only `{id, mimeType, created, storage: "<row id>"}`:
-//!
-//! 1. `POST …/items/{id}/files` records the intent (request ID) in the app DB
-//!    and reserves a core file; a lost answer is repeated with the same
-//!    request ID and returns the same row and its status;
-//! 2. the frame streams the bytes with `runtime.fileApi(PUT
-//!    /whiteboard/items/{id}/files/{row})`; a lost answer is repeated and
-//!    reports the stored state;
-//! 3. a scene save that names the row attaches it in the core once, after the
-//!    app commit (request ID = row ID, so a repeat is the same attach);
-//! 4. viewers read the bytes with `runtime.fileApi(GET …)` after the board's
-//!    access is checked again;
-//! 5. deleting the board permanently releases its images (detach, or cancel
-//!    for bytes never attached).
-//!
-//! Every call checks the board's current access first. Raster images only
-//! (PNG, JPEG, GIF, WebP): the gateway and common preview do not serve SVG.
 use axum::{
     Extension, Json,
     body::Body,

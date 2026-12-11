@@ -1,8 +1,3 @@
-//! Messenger (메신저): 1:1 and group conversations ported from AI-DO
-//! 0002af062 `domains/dm` (see docs/PORTING.md). The SDK serves this router
-//! under `/api`, so `/v1/dm/conversations` is reached as
-//! `/api/v1/dm/conversations`, the path AI-DO used. File bytes use the file
-//! gateway (`runtime.fileApi`), which forwards to `/api/files/...`.
 use axum::Router;
 use sqlx::PgPool;
 

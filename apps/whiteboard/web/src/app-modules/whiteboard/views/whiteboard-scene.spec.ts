@@ -8,7 +8,7 @@ import {
   type WhiteboardElement,
 } from './whiteboard-scene';
 
-// AI-DO views/whiteboard-collab-scene.spec.ts, without the Yjs map cases.
+// the previous implementation views/whiteboard-collab-scene.spec.ts, without the Yjs map cases.
 function element(
   id: string,
   overrides: Partial<WhiteboardElement> = {},

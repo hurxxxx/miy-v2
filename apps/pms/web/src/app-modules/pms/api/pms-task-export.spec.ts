@@ -7,7 +7,7 @@ import type {
 import { exportTaskListXlsx } from './pms-api';
 
 // miy: the file comes from `runtime.apiBlob` (no response headers) and the
-// list name from `runtime.api`; AI-DO fetched both through one response.
+// list name from `runtime.api`; the previous implementation fetched both through one response.
 function exportClients() {
   const api = vi.fn(async (_path: string) => ({
     id: 'list-1',

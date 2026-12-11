@@ -1,6 +1,3 @@
-//! PMS: spaces, folders, task lists and tasks, ported from AI-DO 0002af062
-//! (see docs/PORTING.md). The SDK serves this router under `/api`, so
-//! `/v1/pms/lists` is reached as `/api/v1/pms/lists`, the path AI-DO used.
 use axum::Router;
 use sqlx::PgPool;
 

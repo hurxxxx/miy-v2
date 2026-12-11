@@ -70,7 +70,7 @@ const WhiteboardEditorSurface = lazy(() =>
 );
 
 /**
- * AI-DO views/WhiteboardView.tsx: the hub (views, search, sort, card/list,
+ * the previous implementation views/WhiteboardView.tsx: the hub (views, search, sort, card/list,
  * private and workspace sections) and the editor route. miy: the route comes
  * from the frame runtime (`/` or `/<id>`), the workspace is the space of
  * `?space=` (the app-global space by default). Not ported: the shared-link

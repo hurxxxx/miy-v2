@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildNoticesUrl, resolveAppRoute } from './app-location';
 
 describe('board routes', () => {
-  it('keeps the AI-DO community routes and treats / as the community', () => {
+  it('keeps community routes and treats / as the community', () => {
     expect(resolveAppRoute('/')).toEqual({ kind: 'community', postId: null });
     expect(resolveAppRoute('/community')).toEqual({ kind: 'community', postId: null });
     expect(resolveAppRoute('/community/posts/post%201')).toEqual({

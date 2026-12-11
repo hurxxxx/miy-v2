@@ -1,13 +1,3 @@
-//! Board managers (게시판 관리자). They take the place of AI-DO's platform
-//! administrator for this app: channel management, banned words, company-wide
-//! notices and spaces, and what AI-DO showed only to administrators (authors
-//! of anonymous posts, admin-only channel posts, editing in read-only
-//! channels). The platform administrator flag grants nothing here.
-//!
-//! Bootstrap: while no manager exists, any person who may use the app can
-//! claim the role once (`POST /v1/board/managers/bootstrap`); the screen
-//! offers it to everyone in that state. Afterwards only managers add or
-//! remove managers, and the last one cannot be removed.
 use axum::{
     Extension, Json,
     extract::{Path, State},

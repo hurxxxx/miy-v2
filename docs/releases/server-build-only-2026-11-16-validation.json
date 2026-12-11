@@ -319,7 +319,7 @@
   "notRun": [
     {
       "status": "NOT_RUN",
-      "scope": "The real server (v2.dwdcc.kr), publication of CLI 0.11.0 and CI for this commit.",
+      "scope": "The real server (v2.site.invalid), publication of CLI 0.11.0 and CI for this commit.",
       "reason": "Not requested: nothing was pushed, published or deployed. The server still runs 0.10.0 and still accepts image uploads."
     },
     {
@@ -358,5 +358,6 @@
     "atRollout": "Check MIY_ARTIFACTS/.uploads for archives left by an interrupted upload: nothing removes them any more. core-rollout.py still refuses to start while an upload is active on the old server.",
     "users": "Update the CLI, then run miy app upgrade in each project (guidance files only). A release deployed from an uploaded image keeps running and can be started, stopped, restarted and removed, but cannot be promoted or deployed again: run miy app build and deploy that build.",
     "later": "Add crates/miy/bundles/0.11.0.json from the published 0.11.0 source when the next bundle version is prepared. Repair or retire scripts/check-cli-build.py."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

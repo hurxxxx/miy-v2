@@ -49,7 +49,7 @@ export type WhiteboardViewAction =
 type LayoutModeStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 // miy: the same key under the app's own frame origin.
-export const VIEW_MODE_STORAGE_KEY = 'ai-do:whiteboard:view-mode';
+export const VIEW_MODE_STORAGE_KEY = 'miy:whiteboard:view-mode';
 export const WHITEBOARD_HUB_PAGE_SIZE = 200;
 
 export const VIEW_LABEL_KEYS: Record<WhiteboardHubView, string> = {
@@ -227,7 +227,7 @@ export function buildWhiteboardCreatePayload(options: {
 }
 
 /**
- * AI-DO built `/w/<slug>/whiteboard/<id>` portal paths (or an embedding app's
+ * the previous implementation built `/w/<slug>/whiteboard/<id>` portal paths (or an embedding app's
  * route). In the app frame a board is `/<id>` and the hub `/`, both keeping
  * the current query (`space`, `view`, target filter).
  */
@@ -248,7 +248,7 @@ export function readStoredLayoutMode(
   storage: LayoutModeStorage | null = getBrowserLayoutStorage(),
 ): WhiteboardLayoutMode {
   if (!storage) return 'cards';
-  return storage.getItem(VIEW_MODE_STORAGE_KEY) === 'list' ? 'list' : 'cards';
+  return (storage.getItem(VIEW_MODE_STORAGE_KEY) ?? storage.getItem('ai-do:whiteboard:view-mode')) === 'list' ? 'list' : 'cards';
 }
 
 export function writeStoredLayoutMode(

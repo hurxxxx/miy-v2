@@ -1,7 +1,3 @@
-//! Task work items: activity logs, checklists, assignees and followers
-//! (router.py, task_work_items.py). Templates and custom fields, which AI-DO
-//! kept in task_list_customization.py, are in templates.rs and
-//! custom_fields.rs.
 use std::collections::HashMap;
 
 use axum::{

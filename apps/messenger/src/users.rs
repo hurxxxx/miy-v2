@@ -1,13 +1,3 @@
-//! People. AI-DO joined its `users` table (and org units) for names and
-//! active status and searched it for recipients (domains/dm/user_directory.py).
-//! miy apps read people from the platform directory (`platform:directory:read`).
-//!
-//! - Write paths that need an *active* person (new conversation, invitations,
-//!   block, report) ask the directory each time and fail closed.
-//! - Names for display come from `dm_user_directory_cache`, refreshed from the
-//!   directory when older than [`REFRESH_AFTER`]. A person the directory no
-//!   longer lists keeps the last known name (AI-DO kept the user row). The
-//!   cache is display data, never an access input.
 use crate::{
     error::{ApiError, ApiResult},
     schemas::DmUserItem,
@@ -155,7 +145,7 @@ async fn lookup(
 }
 
 /// Display names for `ids`: cached rows, refreshed when stale. A directory
-/// failure keeps the stale names; unknown people show their ID (AI-DO's
+/// failure keeps the stale names; unknown people show their ID (the original
 /// `message_sender_name` fallback).
 pub async fn names(
     pool: &PgPool,
@@ -258,7 +248,7 @@ pub async fn active_users(
         .collect())
 }
 
-/// `GET /v1/dm/users`: `user_directory.search_users`. AI-DO searched name,
+/// `GET /v1/dm/users`: `user_directory.search_users`. the previous implementation searched name,
 /// display name, e-mail, job title and org unit; the platform directory
 /// searches the name and primary group.
 pub async fn search(
@@ -307,7 +297,7 @@ mod tests {
     }
 
     #[test]
-    fn directory_users_map_to_ai_do_user_items() {
+    fn directory_users_map_to_user_items() {
         let profile = Profile {
             id: "u1".into(),
             name: "김하나".into(),

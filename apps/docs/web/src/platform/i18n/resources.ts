@@ -1,11 +1,3 @@
-// Generated from AI-DO apps/web/src/platform/i18n/resources.ts at 0002af062:
-// common, apps.docs and the single keys the docs screens borrow from
-// apps.planner, apps.pms, apps.ai and apps.home, Korean and English, copied
-// verbatim. miy additions: apps.docsApp (frame shell, conflict notice,
-// spaces, docs managers, trash, versions, comments, templates) and the
-// `errors` namespace (AI-DO server catalog
-// messages for the API error codes, see platform/api/api-error.ts).
-// Regenerate with scripts/gen-i18n-resources.py.
 export const resources = {
   'ko-KR': {
     common: {
@@ -302,7 +294,7 @@ export const resources = {
           },
           selectedDocument: '선택한 문서',
           selectedEvidence: '선택 근거',
-          title: 'AI-DO 통합검색',
+          title: '통합 검색',
           topResults: '상위 결과',
           type: '유형',
           views: {
@@ -875,7 +867,7 @@ export const resources = {
           },
           selectedDocument: 'Selected document',
           selectedEvidence: 'Selected evidence',
-          title: 'AI-DO unified search',
+          title: 'Unified search',
           topResults: 'Top results',
           type: 'Type',
           views: {

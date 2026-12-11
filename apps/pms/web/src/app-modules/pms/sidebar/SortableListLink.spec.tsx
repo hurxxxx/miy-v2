@@ -119,7 +119,7 @@ describe('SortableListLink', () => {
       open.focus();
       expect(document.activeElement).toBe(open);
       fireEvent.click(open);
-      // miy: app-relative path through runtime.navigate (AI-DO: the
+      // miy: app-relative path through runtime.navigate (the previous implementation: the
       // router location `/w/administrator/pms/lists/list-1`).
       expect(vi.mocked(runtime.navigate).mock.calls[0]?.[0]).toBe(
         '/lists/list-1',

@@ -44,9 +44,7 @@
       "console.miy.works",
       "dev.miy.works"
     ],
-    "app": "mfg-plm",
     "environment": "dev",
-    "releaseId": "3c8b8795-62ce-48f3-bb67-9a25e0223e7f",
     "permissions": [
       "platform:directory:read"
     ],
@@ -65,5 +63,6 @@
     "previousCoreRecord": "miy-works-0.21.1-2026-11-25-deployment.json",
     "currentCoreCompressed": "/srv/miy-prod/evidence/install-consent-38/server.zst",
     "previousPortalIndex": "/srv/miy-prod/evidence/install-consent-38/previous-portal-index.html"
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

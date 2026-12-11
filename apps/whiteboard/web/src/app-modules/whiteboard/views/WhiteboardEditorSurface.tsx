@@ -181,7 +181,7 @@ function WhiteboardShareDialog(props: WhiteboardShareDialogProps) {
   return <>{useWhiteboardShareDialogElement(props)}</>;
 }
 
-/** AI-DO's share dialog without the link share section. */
+/** the original share dialog without the link share section. */
 function useWhiteboardShareDialogElement({
   board,
   spaceId,

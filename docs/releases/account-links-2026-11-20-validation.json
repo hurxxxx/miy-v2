@@ -103,7 +103,7 @@
     },
     {
       "status": "NOT_RUN",
-      "scope": "dwdcc.kr deployment of schema 26",
+      "scope": "site.invalid deployment of schema 26",
       "reason": "Not requested; core-rollout.py pins migration 26 for that host's tool"
     }
   ],
@@ -116,5 +116,6 @@
     },
     "conclusion": "success",
     "note": "Hosted runs after the push: Linux server, Linux/macOS/Windows clients, the isolated regression with the accounts suite, web and scripts."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

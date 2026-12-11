@@ -1,11 +1,3 @@
-//! Spaces, their members, the caller's sidebar and view preferences: AI-DO
-//! service.py (list_spaces … remove_space_member), view_preferences.py and
-//! auth/app_spaces_service.py (create/update/archive space, member rules).
-//!
-//! AI-DO kept PMS spaces as app-owned workspaces; here they are pms_spaces and
-//! pms_space_members with the same rules: any PMS user may create a space and
-//! becomes its owner; owners and admins manage it; only an owner grants or
-//! changes admin/owner; the last owner must remain; anyone may leave.
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -422,7 +414,7 @@ pub async fn update_view_preferences(
 }
 
 /// `POST /v1/pms/spaces`: the creator becomes the only owner; the default
-/// statuses are seeded with the space (AI-DO `_initialize_pms_space`).
+/// statuses are seeded with the space.
 #[utoipa::path(
     post, path = "/v1/pms/spaces", operation_id = "createPmsSpace", tag = "Spaces",
     request_body = CreateSpaceRequest,
@@ -534,7 +526,7 @@ pub async fn update_space(
     Ok(Json(serialize_space(&space, count, Some(&role))))
 }
 
-/// `DELETE /v1/pms/spaces/{space_id}`: archives the space (AI-DO
+/// `DELETE /v1/pms/spaces/{space_id}`: archives the space (the previous implementation
 /// `archive_app_space` sets it inactive; the data stays).
 #[utoipa::path(
     delete, path = "/v1/pms/spaces/{space_id}", operation_id = "deletePmsSpace", tag = "Spaces",
@@ -689,7 +681,7 @@ async fn owner_count(conn: &mut PgConnection, space_id: &str) -> ApiResult<i64> 
     .await?)
 }
 
-/// AI-DO `_check_member_change`.
+/// the previous implementation `_check_member_change`.
 async fn check_member_change(
     conn: &mut PgConnection,
     space_id: &str,
@@ -721,7 +713,7 @@ fn require_manager(role: &str) -> ApiResult<()> {
     Err(ApiError::forbidden("pms.space_owner_admin_required"))
 }
 
-/// AI-DO `put_app_space_member` after the target was validated.
+/// the previous implementation `put_app_space_member` after the target was validated.
 async fn put_member(
     conn: &mut PgConnection,
     space_id: &str,

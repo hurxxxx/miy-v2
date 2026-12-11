@@ -1,6 +1,3 @@
-// AI-DO apps/web/src/platform/i18n/locales.ts, without the stored-locale
-// session: in miy the language is the portal display setting
-// (`runtime.settings.locale`), delivered on every render.
 export const DEFAULT_LOCALE = 'ko-KR';
 export const SUPPORTED_LOCALES = ['ko-KR', 'en-US'] as const;
 

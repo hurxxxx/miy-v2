@@ -17,7 +17,7 @@ import { SpaceOverviewView } from './SpaceOverviewView';
 import { PMS_SPACE_CHANGED_EVENT } from './pms-events';
 
 // miy: no app-first runtime, so a removed space returns to the app root `/`
-// (AI-DO: `/pms` in the app-first runtime, `/w/<slug>/pms` on workspace routes).
+//.
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(),
   deleteSpace: vi.fn(),

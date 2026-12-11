@@ -9,9 +9,9 @@ import {
 
 /**
  * This origin's copy of the display settings: theme, language, time zone and
- * date format, modelled as in AI-DO. The signed-in person's saved preferences
+ * date format, modelled. The signed-in person's saved preferences
  * replace it after sign-in, so the next page load paints with them at once,
- * as AI-DO keeps its locale, time zone and date format keys in local storage.
+ * as the previous implementation keeps its locale, time zone and date format keys in local storage.
  */
 const KEY = "miy:display-settings";
 

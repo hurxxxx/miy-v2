@@ -1,7 +1,3 @@
-//! Text of a block page for the integrated search: AI-DO
-//! `search/service.py::_extract_blocks_text` (every `text` string found
-//! anywhere in the BlockNote JSON, depth first) joined like AI-DO's
-//! `content_text.extract_page_text` callers did. HTML pages are excluded.
 use serde_json::Value;
 
 /// Upper bound kept per page; longer text is cut at a character boundary.
@@ -50,7 +46,6 @@ mod tests {
 
     #[test]
     fn block_text_collects_every_text_value() {
-        // AI-DO test_content_text_extracts_indexable_html_and_block_content (block half)
         let blocks = json!([
             {"type": "heading", "props": {"level": 1}, "content": [{"type": "text", "text": "Roadmap"}]},
             {"type": "paragraph", "content": [{"type": "text", "text": "Ship", "styles": {}},

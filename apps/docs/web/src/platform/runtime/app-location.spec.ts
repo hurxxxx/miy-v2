@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveAppRoute } from './app-location';
 
 describe('docs routes', () => {
-  it('maps the list, a doc and settings like AI-DO docs routes', () => {
+  it('maps the list, a doc and settings to app-relative paths', () => {
     expect(resolveAppRoute('/')).toEqual({ kind: 'list' });
     expect(resolveAppRoute('/docs')).toEqual({ kind: 'list' });
     expect(resolveAppRoute('/doc-1')).toEqual({ kind: 'doc', docId: 'doc-1' });

@@ -1,12 +1,3 @@
-//! Error responses.
-//!
-//! AI-DO raises `localized_http_exception(code="community.post_not_found")` and
-//! the client shows the server's translated `detail`. miy's browser transport
-//! (`runtime.api`) keeps only `error.code`, and accepts it only when it matches
-//! `^[a-z][a-z0-9_]*$`. So the code is AI-DO's code with `.` replaced by `_`,
-//! the message is AI-DO's English catalog text (for logs and API callers), and
-//! the UI translates the code with AI-DO's Korean/English catalog
-//! (web/src/platform/api/api-error.ts).
 use axum::{
     Json,
     extract::{FromRequest, Request, rejection::JsonRejection},
@@ -48,7 +39,7 @@ pub struct ApiError {
 }
 
 impl ApiError {
-    /// `code` is AI-DO's dotted catalog code.
+    /// `code` is the original dotted catalog code.
     pub fn new(status: StatusCode, code: &str, message: impl Into<String>) -> Self {
         Self {
             status,

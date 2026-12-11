@@ -16,7 +16,7 @@ import { NavigationStateProvider } from './platform/runtime/navigation-state';
 import { RuntimeProvider } from './platform/runtime/runtime-context';
 import { syncDateFormatPreference, syncTimeZonePreference } from './platform/time/time-utils';
 
-// Loaded on demand like AI-DO's floating DM panel (FloatingDmWidget lazily
+// Loaded on demand like the original floating DM panel (FloatingDmWidget lazily
 // imported DMView); the report review screen is separate.
 const DMEmbeddedView = lazy(() =>
   import('./app-modules/dm/views/DMView').then((module) => ({
@@ -38,7 +38,7 @@ const DmSafetyPage = lazy(() =>
  * - `/safety` and `/safety/reports/{id}`: report review for messenger managers.
  */
 export default function AppRoot({ runtime }: AppProps) {
-  // Display settings are portal choices delivered on every render (AI-DO
+  // Display settings are portal choices delivered on every render (the previous implementation
   // synced the same stores from the signed-in user's profile).
   syncLocale(runtime.settings.locale);
   syncDateFormatPreference(runtime.settings.dateFormat);
@@ -141,7 +141,7 @@ function Screens({ runtime }: AppProps) {
     (state: NavigationState) => setNavigationState(state),
     [setNavigationState],
   );
-  // AI-DO kept per-thread scroll positions in the shell across panel opens.
+  // the previous implementation kept per-thread scroll positions in the shell across panel opens.
   const scrollSnapshots = useRef<DmThreadScrollSnapshots>({});
   const kind = route.kind === 'panel' ? 'panel' : 'messenger';
   const onThreadIdChange = useCallback(

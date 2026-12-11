@@ -38,7 +38,7 @@
 
 ## 현재 플랫폼 서버 연결 — 2026-11-02
 
-현재 호스트의 `https://v2.dwdcc.kr`는 서버·worker·웹·CLI 다운로드가 이미 0.6.3으로 반영된 상태다. 이 실행에서는 게시된 CLI의 출처·hash를 확인하고 새 격리 설정으로 실제 연결만 검증했다. [운영·재실행 안내](../../SERVER-OPERATIONS.md), [비밀값 없는 결과 JSON](../../releases/platform-server-2026-11-02-validation.json)을 보존한다.
+현재 호스트의 `https://v2.site.invalid`는 서버·worker·웹·CLI 다운로드가 이미 0.6.3으로 반영된 상태다. 이 실행에서는 게시된 CLI의 출처·hash를 확인하고 새 격리 설정으로 실제 연결만 검증했다. [운영·재실행 안내](../../SERVER-OPERATIONS.md), [비밀값 없는 결과 JSON](../../releases/platform-server-2026-11-02-validation.json)을 보존한다.
 
 | 검사 | 실제 결과 |
 | --- | --- |
@@ -109,7 +109,7 @@ Windows 11 Pro x64의 비승격 PowerShell 7.6.5에서 Docker Desktop 없이 검
 | --- | --- |
 | 네이티브 후보 5종 | Linux x64/ARM64, macOS x64/ARM64, Windows x64의 fmt/check/Clippy·단위·최적화 빌드·실행 파일/번들 검사 PASS. aggregate는 5개 CLI와 Linux helper 2개의 버전·소스·CPU·아카이브/내부 hash를 검증하고 5개 내장 번들의 일치를 확인 |
 | Windows Server 2022 | [Windows release job](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949/job/122533455640): 단위 95개, 출력 계약 11그룹, 서버 등록 9그룹, 내장/Git 파일 31개 PASS. PowerShell 5.1.20348.5756과 7.6.8의 설치/갱신·등록·기존 설정 보존·실패/잠금/복구·제거 검사 각각 9개 PASS. Windows 11/Docker Desktop 인수는 NOT_RUN |
-| 서버 게시·실제 다운로드 | [후보 artifact 12779751510](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949/artifacts/12779751510)을 내려받아 재검증하고 원자적으로 게시. `check-cli-downloads.py`가 `https://v2.dwdcc.kr`의 commit 고정 URL 7개, 총 247,218,991바이트의 SHA-256 일치를 확인. [보존한 배포 index](../../releases/cli-0.6.0-candidate.json)는 게시 index와 동일 |
+| 서버 게시·실제 다운로드 | [후보 artifact 12779751510](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949/artifacts/12779751510)을 내려받아 재검증하고 원자적으로 게시. `check-cli-downloads.py`가 `https://v2.site.invalid`의 commit 고정 URL 7개, 총 247,218,991바이트의 SHA-256 일치를 확인. [보존한 배포 index](../../releases/cli-0.6.0-candidate.json)는 게시 index와 동일 |
 | 깨끗한 CLI 후보의 격리 회귀 | `b67798b`, `workingTreeDirty=false`. runtime 33 + operations 6 + CLI 6 + auth 7 = **52개 PASS**. `/tmp/miy-runtime-regression-k67e8rtg/evidence/`의 `cli-identity.json`, `results.jsonl`, `cleanup.json`. 기존 실행 컨테이너 22개 보존, 소유 리소스 12개 정리, cleanup errors 0 |
 | 깨끗한 CLI 후보의 공유 개발 DB | `b67798b`, `workingTreeDirty=false`. 실제 PostgreSQL·HTTP/WS **16개 PASS**. `.local/development-regression-96d5ba1371/identity.json`, `test.log`; 임시 컨테이너 제거 확인. 첫 세션 DB 생성·같은 DB/레코드의 dev 배포 재사용·prod DB/역할 분리, 임시 CRUD 권한, DDL/다른 DB 차단, 만료·권한/CLI 세션/사용자 철회, SQL 부분 실패·복구·인수 스키마 경계 확인 |
 | 서버 이미지 이식성 수정 작업 트리 | 기준 commit `b67798b`, **`workingTreeDirty=true`**. runtime 35 + operations 6 + CLI 6 + auth 7 = **54개 PASS**. `/tmp/miy-runtime-regression-0ay807qu/evidence/`의 `cli-identity.json`, `results.jsonl`, `portable-image-import.json`, `cleanup.json`. 기존 실행 컨테이너 22개 보존, cleanup errors 0. 이 실행은 깨끗한 `1c6ba50` 실행이나 게시한 CLI 실행으로 기록하지 않음 |
@@ -148,7 +148,7 @@ Windows 11 Pro x64의 비승격 PowerShell 7.6.5에서 Docker Desktop 없이 검
 | 개발 DB | 실제 PostgreSQL·HTTP/WS 16개 PASS: 동일 DB 재사용, 권한/세션 철회, DDL·다른 DB 접근 차단, 부분 SQL 실패·재개·스키마 revision. `.local/development-regression-57c52f5455/test.log` |
 | 기존 배포 회귀 | 두 실행 모두 runtime 33 + operations 6 + CLI 6 + auth 7 = 52개 관찰 PASS. 전체 runner는 무관한 컨테이너의 외부 변경 때문에 baseline 보존 검사에서 FAIL. 검증 조건을 완화하지 않았으며 소유 테스트 리소스 12개는 모두 정리됨. `/tmp/miy-runtime-regression-0fxroqjq/evidence/`. 이후 깨끗한 후보의 52개 PASS와 별도 실행으로 보존 |
 | 실제 HTTP IP | 별도 임시 서버에서 실제 Keycloak OIDC, 설치 CLI device 승인·인증 API, 쿠키·CSRF·Origin 검증 9개 PASS. 테스트 리소스 정리·기존 v2 PG/Keycloak 보존 확인. `.local/miy-http-db48ead1ea25/summary.json` |
-| 실제 HTTPS 로그인 | `v2.dwdcc.kr`에서 분리한 개발자·관리자의 OIDC/device 승인, 앱 등록과 권한 거부/관리자 승인 7개 PASS. 전체 DB·배포 단계는 현재 검증 표의 별도 진행 항목 |
+| 실제 HTTPS 로그인 | `v2.site.invalid`에서 분리한 개발자·관리자의 OIDC/device 승인, 앱 등록과 권한 거부/관리자 승인 7개 PASS. 전체 DB·배포 단계는 현재 검증 표의 별도 진행 항목 |
 | 기존 앱 갱신 | 보관된 CLI 0.5/번들 0.6.2로 만든 앱을 0.6/0.7로 업그레이드. 업무 Rust/React, 원본 SQL·사용자 CRLF SQL, manifest·의존성·컴포넌트 선언 등 10개 파일 hash 보존 PASS. 보호 SQL 변조는 거부. `.local/evidence/upgrade062-703e5ae10d/result.json` |
 
 DB 연결 helper는 Docker classic/containerd의 서로 다른 로컬 image ID 대신 검증한 config SHA로 동일성을 확인하고, 실행 시에는 검증을 마친 로컬 불변 ID를 사용한다. 실제 containerd export와 두 아카이브 형식·변조 거부 단위 검사를 통과했다. 실제 Windows Docker Desktop 결과는 NOT_RUN이다.
@@ -173,7 +173,7 @@ DB 연결 helper는 Docker classic/containerd의 서로 다른 로컬 image ID �
 | 설치 안내 UI | Playwright 3개 통과. 공개/로그인 후 접근, 서버 제공 URL·정확한 명령 복사, API 실패 표시, 데스크톱·모바일 화면 확인 |
 | 기존 UI 회귀·빌드 | runtime-health UI 6개, TypeScript, 플랫폼 production build 통과 |
 
-당시 네이티브 CLI 설치 검사를 foundation/release CI에 추가하고 Windows PowerShell 5.1/7 설치기를 9개 시나리오로 확장했지만 네이티브 Windows/macOS 실행은 아직 미실행이었다. 당시 검사에는 `v2.dwdcc.kr` 반영·실제 로그인·새 설치 패키지가 포함되지 않았다. 이후 0.6 후보에서 완료한 결과는 위 현재 검증 표를 따른다.
+당시 네이티브 CLI 설치 검사를 foundation/release CI에 추가하고 Windows PowerShell 5.1/7 설치기를 9개 시나리오로 확장했지만 네이티브 Windows/macOS 실행은 아직 미실행이었다. 당시 검사에는 `v2.site.invalid` 반영·실제 로그인·새 설치 패키지가 포함되지 않았다. 이후 0.6 후보에서 완료한 결과는 위 현재 검증 표를 따른다.
 
 ### 기존 후보 결과
 
@@ -315,11 +315,11 @@ Windows 환경은 Windows Server 2022 Datacenter `10.0.20348`, runner image `202
 
 ## 이전 0.6.3 검증 후보
 
-`8d7d04271f9467d8bbdd16308e73715b33e4dc0c`의 [CLI CI 40826960538](https://github.com/hurxxxx/miy-v2/actions/runs/40826960538)와 같은 CLI 출처·해시를 사용한 [설치기 CI 40830813012](https://github.com/hurxxxx/miy-v2/actions/runs/40830813012)가 성공했다. 다섯 CLI·두 Linux helper·Windows EXE를 검증해 [설치 안내](https://v2.dwdcc.kr/cli/install)에 게시하고 서버·UI도 0.6.3으로 반영했다. SDK 번들은 0.7.1이다. [Linux 검사·실제 다운로드·Todo 보존·NOT_RUN](CLI-0.6.3-LINUX-VALIDATION.md), [CLI index](../../releases/cli-0.6.3-candidate.json), [설치기 index](../../releases/windows-installer-0.6.3-candidate.json)를 함께 보존한다. 공개 GitHub Release/tag는 생성하지 않았다.
+`8d7d04271f9467d8bbdd16308e73715b33e4dc0c`의 [CLI CI 40826960538](https://github.com/hurxxxx/miy-v2/actions/runs/40826960538)와 같은 CLI 출처·해시를 사용한 [설치기 CI 40830813012](https://github.com/hurxxxx/miy-v2/actions/runs/40830813012)가 성공했다. 다섯 CLI·두 Linux helper·Windows EXE를 검증해 [설치 안내](https://v2.site.invalid/cli/install)에 게시하고 서버·UI도 0.6.3으로 반영했다. SDK 번들은 0.7.1이다. [Linux 검사·실제 다운로드·Todo 보존·NOT_RUN](CLI-0.6.3-LINUX-VALIDATION.md), [CLI index](../../releases/cli-0.6.3-candidate.json), [설치기 index](../../releases/windows-installer-0.6.3-candidate.json)를 함께 보존한다. 공개 GitHub Release/tag는 생성하지 않았다.
 
 ## 이전 0.6.0 검증 후보
 
-CLI 소스 `b67798bfb84f299257ba4326beaf034b125cde7a`의 [기반 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602323702)와 [후보 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949)가 모두 통과했다. 다섯 네이티브 CLI와 두 Linux helper를 검증해 [현재 서버 설치 화면](https://v2.dwdcc.kr/cli/install)에 게시했다. [전체 후보 artifact](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949/artifacts/12779751510)와 [배포물별 SHA-256·소스 index](../../releases/cli-0.6.0-candidate.json)를 보존한다. 실제 공개 경로의 일곱 파일 해시와 홈페이지 명령·다운로드 링크도 확인했다.
+CLI 소스 `b67798bfb84f299257ba4326beaf034b125cde7a`의 [기반 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602323702)와 [후보 CI](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949)가 모두 통과했다. 다섯 네이티브 CLI와 두 Linux helper를 검증해 [현재 서버 설치 화면](https://v2.site.invalid/cli/install)에 게시했다. [전체 후보 artifact](https://github.com/hurxxxx/miy-v2/actions/runs/40602334949/artifacts/12779751510)와 [배포물별 SHA-256·소스 index](../../releases/cli-0.6.0-candidate.json)를 보존한다. 실제 공개 경로의 일곱 파일 해시와 홈페이지 명령·다운로드 링크도 확인했다.
 
 Windows Server 2022에서 네이티브 단위 95개, 출력 11그룹, 서버 등록 9그룹, PowerShell 5.1.20348.5756과 7.6.8의 설치 검사 각각 9개가 통과했다. 사용자 Windows 11·Docker Desktop·독립 AI 세션 인수는 별도다. `publish=false`로 실행했으므로 정식 GitHub Release나 공개 tag를 생성하지 않았다. 시작 절차는 [핵심 흐름 테스트](CORE-TESTING-0.6.md)를 따른다.
 

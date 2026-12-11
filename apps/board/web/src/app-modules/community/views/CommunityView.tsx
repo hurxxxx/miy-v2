@@ -190,7 +190,7 @@ export function CommunityView({ postId: routePostId }: { postId?: string | null 
     null;
   const canSearchHiddenCommunityFields = isBoardManager;
   // miy contract: report unsaved drafts and in-flight writes to the portal
-  // (runtime.setNavigationState). AI-DO had no leave confirmation.
+  // (runtime.setNavigationState). the previous implementation had no leave confirmation.
   const composerTemplate = postDraftFromChannel(activeChannel);
   useNavigationDirty(
     (composerOpen &&

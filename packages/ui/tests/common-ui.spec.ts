@@ -160,7 +160,7 @@ test("changing focus or unmounting cancels the outstanding directory request", a
   ).toBe(true);
 });
 
-// The public useConfirm and usePrompt are AI-DO's since 2.0.0. They differ from
+// The public useConfirm and usePrompt are the original since 2.0.0. They differ from
 // the 1.x hooks: the labels are required, the prompt has no label or validation
 // message (a blank value is simply not submitted), focus is not handed back to
 // the opener.

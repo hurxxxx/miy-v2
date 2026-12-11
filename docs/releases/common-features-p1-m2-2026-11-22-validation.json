@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-11-22",
   "status": "IN_PROGRESS",
-  "scope": "Common features plan P1 (personal settings, browser sessions, AI-DO settings screen, Korean/English portal and console, AI-DO launcher with admin categories, release permission approval, user search/filter/CSV, command palette), M1 planner app port (apps/planner), M2 platform notifications (core migration 30, app publishing through the Rust SDK, portal inbox, badge, settings, platform-to-app recheck) max_connections 400 in source, M4 live connections (frame /_miy/live relay, runtime.live, portal notification channel), and M5 side panels (manifest panels, header panel menu and pins, core migration 31, 16 live frame sessions per person) with home summary cards (platformEndpoints.homeCard, planner today card). Also the M3 messenger (apps/messenger) and M8 board (apps/board) ports. Source only: nothing published, nothing deployed, no server database changed.",
+  "scope": "Common features plan P1 (personal settings, browser sessions, previous implementation settings screen, Korean/English portal and console, previous implementation launcher with admin categories, release permission approval, user search/filter/CSV, command palette), M1 planner app port (apps/planner), M2 platform notifications (core migration 30, app publishing through the Rust SDK, portal inbox, badge, settings, platform-to-app recheck) max_connections 400 in source, M4 live connections (frame /_miy/live relay, runtime.live, portal notification channel), and M5 side panels (manifest panels, header panel menu and pins, core migration 31, 16 live frame sessions per person) with home summary cards (platformEndpoints.homeCard, planner today card). Also the M3 messenger (apps/messenger) and M8 board (apps/board) ports. Source only: nothing published, nothing deployed, no server database changed.",
   "source": {
     "repository": "miy-v2",
     "baseCommit": "f1e1e96",
@@ -204,5 +204,6 @@
     "Real platform frames for planner panels and the home card call against a running planner",
     "Any server deployment, migration 28-31 on a server database, PostgreSQL max_connections change on the server",
     "Messenger and board in real platform frames (CSP, Storage, inbox, recheck, home cards, panels) and in English in a browser"
-  ]
+  ],
+  "siteIdentifiersOmitted": true
 }

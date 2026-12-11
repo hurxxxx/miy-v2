@@ -1,6 +1,6 @@
 # 빈 서버에 처음 설치하기
 
-**Ubuntu 24.04 LTS x86_64 전용 서버에 이 저장소를 clone한 뒤, PostgreSQL·Keycloak·Core·worker·포털·앱 프레임과 첫 앱까지 구성하는 절차다.** 기존 서버의 DB·사용자·앱을 옮기는 절차가 아니다. `v2.dwdcc.kr`의 파일·인증서·DB·CLI 게시물을 복사할 필요가 없다. §13~15는 이 안내로 설치한 서버의 최소 수동 관리 절차다.
+**Ubuntu 24.04 LTS x86_64 전용 서버에 이 저장소를 clone한 뒤, PostgreSQL·Keycloak·Core·worker·포털·앱 프레임과 첫 앱까지 구성하는 절차다.** 기존 서버의 DB·사용자·앱을 옮기는 절차가 아니다. §13~15는 이 안내로 설치한 서버의 최소 수동 관리 절차다.
 
 이미 설치한 Ubuntu 26.04의 miy.works 서버는 [miy.works 운영 안내](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)를 따른다.
 

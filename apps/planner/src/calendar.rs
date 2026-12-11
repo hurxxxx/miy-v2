@@ -1,11 +1,3 @@
-//! The planner's own source of AI-DO's unified calendar endpoint
-//! (`domains/calendar`: router, query_policy, source_catalog.PlannerCalendarSource,
-//! source_projection.project_planner_calendar_event).
-//!
-//! AI-DO aggregated meetings, PMS tasks, planner events and Google Calendar
-//! feeds here. Cross-app aggregation is not part of this release, so the only
-//! source type is `planner_event`; the path, query and response shape stay the
-//! same so the ported screen reads its events exactly as before.
 use axum::{
     Extension, Json,
     extract::{Query, State},
@@ -204,7 +196,7 @@ fn render_bounds(event: &PlannerEvent) -> (String, String, bool) {
 }
 
 /// source_projection.project_planner_calendar_event. The owner's name is
-/// not available to the app (AI-DO: `owner.full_name`), so it stays null.
+/// not available to the app, so it stays null.
 pub fn project_planner_calendar_event(event: &PlannerEvent) -> CalendarEventOut {
     let (start, end, all_day) = render_bounds(event);
     CalendarEventOut {
@@ -354,7 +346,7 @@ mod tests {
     }
 
     #[test]
-    fn date_only_and_offset_ranges_read_the_same_instants_as_ai_do() {
+    fn date_only_and_offset_ranges_read_the_same_instants_as_expected() {
         // Date-only bounds are naive UTC midnights (Python fromisoformat).
         let date_only = parse_calendar_events_query("2026-04-15", "2026-04-16", "").unwrap();
         assert_eq!(date_only.from_at, dt(2026, 4, 15, 0, 0));
@@ -407,7 +399,7 @@ mod tests {
     }
 
     #[test]
-    fn wire_shape_matches_ai_do() {
+    fn wire_shape_as_expected() {
         let json = serde_json::to_value(project_planner_calendar_event(&event(false, true, true)))
             .unwrap();
         assert_eq!(json["sourceType"], "planner_event");

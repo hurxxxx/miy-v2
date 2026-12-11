@@ -1,7 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/useProfilePageController.ts
-// (0002af062). Saving goes to PATCH /api/v1/me/preferences; display changes
-// apply at once through the portal's display settings and roll back when the
-// save fails, as AI-DO does with its locale.
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';

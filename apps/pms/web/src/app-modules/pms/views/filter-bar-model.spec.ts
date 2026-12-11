@@ -122,7 +122,7 @@ describe('filter bar model', () => {
   });
 
   // miy: saved filters live on the server (usePmsSavedFilters.spec.tsx);
-  // AI-DO's browser-storage cases (index removal, storage keys, the default
+  // the original browser-storage cases (index removal, storage keys, the default
   // star, invalid payloads, opening from storage) went with that storage.
   it('counts custom field conditions as filters and saves them', () => {
     const params: TaskFilterParams = {

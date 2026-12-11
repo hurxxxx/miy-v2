@@ -1,6 +1,6 @@
 # 플래너 (`planner`)
 
-개인 일정(캘린더)과 개인 할 일·메모를 다루는 miy 공식 앱이다. AI-DO `0002af062`의 `planner`·`personal_widgets` 도메인과 화면을 옮겼다. 원본과의 차이와 결정은 [docs/PORTING.md](docs/PORTING.md)에 있다.
+개인 일정(캘린더)과 개인 할 일·메모를 다루는 miy 공식 앱이다. 기능 범위와 구현 결정은 [구현 기록](docs/PORTING.md)에 있다.
 
 - 범위: 개인 일정 작성·수정·삭제, 종일 일정, 시작·종료 시각을 선택적으로 두는 일정, 월·주·일·아젠다 보기, 드래그로 일정 이동·길이 변경, 검색, 미니 달력, 이번 주 요약·바쁜 날·다가오는 일정, 공휴일 표시(데이터가 없는 연도는 "휴일 정보 없음"), 개인 할 일·메모(메모 자동 저장).
 - 모든 데이터는 본인 것만 보인다. 소유자는 게이트웨이가 서명한 호출자(`Identity::user_id`)이며 요청 본문의 사용자 값은 받지 않는다.
@@ -18,7 +18,7 @@
 
 ## API
 
-UI는 `runtime.api('/v1/...')`로 부르고, 게이트웨이가 `/api/v1/...`로 Rust 서버에 전달한다(AI-DO와 같은 경로). 날짜·시각은 AI-DO와 같이 naive UTC로 저장한다. 오류는 `{"error":{"code","message"}}`이며 코드는 AI-DO 코드의 `.`을 `_`로 바꾼 것이다(예: `planner_event_not_found`).
+UI는 `runtime.api('/v1/...')`로 부르고, 게이트웨이가 `/api/v1/...`로 Rust 서버에 전달한다. 날짜·시각은 이전 구현과 같이 naive UTC로 저장한다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `planner_event_not_found`).
 
 전체 요청·응답 계약은 Rust 라우터에서 생성한 [OpenAPI 명세](docs/openapi.json)에 있다. 생성과 검사 절차는 [API 가이드](docs/API.md)를 따른다.
 

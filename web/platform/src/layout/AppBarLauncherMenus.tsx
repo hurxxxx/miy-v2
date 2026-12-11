@@ -1,10 +1,3 @@
-// Ported from AI-DO apps/web/src/components/layout/AppBarLauncherMenus.tsx
-// (0002af062): LauncherPopover, CategoryItemSearch, LauncherGrid,
-// LauncherLink, LauncherEditorButton and EmptyLauncherMessage. AI-DO opens a
-// favourites menu and one menu per category from rail buttons; miy's rail
-// already lists the pinned apps, so one launcher button opens a single menu of
-// every app the person can open, grouped by the administrator's categories,
-// with the editor reached from it as in AI-DO's favourites menu.
 import { Check, LayoutGrid, Search, Settings2, SlidersHorizontal } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";

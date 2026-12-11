@@ -226,7 +226,7 @@ export function createUserDateTimeFormatter(
 }
 
 // miy: the date format, language and time zone are the portal display
-// settings (`runtime.settings`), not the signed-in user's AI-DO profile.
+// settings (`runtime.settings`), not the signed-in user's the previous implementation profile.
 export function useUserDateTimeFormatter(): UserDateTimeFormatter {
   const { settings } = useRuntime();
   const { i18n } = useTranslation();

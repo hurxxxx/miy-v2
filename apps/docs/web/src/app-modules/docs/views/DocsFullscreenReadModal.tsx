@@ -43,7 +43,7 @@ import {
 } from './docs-view-model';
 
 /*
- * AI-DO's "full view" (presentation) mode: a fixed overlay over the whole
+ * the original "full view" (presentation) mode: a fixed overlay over the whole
  * viewport with page navigation, laser pointer and pen. It never used the
  * browser Fullscreen API, so inside the miy frame it covers the frame's work
  * area and needs no `allow="fullscreen"` delegation. HTML pages (and their

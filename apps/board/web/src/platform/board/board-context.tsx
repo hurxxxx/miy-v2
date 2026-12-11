@@ -12,7 +12,7 @@ import { useAppApi } from '../runtime/runtime-context';
 import { getBoardMe, type BoardMe } from './board-api';
 
 /**
- * Replaces AI-DO's `useAuth().user` role checks (`hasAdminConsoleAccess`,
+ * Replaces the original `useAuth().user` role checks (`hasAdminConsoleAccess`,
  * `hasAnySystemRole(user, ['platform_admin'])`): whether the caller is a board
  * manager. Presentation only; the server checks every action again.
  */
@@ -72,7 +72,7 @@ export function useBoard(): BoardContextValue {
   return useContext(BoardContext);
 }
 
-/** AI-DO `hasAdminConsoleAccess(user)` for this app: the board manager. */
+/** the previous implementation `hasAdminConsoleAccess(user)` for this app: the board manager. */
 export function useIsBoardManager(): boolean {
   return Boolean(useBoard().me?.isManager);
 }

@@ -50,7 +50,7 @@
       "log": ".local/release-7defdb0-checks/core-build.log"
     },
     {
-      "command": "env -u CARGO_TARGET_DIR PATH=/home/dwdcc/.cargo/bin:$PATH cargo build --offline --release --locked (frozen checkout)",
+      "command": "env -u CARGO_TARGET_DIR PATH=/home/site-user/.cargo/bin:$PATH cargo build --offline --release --locked (frozen checkout)",
       "status": "PASS",
       "observed": "Rebuilt from clean tracked 7defdb0 source after copying the prior dependency target cache.",
       "log": ".local/release-7defdb0-checks/core-build-retry.log"
@@ -202,5 +202,6 @@
       }
     ],
     "observed": "Current status synchronized in 8 owner documents. Previous validation and deployment JSON files remain unchanged; the documentation-only follow-up commit is not the running server source."
-  }
+  },
+  "siteIdentifiersOmitted": true
 }

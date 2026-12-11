@@ -43,7 +43,7 @@ export type FileSearchParamsSetter = (
 ) => void;
 
 /**
- * AI-DO useFileSearchController, unchanged apart from its inputs: miy has no
+ * the previous implementation useFileSearchController, unchanged apart from its inputs: miy has no
  * bearer token or logout in the frame, so `token` is the frame's scope key
  * (the installation), `workspaceSlug` is the drive space, the client wraps
  * `runtime.api` and `openDownload` is `runtime.download`.

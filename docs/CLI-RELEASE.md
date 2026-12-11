@@ -4,6 +4,10 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## 개발 후보 0.28.1
+
+SDK 번들 0.18.1과 공용 UI 2.1.1은 사이트별 문구가 없는 새 앱 템플릿을 제공한다. 이전 SDK 0.18.0은 보호 파일 해시를 별도로 보존해 검증 및 업그레이드할 수 있다. 공개 다운로드 버전은 아래 게시 기록을 따른다.
+
 ## miy.works 개인 CLI 0.28.0
 
 SDK 번들 0.18.0의 새 프로젝트는 공용 UI 2.1.0의 앱 메뉴를 사용한다. 기존 프로젝트의 `miy app upgrade`는 SDK와 안내를 갱신한다. 기존 앱은 `miy component update ui --version 2.1.0`으로 선택해 자신의 메뉴를 연결할 수 있다. Rust SDK는 0.7.1이다. 서울 운영 포털에서 설치한 CLI로 새 프로젝트를 만들고 UI 2.1.0 파일 57개의 해시를 확인했다. [운영 배포 기록](releases/miy-works-0.28.0-2026-12-07.json)
@@ -20,7 +24,6 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
-dwdcc.kr의 게시 버전은 **Core·CLI 0.13.0, SDK 번들 0.11.0, 코어 schema 25**다. CLI는 오프라인 `app source-pin`, 확인한 상태를 조건으로 한 배포·승격, 후임 담당자가 공식 릴리스 ID로 dev에 재배포하는 `app deploy --release`를 제공한다. 서버가 접수를 거절한 빌드는 같은 커밋으로 다시 요청할 수 있고, 응답만 유실된 요청은 기존 ID로 재개한다. [공식 앱 공급 절차](RUNNING.md#공식-앱-공급과-설치)
 
 miy.works는 **Core·개인 CLI 0.28.0, schema 47, SDK 번들 0.18.0, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
@@ -40,12 +43,6 @@ Core는 `MIY_CLI_RELEASE_DIR/release-index.json`을 검증하여 `/api/v1/cli/in
 
 설치 화면은 명령 한 줄을 우선 표시하고, 패키지·GUI 설치기 직접 다운로드는 접힌 추가 선택지로 제공한다. `scripts/install-cli-online.sh`·`.ps1`은 서버가 값을 넣는 템플릿이므로 저장소 원문을 직접 실행하지 않는다. 사용법과 사용자 PATH 정책은 [RUNNING](RUNNING.md#설치와-발견)에 있다.
 
-## dwdcc.kr 0.13.0 게시
-
-2026-11-18에 `f8228e1c583264fab22cc9847d47e614212a5751`에서 빌드한 CLI 5종과 Linux DB 연결 helper 2종, 같은 Windows CLI를 내장한 GUI 설치기를 사내 포털에 게시했다. 공개 다운로드 파일의 해시를 CI 산출물과 대조하고 Linux에서 온라인 설치·재설치를 확인했다. [설치 안내](https://portal.dwdcc.kr/cli/install) · [CLI CI 44309765293](https://github.com/hurxxxx/miy-v2/actions/runs/44309765293) · [설치기 CI 44312595757](https://github.com/hurxxxx/miy-v2/actions/runs/44312595757) · [배포 기록](releases/dwdcc-0.13.0-2026-11-18-deployment.json)
-
-버전 검사기는 게시 CLI의 버전과 출처를 기준으로 다음 빌드를 검증한다. Windows Server 2022에서는 새 설치기의 설치·갱신·보존·제거·화면 검사 24개가 통과했다. Windows 11 사용자 인수와 정식 GitHub Release 공개는 대기 중이다. [게시 CLI 명세](releases/cli-published.json) · [Windows 후보 명세](releases/windows-candidate.json) · [Windows 인수 절차](WINDOWS-ACCEPTANCE.md)
-
 ## miy.works 0.12.1 게시
 
 [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신)을 CLI·MCP·생성 가이드·설치 화면에 반영했다. `miy describe --topic updates`와 로컬 MCP `get_cli_help({"topic":"updates"})`는 로그인·네트워크·설정 읽기 없이 안내한다. 원격 HTTP MCP는 인증된 `get_cli_update_guide`에서 설정된 포털의 설치 주소를 함께 제공한다. 전역 설치 → 프로젝트별 새 전역 `miy app setup` → 에이전트 재시작 → 버전/인증 상태 확인 순서이며, 업데이트만으로 재로그인을 요구하지 않는다.
@@ -62,23 +59,9 @@ Core 빌드 입력은 `ec65ce5`이며 CLI 소스 `06f2fd7`은 Windows 검사기�
 
 2026-11-16에 `9897f6385ff1228c43fbc28a4f42b4d7a75f59a4`의 [CLI CI 43865661806](https://github.com/hurxxxx/miy-v2/actions/runs/43865661806)를 실행해 5개 target과 Linux helper 2개를 검증하고 `https://portal.miy.works`에 게시했다. `/cli/install`에서 curl/Bash 또는 PowerShell 한 줄로 설치한다. Core·설치 화면과 공개 HTTPS 설치 검증은 [반영 기록](releases/online-cli-2026-11-16-deployment.json)에 있다. 정식 GitHub Release와 0.11.0 GUI EXE는 게시하지 않았다.
 
-## dwdcc.kr 0.12.1 게시
-
-2026-11-17 [0.12.1 반영](releases/dwdcc-0.12.1-2026-11-17-deployment.json)으로 `https://portal.dwdcc.kr/cli/install`에 같은 `fa0d48d`의 CLI 5종·helper 2종과 새 Windows GUI 설치기를 게시했다. CLI 원본은 CI 43979915250이며 바이트를 다시 만들지 않았다. GUI 설치기는 [CI 44034693750](https://github.com/hurxxxx/miy-v2/actions/runs/44034693750)에서 같은 CLI를 내장해 검증했다. Core·worker·웹은 배포 도구 보완을 포함한 `09dca97`, 버전 0.12.1·SDK 번들 0.11.0·schema 24다.
-
-공개 패키지 7개와 EXE·체크섬을 CI 기대값과 대조하고 실제 Linux 온라인 설치·재설치, 일반 OIDC/CLI/stdio·HTTP MCP, 설치 화면의 업데이트·복사 안내를 확인했다. 당시 Windows Server 2022 CI 24항목은 PASS이며 Windows 11 사용자 인수는 NOT_RUN이었다. 기존 0.10.0 게시 파일은 보존했다.
-
-## 기존 v2.dwdcc.kr 0.10.0 게시
-
-아래는 과거 0.10.0 게시 이력이다. 2026-11-17에 주소 전환 후 별도 0.12.1 갱신을 수행했으며, 0.10.0 파일은 이전 commit 디렉터리에 보존한다. [서버 운영 안내](SERVER-OPERATIONS.md)
-
-`9133d700369c43b11abeee1738541e6abda5b4d6`의 [CLI CI 43672504526](https://github.com/hurxxxx/miy-v2/actions/runs/43672504526)(5개 target과 Linux DB 연결 helper 2개, 공개 Release 없음)와 같은 CLI 출처·해시로 만든 [설치 파일 CI 43674150699](https://github.com/hurxxxx/miy-v2/actions/runs/43674150699)를 검증했다. 2026-11-15 서버 0.10.0·schema 23과 함께 [현재 설치 안내](https://portal.dwdcc.kr/cli/install)에 게시했다([0.10.0 반영 기록](releases/pilot-0.10.0-2026-11-15-deployment.json)). SDK 번들 0.10.0은 G4 디렉터리·공통 ACL·작은 첨부의 typed SDK(Rust SDK 0.4.0)를 포함하고, 새 프로젝트는 공용 UI 1.1.0을 기본으로 설치한다. 기존 0.9.0 앱은 `miy app upgrade`로 명시적으로 옮긴다. 0.9.0 CLI·번들·UI 1.0.1 바이트는 그대로 보존한다.
-
-게시 CLI로 실서버에 새 앱을 만들어 서버 빌드·dev 배포·프레임 표시까지 확인했다(같은 Linux 호스트, [pilot 흐름](SERVER-OPERATIONS.md#5-실제-연결-확인)). Windows 11 사용자 인수는 [현재 후보 절차](WINDOWS-ACCEPTANCE.md)를 쓰며 아직 `NOT_RUN`이다. 이전 게시는 [0.9.0 배포 기록](releases/cli-0.9.0-2026-11-13-deployment.json), [0.7.0 배포 기록](releases/core-0.7.0-deployment.json)에 있다. 0.10.0 보호 파일 명세(`crates/miy/bundles/0.10.0.json`)는 게시 소스 `9133d70`의 바이트로 추가했다(같은 생성 규칙으로 `173c6d5`에서 만든 결과가 기존 0.9.0 명세와 바이트까지 같음을 확인).
-
 ## 0.11.0 변경
 
-CLI/번들 0.11.0에서 서버가 빌드한 산출물만 배포하도록 바꿨다. 이후 miy.works와 dwdcc.kr에 각각 게시한 0.12.1에도 이 변경을 포함했다. [최초 소스·격리 검증](releases/server-build-only-2026-11-16-validation.json)
+CLI/번들 0.11.0에서 서버가 빌드한 산출물만 배포하도록 바꿨다. 이후 초기 설치들에 각각 게시한 0.12.1에도 이 변경을 포함했다. [최초 소스·격리 검증](releases/server-build-only-2026-11-16-validation.json)
 
 - `miy app build`는 항상 선택한 서버에서 빌드한다. `--remote`·`--platform`과 로컬 배포용 Docker 빌드는 없다. 로컬 테스트는 `app dev`(기본 native, `--runtime docker`)다.
 - 프로젝트 빌드를 배포하는 `miy app deploy`는 서버 빌드 영수증을 요구한다. 없으면 서버에 요청하기 전에 `server_build_required`로 끝난다. 0.13.0에서 추가한 `--release`는 서버에 등록된 공식 릴리스의 이미지를 선택한다.
@@ -149,7 +132,7 @@ Windows에서 같은 후보를 직접 빌드·검사할 때도 버전과 출처�
 
 빈 서버의 **첫 게시**는 [SETUP §10](SETUP.md#10-개발-pc용-cli-다운로드-게시--선택)을 따른다. 서버와 같은 소스의 CLI를 직접 빌드하면 aggregate 없이 먼저 로그인·앱 개발할 수 있다. 같은 버전 서버의 빈 게시 디렉터리에 첫 aggregate를 넣을 때는 stage 도구를 직접 사용한다. 아래 `core-rollout.py`는 현 개발 호스트의 버전 갱신 도구이며 다른 새 서버용 범용 설치기가 아니다.
 
-검증한 aggregate 디렉터리를 서버의 `MIY_CLI_RELEASE_DIR`(기본 `<state>/cli-downloads`)에 게시한다. 설치 안내는 서버 자신의 버전과 같은 CLI만 제공하므로, CLI 버전이 바뀌는 게시는 아래 도구로 운영 디렉터리와 분리된 staging에 먼저 놓고 `core-rollout.py apply --cli-downloads … --cli-installers …`로 같은 버전의 서버와 함께 반영한다([배포 도구](SERVER-OPERATIONS.md#7-배포-도구)). 같은 버전의 파일을 다시 게시할 때만 운영 디렉터리를 직접 대상으로 한다. core 도구는 중지 전에 별도 후보를 복사·완전 검증하고 그 바이트만 게시한다. 두 stage 도구의 `.publish.lock`을 함께 사용하므로 core 배포·복구와 직접 게시가 겹치지 않는다. 다음 명령의 commit은 CLI 후보 소스이며, 이후 서버 전용 수정이나 증거 문서 commit과 혼동하지 않는다.
+검증한 aggregate 디렉터리를 서버의 `MIY_CLI_RELEASE_DIR`(기본 `<state>/cli-downloads`)에 게시한다. 설치 안내는 서버 자신의 버전과 같은 CLI만 제공하므로, CLI 버전이 바뀌는 게시는 아래 도구로 운영 디렉터리와 분리된 staging에 먼저 놓고 `core-rollout.py apply --cli-downloads … --cli-installers …`로 같은 버전의 서버와 함께 반영한다([배포 도구](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)). 같은 버전의 파일을 다시 게시할 때만 운영 디렉터리를 직접 대상으로 한다. core 도구는 중지 전에 별도 후보를 복사·완전 검증하고 그 바이트만 게시한다. 두 stage 도구의 `.publish.lock`을 함께 사용하므로 core 배포·복구와 직접 게시가 겹치지 않는다. 다음 명령의 commit은 CLI 후보 소스이며, 이후 서버 전용 수정이나 증거 문서 commit과 혼동하지 않는다.
 
 ```sh
 python3 scripts/stage-cli-release.py --source /path/to/aggregate --destination /path/to/cli-downloads --commit CLI_CANDIDATE_40_HEX_COMMIT

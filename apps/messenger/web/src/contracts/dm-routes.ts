@@ -11,7 +11,7 @@ export const DEFAULT_DM_USER_SEARCH_LIMIT = 30;
 // miy: user IDs are platform subjects and may be longer than a UUID.
 export const DM_ROUTE_ID_MAX_LENGTH = 256;
 export const DM_ROUTE_ID_ALLOWED_PATTERN = '^[A-Za-z0-9_-]+$';
-// miy: platform Storage limit (AI-DO 50 MB).
+// miy: platform Storage limit.
 export const DM_MAX_ATTACHMENT_BYTES = 10485760;
 
 const DM_ROUTE_ID_PATTERN = new RegExp(DM_ROUTE_ID_ALLOWED_PATTERN, 'u');
@@ -123,7 +123,7 @@ export function isDmRouteId(value: string): boolean {
 
 /**
  * miy: attachment URLs are app file paths (`/dm/attachments/{id}/content`,
- * optionally `?disposition=inline`) read with `runtime.fileApi`; AI-DO
+ * optionally `?disposition=inline`) read with `runtime.fileApi`; the previous implementation
  * resolved same-origin signed URLs against `baseUrl`. Anything else is null.
  */
 export function resolveDmAttachmentUrl(

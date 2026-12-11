@@ -35,7 +35,7 @@ vi.mock('react-i18next', () => ({
 
 function renderBar(selectedCount: number) {
   const onDone = vi.fn();
-  // miy: frame runtime and `/v1/pms/me` user instead of AI-DO's useAuth().
+  // miy: frame runtime and `/v1/pms/me` user instead of the original useAuth().
   renderWithRuntime(
     <BulkActionBar
       workspaceSlug="pms-space-a"

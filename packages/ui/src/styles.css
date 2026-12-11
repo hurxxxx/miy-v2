@@ -3,16 +3,14 @@
  * the platform supplies them (packages/tokens/tokens.css, delivered to app
  * frames by the frame runtime). Tailwind theme names live in theme.css.
  *
- * Part 1 is AI-DO packages/ui/styles.css at 0002af062, the rules after the
- * token blocks, without the .ui-block-editor rules (the editor is a separate
- * component). Part 2 styles the miy composite components.
+ * Shared primitives and composite components use the same typography and color tokens.
  */
 
 /* Tailwind's layer order, stated here so it holds when this file loads before
    the app's Tailwind entry CSS. */
 @layer properties, theme, base, components, utilities;
 
-/* ── Part 1: AI-DO ── */
+/* ── Shared primitives ── */
 @layer base {
   * {
     box-sizing: border-box;
@@ -44,7 +42,7 @@
 }
 
 /* Mantine/BlockNote ship unlayered global resets after the app CSS is loaded.
-   Keep the AI-DO typography tokens ahead of those third-party defaults without
+   Keep the shared typography tokens ahead of those third-party defaults without
    relying on `!important` or per-screen overrides. */
 html body {
   font-family: var(--ui-font-sans);

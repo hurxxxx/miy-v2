@@ -7,8 +7,7 @@ import {
   updateAnnouncement,
 } from './announcements-api';
 
-// Ported from AI-DO app-modules/announcements/api/announcements-api.spec.ts.
-// AI-DO mocked `fetch` and checked the workspace-rewritten path; miy calls
+// the previous implementation mocked `fetch` and checked the workspace-rewritten path; miy calls
 // `runtime.api` with the board space in the path.
 const notice = {
   id: 'notice-1',

@@ -1,10 +1,3 @@
-//! AI-DO domains/files/archive_planner.py, line by line: safe file names and
-//! the entries of a bundle download (folders expanded to their accessible
-//! subtree, explicit files once, colliding paths numbered).
-//!
-//! AI-DO wrote these entries into a ZIP on the server. miy downloads the
-//! entry files one by one (docs/PORTING.md §3.5), so the planner now orders
-//! the downloads and its directory entries are informational.
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[derive(Clone, Debug)]
@@ -258,7 +251,7 @@ fn unique_archive_path(used_paths: &mut HashSet<String>, path: &str, is_dir: boo
 
 #[cfg(test)]
 mod tests {
-    //! AI-DO apps/api/tests/test_file_archive_planner.py.
+    //! the previous implementation apps/api/tests/test_file_archive_planner.py.
     use super::*;
 
     fn folder(id: &str, name: &str, parent_id: Option<&str>) -> ArchivePlanFolder {
@@ -389,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn safe_filename_matches_ai_do() {
+    fn safe_filename_as_expected() {
         assert_eq!(safe_filename(Some("..\\evil.txt")), "evil.txt");
         assert_eq!(safe_filename(Some("C:evil.txt")), "evil.txt");
         assert_eq!(safe_filename(Some("a<>b?.txt")), "a_b_.txt");

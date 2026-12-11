@@ -34,7 +34,7 @@ import {
 import { timeAgo } from './docs-view-model';
 
 /**
- * Page comments (miy, 보강; AI-DO Docs had none): threads of one level of
+ * Page comments (miy, 보강; the previous implementation Docs had none): threads of one level of
  * replies, resolve/reopen, and `@` mentions of directory people. Everyone
  * who reads the page may comment; authors edit their own comments; authors
  * and doc managers delete them. Unsent text is kept per composer for the app

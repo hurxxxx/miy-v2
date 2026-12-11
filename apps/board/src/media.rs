@@ -1,19 +1,3 @@
-//! Images embedded in posts and comments (`media:<id>` in the Markdown).
-//!
-//! AI-DO stored them in its object storage (domains/media) and handed the
-//! viewer signed proxy URLs (`POST /community/posts/{id}/media/resolve`). In
-//! miy the bytes live in the core storage (`platform:files:*`, 10 MiB per
-//! file) and reach the frame only through this app:
-//!
-//! 1. `POST /v1/media/upload` records the intent (request ID) and reserves a
-//!    core file, answering AI-DO's `{id, url: "media:<id>"}`;
-//! 2. the frame streams the bytes with `runtime.fileApi('/media/<id>/content',
-//!    {method: 'PUT'})`;
-//! 3. saving a post or comment links the uploader's unlinked images to it
-//!    (AI-DO `sync_embedded_media`) and attaches them in the core once;
-//! 4. viewers fetch bytes with `runtime.fileApi` after the same checks AI-DO's
-//!    resolve applied (secret posts accept the post password in a POST body);
-//! 5. deleting the post or comment detaches its images (bytes removed).
 use axum::{
     Extension, Json,
     body::Body,
@@ -34,7 +18,7 @@ use crate::{
 
 pub const RESOURCE_COMMUNITY_POST: &str = "community_post";
 pub const RESOURCE_COMMUNITY_COMMENT: &str = "community_comment";
-/// AI-DO accepted SVG too; the miy file gateway and common preview embed
+/// the previous implementation accepted SVG too; the miy file gateway and common preview embed
 /// raster images only, so SVG is left out.
 const ALLOWED_IMAGE_TYPES: [&str; 4] = ["image/gif", "image/jpeg", "image/png", "image/webp"];
 
@@ -68,7 +52,7 @@ fn reference(media_id: &str) -> String {
     format!("board_media:{media_id}")
 }
 
-/// AI-DO `MEDIA_ID_PATTERN = media:([0-9a-f-]{36})`, all matches.
+/// the previous implementation `MEDIA_ID_PATTERN = media:([0-9a-f-]{36})`, all matches.
 pub fn media_ids_in(text: &str) -> Vec<String> {
     let mut ids = Vec::new();
     let bytes = text.as_bytes();
@@ -95,7 +79,7 @@ pub fn media_ids_in(text: &str) -> Vec<String> {
 }
 
 /// Full re-scan: link the uploader's new media, unlink removed media
-/// (AI-DO `sync_embedded_media`; `can_link_unlinked_media` is the uploader).
+///.
 pub async fn sync_embedded_media(
     tx: &mut Transaction<'_, Postgres>,
     body: &str,
@@ -505,7 +489,7 @@ async fn stream(identity: &Identity, media: &MediaFile) -> ApiResult<Response> {
         .map_err(|_| ApiError::unavailable("media.download_failed", "The file could not be read."))
 }
 
-/// Can `identity` see a linked post's content without a password (AI-DO
+/// Can `identity` see a linked post's content without a password (the previous implementation
 /// `can_resolve_media` for community resources)?
 async fn post_readable(pool: &PgPool, identity: &Identity, post_id: &str) -> ApiResult<bool> {
     let Some(loaded) = community::load_post(pool, post_id).await? else {
@@ -588,7 +572,7 @@ pub struct PostMediaRequest {
     password: Option<String>,
 }
 
-/// `POST /files/community/posts/{post_id}/media/{id}`: AI-DO's
+/// `POST /files/community/posts/{post_id}/media/{id}`: the original
 /// `resolve_post_media_urls` for one image, answering the bytes. A secret
 /// post accepts its password here.
 #[utoipa::path(
@@ -675,7 +659,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn media_ids_are_found_like_ai_do_pattern() {
+    fn media_ids_are_found_like_pattern() {
         let a = "00000000-0000-4000-8000-000000000001";
         let b = "00000000-0000-4000-8000-0000000000ab";
         let body = format!("![x](media:{a}) text media:{b} again media:{a} media:XYZ");

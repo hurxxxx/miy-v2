@@ -1,25 +1,3 @@
-//! Platform notifications (miy M2 contract), replacing AI-DO's in-app
-//! pms_notifications rows and the commute-app push relay.
-//!
-//! AI-DO created a notification for: assignment (`assigned`, update only),
-//! status change (`status_changed`, to assignees, followers and the reporter),
-//! a comment (`commented`, same people) and a mention in a comment
-//! (`mentioned`, people mentioned who are not already notified). The same
-//! triggers publish here with the kinds `assigned`, `status`, `comment` and
-//! `mention`, one line per person and task (`group_key` `task:<id>`), opening
-//! `/tasks/<id>` in this app's frame.
-//!
-//! * Only people who can read the task now receive it. AI-DO notified others
-//!   with a title-only line; the platform's recheck (`notificationCheck`) would
-//!   hide such a line at once, so it is not sent.
-//! * Titles are Korean (the platform default language; a notification has no
-//!   per-recipient language). They follow AI-DO's push display table
-//!   (`mobile_push_display.NOTIFICATION_TITLES`, `task_status_label_ko`) and
-//!   carry no comment text.
-//! * Publishing happens after the business commit and never undoes it. A failed
-//!   publish is logged; there is no resend (no service principal).
-//! * pms_notification_deliveries remembers who got which task's line, so a
-//!   deleted task or a person removed from the space has it retracted.
 use std::collections::HashSet;
 
 use axum::{Extension, Json, extract::State, http::StatusCode};
@@ -88,7 +66,7 @@ const ENGLISH_DEFAULT_STATUS_NAMES: &[&str] = &[
     "discarded",
 ];
 
-/// AI-DO `task_status_label_ko`.
+/// the previous implementation `task_status_label_ko`.
 pub fn status_label_ko(status: &str, workflow: Option<&ListWorkflow>) -> String {
     let name = workflow
         .and_then(|workflow| {
@@ -136,7 +114,7 @@ pub fn title(actor: &str, kind: &str, task_label: &str, state: Option<&str>) -> 
     clip(&parts.join(" · "), TITLE_MAX)
 }
 
-/// AI-DO `_task_notification_label`: the title, or the reference when blank.
+/// the previous implementation `_task_notification_label`: the title, or the reference when blank.
 pub fn task_label(title: &str, reference: &str) -> String {
     let title = title.trim();
     if title.is_empty() {
@@ -422,7 +400,7 @@ mod tests {
     use crate::workflow::StatusDef;
 
     #[test]
-    fn titles_follow_the_ai_do_display_table() {
+    fn titles_follow_the_display_table() {
         assert_eq!(
             title("홍길동", KIND_ASSIGNED, "로그인 개선", None),
             "홍길동 · 업무 배정 · 로그인 개선"

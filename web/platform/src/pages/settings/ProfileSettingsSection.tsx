@@ -1,6 +1,3 @@
-// Ported from AI-DO apps/web/src/platform/auth/ProfileSettingsSection.tsx
-// (0002af062). miy has one display name, and the sign-in ID and e-mail live in
-// the identity provider; the role row shows the platform roles miy knows.
 import type { Dispatch, FormEvent } from 'react';
 import { Button, FormMessage } from '@miy/ui';
 
