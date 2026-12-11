@@ -1,7 +1,7 @@
 # 게시판 구현 기록
 
 - 대상: miy 공식 앱 `board`(이름 `게시판`), 번들 0.12.0(2026-11-22 개정 CONTRACT·SDK: 플랫폼 호출의 서명된 그룹과 `notify_with_groups`, 플래너와 같은 잠금), Rust SDK 0.4.0, 공용 UI 2.0.0
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M7~M11 공식 업무 앱", "M2 플랫폼–앱 연결과 알림", §2.2 게시판 행
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M7~M11 공식 업무 앱", "M2 플랫폼–앱 연결과 알림", §2.2 게시판 행
 
 ## 1. 첫 버전의 기능 범위
 
@@ -11,17 +11,16 @@
 
 **뺀 것(화면·API 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 좋아요 등 반응 | (이전 구현에도 없음) | 계획 §2.2에서 요구 확인 뒤 |
-| 댓글 알림의 봇 DM과 실시간 이벤트 | `community/notifications.py` `deliver_notification_as_bot_dm`, `publish_comment_notification`, `dm/realtime_events` | 메신저 앱 데이터. 알림은 플랫폼 알림함으로 보낸다(§3.6) |
-| 이용규칙 수락 | `ugc_policy/terms.py`, `ugc_terms_acceptances`, `UgcTermsStatus` 등 | 이번 보강 범위는 금칙어만. 이용규칙은 메신저 범위(§2.2) |
-| 공지 관리 위임(이관 공지) | `AnnouncementManagementGrant`, `migrated_from_workspace_id` | 이전 구현 데이터 이관용. miy에는 이관할 공지가 없다 |
-| 홈 화면의 공지 카드 | `home/views/WorkspaceHomeView/WorkspaceHomeView.tsx` | 포털 홈은 M5. 대신 읽기 전용 `GET /v1/board/notices/recent`와 `homeCard`를 둔다(§3.7) |
-| AI 도구·검색 연동·포털 전역 위젯 | (커뮤니티에는 없음) | 계획의 제외 범위 |
-| 이전 구현 셸 연동 | `community/index.ts`, `manifest.ts`(+spec), `routes.ts`, `announcements/manifest.ts`, `public-api.ts`, 관리 콘솔 `admin-sections.ts` | miy는 manifest·포털이 담당 |
-| 감사 로그 | `writeAuditActions`(`community.*`), 금칙어 `record_audit_log` | 플랫폼 감사 로그에는 업무 본문을 넣지 않는다(§2.2 메신저 기준과 같음). 앱 감사 표는 두지 않았다 |
-| SVG 이미지 | `media/router.py` `ALLOWED_IMAGE_TYPES`의 `image/svg+xml` | miy 파일 게이트웨이·공용 미리보기는 래스터 이미지만 다룬다 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 좋아요 등 반응 | 계획 §2.2에서 요구 확인 뒤 |
+| 댓글 알림의 봇 DM과 실시간 이벤트 | 메신저 앱 데이터. 알림은 플랫폼 알림함으로 보낸다(§3.6) |
+| 이용규칙 수락 | 이번 보강 범위는 금칙어만. 이용규칙은 메신저 범위(§2.2) |
+| 공지 관리 위임(이관 공지) | 이전 구현 데이터 이관용. miy에는 이관할 공지가 없다 |
+| 홈 화면의 공지 카드 | 포털 홈은 M5. 대신 읽기 전용 `GET /v1/board/notices/recent`와 `homeCard`를 둔다(§3.7) |
+| AI 도구·검색 연동·포털 전역 위젯 | 계획의 제외 범위 |
+| 감사 로그 | 플랫폼 감사 로그에는 업무 본문을 넣지 않는다(§2.2 메신저 기준과 같음). 앱 감사 표는 두지 않았다 |
+| SVG 이미지 | miy 파일 게이트웨이·공용 미리보기는 래스터 이미지만 다룬다 |
 
 ## 3. 앱 설계와 구현
 
@@ -29,16 +28,7 @@
 
 `migrations/0002_acl.sql`은 SDK `acl.sql` 그대로다(계약: 번호를 붙인 앱 migration으로 적용). `migrations/0003_board.sql`:
 
-| 표 | 이전 구현 | miy |
-| --- | --- | --- |
-| `community_channels` | `id, key(unique), name, description, position, active, read_only, force_anonymous, admin_only_content, template_title, template_body, last_post_number, created_at, updated_at` | 같음 |
-| `community_posts` | `…, author_id(FK users), …, password_hash, …` + `uq_community_posts_channel_number` | `author_id`는 `text`·FK 없음. 나머지 같음 |
-| `community_post_reads` | `post_id(FK, cascade), user_id(FK), read_at` | `user_id`는 `text` |
-| `community_comments` | `…, author_id(FK), parent_comment_id(FK self, cascade), is_anonymous, is_deleted, …` | `author_id`는 `text` |
-| `announcements` | `id, workspace_id(FK, not null), migrated_from_workspace_id, author_id(FK), scope, title(200), body, is_pinned, created_at, updated_at` | `workspace_id`는 `board_spaces` 참조이고 전사 공지는 비움(`ck_announcements_workspace_scope`), `migrated_from_workspace_id` 없음 |
-| `ugc_filter_terms` | `id, term(50), normalized(50, unique), created_by_id(FK), created_at` | `created_by_id`는 `text` |
-| `media_files` | `id, storage_key, filename, content_type, size_bytes, uploaded_by_id(FK), resource_type, resource_id, created_at` | `storage_key` 대신 `request_id`·`file_id`(코어 파일), `status` 추가 |
-| (없음) | — | `board_spaces`(공간), `board_managers`(게시판 관리자) |
+이 앱의 업무 데이터는 `community_channels`, `community_posts`, `community_post_reads`, `community_comments`, `announcements`, `ugc_filter_terms`, `media_files` 등에 저장한다. 열 정의와 제약 조건은 [앱 마이그레이션](../migrations)을 따른다.
 
 - 사용자 ID는 miy 사용자 ID(`Identity::user_id`)다. 사용자 표는 코어 DB에 있어 FK를 둘 수 없다.
 - 시각은 이전 구현처럼 naive UTC(`timestamp`), ID는 UUID v4 문자열이다.
@@ -47,14 +37,12 @@
 
 ### 3.2 공간·게시판 관리자·권한 (워크스페이스 대응)
 
-| 이전 구현 | miy |
-| --- | --- |
-| 커뮤니티: 전사 범위(`resourceScope: 'company'`), 활성 채널은 모든 사용자에게 보임 | 그대로: 앱을 쓸 수 있는 모든 사람에게 보임. 채널에는 멤버가 없다 |
-| 플랫폼 관리자(`is_platform_admin_user`): 채널 관리, 완전 비공개 글·익명 작성자 열람, 읽기 전용 채널 쓰기, 남의 글·댓글 수정·삭제, 전사 공지 관리 | **게시판 관리자**(`board_managers`). 플랫폼 관리자 표시(`Identity::admin`)는 아무 권한도 주지 않는다(시험으로 확인) |
-| 워크스페이스(`Workspace`)와 멤버 역할 | **공간**(`board_spaces`). 멤버는 SDK 자원 ACL(kind `space`)의 사용자·그룹 부여 |
-| 워크스페이스 공지 작성: 워크스페이스 `admin`·`owner` | 공간 역할 `admin`(ACL 동작 `notice.manage`, `acl.manage`) |
-| 워크스페이스 공지 읽기: 워크스페이스 멤버 | 공간 역할 `member` 이상(`space.read`) |
-| 워크스페이스 만들기: 플랫폼 관리자 | 공간 만들기: 게시판 관리자. 만든 사람이 보호된 소유자(`admin`) |
+- 활성 채널은 앱을 사용할 수 있는 모든 사람에게 보인다.
+- **게시판 관리자**(`board_managers`). 플랫폼 관리자 표시(`Identity::admin`)는 아무 권한도 주지 않는다(시험으로 확인)
+- **공간**(`board_spaces`). 멤버는 SDK 자원 ACL(kind `space`)의 사용자·그룹 부여
+- 공간 공지 작성에는 공간 역할 `admin`이 필요하다(ACL 동작 `notice.manage`, `acl.manage`)
+- 공간 공지 읽기에는 공간 역할 `member` 이상이 필요하다(`space.read`).
+- 공간 만들기: 게시판 관리자. 만든 사람이 보호된 소유자(`admin`)
 
 - **채널에 ACL을 쓰지 않은 이유:** 이전 구현 채널은 멤버 개념이 없고 공개 범위를 채널 플래그(읽기 전용·완전 익명·완전 비공개)로 정한다. ACL을 붙이면 원본에 없는 비공개 채널이 생긴다. 멤버가 필요한 것은 공간 공지뿐이라 공간에만 ACL을 썼다.
 - **채널 관리자:** 비밀글·완전 비공개 글을 볼 수 있는 "관리자"는 이전 구현의 플랫폼 관리자이고, miy에서는 채널을 관리하는 게시판 관리자다. 채널별 관리자는 두지 않았다.

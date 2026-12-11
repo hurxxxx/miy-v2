@@ -11,7 +11,7 @@ Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. 기능
 
 ## 화면 경로
 
-앱 기준 경로(`runtime.location`)다. 이전 구현의 `/w/:workspaceSlug/whiteboard[/:whiteboardId]`에서 워크스페이스는 `?space=`(없으면 전사 공간)가 된다.
+앱 기준 경로(`runtime.location`)다. `?space=`로 공간을 고른다. 공간을 생략하면 전사 공간을 연다.
 
 | 경로 | 화면 |
 | --- | --- |
@@ -22,11 +22,11 @@ Excalidraw 보드를 만들고 함께 보는 miy 공식 업무 앱이다. 기능
 
 앱 디렉터리에서 `pnpm api:generate`를 실행하면 라우터에서 HTTP 명세와 Web 타입을 갱신한다. [OpenAPI 명세](docs/openapi.json) · [Web 타입](web/src/api.generated.ts)
 
-UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다. 전사 공간은 `/v1/whiteboard/...`, 앱 공간은 `/v1/workspaces/{space_id}/whiteboard/...`를 사용한다. 항목 경로는 그 공간의 보드에 답하며, 공간을 지정하지 않은 연결 조회는 보드가 실제로 속한 공간의 권한을 확인한다. 보드 생성·수정의 JSON 본문 한도는 4MiB다. 보드 요청·응답은 snake_case이고 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 이전 구현 코드의 `.`을 `_`로 바꾼다. 예를 들어 `whiteboard_not_found`를 반환한다.
+UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다. 전사 공간은 `/v1/whiteboard/...`, 앱 공간은 `/v1/workspaces/{space_id}/whiteboard/...`를 사용한다. 항목 경로는 그 공간의 보드에 답하며, 공간을 지정하지 않은 연결 조회는 보드가 실제로 속한 공간의 권한을 확인한다. 보드 생성·수정의 JSON 본문 한도는 4MiB다. 보드 요청·응답은 snake_case이고 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 밑줄로 구분한다. 예를 들어 `whiteboard_not_found`를 반환한다.
 
 | 메서드·경로(`…` = 화이트보드 경로) | 설명 |
 | --- | --- |
-| `GET …/hub?view&category&q&sort_by&sort_dir&page&page_size&source_app&source_kind&target_app&target_type&target_id` | 볼 수 있는 보드(이전 구현 필터·정렬, `page_size` 최대 200). 앱 공간은 멤버만 |
+| `GET …/hub?view&category&q&sort_by&sort_dir&page&page_size&source_app&source_kind&target_app&target_type&target_id` | 볼 수 있는 보드(필터·정렬, `page_size` 최대 200). 앱 공간은 멤버만 |
 | `POST …/items` | 보드 만들기(201) `{title, scene?, primary_target?, …}`. `primary_target`은 그 공간의 `whiteboard/workspace_sidebar/<spaceId>`만 받는다 |
 | `GET …/items/{id}` | 보드(장면 포함, `revision`) |
 | `GET …/items/{id}/reference` | 연결용 `{id,title,space_id}`. 현재 사용자가 읽을 수 있는 활성 보드에만 응답 |

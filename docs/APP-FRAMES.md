@@ -10,7 +10,7 @@
 
 **전환 전 한계(당시 코드로 확인).** 2026-11-12 앱 프레임 반영 전에는 같은 포털의 앱 코드가 하나의 JavaScript 출처를 공유했다. 앱 A의 코드는 `GET /api/v1/me`에서 CSRF 값을, `GET /api/v1/installations`에서 B의 설치·릴리스를 읽는다. 그 뒤 포털 쿠키로 `/api/v1/installations/{B}/api/...`를 직접 호출할 수 있다. `runtime::proxy`(`crates/miy/src/runtime.rs:1074`)는 사용자의 B Use와 쓰기 릴리스만 검사한다. 그래서 A의 연결 승인(`connections/{B}`)이 우회되고, B는 `callers=[]`를 받는다. 서버가 요청을 보낸 앱을 구별할 수 없는 구조라 같은 페이지에서는 보완할 수 없다([기존 관찰](APP-BOUNDARIES.md#변경-전과-현행-구현의-차이)).
 
-**목표의 변화.** PLM·PDM·MES처럼 독립 개발되는 앱이 늘고, 오픈소스 공개와 외부 개발자 앱 수용, AI가 생성한 앱 실행이 예정되어 있다. 이 경우 앱마다 신뢰 경계가 필요하다. 2026-11-06에 iframe 설계를 철회한 근거는 iframe 없는 통합 UI 요구와 기존 SDK·호환 유지였다. 지금은 [개발 단계 원칙](../AGENTS.md#개발-단계-원칙-실제-운영-전환-전까지)으로 호환이 필수가 아니고, 운영 서버에 `*.site.invalid` DNS와 인증서가 있다.
+**설계 배경.** 독립 개발되는 업무 앱마다 브라우저의 출처 경계를 둔다. 플랫폼과 앱은 프레임 브리지와 승인된 API로 통신한다.
 
 **iframe이 주는 것과 주지 않는 것.**
 
@@ -161,7 +161,7 @@ flowchart LR
 | 프로필 | 앱 출처 예 | 격리 수준 | 필요 조건 |
 | --- | --- | --- | --- |
 | P1 별도 등록 도메인(권장) | `<설치키>.<앱 전용 도메인>` | 설치별 출처, 그리고 포털·콘솔과 **다른 사이트**. 브라우저 사이트 격리로 프로세스 분리를 기대할 수 있다. 앱 코드가 포털·콘솔·Keycloak·사내 다른 서비스에 `Domain=` 쿠키를 심지 못한다 | 앱 전용 등록 도메인, 와일드카드 DNS·인증서. 포털용과 별도로 앱 인증서를 설정·검사하며 활성화 전 다른 사이트 인수 필요 |
-| P2 같은 등록 도메인의 한 단계 이름 | `v2-app-<설치키>.site.invalid` | 설치별 출처. 포털과 같은 사이트라 `Domain=site.invalid` 쿠키 간섭(콘솔·Keycloak과 `site.invalid`의 다른 사내 서비스 포함)과 같은 프로세스 배치 가능성이 남는다. CSP host 와일드카드는 맨 왼쪽 라벨 전체에만 쓸 수 있어 포털 `frame-src`를 앱 호스트로 좁히지 못하고 `https://*.site.invalid`이 된다. 실제 방어는 대상 문서의 `frame-ancestors`이며 콘솔·IdP는 `'none'`을 유지한다 | 기존 `*.site.invalid` 인증서로 가능. 두 단계 이름(`*.apps.site.invalid`)은 현재 인증서가 포함하지 않는다. 사내 다른 호스트와 이름 충돌을 검사해야 한다 |
+| P2 같은 등록 도메인의 한 단계 이름 | 등록 도메인 아래 설치별 단일 호스트 | 포털과 프레임이 같은 사이트에 속한다. 상위 도메인 쿠키 간섭과 프로세스 공유 가능성이 남고 CSP 와일드카드 범위가 다른 하위 도메인까지 포함될 수 있다. 대상 문서의 프레임 허용 정책을 함께 적용한다 |
 | P3 포트 분리(도메인 없음, 지원) | `https://<IP>:<설치별 포트>` | 설치별 출처와 저장소 분리. 인증은 쿠키에 의존하지 않지만 앱의 `document.cookie`와 같은 호스트 요청의 자동 쿠키 전송은 남는다. 쿠키 주입·요청 크기 초과는 다른 앱·포털·콘솔·IdP에 영향을 줄 수 있다. 같은 사이트라 프로세스 분리도 보장하지 않는다 | 클라이언트가 신뢰하는 IP SAN 인증서(포트와 무관하게 하나로 충분), 포트 풀 개방, 영속 매핑·출처 비재사용. 풀 전체를 서버 블록 하나로 받는다(Nginx 포트 범위 `listen`) |
 | P4 sandbox 고유 출처(후속 비교안) | 환경별 앱 제공 출처 하나 + `allow-same-origin` 없는 sandbox | 프레임마다 opaque origin이며 메시지·요청 Origin은 `null`이다. 이번 AF-02·04와 정확한 targetOrigin 계약을 그대로 적용할 수 없다. 별도 브리지·CORS·저장소 설계가 필요하다 | 이번 실증에서 제외. P3 운영의 구체적인 장애가 확인되면 별도 설계로 검토하며 자동 fallback은 금지 |
 | 금지 | 모든 설치가 한 출처, dev·prod가 같은 출처 | 같은 출처 앱끼리 실행 문맥·저장소에 접근할 수 있다. 이번에 확보한 환경 분리도 되돌린다 | 지원하지 않음 |
@@ -210,7 +210,7 @@ flowchart LR
 | ID | 결정 | 확정 내용·후속 검토 |
 | --- | --- | --- |
 | D1 | 채택 여부 | **채택(2026-11-10, 사용자).** 근거는 FV-01~05·09·10 PASS, FV-06 한계 기록, FV-07·08 결과다. APP-BOUNDARIES 등 현행 문서는 §8에 따라 개정했다. P1 도입 전의 별도 인수는 P2·P3 결과로 대신하지 않는다 |
-| D2 | v2.이전 설치의 앱 출처 프로필 | P2 `https://v2-app-{key}.site.invalid`로 첫 반영 완료(기존 인증서·DNS, §9). 외부 앱·외부 개발자를 수용하기 전에 P1(앱 전용 도메인)의 별도 인수를 거쳐 옮긴다. P4는 후속이다 |
+| D2 | 앱 출처 프로필 | 설치의 앱 프레임 주소 패턴을 따른다. 외부 앱·개발자를 수용하기 전에는 P1의 전용 도메인 배치를 별도로 인수한다 |
 | D3 | 자산 보호 방식 | 실증 기본 확정: 프레임 세션별 능력값·고정 접두사·매 요청 현재 권한 검사(§3.3). 실행 간 캐시 공유 최적화는 FV-05·08 측정 이후 후속 검토한다. 사용자·릴리스 공통 능력값은 부모 세션별 회수를 약화하므로 초기 범위에서 제외한다. 내용 해시만으로 공개하는 방식도 현행 Use 보호를 없애므로 제외한다 |
 | D4 | 앱 빌드 형태 | 실증은 기존 MF를 프레임 런타임이 읽는다. 구 산출물의 로딩 비교와 새 SDK를 적용한 앱의 입력 보호·바이너리 검증을 구분한다. 프레임워크 자유와 런타임의 React 버전 결합 제거는 앱이 자기 문서를 제공하는 장기안과 비교해 정한다 |
 | D5 | 프레임 유지 정책 | 현행 기본은 떠날 때 제거다. 실증 당시 한 프레임만 살아 있으면 앱을 옮길 때 약 15–25MiB·120–320ms이고, 프레임을 유지하면 탭 하나당 약 130–200MiB(Chromium·Firefox), 330–470MiB(WebKit)가 늘었다([2차 기록](releases/app-frames-poc-2026-11-10-second-validation.json)). 현재 소스 전체의 성능 보증으로 확대하지 않는다 |
@@ -239,39 +239,14 @@ flowchart LR
 
 ## 9. 운영 반영 계획
 
-v2.이전 설치는 개발 단계 서버이므로 짧은 중단·재로그인은 허용한다([개발 단계 원칙](../AGENTS.md#개발-단계-원칙-실제-운영-전환-전까지)). 반영은 사용자가 요청할 때만 하고, DB를 바꾸는 단계는 변경 범위 백업과 별도 영역 복원 확인을 먼저 한다.
+실제 주소·서비스·배포 도구는 [호스트 운영 안내](SERVER-OPERATIONS.md)와 [주소 설정](SERVER-ADDRESSES.md)을 따른다. 프레임의 출처는 설치 설정의 앱 키와 호스트 패턴을 사용한다.
 
-현재 배포 소스와 게시 상태는 운영·릴리스 안내를 따른다. 아래는 프레임 최초 도입과 각 후속 배포의 변경 범위·되돌리기 기록이며, 뒤의 서버/CLI 갱신을 이전 프레임 배포와 혼동하지 않는다.
+1. 대상 앱의 프레임 주소가 HTTPS로 해석되는지, 포털과 프레임 출처가 구분되는지 확인한다. DB나 설치 설정을 변경할 경우 변경 범위를 백업하고 복원을 검증한다.
+2. 프레임 런타임과 포털을 각각의 정적 디렉터리에 빌드한다. 진입 HTML과 자산의 해시, 프레임 프로토콜 버전과 되돌릴 배포본을 기록한다.
+3. 대상 배포본을 적용하고 업무·개발 포털에서 권한이 있는 앱을 열어 실제 프레임 주소와 응답을 확인한다. 포털·콘솔·IdP의 응답 헤더와 프레임 세션 처리도 검증한다.
+4. 복구할 때는 이전 HTML이 참조하는 자산을 먼저 복원한 뒤 진입 HTML을 교체한다. 설정·Core·DB도 변경한 배포는 기록한 복구 절차를 함께 따른다.
 
-**2026-11-13 응답 보완(`18ce038`, schema 22 유지).** 앱 응답 크기·수명 예산과 Core 거부 401만 재전송하는 변경을 core → 프레임 런타임 순서로 반영했다. 정확한 SHA의 필수 CI, 로컬 Rust·스크립트·웹·격리 runtime 검사를 통과했고 core 도구가 새 DB 백업을 별도 복원해 확인했다. 당시 포털 UI는 입력 변경이 없어 `7defdb0` 유지, Nginx·설정·IdP·schema·게시 CLI는 바꾸지 않았다. 실제 연결·앱 4개 검사는 [배포 기록](releases/app-api-response-2026-11-13-deployment.json)을 따른다. 해당 배포의 되돌리기는 프레임 런타임 index → core 바이너리 순서이며 DB 복원·설정 restore는 하지 않는다. 이미 열린 프레임은 새로고침/다시 열기 뒤 새 런타임을 사용한다.
-
-**2026-11-12 리뷰 보완(`7defdb0`, schema 22 유지).** 정확한 SHA CI와 후보 검사를 거쳐 core → 기존 Nginx 프레임 블록에 `error_log /dev/null;` 한 줄 추가 → 프레임 런타임 → 포털 UI 순서로 반영했다. `app-frame-settings.py apply`와 `--widen-migration`은 사용하지 않았고 프레임 설정·DB schema는 유지했다. core 도구의 새 백업·별도 복원 확인 후 적용했으며, 후속 연결 검사의 범위는 [수정 배포 기록](releases/app-frames-review-fixes-2026-11-12-deployment.json)을 따른다. 해당 배포의 되돌리기는 포털 UI → 프레임 런타임 → Nginx 백업 복원 → core의 역순이며 설정 restore나 DB 복원은 포함하지 않는다. `nginx-apply`는 프레임 블록을 처음 추가하는 도구라 기존 블록의 한 줄 갱신에는 사용하지 않았다.
-
-**최초 도입(`bcb6356`, schema 21→22).** 아래 표와 단계는 2026-11-12의 [첫 배포](releases/app-frames-2026-11-12-deployment.json) 절차와 되돌리기 기준이다. 현재의 같은 schema 갱신과 구분한다.
-
-| 항목 | 값과 확인 결과(2026-11-10, 읽기 전용) |
-| --- | --- |
-| 앱 출처 | P2 `https://v2-app-{key}.site.invalid`(키는 32자리 16진수). 임의 `*.site.invalid` 이름이 서버 IP로 해석되고, 인증서 SAN이 `*.site.invalid`(2027-01-23 만료)이라 DNS·인증서 변경이 없다 |
-| 내부 listener·런타임 | `127.0.0.1:18184`(포털·콘솔·dev 포털 `18180`·`18182`·`18183`과 구분), 프레임 런타임 `.local/frame-runtime` |
-| 사전 점검 | `scripts/app-frame-settings.py inspect --app-frame-origin 'https://v2-app-{key}.site.invalid'` READY: listener 포트 비어 있음, 활성 Nginx 사이트에 `v2-app-` 이름 없음 |
-| migration | 0022는 새 표만 추가한다. `core-rollout.py`가 `--widen-migration 22`로 고정 해시를 확인하고, core 중지 → DB 백업 → 별도 컨테이너 복원·migrate 확인 → 적용 순서로 실행한다. 되돌릴 때 이전 바이너리는 새 표를 읽지 않으므로 넓어진 schema에서 그대로 동작한다 |
-
-**최초 도입의 선행 조건과 후속 게시.** 정확한 반영 커밋에서 [변경별 검사 지도](CHECKS.md)의 검사를 통과해야 한다. `core-rollout.py` preflight는 소스 commit과 clean 상태를 확인하며 검사 결과는 확인하지 않는다. 최초 도입 당시 새 CLI는 별도 게시 대기였으며, 번들 0.9.0·구 번들 업그레이드 보완을 포함한 CLI 0.9.0은 이후 [11-13에 게시했다](releases/cli-0.9.0-2026-11-13-deployment.json). 기존 0.8.0 앱은 다시 빌드하지 않아도 프레임에서 실행되고 API 쓰기·이동이 동작한다. 다만 입력 상태가 unknown이라 앱을 떠날 때마다 확인을 묻는다. 0.9.0 SDK로 다시 빌드하면 해소된다.
-
-**최초 도입 전 주의.** `compose.yaml`이 프레임 변수(`MIY_APP_FRAME_SITES`·`MIY_APP_FRAME_SOURCES`)를 필수로 요구한다. 그래서 1단계 전까지 운영 `compose.env`로 실행하는 `docker compose` 명령은 변수 오류로 멈춘다. 실행 중인 Postgres·Keycloak 컨테이너에는 영향이 없고, 1단계가 키를 추가한다(2026-11-12 추가함).
-
-**최초 도입 순서.** 각 단계는 상태 디렉터리 아래 새 release 디렉터리에 백업·영수증을 남긴다.
-
-1. `app-frame-settings.py apply`: server.json·runtime.env·compose.env의 전체 백업과 변경 전후 digest·복구 기록을 먼저 확정한 뒤 프레임 키만 추가한다. 부분 적용·부분 복원 뒤에는 `restore`를 재시도할 수 있어야 한다. 이전 바이너리는 새 키를 무시한다.
-2. `core-rollout.py apply --widen-migration 22`: 새 core를 설치하고 migration을 적용한다. 이 시점부터 이전 포털 UI의 앱 화면은 포털 쿠키 업무 API 거부로 열리지 않는다. 5단계까지의 짧은 중단이다.
-3. `app-frame-settings.py nginx-apply --nginx-site <설치한-설정-경로> --certificate … --key …`: 렌더한 설정이 기존 파일에 프레임 서버 블록 하나와 포털·dev 포털의 `frame-src`·Referrer-Policy만 더했는지 확인한다. 그 뒤 설치·`nginx -t`·reload한다. 렌더러는 실행한 checkout의 `web/platform/dist`를 정적 경로로 쓰므로 이 단계는 운영 checkout(main)의 같은 도구로 실행한다.
-4. `ui-rollout.py build/apply --target frame-runtime`: 프레임 런타임을 처음 설치한다. Core는 프레임 문서마다 `index.html`을 읽으므로 재시작이 필요 없다.
-5. `ui-rollout.py build/apply`: 포털 UI를 `AppFrame` 실행으로 교체한다.
-6. 확인: health, prod·dev 포털에서 앱 열기(프레임 출처 `v2-app-<키>.site.invalid`, 포털 출처가 아님), 운영 앱 전체 실행, 포털 쿠키 업무 API 403, CLI bearer 업무 API 200, 콘솔·IdP `frame-ancestors 'none'` 유지. 첫 실행의 렌더 실패도 본다(격리 실행에서 배포 직후 첫 프레임이 한 번 실패했고 이후 재현되지 않았다, [채택 후속 기록](releases/app-frames-adoption-2026-11-10-validation.json)).
-
-**최초 도입 되돌리기.** 역순으로 실행한다: 포털 UI rollback → `ui-rollout.py rollback --target frame-runtime`(첫 설치였다면 index만 제거) → `nginx-restore` → `core-rollout.py rollback` → `app-frame-settings.py restore`. 첫 설치 롤백·중단으로 index 없이 자산만 남아도 다음 빌드·적용은 가능해야 하며, 남은 자산의 digest·동일 이름 충돌 검사는 유지한다.
-
-**P2 잔여 한계.** 포털 `frame-src`가 `https://*.site.invalid`이다. 그래서 포털 문서는 같은 서버의 다른 `*.site.invalid` 사이트도 frame할 수 있고, 실제 방어는 그 사이트들의 `frame-ancestors`·X-Frame-Options이다. 앱과 포털이 같은 사이트라 `Domain=site.invalid` 쿠키 간섭과 같은 프로세스 배치 가능성이 남는다(FV-06 P2 브라우저 실행은 NOT_RUN). 외부 앱 수용 전에는 P1로 옮긴다(D2).
+P2 프로필에서는 같은 등록 도메인 아래의 호스트들이 쿠키 범위를 공유할 수 있다. 포털 CSP와 프레임 대상 문서의 `frame-ancestors` 설정을 모두 확인한다.
 
 ## 참고 자료
 

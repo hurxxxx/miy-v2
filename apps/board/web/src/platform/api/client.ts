@@ -5,17 +5,7 @@ import type { AppApi } from '../runtime/runtime-context';
 
 import { apiErrorMessage } from './api-error';
 
-/**
- * the previous implementation apps/web/src/platform/api/client.ts, reduced to what the board
- * uses. the previous implementation called `fetch` with a bearer token; miy apps call their own
- * API through `runtime.api` (the frame's credential, no token in app code),
- * with app-relative paths (`/v1/community/channels` reaches `/api/v1/...`).
- *
- * The thrown `ApiRequestError` keeps the original shape (status + displayable
- * message). the original message was the server's translated `detail` or
- * "Request failed with N."; here it is the translated error code
- * (api-error.ts) or the matching localized `common:feedback` text.
- */
+/** Call this app's API through the frame runtime. Preserve the HTTP status and localized display message when a request fails. */
 export class ApiRequestError extends Error {
   constructor(
     public readonly status: number,

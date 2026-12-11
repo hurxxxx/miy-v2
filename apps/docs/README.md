@@ -6,7 +6,7 @@
 - 보강(miy, 추가 기능): 공간별 **휴지통**(복원·영구 삭제), 페이지 **버전 기록**(미리 보기·새 revision으로 복원), 페이지 **댓글**(답글·해결/다시 열기·`@` 멘션과 알림), 공간 **템플릿**(페이지를 템플릿으로 저장·템플릿으로 새 문서/페이지). 결정은 [PORTING §8](docs/PORTING.md#8-보강-휴지통버전-기록댓글템플릿).
 - 제외: HTML 페이지, 링크 공유(익명·내부 링크), AI 도구·RAG, 회의록 생성, 컬렉션(API 전용이던 기능), PMS 태스크 연결(앱 간 계약 필요), 레거시 경로.
 - 권한 판단은 모두 서버가 한다. 호출자는 게이트웨이가 서명한 신원(`Identity::user_id`)이며 요청 본문의 사용자 값과 플랫폼 관리자 표시는 쓰지 않는다.
-- 공간: **전체 문서**(`global`, 이전 구현의 앱 전역 공간 — 앱을 쓸 수 있는 모든 사람이 멤버)와 문서 관리자가 만드는 공간(SDK ACL, 역할 `viewer`·`member`·`admin`). 이전 구현의 앱 관리자 역할은 **문서 관리자**(앱 역할, 게시판의 `board_managers`와 같은 방식)가 맡는다.
+- 공간: **전체 문서**(`global`, 앱을 쓸 수 있는 모든 사람이 멤버)와 문서 관리자가 만드는 공간(SDK ACL, 역할 `viewer`·`member`·`admin`). 문서의 관리 기능은 **문서 관리자**(앱 역할, 게시판의 `board_managers`와 같은 방식)가 맡는다.
 - 요청 권한: `database`, `platform:directory:read`, `platform:files:read`, `platform:files:write`, `platform:notifications:write`.
 - 플랫폼 엔드포인트: `notificationCheck` → `/platform/notification-check`, `homeCard` → `/v1/home-card`("최근 문서"), `search` → `/v1/search`.
 
@@ -16,22 +16,22 @@
 
 | 경로 | 화면 |
 | --- | --- |
-| `/?space=&view=` | 공간의 문서 목록. `view`: `all`·`mine`·`shared`·`private`·`recent`(이전 구현의 `archived`도 주소로는 열리지만 왼쪽 열에서는 휴지통이 대신한다). `create=1`이면 새 문서 창을 연다 |
+| `/?space=&view=` | 공간의 문서 목록. `view`: `all`·`mine`·`shared`·`private`·`recent`(`archived`도 주소로는 열리지만 왼쪽 열에서는 휴지통이 대신한다). `create=1`이면 새 문서 창을 연다 |
 | `/<docId>?space=&page=&comment=` | 문서: 왼쪽 페이지 트리, 오른쪽 페이지 편집기·첨부·댓글. `comment`는 알림이 가리키는 댓글(펼쳐 보이고 강조). 문서 메뉴에 버전 기록·템플릿으로 저장 |
 | `/trash?space=` | 공간의 휴지통: 관리할 수 있는 문서와 편집할 수 있는 문서의 페이지, 삭제한 묶음마다 한 줄. 복원·영구 삭제 |
 | `/settings` | 문서 설정: 공간 만들기(문서 관리자)·멤버 관리(공간 관리자)·문서 관리자 |
 
-이전 구현 경로 기준(`/docs`, `/docs/<docId>`)도 같은 화면을 연다. 그 밖의 경로는 목록을 보인다. 왼쪽 열에 공간 선택, 새 문서, 라이브러리 항목과 휴지통, 즐겨찾기·최근 페이지(모든 공간), 설정이 있다. 보내지 않은 댓글은 앱을 쓰는 동안 입력란마다 남고, 남아 있으면 포털에 저장하지 않은 작업으로 알린다.
+`/docs`와 `/docs/<docId>`도 같은 화면을 연다. 그 밖의 경로는 목록을 보인다. 왼쪽 열에 공간 선택, 새 문서, 라이브러리 항목과 휴지통, 즐겨찾기·최근 페이지(모든 공간), 설정이 있다. 보내지 않은 댓글은 앱을 쓰는 동안 입력란마다 남고, 남아 있으면 포털에 저장하지 않은 작업으로 알린다.
 
 ## API
 
-UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다(이전 구현과 같은 경로·요청·응답 형태, snake_case). 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `docs_doc_not_found`).
+UI는 `runtime.api('/v1/...')`로 부르고 게이트웨이가 `/api/v1/...`로 전달한다(요청·응답 키는 snake_case). 시각은 naive UTC다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `docs_doc_not_found`).
 
 요청 형식과 상태 코드는 Rust 라우터에서 생성하는 [OpenAPI 명세](docs/openapi.json)에 있다. 생성 및 검사는 [API 가이드](docs/API.md)를 따른다.
 
 | 메서드·경로 | 설명 |
 | --- | --- |
-| `GET /v1/docs/hub?space&view&q&sort_by&sort_dir&page&page_size` | 공간의 문서 중 볼 수 있는 것(이전 구현 `DocsHubResponse`). 공간 역할이 없으면 403 `docs_requests_workspace_context_required` |
+| `GET /v1/docs/hub?space&view&q&sort_by&sort_dir&page&page_size` | 공간의 문서 중 볼 수 있는 것(`DocsHubResponse`). 공간 역할이 없으면 403 `docs_requests_workspace_context_required` |
 | `POST /v1/docs/items?space` | 문서 만들기(201). `primary_target`이 `{app:"docs",type:"workspace_sidebar",id:<space>}`이면 공간 문서, 없으면 비공개. `template_id`이면 첫 페이지 본문을 그 공간의 템플릿에서 가져온다 |
 | `GET·PATCH·DELETE /v1/docs/items/{id}` | 문서, 이름·유형 변경(관리 권한), 휴지통으로 이동(204, 파일은 그대로 두고 공유·댓글 알림 회수) |
 | `GET /v1/docs/items/{id}/reference` | 연결용 `{id,title,space_id}`. 현재 사용자가 읽을 수 있는 활성 문서에만 응답 |

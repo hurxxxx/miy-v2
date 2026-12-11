@@ -1,11 +1,6 @@
 import { PMS_WORKSPACE_KEY } from '../runtime/app-location';
 
-/**
- * the previous implementation apps/web/src/platform/workspaces/workspace-utils.ts, reduced to the
- * helpers the PMS screens call. the previous implementation built `/w/<slug>/<app><suffix>`
- * addresses; inside the miy frame the app's paths are app-relative, so the
- * workspace and app prefix are dropped and `<suffix>` (or `/`) remains.
- */
+/** Resolve app-relative routes within the PMS frame. */
 export function buildWorkspaceAppPath(
   _workspaceSlug: string,
   _appId: string,

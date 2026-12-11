@@ -47,15 +47,7 @@ import {
   type StartFileUploadInput,
 } from './file-upload-session';
 
-/**
- * the previous implementation apps/web/src/app-modules/files/file-upload-provider.tsx: one batch at
- * a time, a floating panel with per-batch progress, success/failure toasts
- * and window events for the views. miy additions (the platform file
- * transfer candidate's acceptance): cancel a running batch, and retry a
- * failed one from its failed file with the same upload request; dismissing
- * a failed batch releases that file's unfinished reservation. A running
- * upload is reported as unsaved work (runtime.setNavigationState).
- */
+/** Run one upload batch at a time and keep its progress available when the user changes folders. */
 type BatchState = {
   input: StartFileUploadInput;
   files: File[];

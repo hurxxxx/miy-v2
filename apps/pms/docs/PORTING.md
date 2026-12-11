@@ -1,7 +1,7 @@
 # PMS 구현 기록
 
 - 대상: miy 공식 업무 앱 `pms`(이름 `PMS`), 번들 0.12.0, Rust SDK 0.4.0, 공용 UI 2.0.0(오프라인으로 `registry/components/ui/2.0.0`을 `component add`와 같은 형태로 복사, lock은 플래너와 같다)
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M2 플랫폼–앱 연결과 알림", "M5 보조 프레임과 홈·개인 위젯", "M7~M11 공식 업무 앱", §2.2 PMS 행. 구조·관례는 [플래너 포팅 기록](../../planner/docs/PORTING.md)을 따른다.
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M2 플랫폼–앱 연결과 알림", "M5 보조 프레임과 홈·개인 위젯", "M7~M11 공식 업무 앱", §2.2 PMS 행. 구조·관례는 [플래너 포팅 기록](../../planner/docs/PORTING.md)을 따른다.
 - 화면 기반(플래너에서 그대로 가져옴): `platform/runtime/{runtime-context,navigation-state}`, `platform/api/{client,api-error}`, `platform/i18n/{i18n,index,locales}`, `platform/time/*`, `platform/theme/*`, `platform/calendar/calendar-types`, `components/date/*`, `components/calendar/*`, `lib/{utils,korean-holidays}`, `styles/fullcalendar-theme.css`, `test-setup.ts`, `vitest.config.ts`. `planner-frame.css`는 `pms-frame.css`로 이름을 바꾸고 범위를 넓혔다(§5.9).
 
 ## 1. 첫 버전의 기능 범위
@@ -12,35 +12,33 @@
 
 **뺀 것:**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| AI 도구·승인 미리보기 | `tools.py`, `approval_preview.py`, 서비스의 `approved_call_id` 재실행 분기, `_bind_workspace_context`·`_require_user_write_principal`(principal 검사) | AI 기능(M13) 범위. miy 요청은 항상 서명된 사용자 한 명이다 |
-| RAG 동기화 | `rag_sync.py`, `enqueue_*_rag_sync`·`*_recompute`, `pms_tasks.retrieval_partition_id`, `can_read_task_for_rag` | M13 |
-| 검색 훅·투영 | `search_hooks.py`, `search_projection.py`, `source_access.py`, `projections.py`의 검색 쪽 | M12 통합 검색 때. 지금은 단순 제목 검색 엔드포인트만 둔다(§3.8) |
-| Docs·Whiteboard·Recording·Meeting 연결 | `task_doc_links.py`, `links.py`의 문서 경로, `pms_task_doc_links`, `/tasks/{id}/docs*` 3경로, 상세의 `linked_docs`(빈 배열로 응답), `access_grants.py`(회의 참석자 부여·회수·만료 연장) | 그 앱들이 아직 없다. 문서 연결 표는 `docs_native_docs` FK라 사소하지 않아 두지 않았다. 단일 태스크 부여 표(`pms_task_user_access`)와 읽기 규칙은 남겼다(§3.4) |
-| 앱 안 알림함 | `Notification`(`pms_notifications`), `/notifications`·`/unread-count`·`/{id}/read`·`/read-all`, `_create_notification`, `NotificationSnapshot`, `_TaskNotificationSnapshots` | 플랫폼 알림함이 대신한다(§3.7) |
-| 근태 앱 중계·모바일 푸시 | `notifications/mobile_push_*`, 근태 중계 | 계획 §2.2에서 제외 |
-| 반복 태스크 자동 생성·마감 알림 | 이전 구현 작업자의 반복·마감(`pms_overdue`) 처리 | 서비스 주체가 생긴 뒤. `recurrence_rule`은 이전 구현처럼 값만 저장한다 |
-| 설명 이미지(미디어) | `sync_embedded_media`, `cleanup_media_for_resource`, `clone_resource_media`·`copy_cloned_media_objects`, `media.storage_upload_failed` | 이전 구현 미디어 서비스가 없다. 편집기도 이미지 업로드를 뺐다(§1 "화면에서 뺀 것") |
-| 공용 파일 처리 레인 | `run_file_processing`(일괄 변경·복사·이름순 저장·내보내기), 503 `Retry-After` | 요청 안에서 바로 실행한다. 결과·검증 규칙은 같다 |
-| 레거시 경로·워크스페이스 연결 | `legacy_routes.py`, `app_catalog.py`, `links.py`의 `/w/<slug>/pms` 경로, 리소스 경로 정책(`PMS_RESOURCE_ROUTE_POLICIES`), 옛 팀 데이터 migration | miy는 manifest·포털이 담당하고 옮길 옛 데이터가 없다 |
-| 의존관계·자동화·시간 기록·위키 | (`wiki_pms` 도메인 등) | 계획 §2.2에서 뒤로 미룸 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| AI 도구·승인 미리보기 | AI 기능(M13) 범위. miy 요청은 항상 서명된 사용자 한 명이다 |
+| RAG 동기화 | M13 |
+| 검색 훅·투영 | M12 통합 검색 때. 지금은 단순 제목 검색 엔드포인트만 둔다(§3.8) |
+| Docs·Whiteboard·Recording·Meeting 연결 | 그 앱들이 아직 없다. 문서 연결 표는 `docs_native_docs` FK라 사소하지 않아 두지 않았다. 단일 태스크 부여 표(`pms_task_user_access`)와 읽기 규칙은 남겼다(§3.4) |
+| 앱 안 알림함 | 플랫폼 알림함이 대신한다(§3.7) |
+| 근태 앱 중계·모바일 푸시 | 계획 §2.2에서 제외 |
+| 반복 태스크 자동 생성·마감 알림 | 서비스 주체가 생긴 뒤. `recurrence_rule`은 이전 구현처럼 값만 저장한다 |
+| 설명 이미지(미디어) | 이전 구현 미디어 서비스가 없다. 편집기도 이미지 업로드를 뺐다(§1 "화면에서 뺀 것") |
+| 공용 파일 처리 레인 | 요청 안에서 바로 실행한다. 결과·검증 규칙은 같다 |
+| 레거시 경로·워크스페이스 연결 | miy는 manifest·포털이 담당하고 옮길 옛 데이터가 없다 |
+| 의존관계·자동화·시간 기록·위키 | 계획 §2.2에서 뒤로 미룸 |
 
 **화면에서 옮긴 것:** 스페이스 트리(스페이스·폴더·리스트 CRUD, 드래그 정렬, 고정·숨김, 순서 편집기), 스페이스 개요, 스페이스 멤버 창(역할, 개별·부서 초대), PMS 전체 개요, 리스트 보기(리스트·보드·캘린더·간트·테이블), 스페이스 통합 태스크 보기, 필터 막대(저장 필터 포함), 일괄 작업 막대(상태·우선순위·담당자·라벨·날짜·보관·삭제·복사), 태스크 복사, 엑셀 내보내기, 보기 선호(그룹 기준), 새 태스크 창(템플릿, 상위 태스크 선택), 태스크 상세(제목·설명(BlockNote)·상태·우선순위·담당자·팔로워·날짜·마일스톤·반복 규칙·라벨·체크리스트·하위 태스크·첨부·댓글·멘션·활동 기록), 리스트 설정(워크플로/상태, 라벨, 멤버), 나에게 배정됨, 오늘 및 지연, 떠 있는 PMS 위젯(보조 패널로), 단일 태스크 공유 보기.
 
 **화면에서 뺀 것(화면·API 호출 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| Docs 연결·스페이스 문서 | `views/SpaceDocsView.tsx`, `views/TaskDocPickerModal.tsx`(+spec), `views/useTaskDetailLinkedDocs.ts`(+spec), `sidebar/SortableDocLink.tsx`(+spec), `PmsSpaceToolTabs`의 문서 탭, `TaskDetail`의 "연결된 문서" 영역·"설명을 문서로" 버튼, `PmsSidebarSpaces`·`SpaceTree`·`SpaceOrderEditorModal`·`SpaceAddPopover`·`FolderAddPopover`의 문서 항목, `space-tree-model`·`space-order-editor-model`·`space-order-persistence`·`space-overview-model`의 문서 절반, `pms-view-route`의 `spaceDocs` 경로·`buildPmsSpaceDocsTool*`, `pms-sidebar-scope`의 `pmsSidebarDocsPath`, `pms-events`의 `docChanges`, `pms-api`의 `listTaskDocs`·`attachTaskDoc`·`detachTaskDoc`·`PmsTaskDocLink` | Docs 앱이 miy에 아직 없다(`@/src/app-modules/docs/public-api`) |
-| 화이트보드 | `views/SpaceWhiteboardsView.tsx`, `PMSView`의 Whiteboard 탭·`WhiteboardContextSlotPanel`, `pms-view-route`의 `spaceWhiteboards` 경로·`buildPmsSpaceWhiteboardsTool*` | 화이트보드 앱 없음(`whiteboard/public-api`) |
-| 녹음 연결 | `TaskDetail`의 `LinkedRecordingsForTarget` | 녹음 앱 없음(`recording/public-api`) |
-| 편집기 이미지 업로드 | `platform/media/use-media-upload`·`media-api`(`uploadFile`·`resolveFileUrl`·`linkMedia`·`extractMediaIds`), `TaskDetail`·`NewTaskModal`·`TaskDetailActivityPanel`의 해당 속성 | 이전 구현 미디어 서비스(`media:{id}`)가 miy에 없다. 편집기는 업로드 처리기 없이 동작한다(이미지 업로드 메뉴 없음). 첨부는 §5.6 |
-| PMS 앱 안 알림 | `pms-api`의 `listNotifications`·`getUnreadNotificationCount`·`markNotificationRead`·`markAllNotificationsRead`·`PmsNotification*`, 셸 내비 `pms-inbox` | miy 플랫폼 알림 패널이 대신한다 |
-| 포털 전역 위젯 이벤트 | `platform/personal-widgets/floating-panel-events`(`dispatchFloatingPmsOpen`, `FLOATING_PMS_OPEN_EVENT`, `PERSONAL_TODO_PMS_TASK_CREATED_EVENT`), `FloatingPmsWidget`의 `openRequest`·`onCreateTaskOpenRequestHandled`·개인 할 일 전환 처리, `PMSView`의 할 일 전환 이벤트 발송, `useFloatingPmsAssignedSummary`·`useFloatingPmsAssignedCount`(포털 도크 배지) | 플랫폼은 프레임 사이에 아무것도 전달하지 않는다(CONTRACT "Side panels") |
-| 위젯 바닥 "PMS" 버튼 | `FloatingPmsWidget` 바닥 버튼(`navigate(buildAppRoutePath({routeBase:'/pms',...}))`) | 패널 프레임은 자기 위치만 바꿀 수 있어 주 프레임을 열 수 없다. PMS는 포털 런처로 연다 |
-| 이전 구현 셸 연동 | `index.ts`, `manifest.ts`, `routes.ts`, `shell-nav.ts`, `public-api.ts`, `help-guide.ts`, `sidebar/config.tsx`(+spec), `sidebar/pms-sidebar-config-model.ts`(+spec), `platform/app-runtime/ResourceEntry`, 워크스페이스 카탈로그 갱신(`CreateSpaceModal`의 `reloadGlobalApps`) | miy는 manifest·포털이 담당. 제목·활성 표시는 앱 왼쪽 열이 같은 규칙으로 보인다(§5.2) |
-| 쓰이지 않게 된 공용 코드 | `platform/i18n/resource-location-label`(SpaceDocsView 전용), 편집기 `compactSchema`·`BlockEditorMini`·협업 편집기·markdown | 위 제외로 참조가 없어짐 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| Docs 연결·스페이스 문서 | Docs 앱이 miy에 아직 없다(`@/src/app-modules/docs/public-api`) |
+| 화이트보드 | 화이트보드 앱 없음(`whiteboard/public-api`) |
+| 녹음 연결 | 녹음 앱 없음(`recording/public-api`) |
+| 편집기 이미지 업로드 | 이전 구현 미디어 서비스(`media:{id}`)가 miy에 없다. 편집기는 업로드 처리기 없이 동작한다(이미지 업로드 메뉴 없음). 첨부는 §5.6 |
+| PMS 앱 안 알림 | miy 플랫폼 알림 패널이 대신한다 |
+| 포털 전역 위젯 이벤트 | 플랫폼은 프레임 사이에 아무것도 전달하지 않는다(CONTRACT "Side panels") |
+| 위젯 바닥 "PMS" 버튼 | 패널 프레임은 자기 위치만 바꿀 수 있어 주 프레임을 열 수 없다. PMS는 포털 런처로 연다 |
 
 AI 도구·승인 미리보기, 검색 훅, 통근 연계, 의존 관계, 자동화, 시간 기록, 위키는 PMS 화면 모듈에 코드가 없어 뺄 것이 없었다. 반복 규칙(`recurrence_rule`) 선택은 이전 구현에서도 값 저장만 하고 자동 생성이 없어서 그대로 두었다.
 
@@ -248,7 +246,7 @@ AI 도구·승인 미리보기, 검색 훅, 통근 연계, 의존 관계, 자동
 
 ## 10. 보강: 템플릿·사용자 정의 필드·마일스톤·저장 필터
 
-계획 §2.2 PMS 행의 "보강: 템플릿·사용자 정의 필드·마일스톤을 만드는 화면, 저장 필터의 서버 보관"이다. 이전 구현 의 상태를 먼저 확인했다.
+계획 §2.2 PMS 행의 "보강: 템플릿·사용자 정의 필드·마일스톤을 만드는 화면, 저장 필터의 서버 보관"이다.
 
 | 기능 | 이전 구현에 있던 것 | 화면 | miy에서 한 것 |
 | --- | --- | --- | --- |
@@ -318,7 +316,7 @@ AI 도구·승인 미리보기, 검색 훅, 통근 연계, 의존 관계, 자동
 | 저장 필터에 정렬·그룹 포함 | 계획 "필터/정렬/그룹 저장". 화면 상태 중 서버에 의미가 없는 보기 탭은 저장하지 않는다 |
 | 기본 필터는 사람별 별도 표 | 공유 필터를 사람마다 다르게 기본으로 고를 수 있어야 한다 |
 | 쓰기 잠금은 스페이스 `FOR SHARE` | 멤버십 쓰기(`FOR UPDATE`)와만 직렬화하고 보강 쓰기끼리는 막지 않는다. 리스트 쓰기는 스페이스 → 리스트 순서로 잡아 교착을 피한다 |
-| 문구는 `apps.pms`의 miy 블록(`milestoneSettings`·`customFields`·`templateSettings`·`savedFilters`)과 오류 9개 | 이전 구현 원문 블록은 그대로 두고 생성 스크립트(`MIY_PMS`·`MIY_TASK_DETAIL`·`MIY_ERRORS`)에 더했다. 앞선 리뷰 수정이 `resources.ts`에 직접 넣었던 `taskDetail.sendComment`·`retryAttachments`도 스크립트로 옮겨 재생성해도 남는다 |
+| 마일스톤·사용자 정의 필드·템플릿·저장 필터의 문구 | 해당 앱의 한국어·영어 리소스와 서버 오류 카탈로그를 함께 관리한다 |
 
 ### 10.7 검증과 남은 일
 

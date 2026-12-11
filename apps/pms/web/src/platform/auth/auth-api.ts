@@ -1,13 +1,6 @@
 import type { PmsCurrentUser } from './current-user';
 
-/**
- * the previous implementation apps/web/src/platform/auth/auth-api.ts, reduced to the helpers the
- * PMS screens use. `teamRoleAllows` is verbatim. the original
- * `hasWorkspaceMembership` checked the signed-in user's workspace list; in
- * miy a person who can open the PMS frame is a PMS user (the platform granted
- * `use`), and that is what "member of the PMS workspace" meant. Space and list
- * roles are still decided by the server per request.
- */
+/** Role comparisons used by the PMS screens. */
 export type AuthUser = PmsCurrentUser;
 
 const TEAM_ROLE_RANK: Record<string, number> = {

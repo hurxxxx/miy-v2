@@ -88,7 +88,6 @@
     "originalTodoReadback": {
       "completed": false,
       "documentWidth": 375,
-      "originalTodoId": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
       "originalTodoVisible": true,
       "sidebarVisible": false,
       "url": "https://v2.site.invalid/environments/dev/apps/todo-win-20261029",
@@ -117,7 +116,6 @@
   },
   "preservation": {
     "originalTodoCompleted": false,
-    "originalTodoId": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
     "appVersionAndReleaseUnchanged": true,
     "newAppBuildOrDeployRequested": false,
     "todoWritesPerformed": false,
@@ -132,8 +130,6 @@
   "screenshots": {
     "directory": "evidence/cli-0.6.3-windows-postdeploy",
     "sha256": {
-      "todo-desktop.png": "5861321fb2bc75cb96fc1a3f7f2015b383024df4f4828b5676017fd5265da4b2",
-      "mobile-todo.png": "3bccca84c05631bd53a03ee06e6719a13f4e05a36cd8b9d50c9d86a5232dd4e9",
       "mobile-menu.png": "2eb2c9c21344b0754a26c56e247f1bf063cfe2ae7fb828b533e3185d17430e30",
       "expired-request.png": "3eb993b3bcebfc1907ffc9ce1d5dfc1384a9376c5a0487081919ec82ef3645dc",
       "oauth-recovery.png": "2735311a8ca02db104412bf2ac682c075c28ca93c90281cbfb1bc9c5ad20ac6f",
@@ -147,5 +143,6 @@
     "The first full-page capture timed out; subsequent captures and all visible UI assertions succeeded."
   ],
   "secrets": "Only public metadata, identifiers and visible verification screenshots retained; no tokens, cookies, CSRF values or credential storage copied.",
-  "siteIdentifiersOmitted": true
+  "siteIdentifiersOmitted": true,
+  "siteFixtureDetailsOmitted": true
 }

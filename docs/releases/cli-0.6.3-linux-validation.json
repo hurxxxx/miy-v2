@@ -212,7 +212,6 @@
       "dbStatus": "ready"
     },
     "database": {
-      "databaseId": "129f8abd-62c2-40d1-9175-d73d85196940",
       "status": "ready",
       "schemaGeneration": 1,
       "schemaFingerprint": "0b4d2d5b69c27b12e9288067b1caf4f4eb8850b797592e4e27321ee3fa8a418a"
@@ -221,8 +220,6 @@
       {
         "completed": false,
         "createdAt": "2026-10-29T02:23:27.176135Z",
-        "id": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
-        "title": "네이티브 실행 후에도 남는 할 일 20261029",
         "updatedAt": "2026-10-29T02:23:58.463116Z"
       }
     ],
@@ -795,14 +792,6 @@
   "evidenceDirectory": "evidence/cli-0.6.3-linux",
   "screenshots": [
     {
-      "file": "evidence/cli-0.6.3-linux/live-todo-desktop.png",
-      "sha256": "d89c6c6a31bda84f2d860e4f03a50205989cb79d23745a49ec81930b6741d300"
-    },
-    {
-      "file": "evidence/cli-0.6.3-linux/live-todo-390px.png",
-      "sha256": "0085af448a88d79b5622c41443383452c5011306310aab750f262e0166ce0e80"
-    },
-    {
       "file": "evidence/cli-0.6.3-linux/live-menu-390px.png",
       "sha256": "3e334c1fb7756ebee44b98b641a031a7cee78e20912d0f6755b9e890acde9bb4"
     },
@@ -832,5 +821,6 @@
     }
   ],
   "credentialEvidencePolicy": "No tokens, cookies, authentication codes, DB connection strings or personal credential stores are copied to committed evidence.",
-  "siteIdentifiersOmitted": true
+  "siteIdentifiersOmitted": true,
+  "siteFixtureDetailsOmitted": true
 }

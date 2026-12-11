@@ -1,7 +1,7 @@
 # 플래너 구현 기록
 
 - 대상: miy 공식 앱 `planner`(이름 `플래너`), 번들 0.12.0, Rust SDK 0.4.0, 공용 UI 2.0.0
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차"와 "M1 플래너", §2.2 플래너 행
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수"와 "M1 플래너", §2.2 플래너 행
 
 ## 1. 첫 버전의 기능 범위
 
@@ -9,16 +9,15 @@
 
 **뺀 것(첫 출시 제외, 화면·API 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 타임라인 보기 | `PlannerTimelineView.tsx`, `planner-timeline-model.ts`, 헤더의 캘린더/타임라인 전환 | 계획 §2.2에서 제외 |
-| 통합 캘린더(회의·PMS 일정) | `domains/calendar`의 Meeting·PMS 소스, `MeetingPreviewModal`, `MeetingCreateModal`, `PlannerEventChoicePopover`(+model), PMS 태스크 열기(`dispatchFloatingPmsOpen`) | 다른 앱 데이터. 앱 간 연결은 후속 |
-| Google 캘린더 구독 | `google_calendar*.py`, `PlannerGoogleCalendarSync.tsx`, `/planner/google-calendar*` API, `planner_external_*` 테이블 | 계획 §2.2에서 제외 |
-| AI 도구·승인 미리보기·RAG·검색 연동 | `tools.py`, `approval_preview.py`, `rag_sync.py`, `source_access.py`, `*_for_ai` 서비스, `retrieval_partition_id` | AI 기능(M13) 범위 |
-| 포털 전역 위젯 | `FloatingTodayPlannerWidget`(+model), 도크의 DM·PMS·Today Planner 패널, 할 일의 "PMS로 전환", `floating-panel-events.ts` | 포털 전역 이벤트는 옮기지 않음. 오늘 일정은 M5 홈 요약 카드(`/v1/home-card`)로 제공 |
-| 개인 위젯의 PMS 배정 업무 | `GET /personal-widgets/pms/tasks/assigned` | PMS 앱 데이터 |
-| 이전 구현 셸 연동 | `planner/index.ts`, `manifest.ts`, `routes.ts`, `sidebar.ts`(+spec), `public-api.ts` | miy는 manifest·포털이 담당 |
-| 쓰이지 않던 코드 | `SchedulePopover.tsx`, `schedule-popover-model.ts`(+spec) | 이전 구현에서도 어디서도 import하지 않음 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 타임라인 보기 | 계획 §2.2에서 제외 |
+| 통합 캘린더(회의·PMS 일정) | 다른 앱 데이터. 앱 간 연결은 후속 |
+| Google 캘린더 구독 | 계획 §2.2에서 제외 |
+| AI 도구·승인 미리보기·RAG·검색 연동 | AI 기능(M13) 범위 |
+| 포털 전역 위젯 | 포털 전역 이벤트는 옮기지 않음. 오늘 일정은 M5 홈 요약 카드(`/v1/home-card`)로 제공 |
+| 개인 위젯의 PMS 배정 업무 | PMS 앱 데이터 |
+| 쓰이지 않던 코드 | 이전 구현에서도 어디서도 import하지 않음 |
 
 순수 모델(`planner-calendar-session/controller/view-model/schedule-*`)은 타임라인·회의 분기까지 원본 그대로 두었다. 화면에서는 그 분기에 닿지 않는다. 원본 테스트를 그대로 돌리고, 후속 단계에서 기능을 더할 때 다시 옮기지 않기 위해서다.
 
@@ -26,11 +25,7 @@
 
 ### 3.1 소유자와 데이터 모델
 
-| 테이블 | 이전 구현 컬럼 | miy |
-| --- | --- | --- |
-| `planner_events` | `id, workspace_id, retrieval_partition_id, visibility, owner_id(FK users), title, description, location, time_zone, all_day, start_has_time, end_has_time, start_at, end_at, created_at, updated_at` | `workspace_id`·`visibility`·`retrieval_partition_id` 없음, `owner_id`는 `text`·FK 없음. 나머지 이름·타입·제약 동일 |
-| `personal_todo_items` | `id, user_id(FK), title(240), completed, sort_order, completed_at, created_at, updated_at` + 인덱스 3개 | `user_id`는 `text`·FK 없음. 나머지 동일 |
-| `personal_memos` | `id, user_id(FK, unique), body, created_at, updated_at` | `user_id`는 `text`·FK 없음. 나머지 동일 |
+이 앱의 업무 데이터는 `planner_events`, `personal_todo_items`, `personal_memos` 등에 저장한다. 열 정의와 제약 조건은 [앱 마이그레이션](../migrations)을 따른다.
 
 - 소유자는 miy 사용자 ID(`Identity::user_id`)다. 코어의 `users.id`가 `text`이고 사용자 테이블은 코어 DB에 있어 FK를 둘 수 없다.
 - 이전 구현은 일정을 워크스페이스에서 개인 범위로 옮긴 뒤 `workspace_id`·`visibility`를 감사·되돌리기용으로만 남겼다(새 행은 항상 개인·비공개). miy 플래너는 처음부터 개인 범위라 두 컬럼을 두지 않았다. `retrieval_partition_id`는 RAG 분할(제외 기능)용이다.

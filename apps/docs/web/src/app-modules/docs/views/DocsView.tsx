@@ -144,9 +144,7 @@ import { useDocsPageContentSaveController } from './useDocsPageContentSaveContro
 import { useDocsViewState } from './useDocsViewState';
 
 /*
- * the previous implementation apps/web/src/app-modules/docs/views/DocsView.tsx for miy. The list
- * (hub) and the doc editor keep the original markup, handlers and strings. What
- * miy changed, all recorded in docs/PORTING.md:
+ * The document editor and hub use the app frame runtime.
  *
  * - routing: `runtime.location`/`runtime.navigate` instead of react-router;
  *   the space is `?space=`, the page `?page=`;

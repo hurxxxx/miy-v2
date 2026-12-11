@@ -9,20 +9,7 @@ import {
 } from '../../../platform/api/client';
 import type { AppApi, AppFileApi } from '../../../platform/runtime/runtime-context';
 
-/**
- * the previous implementation apps/web/src/app-modules/docs/api/docs-api.ts for miy.
- *
- * - Calls go through `runtime.api` with app-relative paths (`/v1/docs/...`
- *   reaches `/api/v1/docs/...`, the original path). the previous implementation took a bearer token and
- *   rewrote paths to `/api/v1/workspaces/{slug}/docs/...`; the space-scoped
- *   calls here add `?space=<id>` instead (`spaceId` in place of
- *   `workspaceSlug`).
- * - The collaborative editor opens a separate per-page session.
- * - Page content saves send `expected_revision`; the server answers 409
- *   `docs_page_revision_conflict` for a save against an older revision.
- * - Attachments and body images go through the platform file gateway
- *   (`runtime.fileApi`).
- */
+/** Send document requests through the frame runtime. Resource paths are app-relative and file transfers use the file gateway. */
 export class DocsApiError extends Error {
   constructor(
     public readonly status: number,

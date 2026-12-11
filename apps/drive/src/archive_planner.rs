@@ -251,7 +251,6 @@ fn unique_archive_path(used_paths: &mut HashSet<String>, path: &str, is_dir: boo
 
 #[cfg(test)]
 mod tests {
-    //! the previous implementation apps/api/tests/test_file_archive_planner.py.
     use super::*;
 
     fn folder(id: &str, name: &str, parent_id: Option<&str>) -> ArchivePlanFolder {

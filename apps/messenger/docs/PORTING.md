@@ -1,7 +1,7 @@
 # 메신저 구현 기록
 
 - 대상: miy 기본 제공 앱 `messenger`(이름 `메신저`), 번들 0.12.0, Rust SDK 0.4.0(알림 포함), 공용 UI 2.0.0
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M2 플랫폼–앱 연결과 알림", "M3 메신저", §2.2 메신저 행과 "메신저의 메시지 수정·삭제 기준"
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M2 플랫폼–앱 연결과 알림", "M3 메신저", §2.2 메신저 행과 "메신저의 메시지 수정·삭제 기준"
 
 ## 1. 첫 버전의 기능 범위
 
@@ -11,18 +11,17 @@
 
 **뺀 것:**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 근태 앱 DM 중계 | `domains/commute/dm_relay_service.py`, `DmMessageClientKey`(`dm_message_client_keys`), `source='commute_app'` 경로 | 계획에서 제외. 테이블의 `source` 제약은 원본 그대로 두었지만 값은 `web`만 쓴다 |
-| 실시간 이벤트(대화 스냅숏을 실은 웹소켓) | `realtime_events.py`, `realtime_payloads.py`, `realtime_event_types.py`, 화면의 `useRealtimeEvent` 처리기 | 옮기지 않음. M4에서 플랫폼 실시간 연결의 짧은 신호와 API 재조회로 바꿨다(§3.5). 원본 처리기 코드는 남아 있지만 그 이벤트는 오지 않는다 |
-| 모바일 푸시, 봇 알림 DM, 업무 승인 DM | `notifications/mobile_push_*`, `notifications.dm_delivery`, `legacy_issues` | 계획에서 제외. 메시지 알림은 플랫폼 알림함으로(§3.4) |
-| AI 기능, 데스크톱 앱 연동 | — | 계획에서 제외 |
-| 떠 있는 DM 패널·셸 배지 | `FloatingDmWidget.tsx`(+spec), `useFloatingDmUnreadCount`, `personal-widget-registry` | 포털 전역 위젯은 M5. 대신 manifest `panels`의 좁은 화면(§3.7)과 홈 카드 |
-| 사용자 전환 세션 차단 | `session_guard.py`(`dm.impersonation_not_allowed`) | M6 전환 세션은 플랫폼이 발급·회수한다. 메신저는 게이트웨이가 확인한 대상 사용자의 현재 앱 참여 권한을 적용한다. [코어 권한 계약](../../../docs/CORE-PERMISSIONS.md) |
-| 워크스페이스 범위 사용자 검색 | `GET /dm/users?workspace_key` | 메신저는 환경 전체 범위다(워크스페이스 없음). 매개변수는 무시한다 |
-| 서명 첨부 주소 | `attachment_links.py`, `attachment_content.py`, `GET /dm/attachments/{id}/content?expires&signature` | 프레임은 쿠키·서명 URL 없이 `runtime.fileApi`로 읽는다(§3.3) |
-| 50 MB 첨부 | `DM_MAX_ATTACHMENT_SIZE` | 플랫폼 Storage 한도 10 MiB. 큰 첨부는 M10 뒤 |
-| 이전 구현 셸 연동 | `dm/index.ts`, `manifest.ts` | miy는 manifest·포털이 담당 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 근태 앱 DM 중계 | 계획에서 제외. 테이블의 `source` 제약은 원본 그대로 두었지만 값은 `web`만 쓴다 |
+| 실시간 이벤트(대화 스냅숏을 실은 웹소켓) | 옮기지 않음. M4에서 플랫폼 실시간 연결의 짧은 신호와 API 재조회로 바꿨다(§3.5). 원본 처리기 코드는 남아 있지만 그 이벤트는 오지 않는다 |
+| 모바일 푸시, 봇 알림 DM, 업무 승인 DM | 계획에서 제외. 메시지 알림은 플랫폼 알림함으로(§3.4) |
+| AI 기능, 데스크톱 앱 연동 | 계획에서 제외 |
+| 떠 있는 DM 패널·셸 배지 | 포털 전역 위젯은 M5. 대신 manifest `panels`의 좁은 화면(§3.7)과 홈 카드 |
+| 사용자 전환 세션 차단 | M6 전환 세션은 플랫폼이 발급·회수한다. 메신저는 게이트웨이가 확인한 대상 사용자의 현재 앱 참여 권한을 적용한다. [코어 권한 계약](../../../docs/CORE-PERMISSIONS.md) |
+| 워크스페이스 범위 사용자 검색 | 메신저는 환경 전체 범위다(워크스페이스 없음). 매개변수는 무시한다 |
+| 서명 첨부 주소 | 프레임은 쿠키·서명 URL 없이 `runtime.fileApi`로 읽는다(§3.3) |
+| 50 MB 첨부 | 플랫폼 Storage 한도 10 MiB. 큰 첨부는 M10 뒤 |
 
 ## 3. 앱 설계와 구현
 

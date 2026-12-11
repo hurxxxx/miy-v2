@@ -16,7 +16,7 @@ const DARK = "(prefers-color-scheme: dark)";
 export function resolveTheme(theme: FrameSettings["theme"], systemDark: boolean): "light" | "dark" {
   return theme === "system" ? (systemDark ? "dark" : "light") : theme;
 }
-/** Both markers are set: `.dark` is what the previous implementation styles key on, the attribute is what common UI 1.1.0 keys on. */
+/** Tailwind uses the dark class and common UI 1.1.0 reads the theme attribute. */
 export function applyDocumentSettings(settings: FrameSettings, systemDark: boolean) {
   const root = document.documentElement;
   const theme = resolveTheme(settings.theme, systemDark);

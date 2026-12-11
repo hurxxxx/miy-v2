@@ -18,7 +18,7 @@
 
 ## API
 
-UI는 `runtime.api('/v1/...')`로 부르고, 게이트웨이가 `/api/v1/...`로 Rust 서버에 전달한다. 날짜·시각은 이전 구현과 같이 naive UTC로 저장한다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `planner_event_not_found`).
+UI는 `runtime.api('/v1/...')`로 부르고, 게이트웨이가 `/api/v1/...`로 Rust 서버에 전달한다. 날짜·시각은 naive UTC로 저장한다. 오류는 `{"error":{"code","message"}}`이며 코드는 앱의 안정된 오류 식별자다(예: `planner_event_not_found`).
 
 전체 요청·응답 계약은 Rust 라우터에서 생성한 [OpenAPI 명세](docs/openapi.json)에 있다. 생성과 검사 절차는 [API 가이드](docs/API.md)를 따른다.
 

@@ -319,8 +319,7 @@ pub fn serialize_event_bounds(
 
 #[cfg(test)]
 mod tests {
-    //! Port of the previous implementation apps/api/tests/test_planner_event_time.py, plus the
-    //! fromisoformat forms the port has to accept.
+    //! Accept ISO dates and timestamps with an explicit UTC offset.
     use super::*;
 
     fn dt(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {

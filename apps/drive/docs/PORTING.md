@@ -1,7 +1,7 @@
 # 드라이브 구현 기록
 
 - 대상: miy 공식 앱 `drive`(이름 `드라이브`), 번들 0.12.0(2026-11-22 개정 SDK: 대용량 전송·다운로드 링크, 플랫폼 호출의 `identity.context.groups`, `notify_with_groups`), Rust SDK 0.4.0, 공용 UI 2.0.1
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M7~M11 공식 업무 앱"(M10), §2.2 드라이브 행, §2.3 파일 저장, "M2", "M12"
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M7~M11 공식 업무 앱"(M10), §2.2 드라이브 행, §2.3 파일 저장, "M2", "M12"
 - 플랫폼 계약: [CORE-PERMISSIONS 대용량 전송(M10)](../../../docs/CORE-PERMISSIONS.md#대용량-전송m10), [docs/CONTRACT.md](CONTRACT.md) "Small attachments"(큰 파일 문단 포함), "Resource ACL and sharing", "Platform notifications", "Side panels, home cards and search"
 
 ## 1. 첫 버전의 기능 범위
@@ -12,17 +12,16 @@
 
 **뺀 것(화면·API 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 본문·의미·하이브리드 검색(BM25, 벡터, 재순위화) | `search.py`의 `query_files`·`resolve_file_search_runtime`, `rag_*`, `search_projection.py`, `search_hooks.py`, `retrieval_contract.py` | 계획 §2.2: 본문·의미 검색은 M13. 이름·메타데이터 검색만 옮김(§3.8) |
-| RAG 색인 상태와 폴링 | `rag_status.py`, `rag_sync.py`, `FILE_RAG_STATUS_PRESENTATION`, 타일의 RAG 배지 | 같은 이유 |
-| 본문 추출 | `extraction_bootstrap.py`, `content_signature.py`(PDF 서명), `purge_file_retrieval_artifact` | 같은 이유 |
-| 파일 코퍼스·일괄 적재·업로드/편집 허용 명단 | `corpora` 경로 전부, `bulk_ingest.py`, `FileCorpusIngressAccessDialog`, `FileCorpusUploadAccessSettingsView`, `file-corpus-upload-access-model`, `files-upload-grants-api` | RAG 자료실 기능. 드라이브 범위 밖 |
-| 외부 원본 연동(mcloudoc 등 문서중앙화) | `external_*.py`, `source_access.py`, `FileManagerFileSourceMetadata`, `FileManagerFileAccessGrant` | 계획 §2.2 제외(문서중앙화 연계) |
-| 문서 AI 대화 | `chat_retrieval.py`, `conversation_scope.py`, `FilesChatView`, `FilesRagSourcesArtifact` | M13 |
-| 이전 구현 셸 연동 | `index.ts`, `manifest.ts`(+spec), `routes.ts`(+spec), `upload-access-route.ts`, `app_catalog.py`, `workspace_app_gate` | miy는 manifest·포털이 담당 |
-| `@pierre/trees` 폴더 트리 | `sidebar-folders.tsx`의 `FilesSidebarPierreTree` | §3.10 |
-| 서버 ZIP 묶음 | `build_archive`, `POST /files/archive`의 ZIP 스트림 | §3.5 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 본문·의미·하이브리드 검색(BM25, 벡터, 재순위화) | 계획 §2.2: 본문·의미 검색은 M13. 이름·메타데이터 검색만 옮김(§3.8) |
+| RAG 색인 상태와 폴링 | 같은 이유 |
+| 본문 추출 | 같은 이유 |
+| 파일 코퍼스·일괄 적재·업로드/편집 허용 명단 | RAG 자료실 기능. 드라이브 범위 밖 |
+| 외부 원본 연동(mcloudoc 등 문서중앙화) | 계획 §2.2 제외(문서중앙화 연계) |
+| 문서 AI 대화 | M13 |
+| `@pierre/trees` 폴더 트리 | §3.10 |
+| 서버 ZIP 묶음 | §3.5 |
 
 ## 3. 앱 설계와 구현
 
@@ -30,13 +29,7 @@
 
 `migrations/0002_acl.sql`은 SDK `acl.sql` 그대로다. `migrations/0003_drive.sql`:
 
-| 표 | 이전 구현 | miy |
-| --- | --- | --- |
-| `file_manager_folders` | `id, workspace_id(FK), retrieval_partition_id, corpus_id, parent_id(FK self, cascade), owner_id(FK users), name(255), visibility, created_at, updated_at, deleted_at` | `workspace_id`는 `drive_spaces` 참조(공간 삭제 시 cascade), `owner_id`는 `text`, RAG 열 없음. 휴지통 열 `trash_id`·`trash_root`·`trashed_by` 추가 |
-| `file_manager_files` | `…, folder_id(FK, set null), filename(512), content_type(160), size_bytes(int), storage_key(unique), visibility, extraction_*, deleted_at` | `storage_key`·추출 열 없음. `current_version_id`(현재 버전), `size_bytes`는 `bigint`(2GiB), 휴지통 열 추가 |
-| (없음) | — | `file_manager_file_versions`: 버전마다 코어 파일 ID(`storage_file_id`), 예약 요청 ID(`request_id`, 예약 전에 기록), 연결 요청 ID, 전송 방식(`single`·`parts`), 상태(`reserving`·`uploading`·`ready`·`cancelled`), 연결 여부, SHA-256 |
-| `file_manager_storage_cleanup_jobs` | `id, storage_key, status, attempts, last_error, next_retry_at` | 키가 코어 파일 ID, 연결 참조 보관. 성공하면 행을 지운다 |
-| (없음) | — | `drive_spaces`(공간) |
+이 앱의 업무 데이터는 `file_manager_folders`, `file_manager_files`, `file_manager_storage_cleanup_jobs` 등에 저장한다. 열 정의와 제약 조건은 [앱 마이그레이션](../migrations)을 따른다.
 
 - 사용자 ID는 miy 사용자 ID(`Identity::user_id`)다. 사용자 표는 코어 DB에 있어 FK를 둘 수 없다.
 - 시각은 이전 구현처럼 naive UTC(`timestamp`), ID는 UUID v4 문자열이다.
@@ -44,15 +37,13 @@
 
 ### 3.2 공간과 권한 (워크스페이스 대응)
 
-| 이전 구현 | miy |
-| --- | --- |
-| 파일은 워크스페이스에 속함. 사용자는 현재 워크스페이스에서 연다 | 파일은 **공간**(`drive_spaces`)에 속함. 경로에 공간 ID(`/v1/spaces/{id}/files/...`) |
-| 워크스페이스 역할 `viewer`·`member`·`admin`·`owner`(`app_space_roles.py`) | 공간 역할(SDK 자원 ACL, kind `space`): `viewer`(`space.read`), `member`(+`files.write`), `admin`(+`space.admin`, `acl.manage`). `owner`는 보호된 만든 사람(`admin`)으로 합침 |
-| 워크스페이스 멤버 바인딩 | ACL 사용자·그룹 부여. 공용 `ShareEditor`로 이름을 검색해 추가(공통 컴포넌트 후보 "이름 기반 공유 대상 선택") |
-| 워크스페이스 관리자: 남의 개인 파일 보기, 모든 항목 관리 | 공간 `admin` 같음 |
-| 멤버 이상: 루트에 추가. 폴더 안은 그 폴더 소유자나 관리자 | 같음(`viewer`는 추가 못 함 → `workspace_access_required`) |
-| 플랫폼 관리자(`legacy_shared` 워크스페이스 예외) | 플랫폼 관리자 표시(`Identity::admin`)는 아무 권한도 주지 않는다(시험으로 확인) |
-| 워크스페이스는 관리 콘솔에서 만듦 | 앱을 쓸 수 있는 누구나 공간을 만들고 소유자가 된다. 이름 바꾸기·멤버·삭제는 공간 관리자 |
+- 파일은 **공간**(`drive_spaces`)에 속함. 경로에 공간 ID(`/v1/spaces/{id}/files/...`)
+- 공간 역할(SDK 자원 ACL, kind `space`): `viewer`(`space.read`), `member`(+`files.write`), `admin`(+`space.admin`, `acl.manage`). `owner`는 보호된 만든 사람(`admin`)으로 합침
+- ACL 사용자·그룹 부여. 공용 `ShareEditor`로 이름을 검색해 추가(공통 컴포넌트 후보 "이름 기반 공유 대상 선택")
+- 공간 `admin` 같음
+- `viewer`는 파일·폴더를 추가할 수 없다(`workspace_access_required`).
+- 플랫폼 관리자 표시(`Identity::admin`)는 아무 권한도 주지 않는다(시험으로 확인)
+- 앱을 쓸 수 있는 누구나 공간을 만들고 소유자가 된다. 이름 바꾸기·멤버·삭제는 공간 관리자
 
 - **역할 판단:** 프레임 요청은 그 사람의 현재 그룹을 디렉터리에서 한 번 읽고(`memberships`) 부여 표에서 가장 높은 역할을 SQL로 고른다(SDK ACL과 같은 술어). 디렉터리가 답하지 않으면 503으로 닫는다. 쓰기는 공간 행(`FOR SHARE`)과 자기 행(`FOR UPDATE`, id 순서)을 먼저 잠근 뒤 SDK `require_in`(ACL 공유 잠금)으로 다시 확인하고 바꾼다(리뷰 지적 "잠금 뒤 현재 권한 재확인").
 - **플랫폼 호출:** `fileAccess`·`search`·`notificationCheck`는 디렉터리를 부를 수 없으므로 코어가 서명해 보내는 현재 그룹(`identity.context.groups`)과 직접 부여로 판단한다. `platform:directory:read`가 승인되지 않은 설치에서는 직접 부여만 센다.

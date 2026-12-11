@@ -1,9 +1,9 @@
 # 메신저 (`messenger`)
 
-1:1·그룹 대화를 다루는 miy 기본 제공 앱이다. 이전 구현 의 `dm` 도메인(서버)과 DM 화면(`app-modules/dm`), 관리자 DM 신고 검토 화면을 옮겼다. 원본과의 차이와 결정은 [docs/PORTING.md](docs/PORTING.md)에 있다.
+1:1·그룹 대화를 다루는 miy 기본 제공 앱이다. 대화·메시지와 관리자 신고 검토의 동작은 [구현 기록](docs/PORTING.md)에 있다.
 
 - 범위: 1:1·그룹 대화, 첨부(파일당 10 MiB, 플랫폼 Storage), 인용 답장, 읽음 표시, 사용자 검색(플랫폼 디렉터리), 신고·1:1 차단·금칙어·이용규칙 동의, 신고 검토 화면(앱 관리 역할).
-- 보강(이전 구현에 없던 것): 작성자 메시지 수정("수정됨")·삭제("삭제된 메시지"), 이전 메시지 이어 불러오기, 대화별 알림 끄기, 멘션(`@` 선택, `mention` 알림), 반응(정해진 7가지), 메시지 검색(대화 안·내 모든 대화, 메시지로 이동)과 포털 통합 검색.
+- 추가 기능: 작성자 메시지 수정("수정됨")·삭제("삭제된 메시지"), 이전 메시지 이어 불러오기, 대화별 알림 끄기, 멘션(`@` 선택, `mention` 알림), 반응(정해진 7가지), 메시지 검색(대화 안·내 모든 대화, 메시지로 이동)과 포털 통합 검색.
 - 알림: 새 메시지를 플랫폼 알림함에 발행한다(본문 없이 "보낸 사람 · 새 메시지 N개"). 읽으면 읽음 처리, 수정·삭제·가림 때 교체·회수, 나가기·내보내기·알림 끄기 때 회수한다.
 - 즉시 갱신(M4): 플랫폼 실시간 연결(`runtime.live` → `GET /api/live`)로 "대화가 바뀜"·"입력 중" 신호만 받고, 내용은 `runtime.api`로 다시 받는다. 연결이 끊긴 동안(`retrying`)은 주기 조회(보이는 동안 5초)로 돌아가고, 연결 중에는 60초마다 안전 갱신한다. 대화 창 아래에 "○○ 님이 입력 중…"을 보인다.
 - 참여자만 읽고 쓴다. 나중에 들어온 사람은 들어온 뒤의 메시지만 본다. 호출자는 게이트웨이가 서명한 신원(`Identity::user_id`)이며 요청 본문의 사용자 값은 신원으로 쓰지 않는다.
@@ -82,7 +82,7 @@ UI는 `runtime.api('/v1/...')`, 파일 바이트는 `runtime.fileApi('/dm/...')`
 
 ## 데이터
 
-`migrations/0002_messenger.sql`: 이전 구현의 `dm_*`, `ugc_terms_acceptances`, `ugc_filter_terms` 테이블과 miy 추가 테이블(`dm_terms_settings`, `dm_safety_managers`, `dm_audit_logs`, `dm_message_revisions`, `dm_user_directory_cache`). `migrations/0003_messenger_mentions_reactions.sql`: `dm_message_mentions`, `dm_message_reactions`. 사용자 참조는 miy 사용자 ID(`text`, FK 없음)다.
+`migrations/0002_messenger.sql`: `dm_*`, `ugc_terms_acceptances`, `ugc_filter_terms` 테이블과 miy 추가 테이블(`dm_terms_settings`, `dm_safety_managers`, `dm_audit_logs`, `dm_message_revisions`, `dm_user_directory_cache`). `migrations/0003_messenger_mentions_reactions.sql`: `dm_message_mentions`, `dm_message_reactions`. 사용자 참조는 miy 사용자 ID(`text`, FK 없음)다.
 
 ## 검사
 

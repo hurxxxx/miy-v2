@@ -78,7 +78,7 @@ miy가 직접 만드는 기본 제공·공식 앱도 조직 제작 앱과 **같�
 
 ### 2.2 기본 제공 앱과 공식 업무 앱
 
-첫 출시 기능은 아래 표에 정리한다. "보강"으로 적은 항목은 이전 구현에 없던 것이며 포팅을 인수한 뒤 더한다.
+아래 표는 첫 출시 기능과 이후 추가한 기능을 구분한다.
 
 | 앱(카탈로그 ID) | 분류 | 첫 출시 범위 | 뒤로 미루는 것 |
 | --- | --- | --- | --- |
@@ -631,7 +631,7 @@ D0 착수 전 비교 기준이다. 현재 적용 상태는 [PLAN](PLAN.md#다음
 | 2026-11-22 | 토큰 이름은 공용 `--ui-*`를 그대로 쓴다. 이전 안(`--miy-*`로 통일, 3단 구조와 OKLCH)은 버린다 | 옮겨 온 이전 구현 코드가 고치지 않고 동작한다 |
 | 2026-11-22 | 이전 구현과 같은 라이브러리를 쓴다(§5.4). 이전 추천안(공용 UI 무의존, Tailwind 미사용)은 버린다 | 그대로 포팅하려면 같은 스타일 방식과 기본 요소가 필요하다 |
 | 2026-11-22 | 컴포넌트 프로토콜에 npm 의존성 선언을 추가한다 | 지금은 공용 UI가 요구하는 의존성을 앱에 알릴 수단이 없다 |
-| 2026-11-22 | 다국어는 이전 구현과 같은 i18next 방식과 이전 구현의 문구를 쓴다 | 화면을 옮기면 문구 키도 함께 오기 때문이다 |
+| 2026-11-22 | 다국어는 i18next로 제공한다 | 한국어·영어 리소스는 화면을 소유한 패키지에서 함께 관리한다 |
 | 2026-11-22 | 지원 브라우저는 Chrome·Edge·Firefox·Safari의 최근 두 주 버전이다 | 기존 프레임 검사가 Chromium·Firefox·WebKit을 대상으로 한다 |
 
 | 2026-11-22 | 토큰 원본은 새 워크스페이스 패키지 `packages/tokens`에 둔다 | `packages/ui/src`는 게시본 1.1.0과 바이트가 같아야 하므로(검사) 공용 UI 2.0.0을 만들기 전에는 고칠 수 없다 |
@@ -644,9 +644,9 @@ D0 착수 전 비교 기준이다. 현재 적용 상태는 [PLAN](PLAN.md#다음
 | 2026-11-22 | 로컬 미리보기는 토큰과 기준 스타일만 같게 하고 Pretendard 파일은 넣지 않는다 | 템플릿은 텍스트 파일만 담을 수 있고, 글꼴 npm 패키지(약 98MB)를 모든 앱의 의존성으로 넣기에는 크다 |
 | 2026-11-22 | 컴포넌트 패키지의 `dependencies`(npm 이름 → 버전)는 선택 항목으로 추가하고, 앱의 `package.json`에 없으면 `miy component sync`와 `miy app check`가 `component_dependencies_missing`으로 알린다. 버전 범위는 비교하지 않고 있는지만 본다 | 정확한 버전은 lockfile과 빌드가 정한다. 선언이 없는 기존 패키지의 digest는 그대로다 |
 | 2026-11-22 | 로컬 미리보기가 브리지 게이트웨이에 바인드하기 전에 그 주소가 이 컴퓨터의 주소인지 확인하게 고쳤다 | `net.ipv4.ip_nonlocal_bind=1`인 호스트에서는 없는 주소에도 바인드가 성공해, 컨테이너가 닿을 수 없는 주소를 연결 가능으로 판정했다. 이 서버에서 관련 테스트도 실패하고 있었다 |
-| 2026-11-22 | 공용 UI 2.0.0은 이전 구현 `packages/ui`의 `lib/`(편집기 제외 44개 파일)를 바이트 그대로 담고, 같은 이름의 Button·Badge·Panel·ContentState·Dialog·useConfirm·usePrompt는 이전 구현이 공개 이름을 가진다. 1.1.0의 `Field`·`Loading`·`classNames`는 없앴다 | 옮겨 온 화면 코드가 이전 구현의 API를 그대로 쓴다. 대체는 `Input`+`FormMessage`, `ContentState kind="loading"`, `cn`이다 |
+| 2026-11-22 | 공용 UI 2.0.0은 편집기를 제외한 `lib/` 컴포넌트를 내보내고, 같은 이름의 Button·Badge·Panel·ContentState·Dialog·useConfirm·usePrompt는 패키지가 공개 이름을 제공한다. 1.1.0의 `Field`·`Loading`·`classNames`는 없앴다 | 옮겨 온 화면 코드가 이전 구현의 API를 그대로 쓴다. 대체는 `Input`+`FormMessage`, `ContentState kind="loading"`, `cn`이다 |
 | 2026-11-22 | miy 전용 조합 컴포넌트(DirectoryPicker·ShareEditor·FileTransferPanel·FileImagePreview)는 1.1.0의 옛 기본 요소를 내부(`internal/`)에서만 계속 쓴다 | 이전 구현의 Button에는 진행 중·위험 표시가 없고 Dialog는 닫힌 뒤 포커스를 돌려주지 않아, 기존 검사가 확인하는 동작(포커스 복귀, 전송 중 잠금)을 유지할 수 없었다. 이전 구현 기본 요소로 바꾸는 일은 후속 2.x에서 한다 |
-| 2026-11-22 | 앱의 Tailwind 진입 CSS(`web/src/app.css`)는 `tailwindcss`, 공용 UI의 `theme.css`, `@source`(앱 소스와 `platform-components`)를 불러온다. 색 이름 등록(`bg-ui-*`·`bg-app-*`)과 다크 변형은 `theme.css`에 둔다 | 이전 구현의 `apps/web/src/index.css` 구성을 그대로 따르되, 컴포넌트가 요구하는 등록을 컴포넌트 패키지가 갖고 다니게 했다 |
+| 2026-11-22 | 앱의 Tailwind 진입 CSS(`web/src/app.css`)는 `tailwindcss`, 공용 UI의 `theme.css`, `@source`(앱 소스와 `platform-components`)를 불러온다. 색 이름 등록(`bg-ui-*`·`bg-app-*`)과 다크 변형은 `theme.css`에 둔다 | 앱에서 사용하는 색과 다크 모드 변형을 컴포넌트 패키지와 함께 제공한다 |
 | 2026-11-22 | `react-is`는 이전 구현 lockfile과 같은 18.3.1을 쓴다(React는 19.3.1) | 차트 라이브러리의 peer 의존성이며 이전 구현에서 동작이 확인된 조합이다. 선·막대·도넛 차트 렌더링을 확인했다 |
 | 2026-11-22 | 이전 구현 원본의 알려진 한계는 고치지 않고 둔다: `SidebarNav`의 라이트 모드 글자색, `Select`의 접근성 이름 없음, 숫자 열 첫 정렬이 내림차순 | 그대로 포팅한다. 고칠 때는 이전 구현과 다른 점으로 기록하고 따로 한다 |
 | 2026-11-22 | 포커스 표시는 브랜드 파랑 70% 3px 링으로 한다 | 35%로는 라이트·다크 모두 주변과의 대비가 3:1에 못 미쳤다 |

@@ -13,14 +13,7 @@ import {
   toApiRequestError,
 } from '../../../platform/api/client';
 
-/**
- * the previous implementation apps/web/src/app-modules/files/api/files-api.ts. the previous implementation passed a
- * bearer `token` and the workspace slug; miy passes the frame runtime
- * (`runtime.api` for JSON, `runtime.fileApi` for bytes) and the drive space
- * ID, which replaces the workspace in the path
- * (`/v1/spaces/<id>/files/...`, reached as `/api/v1/...`). RAG corpus,
- * ingress-grant and chat calls are not ported (docs/PORTING.md §1).
- */
+/** Drive API requests are scoped to a space. JSON and file contents use the corresponding frame runtime methods. */
 export type DriveClient = Pick<AppRuntime, 'api' | 'fileApi'>;
 
 type Schemas = components['schemas'];

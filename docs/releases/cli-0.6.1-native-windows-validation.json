@@ -25,12 +25,9 @@
     "businessSourceCommit": "f4e65a6",
     "toolingUpgradeCommit": "5590d2c",
     "portableBusinessSource": "examples/native-todo",
-    "databaseId": "129f8abd-62c2-40d1-9175-d73d85196940",
     "preservedTodo": {
       "completed": false,
       "createdAt": "2026-10-29T02:23:27.176135Z",
-      "id": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
-      "title": "네이티브 실행 후에도 남는 할 일 20261029",
       "updatedAt": "2026-10-29T02:23:58.463116Z"
     }
   },
@@ -148,5 +145,6 @@
     "releaseBuild": "PASS",
     "binarySha256": "fea99eb3b9414367046b1d2af104733d9bf893615a490ddb855d1bff6943379d",
     "scope": "Merged later shared-development-login changes from main; native preview implementation unchanged. Live Todo/browser evidence above belongs to b873a81 binary; Linux handoff will validate the merged branch deployment."
-  }
+  },
+  "siteFixtureDetailsOmitted": true
 }

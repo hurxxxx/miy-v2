@@ -1,10 +1,6 @@
 // UnifiedCalendar — production wrapper around FullCalendar Standard.
 //
-// Used by:
-//   - PlannerView (Phase 3.1)
-//   - MeetingView Calendar tab (Phase 3.2)
-//
-// Design decisions (per Plan Phase 2 design review):
+// The host owns the toolbar and timezone settings.
 //   - headerToolbar disabled — host owns the toolbar (Planner toolbar is preserved)
 //   - user timeZone with KST default, firstDay: 0 (Sun-first per user pref), weekNumbers ISO, locale ko
 //     (miy: the locale follows the portal language; English uses FullCalendar's built-in en)
@@ -14,7 +10,7 @@
 //   - Source-type colors via CalendarEvent.color (D5)
 //   - Korean holidays optionally inject as background events
 //
-// Styling: theme is applied globally via apps/web/src/styles/fullcalendar-theme.css
+// Styling: theme is applied globally via web/src/styles/fullcalendar-theme.css
 // which overrides FullCalendar CSS variables to match the app's design tokens
 // (light + dark mode). This component does NOT inline styles.
 import {

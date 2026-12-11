@@ -90,13 +90,11 @@
   },
   "database": {
     "before": {
-      "databaseId": "129f8abd-62c2-40d1-9175-d73d85196940",
       "schemaFingerprint": "0b4d2d5b69c27b12e9288067b1caf4f4eb8850b797592e4e27321ee3fa8a418a",
       "schemaGeneration": 1,
       "status": "ready"
     },
     "after": {
-      "databaseId": "129f8abd-62c2-40d1-9175-d73d85196940",
       "schemaFingerprint": "0b4d2d5b69c27b12e9288067b1caf4f4eb8850b797592e4e27321ee3fa8a418a",
       "schemaGeneration": 1,
       "status": "ready"
@@ -105,22 +103,16 @@
   },
   "todo": {
     "expected": {
-      "id": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
-      "title": "네이티브 실행 후에도 남는 할 일 20261029",
       "completed": false,
       "createdAt": "2026-10-29T02:23:27.176135Z",
       "updatedAt": "2026-10-29T02:23:58.463116Z"
     },
     "before": {
-      "id": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
-      "title": "네이티브 실행 후에도 남는 할 일 20261029",
       "completed": false,
       "createdAt": "2026-10-29T02:23:27.176135Z",
       "updatedAt": "2026-10-29T02:23:58.463116Z"
     },
     "after": {
-      "id": "8dcfffe2-3854-4ce5-b878-2da9f915c151",
-      "title": "네이티브 실행 후에도 남는 할 일 20261029",
       "completed": false,
       "createdAt": "2026-10-29T02:23:27.176135Z",
       "updatedAt": "2026-10-29T02:23:58.463116Z"
@@ -325,14 +317,13 @@
   },
   "evidenceDirectory": "evidence/cli-0.6.2-server-build",
   "evidenceSha256": {
-    "todo-temporary-completed-desktop.png": "03d728c005e68e13bf5a2d904d0b4c5c9096a571512f6e534c87c9de740cf38d",
     "linux-handoff-commands.jsonl": "415b00622ba78c6dd5866830d0c53793178c4aa4a9ac908c82291a0afab347e2",
     "browser-validation.json": "7842ebdf62a1b26dafe343e7267f82de2fe41314027b5906584e80ea97419d69",
     "commands.jsonl": "321111c7f132cf5963c7fe6bcf778cb355176a6544280557c3ca0e2b93599e2b",
     "linux-handoff-report.json": "aac8e575d33351a024deb76f70c08009687640091ec7c3363e31d3942a8bd778",
-    "todo-final-desktop.png": "cb9e35e08688fd6a9dc0bfc3709043469631e31edc395f380aa38ef63b9754b4",
     "server-api-regression.json": "020847862e67ed894a96d46950a2b8cbe6c29a0ffe7e6f05d88becd7519a95a7",
     "server-build.txt": "6bcef769bd0482ab82a6d3c4cfd0ff40feade6e12ad54ee4453af670c705aff8"
   },
-  "siteIdentifiersOmitted": true
+  "siteIdentifiersOmitted": true,
+  "siteFixtureDetailsOmitted": true
 }

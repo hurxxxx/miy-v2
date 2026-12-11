@@ -1,8 +1,7 @@
 import { defineConfig } from "vitest/config";
 import { resolve } from "node:path";
 
-// the previous implementation runs its web tests in jsdom with globals and a setup that loads i18n
-// (apps/web/vite.config.mts). The ported specs assume a Korean host clock.
+// Keep calendar tests independent of the timezone on the test host.
 process.env.TZ = "Asia/Seoul";
 
 export default defineConfig({

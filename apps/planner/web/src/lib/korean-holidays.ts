@@ -7,8 +7,7 @@
  *
  * The package only contains data for years it has been published with. When
  * a new year's holidays are gazetted, the maintainer publishes a new minor
- * version (e.g. `5.2028.0`) and we need to bump the package — see the upgrade
- * notes in `docs/product/korean-holidays.md`.
+ * version (e.g. `5.2028.0`) and the app can add the new dataset to the lookup table.
  *
  * Synchronous by design so that calendar grids can call it cell-by-cell
  * without `await` or Suspense. New years are added by editing the lookup
@@ -61,10 +60,7 @@ function warnMissingYear(year: number): void {
   if (warnedYears.has(year)) return;
   warnedYears.add(year);
   console.warn(
-    `[korean-holidays] No holiday data for ${year}. The Planner will render ` +
-      `this year without holiday markers. Bump @hyunbinseo/holidays-kr and ` +
-      `update apps/web/src/lib/korean-holidays.ts — see ` +
-      `docs/product/korean-holidays.md.`,
+    `[korean-holidays] No holiday data for ${year}. Add the dataset from @hyunbinseo/holidays-kr to the year lookup to display holiday markers.`,
   );
 }
 

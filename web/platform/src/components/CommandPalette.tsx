@@ -4,11 +4,7 @@ import { ShortcutButton } from "./ShortcutButton";
 import { Dialog, cn } from "@miy/ui";
 import { platformShortcut } from "@miy/frame-protocol";
 
-/**
- * Ctrl/⌘+K command palette. the previous implementation has none; this follows the plan's first
- * version (P1): go to an app or to a platform page. Commands are links the
- * person could already click; the palette grants nothing.
- */
+/** Ctrl/⌘+K lists the app and platform links already available to the user. */
 export type Command = {
   id: string;
   label: string;

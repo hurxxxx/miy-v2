@@ -3,7 +3,7 @@
 2026-11-24 추가. 0.2.0부터 앱 서버가 리소스별 Yjs 공동편집과 커서를 제공한다. 아래 표와 제외 범위는 최초 포팅 시점의 기록이다. 현재 동작은 [앱 README](../README.md)에서 확인한다.
 
 - 대상: miy 공식 앱 `whiteboard`(이름 `화이트보드`), 번들 0.12.0(작업 중 개정된 템플릿으로 보호 파일을 다시 맞춤), Rust SDK 0.4.0, 공용 UI 2.0.0, Excalidraw 0.18.1
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M7~M11 공식 업무 앱"(M11), "M2 플랫폼–앱 연결과 알림", "M12 통합 검색", §2.2 화이트보드 행
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M7~M11 공식 업무 앱"(M11), "M2 플랫폼–앱 연결과 알림", "M12 통합 검색", §2.2 화이트보드 행
 
 ## 0. 프레임 CSP에서 Excalidraw 확인 (M11 선행 조건)
 
@@ -33,14 +33,14 @@
 
 **뺀 것(화면·API 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 실시간 공동편집, 협업자 커서·선택 표시 | `collab.py`, `router.py` collab 경로·WebSocket, `scene_state.py`의 Yjs 상태, `whiteboard_collab_documents`, 화면 `whiteboard-collab-runtime*.ts`, `whiteboard-collab-scene.ts`의 Yjs 부분 | 계획 §2.2 제외(후속). 리비전 저장으로 대체(§3.4) |
-| AI 연동 | (`aiEnabled={false}`) | 계획 제외 |
-| 링크 공유와 공유 링크 화면 | `WhiteboardLinkShare`, `sharing.py` 링크 함수, `/shared-links/*`, `/whiteboard/shared/:token` | 지시: 익명·공개 링크 제외. CONTRACT도 익명 공유 URL을 두지 않는다 |
-| PMS·회의 연결(대상, 컨텍스트 슬롯, 선택 창) | `registry.py`의 PMS·회의 판정, `/contexts/slot`, `WhiteboardPickerModal`, `WhiteboardContextSlotPanel`, `public-api.ts` | PMS 앱이 화이트보드가 확인할 API를 아직 제공하지 않고, 다른 앱 화면 안에 끼워 넣는 구성은 프레임에서 불가능. PMS 대상은 403(이전 구현의 알 수 없는 대상과 같음). 일반 링크 필드는 넣지 않았다(§4) |
-| 사용 통계·감사 | `record_usage_event`, legacy routes, `app_catalog.py`, `manifest.ts`, `routes.ts` | miy는 manifest·포털이 담당 |
-| 웹 임베드 | Excalidraw 기본값 | 프레임 CSP(§0) |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 실시간 공동편집, 협업자 커서·선택 표시 | 계획 §2.2 제외(후속). 리비전 저장으로 대체(§3.4) |
+| AI 연동 | 계획 제외 |
+| 링크 공유와 공유 링크 화면 | 지시: 익명·공개 링크 제외. CONTRACT도 익명 공유 URL을 두지 않는다 |
+| PMS·회의 연결(대상, 컨텍스트 슬롯, 선택 창) | PMS 앱이 화이트보드가 확인할 API를 아직 제공하지 않고, 다른 앱 화면 안에 끼워 넣는 구성은 프레임에서 불가능. PMS 대상은 403(이전 구현의 알 수 없는 대상과 같음). 일반 링크 필드는 넣지 않았다(§4) |
+| 사용 통계·감사 | miy는 manifest·포털이 담당 |
+| 웹 임베드 | 프레임 CSP(§0) |
 
 ## 3. 앱 설계와 구현
 
@@ -48,28 +48,19 @@
 
 `migrations/0002_acl.sql`은 SDK `acl.sql` 그대로다. `migrations/0003_whiteboard.sql`:
 
-| 표 | 이전 구현 | miy |
-| --- | --- | --- |
-| `whiteboards` | `id, workspace_id(FK), owner_id(FK), title, source_app, source_kind, source_ref, generation_kind, scene(JSON), created_at, updated_at, trashed_at` | `workspace_id`는 `'global'` 또는 `whiteboard_spaces.id`(FK 없음), `owner_id`는 miy 사용자 ID, `scene`은 JSONB, `revision` 추가 |
-| `whiteboard_targets` | 같은 열과 고유 색인 | 같음(회의·PMS 태스크 리스트 단일 슬롯 색인은 기능과 함께 제외) |
-| `whiteboard_user_shares` | `user_id(FK)`, `access_level` | `user_id`는 `text`, 수준 검사 제약 추가 |
-| `whiteboard_user_item_prefs` | 같음 | 같음(`user_id`는 `text`) |
-| `whiteboard_link_shares`, `whiteboard_collab_documents` | 있음 | 없음(기능 제외) |
-| (없음) | — | `whiteboard_spaces`(공간), `whiteboard_files`(저장된 이미지) |
+이 앱의 업무 데이터는 `whiteboards`, `whiteboard_targets`, `whiteboard_user_shares`, `whiteboard_user_item_prefs`, `whiteboard_link_shares`, `whiteboard_collab_documents` 등에 저장한다. 열 정의와 제약 조건은 [앱 마이그레이션](../migrations)을 따른다.
 
 - 시각은 이전 구현처럼 naive UTC, ID는 UUID v4 문자열이다. 대상·공유·선호는 보드 삭제에 따라 지워진다(FK cascade). 이전 구현은 영구 삭제 때 하나씩 지웠다.
 - 장면 비교는 이전 구현 `scene_for_compare`와 같다: 요소, `appState`의 `gridModeEnabled`·`gridSize`·`viewBackgroundColor`, 파일. 바뀌지 않은 저장은 `updated_at`·`revision`을 바꾸지 않는다. 바뀐 장면은 받은 그대로(편집기 상태 포함) 저장한다(원본과 같음).
 
 ### 3.2 공간·권한 (워크스페이스 대응)
 
-| 이전 구현 | miy |
-| --- | --- |
-| 앱 소유 모드의 전역 공간(`app_global`): 앱 접근이 있으면 바인딩 없이도 `member` | 예약 공간 `global`(화면 "전사 공간"): 앱 사용 권한이 있는 모든 사람이 `member`. API 경로 `/v1/whiteboard/...` |
-| 앱 공간(`app_space`)과 멤버 역할 | `whiteboard_spaces` + SDK 자원 ACL(kind `space`), 역할 `viewer`(`space.read`)·`member`(+`whiteboard.edit`)·`admin`(+`whiteboard.manage`, `acl.manage`). API 경로 `/v1/workspaces/{spaceId}/whiteboard/...` |
-| 전역 공간의 `admin` 바인딩(플랫폼 관리자가 부여) | 없음. 플랫폼 관리자 표시는 아무 권한도 주지 않는다(시험으로 확인) |
-| 공간 만들기: 앱 설정에 따라 멤버 또는 관리자 | 앱 사용자 누구나. 만든 사람이 보호된 `admin` |
-| 보드 접근(`resolve_whiteboard_access`) | 공간 역할을 먼저 확인한다. 현재 멤버에게 소유권, 직접 공유, 공간 대상의 읽기·편집·관리 수준을 적용한다. 공개 범위 변경에는 보드 관리 권한이 필요하다. 대상은 그 보드 공간의 `workspace_sidebar`를 판정한다 |
-| 현재 워크스페이스 필터 | 그대로: 항목 경로는 그 공간의 보드만, 목록·만들기·공유 대상 목록은 공간 멤버만(아니면 403 `whiteboard_workspace_context_required`) |
+- 예약 공간 `global`(화면 "전사 공간"): 앱 사용 권한이 있는 모든 사람이 `member`. API 경로 `/v1/whiteboard/...`
+- `whiteboard_spaces` + SDK 자원 ACL(kind `space`), 역할 `viewer`(`space.read`)·`member`(+`whiteboard.edit`)·`admin`(+`whiteboard.manage`, `acl.manage`). API 경로 `/v1/workspaces/{spaceId}/whiteboard/...`
+- 없음. 플랫폼 관리자 표시는 아무 권한도 주지 않는다(시험으로 확인)
+- 앱 사용자 누구나. 만든 사람이 보호된 `admin`
+- 공간 역할을 먼저 확인한다. 현재 멤버에게 소유권, 직접 공유, 공간 대상의 읽기·편집·관리 수준을 적용한다. 공개 범위 변경에는 보드 관리 권한이 필요하다. 대상은 그 보드 공간의 `workspace_sidebar`를 판정한다
+- 항목 경로는 그 공간의 보드만, 목록·만들기·공유 대상 목록은 공간 멤버만(아니면 403 `whiteboard_workspace_context_required`)
 
 - **잠금 뒤 재판정:** 쓰기 요청(수정·휴지통·복원·영구 삭제·대상·즐겨찾기·열람·공유·이미지 예약)은 보드 행을 `FOR UPDATE`로 잠그고 직접 공유·대상을 다시 읽으며, 공간 역할은 같은 트랜잭션에서 ACL 공유 잠금(`require_in`)으로 확인한다. 공간에서 빠진 사람은 다음 요청부터 바로 막힌다(시험).
 - 공간 삭제는 보드(휴지통 포함)가 남아 있으면 409 `whiteboard_space_not_empty`다. 보드 이미지·공유를 함께 정리하는 일을 공간 삭제가 떠맡지 않도록 했다.

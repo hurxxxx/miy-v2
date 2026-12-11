@@ -55,13 +55,10 @@
 | 앱 버전 / release | `0.1.2` / `871549de-041d-4fa7-8c17-b8e7b3c54e47` |
 | image | `sha256:386e71c86012e6a55c579fc2482bf255fb3cbab8f83f99c0d3bb50799164a75f` |
 | 앱 source commit | `f7e898161688f114edbc81941cb7592cda358b1e` |
-| DB UUID | `129f8abd-62c2-40d1-9175-d73d85196940` |
-| Todo UUID | `8dcfffe2-3854-4ce5-b878-2da9f915c151` |
-| 제목 / completed | `네이티브 실행 후에도 남는 할 일 20261029` / `false` |
 
 DB schema generation/fingerprint, installation generation, Todo 생성·수정 시각까지 동일하다. 다른 앱 release나 DB를 변경하지 않았고 운영 승격도 하지 않았다.
 
-실제 화면: [데스크톱](../../releases/evidence/cli-0.6.3-linux/live-todo-desktop.png), [390px Todo](../../releases/evidence/cli-0.6.3-linux/live-todo-390px.png), [펼친 메뉴](../../releases/evidence/cli-0.6.3-linux/live-menu-390px.png), [만료 요청](../SITE-EVIDENCE.md), [이미 승인된 요청](../SITE-EVIDENCE.md), [OAuth 실패 복구](../../releases/evidence/cli-0.6.3-linux/live-oauth-recovery-390px.png), [설치 안내](../SITE-EVIDENCE.md). 내장 Browser가 연결되지 않아 Linux Playwright Chromium을 사용했다. 입력한 인증 코드나 cookie를 화면·로그로 보존하지 않았다.
+실제 화면: 데스크톱(당시 설치의 비공개 검증 자료), 390px Todo(당시 설치의 비공개 검증 자료), [펼친 메뉴](../../releases/evidence/cli-0.6.3-linux/live-menu-390px.png), [만료 요청](../SITE-EVIDENCE.md), [이미 승인된 요청](../SITE-EVIDENCE.md), [OAuth 실패 복구](../../releases/evidence/cli-0.6.3-linux/live-oauth-recovery-390px.png), [설치 안내](../SITE-EVIDENCE.md). 내장 Browser가 연결되지 않아 Linux Playwright Chromium을 사용했다. 입력한 인증 코드나 cookie를 화면·로그로 보존하지 않았다.
 
 ## 실패, 수정, 정리와 남은 범위
 

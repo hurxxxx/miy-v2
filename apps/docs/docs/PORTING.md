@@ -3,7 +3,7 @@
 2026-11-24 추가. 0.2.0부터 앱 서버가 리소스별 Yjs 공동편집과 커서를 제공한다. 아래 표와 제외 범위는 최초 포팅 시점의 기록이다. 현재 동작은 [앱 README](../README.md)에서 확인한다.
 
 - 대상: miy 공식 앱 `docs`(이름 `문서`), 번들 0.12.0(2026-11-22 개정본으로 재동기화), Rust SDK 0.4.0, 공용 UI 2.0.0
-- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "앱 포팅 절차", "M7~M11 공식 업무 앱"(M9), "M2 플랫폼–앱 연결과 알림", "M5", "M12 통합 검색", §2.2 문서 행
+- 절차: [COMMON-FEATURES-PLAN](../../../docs/COMMON-FEATURES-PLAN.md) "공식 앱 구현과 인수", "M7~M11 공식 업무 앱"(M9), "M2 플랫폼–앱 연결과 알림", "M5", "M12 통합 검색", §2.2 문서 행
 
 ## 1. 첫 버전의 기능 범위
 
@@ -15,19 +15,19 @@
 
 **뺀 것(화면·API 모두 가져오지 않음):**
 
-| 이전 구현 기능 | 원본 위치 | 이유 |
-| --- | --- | --- |
-| 실시간 공동편집·커서 | `collab.py`, `collab_codec.py`, `realtime_protocol.py`, `docs_collab_documents`, `/docs/collab/pages/{ref}/session·snapshot`, WS 경로, `CollaborativeBlockEditor`, `useDocsCollabSnapshotSaveController`(+spec), 페이지 트리 실시간 이벤트(`docsPagesChanged`) | 계획 §2.2 제외(후속). §3.3의 단일 편집으로 대체 |
-| HTML 페이지 | `content_format='html'`, `docs-html-*`, `DocsHtmlRenderPage`, `/:docId/html/:pageId`, HTML 업로드·편집·렌더링 | 계획 §2.2 제외(프레임 `frame-src 'none'`) |
-| 링크 공유(내부 링크) | `docs_native_doc_link_shares`, `/sharing/link`, `/shared-links/{token}`, `public_router`의 `share_token` 경로, `/docs/shared/:token` | 계획 §2.2 "익명 링크" 제외. 이전 구현 링크는 로그인한 내부 사용자 누구나 토큰으로 여는 bearer 권한이라 기본 거부·명시 승인 모델과 맞지 않는다. 사용자 공유만 옮김 |
-| PMS 태스크 연결·PMS 공간 대상 | `/items/{id}/pms-tasks`, `pms_task_doc_links`, `TaskPickerModal`, `space:<id>` 위치(`pms/space` 대상), 허브 `space_id` 필터, `pms_rehome.py` | 태스크에서 기존 문서를 연결하는 흐름은 PMS가 제공한다(§7). 문서 화면에서 태스크를 연결하는 흐름과 PMS 공간을 문서 저장 위치로 쓰는 방식은 남아 있다 |
-| 회의록·회의 노트 | `minutes.py`, `docs_meeting_access`, `access_grants.py`, 회의 노트 보기 | 회의 앱 데이터(회의 앱 미운영). `meeting_notes` 보기 값은 API에 남지만 항상 비어 있고 사이드바에서 뺐다 |
-| AI 도구·RAG·검색 투영 | `tools.py`, `rag_sync.py`, `search_projection.py`, `search_hooks.py`, `source_access.py`, `partitioning.py`, `rag_scope`·`retrieval_partition_id` 컬럼, "AI에게 묻기" 버튼 | M13 범위. 통합 검색은 §3.6의 SQL 검색 |
-| 컬렉션 | `docs_collections`, `/docs/collections*` | 이전 구현 화면에서 쓰지 않던 API 전용 기능. 응답의 `collection`은 `null`, 요청의 `collection_id`는 404 |
-| 다른 앱용 뷰어·피커 | `DocsViewerModal`, `DocsHubPickerModal`, `docs-hub-picker-*`, `public-api.ts` | 다른 앱 화면에 끼워 넣던 컴포넌트. 앱 간 연결 이후 |
-| 공간 선택기 최근 문서 | `space-chooser-recent.tsx`(+spec) | 포털 런처의 공간 선택기 확장. miy 포털에는 없다 |
-| 레거시 경로 | `legacy_routes.py`, `/resources/docs/...`, `removeLegacyDocsSearchParams` 외 레거시 처리 | 계획 제외 |
-| SVG 이미지 | `media/router.py` `image/svg+xml` | miy 파일 게이트웨이·공용 미리보기는 래스터만 |
+| 첫 버전에서 제외한 기능 | 범위 결정 |
+| --- | --- |
+| 실시간 공동편집·커서 | 계획 §2.2 제외(후속). §3.3의 단일 편집으로 대체 |
+| HTML 페이지 | 계획 §2.2 제외(프레임 `frame-src 'none'`) |
+| 링크 공유(내부 링크) | 계획 §2.2 "익명 링크" 제외. 이전 구현 링크는 로그인한 내부 사용자 누구나 토큰으로 여는 bearer 권한이라 기본 거부·명시 승인 모델과 맞지 않는다. 사용자 공유만 옮김 |
+| PMS 태스크 연결·PMS 공간 대상 | 태스크에서 기존 문서를 연결하는 흐름은 PMS가 제공한다(§7). 문서 화면에서 태스크를 연결하는 흐름과 PMS 공간을 문서 저장 위치로 쓰는 방식은 남아 있다 |
+| 회의록·회의 노트 | 회의 앱 데이터(회의 앱 미운영). `meeting_notes` 보기 값은 API에 남지만 항상 비어 있고 사이드바에서 뺐다 |
+| AI 도구·RAG·검색 투영 | M13 범위. 통합 검색은 §3.6의 SQL 검색 |
+| 컬렉션 | 이전 구현 화면에서 쓰지 않던 API 전용 기능. 응답의 `collection`은 `null`, 요청의 `collection_id`는 404 |
+| 다른 앱용 뷰어·피커 | 다른 앱 화면에 끼워 넣던 컴포넌트. 앱 간 연결 이후 |
+| 공간 선택기 최근 문서 | 포털 런처의 공간 선택기 확장. miy 포털에는 없다 |
+| 레거시 경로 | 계획 제외 |
+| SVG 이미지 | miy 파일 게이트웨이·공용 미리보기는 래스터만 |
 
 ## 3. 앱 설계와 구현
 
@@ -35,18 +35,7 @@
 
 `migrations/0002_acl.sql`은 SDK `acl.sql` 그대로다. `migrations/0003_docs.sql`:
 
-| 표 | 이전 구현 | miy |
-| --- | --- | --- |
-| `docs_native_docs` | `id, workspace_id(FK), retrieval_partition_id, owner_id(FK users), collection_id, title, doc_type, source_app, source_kind, source_ref, generation_kind, rag_scope, created_at, updated_at, trashed_at` | `workspace_id`는 `docs_spaces` 참조, `owner_id`는 `text`. `retrieval_partition_id`·`rag_scope`(RAG)·`collection_id`(컬렉션) 없음 |
-| `docs_doc_targets` | 같음 | 같음(문서 FK cascade) |
-| `docs_native_doc_pages` | `…, content_format IN ('block','html'), content_blocks JSON, content_text, …, created_by_id(FK)` | `content_format IN ('block')`, `created_by_id`는 `text`, **`revision`**(§3.3)·**`search_text`**(§3.6) 추가 |
-| `docs_page_attachments` | `…, storage_key, uploaded_by_id(FK)` | `storage_key` 대신 `request_id`(예약 의도)·`file_id`·`status` |
-| `docs_native_doc_user_shares` | 같음 | `user_id`·`created_by_id`는 `text`, `access_level` 검사 제약 |
-| `docs_user_item_prefs` | 같음 | `user_id`는 `text` |
-| `media_files` | 이전 구현 media 도메인 | 게시판 포팅과 같은 형태(`request_id`·`file_id`·`status`) |
-| `docs_collections`, `docs_native_doc_link_shares`, `docs_meeting_access`, `docs_collab_documents` | 있음 | 없음(§1) |
-| (없음) | — | `docs_spaces`(전체 문서 공간 `global` 시드), `docs_managers` |
-| (없음, 보강 `0004_docs_extras.sql`) | — | 문서·페이지 `trashed_by_id`, `docs_page_versions`, `docs_page_comments`, `docs_comment_notifications`, `docs_templates`; 첨부의 페이지 FK를 `ON DELETE SET NULL`로(§8) |
+이 앱의 업무 데이터는 `docs_native_docs`, `docs_doc_targets`, `docs_native_doc_pages`, `docs_page_attachments`, `docs_native_doc_user_shares`, `docs_user_item_prefs`, `media_files`, `docs_collections`, `docs_native_doc_link_shares`, `docs_meeting_access`, `docs_collab_documents` 등에 저장한다. 열 정의와 제약 조건은 [앱 마이그레이션](../migrations)을 따른다.
 
 - 사용자 ID는 miy 사용자 ID다. 사용자 표가 코어 DB에 있어 FK를 둘 수 없다. 시각은 naive UTC, ID는 UUID v4 문자열이다.
 - 전체 문서 공간은 이전 구현이 설치 때 만들던 앱 전역 공간(`seed_app_global_spaces`)이라 migration에 넣었다.
@@ -54,14 +43,12 @@
 
 ### 3.2 공간·문서 관리자·권한 (워크스페이스 대응)
 
-| 이전 구현 | miy |
-| --- | --- |
-| 앱 전역 공간(`app_global`, 소유 앱 `docs`): 앱 사용자 누구나 바인딩 없이 `member` | **전체 문서**(`docs_spaces.id = 'global'`): 앱을 쓸 수 있는 모든 사람이 `member`. 앱 사용 권한은 플랫폼이 이미 확인했다 |
-| 전역 공간의 명시 `admin` 바인딩 | **문서 관리자**(`docs_managers`)가 전역 공간의 `admin` |
-| 앱 공간(`app_space`)과 바인딩 역할 `viewer`·`member`·`admin`·`owner` | 공간(`docs_spaces`, kind `app_space`) + SDK ACL(kind `space`) 역할 `viewer`(`space.read`)·`member`(+`doc.write`)·`admin`(+`space.admin`, `acl.manage`). `owner`는 ACL의 보호된 생성자(`admin`) |
-| 공간 만들기: 앱 관리자(`space_creation_role = "admin"`) | 문서 관리자(잠금 뒤 다시 확인) |
-| 플랫폼 관리자 표시 | 아무 권한도 주지 않는다(시험으로 확인) |
-| 요청마다 URL의 워크스페이스에 묶고 그 워크스페이스 문서만 로드 | 공간 범위 경로(허브·만들기·즐겨찾기 `scope=space`)만 `?space=`. 문서·페이지·첨부 경로는 문서의 공간을 스스로 찾는다(이전 구현의 공유 토큰·리소스 경로와 같은 동작) |
+- **전체 문서**(`docs_spaces.id = 'global'`): 앱을 쓸 수 있는 모든 사람이 `member`. 앱 사용 권한은 플랫폼이 이미 확인했다
+- **문서 관리자**(`docs_managers`)가 전역 공간의 `admin`
+- 공간(`docs_spaces`, kind `app_space`) + SDK ACL(kind `space`) 역할 `viewer`(`space.read`)·`member`(+`doc.write`)·`admin`(+`space.admin`, `acl.manage`). `owner`는 ACL의 보호된 생성자(`admin`)
+- 문서 관리자(잠금 뒤 다시 확인)
+- 아무 권한도 주지 않는다(시험으로 확인)
+- 공간 범위 경로(허브·만들기·즐겨찾기 `scope=space`)만 `?space=`. 문서·페이지·첨부 경로는 문서의 공간을 스스로 찾는다(이전 구현의 공유 토큰·리소스 경로와 같은 동작)
 
 - **문서 접근(`resolve_native_doc_access`) 그대로:** 소유자는 모든 권한. 그 밖에는 사용자 공유(`read`/`edit`)와 문서 대상(`docs/workspace_sidebar/<문서의 공간>`)을 통한 공간 역할 투영 중 높은 것. 대상 투영: `viewer` → 읽기, `member` → 편집, `admin` → 편집·관리·공유. 관리·공유는 대상의 `admin`만(소유자 제외). 보이지 않는 문서와 관리할 수 없는 보관 문서는 404, 페이지 읽기 실패는 403 `docs_page_access_required`, 편집 실패는 403 `docs_doc_edit_access_required`.
 - **대상 변경과 복제:** 공개 범위 변경(`PUT/DELETE …/target`)은 문서 관리 권한이 필요하다. 공간의 `viewer`도 그 공간에 개인 문서를 만들 수 있다. 공유받은 사람은 그 문서가 있는 공간에 들어가지 않아도 문서를 연다(목록에는 공간에 들어갈 때만 보인다, 이전 구현 ADR 0027). 공간 밖에서 공유받아 복제하면 전역 공간에 비공개 문서로 저장한다. 공간 공개 대상은 원본 공간에서 쓰기 역할을 가진 경우에만 복제본에 유지한다.

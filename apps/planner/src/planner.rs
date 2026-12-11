@@ -589,9 +589,7 @@ pub async fn delete_planner_event(
 
 #[cfg(test)]
 mod tests {
-    //! Port of the previous implementation apps/api/tests/test_planner_event_application.py.
-    //! (`event_access` principal checks have no counterpart: every request
-    //! carries exactly one verified user, and AI callers are not ported.)
+    //! Each calendar request carries one verified user identity.
     use super::*;
     use chrono::NaiveDate;
 

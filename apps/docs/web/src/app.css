@@ -1,5 +1,4 @@
 @import "tailwindcss";
-/* the previous implementation apps/web/src/index.css: `prose` around the page body. */
 @plugin "@tailwindcss/typography";
 @import "../../platform-components/ui/theme.css";
 @import "../../platform-components/ui/app.css";

@@ -5,20 +5,7 @@ import { i18n } from '../i18n';
 
 import { apiErrorMessage } from './api-error';
 
-/**
- * the previous implementation apps/web/src/platform/api/client.ts for the miy frame. the previous implementation called
- * `fetch` with a bearer token; a miy app calls its own API through
- * `runtime.api` / `runtime.fileApi` with the frame's in-memory credential.
- *
- * The ported screens and models keep the original `token` argument: it is an
- * opaque marker (see platform/auth/auth-provider.tsx) and the requests go
- * through the runtime bound here, never a credential in app code. Paths are
- * app relative (`/v1/dm/...` reaches `/api/v1/dm/...`).
- *
- * The thrown `ApiRequestError` keeps the original shape (status + displayable
- * message); the message is the translated error code (api-error.ts) or the
- * localized `common:feedback` text, and `payload.code` the server code.
- */
+/** Call this app's API through the frame runtime. Preserve the HTTP status and localized display message when a request fails. */
 export class ApiRequestError extends Error {
   constructor(
     public readonly status: number,

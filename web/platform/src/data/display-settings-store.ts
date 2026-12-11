@@ -7,12 +7,7 @@ import {
   type FrameSettings,
 } from "@miy/frame-protocol";
 
-/**
- * This origin's copy of the display settings: theme, language, time zone and
- * date format, modelled. The signed-in person's saved preferences
- * replace it after sign-in, so the next page load paints with them at once,
- * as the previous implementation keeps its locale, time zone and date format keys in local storage.
- */
+/** Cache preferences on this origin for the first paint. The signed-in user's saved settings replace the cache. */
 const KEY = "miy:display-settings";
 
 function pick<T extends string>(values: readonly T[], value: unknown, fallback: T): T {

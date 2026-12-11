@@ -70,7 +70,7 @@ CLI CI **40826960538**, Windows 설치기 CI **40830813012** 성공. 5 CLI·2 he
 
 ## CLI 0.6.2 Windows 실제 서버 빌드 — 2026-10-29
 
-Windows 11 Pro x64의 비승격 PowerShell 7.6.5에서 Docker Desktop 없이 검증했다. [상세 결과](WINDOWS-VALIDATION.md#2026-10-29-cli-062-windows--서버-빌드--dev-배포-검증), [구조화 증거](../../releases/cli-0.6.2-windows-server-build-validation.json), [배포 화면](../../releases/evidence/cli-0.6.2-windows-server-build/deployed-final.jpg)을 함께 보존한다. CLI를 프로젝트에 소스 빌드로 갱신했으며 공개 GUI 설치기는 새로 게시하지 않았다.
+Windows 11 Pro x64의 비승격 PowerShell 7.6.5에서 Docker Desktop 없이 검증했다. [상세 결과](WINDOWS-VALIDATION.md#2026-10-29-cli-062-windows--서버-빌드--dev-배포-검증), [구조화 증거](../../releases/cli-0.6.2-windows-server-build-validation.json), 배포 화면(당시 설치의 비공개 검증 자료)을 함께 보존한다. CLI를 프로젝트에 소스 빌드로 갱신했으며 공개 GUI 설치기는 새로 게시하지 않았다.
 
 | 검증 대상 | 실제 인수 상태 |
 | --- | --- |

@@ -1,8 +1,6 @@
 @import "tailwindcss";
 @import "../../platform-components/ui/theme.css";
 @import "../../platform-components/ui/app.css";
-/* the previous implementation apps/web/src/styles/fullcalendar-theme.css (planner-specific), then
-   the miy frame adjustments. */
 @import "./styles/fullcalendar-theme.css";
 @import "./styles/planner-frame.css";
 @source ".";

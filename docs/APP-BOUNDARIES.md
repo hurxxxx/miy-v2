@@ -74,9 +74,9 @@ AB-05의 명시적 예외는 사용자 전환(M6)이다. 콘솔 관리자가 그
 | 9 낮음 | __Host-로 포트 공유·cookie tossing/bomb을 완전히 막지 못함. 400/431 장애 가능 | 쿠키 이름·목적·중복 거부·복구 안내. 잔여 한계 명시. 별도 사이트·광범위 스트레스 인수는 후속 |
 | 10 높음(2026-11-09) | 포트가 쿠키를 나누지 않아 다른 출처의 코드가 보낸 GET·탐색에도 쿠키 세션이 붙어 실행됨. 응답은 CORS로 읽지 못해도 부수 효과는 발생 | 쿠키 인증 요청은 세션 조회 전에 Fetch Metadata·Origin을 검사해 다른 출처 요청을 거부. `/auth/login`은 탐색만 허용 |
 | 11 중간(2026-11-09) | 앱 간 연결의 후속 hop이 브라우저 원 호출자에게도 서명 identity `admin=true`를 실음 | 원 자격증명이 브라우저 세션이면 모든 hop에서 `admin=false` |
-| 12 높음(2026-11-09) | dev 앱(승인 전 코드)이 prod 앱과 같은 포털 출처에서 실행되어 여는 사람의 prod Use를 행사 | dev 전용 포털 출처를 추가하고 기존 포털을 prod 전용으로 전환. 2026-11-09 운영 반영(`https://v2-dev.site.invalid`, [영역과 설정](#영역과-설정)) |
+| 12 높음(2026-11-09) | dev 앱(승인 전 코드)이 prod 앱과 같은 포털 출처에서 실행되어 여는 사람의 prod Use를 행사 | dev 전용 포털 출처를 추가하고 기존 포털을 prod 전용으로 전환. 2026-11-09 운영 반영([영역과 설정](#영역과-설정)) |
 | 13 높음(2026-11-09 발견) | 2026-11-07 경계 반영(`58cecff`) 이후 `nest_service`로 제공하는 CLI 다운로드·설치 파일에 MatchedPath가 없어 경로 경계가 403으로 거부. 새 CLI 설치 불가 | 고정된 두 공개 접두사만 요청 경로로 분류하고 나머지 미일치 요청은 계속 거부. 실제 중첩 서비스 시험 추가, `f9d4084` 운영 반영 후 공개 다운로드 7개 검증([배포 기록](releases/dev-portal-2026-11-09-deployment.json)) |
-| 14 심각(2026-11-15) | 서버 빌드가 앱 소유 migration 이력을 provisioning superuser로 읽던 경계를 앱 로그인으로 전환했다. 후속 리뷰에서는 DSN의 `user/password/dbname` 쿼리가 로그인 정보를 다시 덮는 조건을 발견했다. 기본 설치 URL에는 해당 쿼리가 없음 | 배포 `9133d70`은 기본 URL의 앱 로그인·15초 이력 조회 한도를 적용했다. 후속 작업본은 SQLx 옵션 파싱 후 앱 계정·DB를 강제하고 `session_user`·`RESET ROLE` 경계를 검사한다. 최초 DB 준비의 관리자 연결도 지정된 앱 DB에 고정해 관리용 DB의 스키마·권한을 보존한다. 이 추가 보완의 소스·격리 검증은 [후속 기록](releases/pilot-review-fixes-2026-11-15-validation.json), site.invalid 서버 반영은 [0.12.1 기록](releases/site-0.12.1-2026-11-17-deployment.json)으로 구분한다 |
+| 14 심각(2026-11-15) | 서버 빌드가 앱 소유 migration 이력을 provisioning superuser로 읽던 경계를 앱 로그인으로 전환했다. 후속 리뷰에서는 DSN의 `user/password/dbname` 쿼리가 로그인 정보를 다시 덮는 조건을 발견했다. 기본 설치 URL에는 해당 쿼리가 없음 | 배포 `9133d70`은 기본 URL의 앱 로그인·15초 이력 조회 한도를 적용했다. 후속 작업본은 SQLx 옵션 파싱 후 앱 계정·DB를 강제하고 `session_user`·`RESET ROLE` 경계를 검사한다. 최초 DB 준비의 관리자 연결도 지정된 앱 DB에 고정해 관리용 DB의 스키마·권한을 보존한다. 이 추가 보완의 소스·격리 검증은 [후속 기록](releases/pilot-review-fixes-2026-11-15-validation.json), 이전 설치 반영은 [0.12.1 기록](releases/site-0.12.1-2026-11-17-deployment.json)으로 구분한다 |
 | 15 높음(2026-11-15) | 업로드 이미지의 `/miy`를 Docker가 크기·파일 종류 제한 없이 플랫폼 디스크에 풀고 worker가 파일을 통째로 읽음. 링크·파이프·대용량 파일로 제어 lane 정지·디스크 소진 가능(시나리오 NOT_RUN) | `/miy`를 제한된 tar 흐름으로 받아 디렉터리·일반 파일만 기록(10,000개, 파일 64MiB, 합계 256MiB). 그 밖은 `invalid_image_contract`. 해시는 스트리밍, 일반 파일·디렉터리 아닌 항목은 거부 |
 | 16 높음(2026-11-15) | 개발자 migration에 시간 제한이 없고 제어 lane이 직렬이라 한 앱의 긴 migration이 모든 앱의 배포·시작·중지를 지연 | 기본 `lock_timeout` 30초, 전체 한도 `MIY_MIGRATION_TIMEOUT_SECONDS`(기본 600). 초과 시 그 앱의 migration 세션을 종료하고 `migration_failed`. 제어 lane 자체의 앱별 분리는 후속 |
 | 17 (2026-11-15 발견, 2026-11-16 결정) | 앱 컨테이너의 외부 통신 제한 없음. 설치별 bridge에서 임의 외부·사내 주소로 나갈 수 있음 | **확정: 플랫폼은 제한하지 않고 네트워크·호스트 방화벽이 담당한다([결정 8](PLAN.md#확정된-결정)).** 컨테이너의 나가는 통신 허용은 일반적인 기본값이다. 플랫폼 경계는 이 제한에 의존하지 않는다: Core listener와 앱 컨테이너 게시 포트는 loopback에만 열려 있어 앱 컨테이너가 프록시를 우회해 닿지 못하고(2026-11-16 개발 서버의 listen 주소 확인), PostgreSQL은 설치별 네트워크로 연결되지만 앱에는 자기 DB 역할만 준다. 외곽 방화벽은 컨테이너에서 같은 호스트의 다른 서비스로 가는 통신을 보지 못하므로 운영 서버는 [전용 호스트 또는 호스트 방화벽 규칙](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)을 설치 조건으로 둔다 |
@@ -123,14 +123,14 @@ CLI 근거는 `cli_auth.rs`의 start/approve/exchange, `auth_sessions.rs`의 app
 | 단일 IP | https://192.168.10.20:8443 | https://192.168.10.20:9444 | https://192.168.10.20:9443 | https://192.168.10.20:9443/identity/realms/miy |
 | 도메인 사용 시 | 기존 업무 UI 호스트 | dev 호스트(권장) 또는 포트 | 관리 호스트 | 관리 호스트의 /identity/realms/miy |
 
-**dev 포털 상태:** 2026-11-09 사용자 요청으로 운영에 반영했다([배포 기록](releases/dev-portal-2026-11-09-deployment.json)). 당시 주소는 별도 호스트명 `https://v2-dev.site.invalid`이었으며, 2026-11-17에는 `https://dev2.site.invalid`로 변경했다. 업무 포털 `https://portal.site.invalid`은 prod 앱만 실행한다. 실제 주소·인증 설정은 [운영 안내](SERVER-OPERATIONS.md)를 따른다. 당시 게시 UI `3760ef0`의 `devPortalOrigin`이 없는 구 서버용 fallback은 과거 구현 사실이며 현재의 호환 유지 요구가 아니다.
+개발 포털은 dev 앱을, 업무 포털은 prod 앱을 실행한다. 각 출처의 실제 주소와 인증 설정은 [서버 운영 안내](SERVER-OPERATIONS.md)를 따른다.
 
 - **집행:** Core는 dev 포털용 listener를 따로 열고(`devPortalOrigin`·`devPortalBind`, `MIY_DEV_PORTAL_ORIGIN`·`MIY_DEV_PORTAL_BIND_ADDR`) 세션 용도 `dev_portal`을 저장한다(migration `0021_dev_portal.sql`, 제약 확장만). 정책 한 곳(`policy.rs` `decide`)에서 포털 세션은 prod Use만, dev 포털 세션은 dev Use만 허용한다. 앱 API·UI 자산·directory·연결·목록·`canOpen`이 모두 이 판정을 따른다. 관리자도 prod 포털에서 dev 앱을 열 수 없다.
 - **dev 포털이 제공하지 않는 것:** 관리 API, CLI·MCP bearer, CLI 승인, `/identity`, OAuth 메타데이터. CLI·MCP와 로컬 게이트웨이의 서버 요청은 업무 포털 주소를 쓴다. 로컬 미리보기의 브라우저는 dev 포털에서 로그인한 후 loopback으로 돌아간다. 게이트웨이는 앱과 실행 인스턴스에 한정된 증표로 로그인 세션 및 dev 사용 권한을 확인한다.
 - **UI:** 업무 포털과 dev 포털의 헤더는 현재 환경을 표시한다. 포털이 다른 환경의 앱 링크(게시 CLI가 출력하는 `/environments/dev/...`와 구 `/apps/...` 포함)를 받으면 로그인 확인이나 앱 import 전에 해당 포털로 같은 탭 이동한다. 콘솔에서는 환경별 설치를 관리하며 "포털에서 앱 열기"는 해당 환경의 포털을 새 탭으로 연다.
 - **포트 구분의 한계:** 포트 분리에서는 쿠키 심기(login CSRF)와 쿠키 대량 주입을 막지 못한다. 별도 호스트명을 권장하되 같은 상위 도메인의 `Domain=` 쿠키 영향은 남는다. 포트 환경용 우회 코드는 두지 않는다([배치 프로필](#배치-프로필-도메인권장과-포트-분리지원)).
 
-출처는 호스트 또는 포트로 나눌 수 있다. 도메인이 있으면 `v2.site.invalid`과 `v2-console.site.invalid`처럼 같은 IP의 기본 HTTPS 포트 443을 함께 사용할 수 있다. 운영 서버는 2026-11-07 처음에는 새 DNS 없이 `:9443`을 썼고, 2026-11-09 와일드카드 DNS·인증서로 `v2-console.site.invalid`로 옮겼다. 포트 번호는 단일 IP 지원 정책이 강제하는 값이 아니다. 관리 하위 도메인 방식도 동일한 설정 계약을 사용한다.
+출처는 호스트 또는 포트로 나눌 수 있다. 같은 IP에서 역할별 호스트명을 사용하면 각각 HTTPS 기본 포트인 443을 사용한다.
 
 기존 `origin`/`MIY_ORIGIN`과 CLI 서버 주소를 유지하고 `consoleOrigin`/`MIY_CONSOLE_ORIGIN`을 추가했다. `identityIssuer`/`MIY_ISSUER`는 관리 출처의 고정 경로로 설정한다. 별도 IdP 포트·새 credential 발견 API는 요구하지 않는다. `consoleBind`/`MIY_CONSOLE_BIND_ADDR`와 `devPortalBind`/`MIY_DEV_PORTAL_BIND_ADDR`를 추가했고 세 Core listener는 서로 다른 loopback 주소에 고정한다. `/auth/options`는 현재 surface와 고정된 세 origin을 반환한다. `bootstrap.py`·Nginx/Caddy 생성·IdP 구성과 `check-server-tls.py`가 이 설정을 사용한다.
 
@@ -150,7 +150,7 @@ CLI 근거는 `cli_auth.rs`의 start/approve/exchange, `auth_sessions.rs`의 app
 | 쿠키 대량 주입 | 같은 호스트의 다른 출처가 쿠키를 가득 채워 431/400으로 접속을 막을 수 있다 | 다른 호스트의 쿠키는 보내지 않는다. 같은 등록 도메인의 다른 사이트가 `Domain=` 쿠키를 거는 경우는 남으므로, 신뢰하지 않는 사이트와 등록 도메인을 공유하지 않는 것을 권장한다 |
 | 로그인 서버(IdP) 쿠키 | Keycloak 쿠키도 같은 호스트 쿠키 저장소에 있어 앱 코드가 간섭할 수 있다 | 별도 호스트는 호스트 전용 쿠키 공유를 줄인다. Keycloak 쿠키의 실제 속성과 같은 상위 도메인의 `Domain=` 쿠키 영향은 별도이며 완전 격리를 보장하지 않는다 |
 
-두 프로필에 공통으로 적용하는 방어는 우회가 아니라 일반 방어다: 출처별 세션 용도와 쿠키 이름, `__Host-`, 중복 인증 쿠키 거부, 쿠키 요청의 Fetch Metadata·Origin 검사(같은 사이트의 다른 호스트도 쿠키를 보내므로 도메인 환경에도 필요), 정확한 CSRF, 앱 응답 헤더 제한. site.invalid 서버는 도메인 프로필을 쓴다. 2026-11-09의 최초 전환과 2026-11-17의 역할별 주소 변경은 [운영 안내](SERVER-OPERATIONS.md)에서 구분한다.
+두 프로필에 공통으로 적용하는 방어는 우회가 아니라 일반 방어다: 출처별 세션 용도와 쿠키 이름, `__Host-`, 중복 인증 쿠키 거부, 쿠키 요청의 Fetch Metadata·Origin 검사(같은 사이트의 다른 호스트도 쿠키를 보내므로 도메인 환경에도 필요), 정확한 CSRF, 앱 응답 헤더 제한.
 
 **포트는 DOM·JavaScript origin을 나누지만 쿠키를 나누지 않는다.** 이름·세션 용도·Origin·CSRF를 함께 검사하고 앱 backend에 원본 쿠키를 전달하지 않는다. cookie bomb/tossing의 완전 해결은 보장하지 않는다. 콘솔과 IdP도 같은 신뢰 영역이므로 콘솔 XSS가 IdP에 영향을 줄 수 있다. 별도 사이트·IdP 출처는 외부 노출·외부 앱 도입 시 다시 검토한다.
 

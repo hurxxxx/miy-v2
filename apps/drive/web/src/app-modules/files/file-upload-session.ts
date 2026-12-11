@@ -5,15 +5,7 @@ import type {
 } from './api/files-api';
 import type { UploadHandle } from './api/file-transfer';
 
-/**
- * the previous implementation apps/web/src/app-modules/files/file-upload-session.ts. the original
- * window events, records and batch runner are kept; miy changes:
- * - `token`/`workspaceSlug` become the frame client and the drive space;
- * - a batch remembers each file's upload handle (request and upload IDs) so
- *   a failed file is sent again with the same request instead of a new one,
- *   and the batch continues from it (`startIndex`, `resume`);
- * - an aborted batch reports `cancelled` (the panel's cancel button).
- */
+/** State and progress for a batch of file uploads. */
 export const FILES_CHANGED_EVENT = 'files:changed';
 export const FILES_UPLOAD_COMPLETED_EVENT = 'files:upload-completed';
 

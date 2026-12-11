@@ -42,13 +42,7 @@ import {
   type BulkAction,
 } from './useFileManagerController';
 
-/**
- * the previous implementation apps/web/src/app-modules/files/views/FileManagerView.tsx: the same
- * header, breadcrumbs, visibility controls, drop zone, selection bar, tiles
- * and folder dialog. Not ported: the RAG status badge and the corpus ingress
- * access dialog (RAG is out of scope). Added (보강): rename, move and
- * versions of a file, moving folders and the selection.
- */
+/** Space-scoped file browser. Folder navigation and links use the frame runtime. */
 const INGEST_BLOCK_NOTICE_KEYS = {
   parent_manage_required: 'files.ingestBlocked.parentManageRequired',
   workspace_access_required: 'files.ingestBlocked.workspaceAccessRequired',
