@@ -1,0 +1,34 @@
+{
+  "origin": "https://portal.miy.works",
+  "recordedAtUtc": "2026-12-11T06:36:44.039344+00:00",
+  "sourceCommit": "a568f5580fe830b0437ea5ec0835a1d13ea4e287",
+  "scope": "Platform static assets on the portal, console and development origins",
+  "indexSha256": "b76ad042dd5843e16666b52188b4a294b40c9b0046943750b3af8863f5e99350",
+  "verification": {
+    "https": {
+      "portal.miy.works": {
+        "candidateHashesMatched": 103,
+        "retiredUrlsNowServeCurrentHtml": 26
+      },
+      "console.miy.works": {
+        "candidateHashesMatched": 103,
+        "retiredUrlsNowServeCurrentHtml": 26
+      },
+      "dev.miy.works": {
+        "candidateHashesMatched": 103,
+        "retiredUrlsNowServeCurrentHtml": 26
+      }
+    },
+    "staticTextFilesScanned": 138,
+    "browserLoadedScripts": 4,
+    "browserErrors": [],
+    "frontendTestsPassed": 161,
+    "frontendTestsSkipped": 3,
+    "installPageTestsPassed": 9,
+    "officialAppWebTestsPassed": 1277,
+    "appFrontendBuildsAndTypeChecks": 7,
+    "archivedSiteScreenshots": 7
+  },
+  "rollbackRecord": "/srv/miy-prod/evidence/project-followup.lMYlKlE2",
+  "runningCliAtVerification": "0.28.0"
+}
