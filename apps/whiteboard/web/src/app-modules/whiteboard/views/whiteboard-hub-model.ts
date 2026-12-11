@@ -248,7 +248,7 @@ export function readStoredLayoutMode(
   storage: LayoutModeStorage | null = getBrowserLayoutStorage(),
 ): WhiteboardLayoutMode {
   if (!storage) return 'cards';
-  return (storage.getItem(VIEW_MODE_STORAGE_KEY) ?? storage.getItem('ai-do:whiteboard:view-mode')) === 'list' ? 'list' : 'cards';
+  return storage.getItem(VIEW_MODE_STORAGE_KEY) === 'list' ? 'list' : 'cards';
 }
 
 export function writeStoredLayoutMode(

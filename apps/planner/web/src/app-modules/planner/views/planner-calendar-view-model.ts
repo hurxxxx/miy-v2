@@ -66,7 +66,7 @@ export function readTimelineRangeDays(): TimelineRangeDays {
   }
 
   try {
-    const rawValue = (window.localStorage.getItem(TIMELINE_RANGE_STORAGE_KEY) ?? window.localStorage.getItem('ai-do:planner-timeline-range-days'));
+    const rawValue = window.localStorage.getItem(TIMELINE_RANGE_STORAGE_KEY);
     const parsedValue = rawValue ? Number(rawValue) : NaN;
     return isTimelineRangeDays(parsedValue)
       ? parsedValue

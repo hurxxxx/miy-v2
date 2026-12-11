@@ -75,7 +75,7 @@ function readStoredPreferences(): PersonalWidgetPreferences {
   // miy: the frame's storage can be unavailable; fall back like a first visit.
   try {
     return parsePersonalWidgetPreferences(
-      (window.localStorage.getItem(PERSONAL_WIDGET_STORAGE_KEY) ?? window.localStorage.getItem('ai-do.personalWidget.v1')),
+      window.localStorage.getItem(PERSONAL_WIDGET_STORAGE_KEY),
     );
   } catch {
     return DEFAULT_PERSONAL_WIDGET_PREFERENCES;
