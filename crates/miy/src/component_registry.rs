@@ -1,5 +1,5 @@
 //! Immutable, authenticated component distribution; no component source is compiled into the CLI.
-pub use crate::component_contract::{MAX_PACKAGE, Package, guidance};
+pub use crate::component_contract::{MAX_PACKAGE, Package};
 use crate::component_contract::{read_source, release, version};
 use crate::{
     State,
@@ -34,10 +34,10 @@ pub async fn store(
     }
     Ok(json!({"name":r.package.name,"version":r.package.version,"sha256":r.sha256}))
 }
-pub async fn catalog_data(pool: &sqlx::PgPool) -> ApiResult<Value> {
+pub(crate) async fn catalog_data(pool: &sqlx::PgPool) -> ApiResult<Vec<Value>> {
     let entries: Vec<Value> = sqlx::query_scalar("SELECT (package - 'files') || jsonb_build_object('sha256',digest,'publishedAt',published_at) FROM component_releases ORDER BY name, published_at")
         .fetch_all(pool).await?;
-    Ok(json!(entries))
+    Ok(entries)
 }
 pub async fn get_data(pool: &sqlx::PgPool, name: &str, v: &str) -> ApiResult<Value> {
     if !contract::valid_id(name) || version(v).is_err() {
@@ -47,7 +47,31 @@ pub async fn get_data(pool: &sqlx::PgPool, name: &str, v: &str) -> ApiResult<Val
         .bind(name).bind(v).fetch_optional(pool).await?;
     data.ok_or_else(ApiError::not_found)
 }
-pub async fn catalog(S(s): S<State>) -> ApiResult<Json<Value>> {
+pub(crate) async fn component_guide(
+    pool: &sqlx::PgPool,
+    requested: crate::component_contract::ComponentId,
+) -> ApiResult<Value> {
+    let name = requested.name;
+    if !contract::valid_id(&name) {
+        return Err(ApiError::bad("invalid_component_reference"));
+    }
+    let version = match requested.version {
+        Some(v) => v,
+        None => {
+            let entries = catalog_data(pool).await?;
+            crate::component_contract::latest_compatible(&entries, &name)
+                .ok_or_else(ApiError::not_found)?
+        }
+    };
+    let release = serde_json::from_value(get_data(pool, &name, &version).await?)?;
+    crate::component_contract::verify_release(&release)?;
+    if !crate::component_contract::compatible(&release.package) {
+        return Err(ApiError::bad("incompatible_component"));
+    }
+    Ok(crate::component_contract::guidance(release))
+}
+
+pub async fn catalog(S(s): S<State>) -> ApiResult<Json<Vec<Value>>> {
     Ok(Json(catalog_data(&s.pool).await?))
 }
 pub async fn get(

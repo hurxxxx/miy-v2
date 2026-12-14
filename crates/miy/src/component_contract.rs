@@ -219,13 +219,123 @@ pub fn read_source(root: &FsPath) -> Result<Package> {
     validate(&p)?;
     Ok(p)
 }
-pub fn guidance(release: Value) -> Value {
-    let p = &release["package"];
-    json!({"name":p["name"],"version":p["version"],"sha256":release["sha256"],"description":p["description"],"bundleVersions":p["bundleVersions"],"uiContract":p["uiContract"],"usage":p["files"]["README.md"],"installCommand":format!("miy app components add {} --version {}",p["name"].as_str().unwrap_or(""),p["version"].as_str().unwrap_or(""))})
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ComponentId {
+    pub name: String,
+    /// Omit to select the highest compatible semantic version.
+    pub version: Option<String>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ComponentSearch {
+    #[serde(default)]
+    pub query: String,
+}
+
+impl ComponentSearch {
+    pub fn filter(&self, entries: &[Value]) -> Value {
+        let query = self.query.to_lowercase();
+        json!(
+            entries
+                .iter()
+                .filter(
+                    |entry| query.is_empty() || entry.to_string().to_lowercase().contains(&query)
+                )
+                .collect::<Vec<_>>()
+        )
+    }
+}
+
+/// Both MCP transports use the CLI's selection rules, independent of publication order.
+pub(crate) fn latest_compatible(entries: &[Value], name: &str) -> Option<String> {
+    entries
+        .iter()
+        .filter(|v| {
+            v["name"] == name
+                && v["uiContract"] == "miy.ui/v1alpha1"
+                && v["bundleVersions"].as_array().is_some_and(|a| {
+                    a.iter()
+                        .any(|v| v.as_str().is_some_and(crate::bundle::component_compatible))
+                })
+        })
+        .filter_map(|v| {
+            let release = v["version"].as_str()?;
+            Some((version(release).ok()?, release))
+        })
+        .max_by_key(|(key, _)| *key)
+        .map(|(_, v)| v.to_owned())
+}
+
+pub fn guidance(release: Release) -> Value {
+    let p = release.package;
+    let name = p.name;
+    let version = p.version;
+    json!({
+        "name":name,"version":version,"sha256":release.sha256,"description":p.description,
+        "bundleVersions":p.bundle_versions,"uiContract":p.ui_contract,
+        "usage":p.files.get("README.md"),"dependencies":p.dependencies,
+        "installCommand":format!("miy component add {name} --version {version}"),
+        "updateCommand":format!("miy component update {name} --version {version}"),
+        "syncCommand":"miy component sync",
+        "checkCommand":"miy component check",
+        "instructions":"Use the project CLI. Sync installs template defaults or restores the lock. Add a new component or explicitly update an installed one, then check the result."
+    })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selection_and_guidance_follow_the_project_cli() {
+        let package = |v: &str| {
+            json!({"name":"ui","version":v,"uiContract":"miy.ui/v1alpha1",
+            "bundleVersions":[crate::bundle::VERSION],"description":"Controls","files":{"README.md":"use ui"}})
+        };
+        let mut incompatible = package("4.0.0");
+        incompatible["bundleVersions"] = json!(["999.0.0"]);
+        let mut other = package("6.0.0");
+        other["name"] = json!("charts");
+        let catalog = [
+            package("2.10.0"),
+            package("2.9.0"),
+            incompatible,
+            other,
+            package("invalid"),
+        ];
+        let query: ComponentSearch = serde_json::from_value(json!({})).unwrap();
+        assert_eq!(query.filter(&catalog).as_array().unwrap().len(), 5);
+        assert_eq!(latest_compatible(&catalog, "ui").as_deref(), Some("2.10.0"));
+        assert!(latest_compatible(&catalog, "absent").is_none());
+        let mut metadata = package("2.10.0");
+        metadata["protocol"] = json!(PROTOCOL);
+        let guide = guidance(Release {
+            sha256: "a".repeat(64),
+            package: serde_json::from_value(metadata).unwrap(),
+        });
+        assert_eq!(
+            guide["installCommand"],
+            "miy component add ui --version 2.10.0"
+        );
+        assert_eq!(
+            guide["updateCommand"],
+            "miy component update ui --version 2.10.0"
+        );
+        for field in [
+            "installCommand",
+            "updateCommand",
+            "syncCommand",
+            "checkCommand",
+        ] {
+            use clap::Parser;
+            let command = guide[field].as_str().unwrap();
+            assert!(
+                crate::Args::try_parse_from(command.split_ascii_whitespace()).is_ok(),
+                "{command}"
+            );
+        }
+    }
+
     #[test]
     fn untrusted_paths_versions_and_packages_are_rejected() {
         for path in [

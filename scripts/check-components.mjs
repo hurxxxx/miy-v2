@@ -82,7 +82,8 @@ async function mcp() {
     send({id:2,method:"tools/call",params:{name:"list_components",arguments:{query:component}}});
     const list=JSON.parse((await receive(2)).result.content[0].text);assert(list.some(v=>v.name===component&&v.version==="1.0.0"));
     send({id:3,method:"tools/call",params:{name:"get_component",arguments:{name:component,version:"1.0.0"}}});
-    const detail=JSON.parse((await receive(3)).result.content[0].text);assert(detail.usage.includes("RegistryBadge"));assert(detail.installCommand.includes(component));
+    const detail=JSON.parse((await receive(3)).result.content[0].text);assert(detail.usage.includes("RegistryBadge"));assert.equal(detail.installCommand,"miy component add "+component+" --version 1.0.0");
+    assert.equal(detail.updateCommand,"miy component update "+component+" --version 1.0.0");
     send({id:4,method:"tools/call",params:{name:"get_contract",arguments:{}}});
     const contract=JSON.parse((await receive(4)).result.content[0].text);
     assert.deepEqual(contract.protectedFiles,JSON.parse(readFileSync(join(app,"miy.bundle.json"))).protectedFiles);

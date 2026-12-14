@@ -481,38 +481,21 @@ pub async fn select(s: &Session, name: &str, v: Option<String>) -> Result<regist
         v
     } else {
         let catalog = app_cli::api(s, "/api/v1/components", None).await?;
-        catalog
-            .as_array()
-            .ok_or_else(|| {
-                CliError::new(
-                    Category::Network,
-                    "invalid_component_catalog",
-                    "The server returned an invalid component catalog.",
-                )
-            })?
-            .iter()
-            .filter(|v| {
-                v["name"] == name
-                    && v["uiContract"] == "miy.ui/v1alpha1"
-                    && v["bundleVersions"].as_array().is_some_and(|a| {
-                        a.iter()
-                            .any(|v| v.as_str().is_some_and(crate::bundle::component_compatible))
-                    })
-            })
-            .filter_map(|v| {
-                let version = v["version"].as_str()?;
-                Some((registry::version(version).ok()?, version.to_string()))
-            })
-            .max_by_key(|(key, _)| *key)
-            .map(|(_, v)| v)
-            .ok_or_else(|| {
-                CliError::new(
-                    Category::Environment,
-                    "no_compatible_component_release",
-                    "No component release is compatible with the current bundle.",
-                )
-                .with_details(json!({"name":name}))
-            })?
+        let entries = catalog.as_array().ok_or_else(|| {
+            CliError::new(
+                Category::Network,
+                "invalid_component_catalog",
+                "The server returned an invalid component catalog.",
+            )
+        })?;
+        registry::latest_compatible(entries, name).ok_or_else(|| {
+            CliError::new(
+                Category::Environment,
+                "no_compatible_component_release",
+                "No component release is compatible with the current bundle.",
+            )
+            .with_details(json!({"name":name}))
+        })?
     };
     fetch(s, name, &version).await
 }

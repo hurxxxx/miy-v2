@@ -1,5 +1,6 @@
 //! A standard stdio MCP adapter for coding agents, backed by live API contracts.
 use crate::app_cli::{api, session};
+use crate::component_contract::{ComponentId, ComponentSearch};
 use anyhow::{Result, ensure};
 use clap::CommandFactory;
 use rmcp::{
@@ -358,11 +359,7 @@ struct Search {
 struct ApiId {
     id: String,
 }
-#[derive(Deserialize, schemars::JsonSchema)]
-struct ComponentId {
-    name: String,
-    version: Option<String>,
-}
+
 #[tool_router]
 impl Tools {
     #[tool(
@@ -378,21 +375,15 @@ impl Tools {
     )]
     async fn list_components(
         &self,
-        Parameters(v): Parameters<Search>,
+        Parameters(v): Parameters<ComponentSearch>,
     ) -> Result<CallToolResult, McpError> {
         result(
             async {
                 let all = api(&session()?, "/api/v1/components", None).await?;
-                Ok(json!(
-                    all.as_array()
-                        .ok_or_else(|| anyhow::anyhow!("invalid_component_catalog"))?
-                        .iter()
-                        .filter(|e| e
-                            .to_string()
-                            .to_lowercase()
-                            .contains(&v.query.to_lowercase()))
-                        .collect::<Vec<_>>()
-                ))
+                let entries = all
+                    .as_array()
+                    .ok_or_else(|| anyhow::anyhow!("invalid_component_catalog"))?;
+                Ok(v.filter(entries))
             }
             .await,
         )
@@ -408,9 +399,7 @@ impl Tools {
         result(
             async {
                 let r = crate::component_cli::select(&session()?, &v.name, v.version).await?;
-                Ok(crate::component_contract::guidance(serde_json::to_value(
-                    r,
-                )?))
+                Ok(crate::component_contract::guidance(r))
             }
             .await,
         )

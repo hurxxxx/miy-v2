@@ -166,6 +166,14 @@ try {
     name: "get_component", arguments: { name: "ui", version: "1.0.0" },
   });
   check(!component.body.result?.isError && JSON.parse(component.body.result.content[0].text).usage.includes("Panel"), "component guidance failed");
+  const guide = JSON.parse(component.body.result.content[0].text);
+  check(guide.installCommand === "miy component add ui --version 1.0.0"
+    && guide.updateCommand === "miy component update ui --version 1.0.0"
+    && guide.syncCommand === "miy component sync", "component command guidance failed");
+  const latest = await rpc(tokens.access_token, "tools/call", {
+    name: "get_component", arguments: { name: "ui" },
+  });
+  check(!latest.body.result?.isError && JSON.parse(latest.body.result.content[0].text).name === "ui", "automatic component selection failed");
   passed.push("live-component-catalog", "component-guidance");
   passed.push(
     "metadata-discovery",

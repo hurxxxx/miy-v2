@@ -1,6 +1,7 @@
 use crate::api_contract::{
     AppRegistrationInput, DevVisibility, LegacyAppRegistration, OwnerAppRegistration,
 };
+use crate::component_contract::{ComponentId, ComponentSearch};
 use crate::runtime_contract::{
     Environment, ExpectedState, Operation, PreflightInput, RuntimeTarget,
 };
@@ -54,11 +55,7 @@ struct ApiId {
 struct JobId {
     id: Uuid,
 }
-#[derive(Deserialize, schemars::JsonSchema)]
-struct ComponentId {
-    name: String,
-    version: String,
-}
+
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PermissionRead {
@@ -394,39 +391,25 @@ impl Mcp {
     )]
     async fn list_components(
         &self,
-        Parameters(v): Parameters<Search>,
+        Parameters(v): Parameters<ComponentSearch>,
     ) -> Result<CallToolResult, McpError> {
         result(
             async {
                 let entries = crate::component_registry::catalog_data(&self.state.pool).await?;
-                Ok(json!(
-                    entries
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .filter(|e| e
-                            .to_string()
-                            .to_lowercase()
-                            .contains(&v.query.to_lowercase()))
-                        .collect::<Vec<_>>()
-                ))
+                Ok(v.filter(&entries))
             }
             .await,
         )
     }
     #[tool(
-        description = "Read an exact component release's usage and install command without installing code.",
+        description = "Read usage and CLI commands for a component. Omit version for the latest release compatible with the platform bundle. Does not install code.",
         annotations(read_only_hint = true)
     )]
     async fn get_component(
         &self,
         Parameters(v): Parameters<ComponentId>,
     ) -> Result<CallToolResult, McpError> {
-        result(
-            crate::component_registry::get_data(&self.state.pool, &v.name, &v.version)
-                .await
-                .map(crate::component_registry::guidance),
-        )
+        result(crate::component_registry::component_guide(&self.state.pool, v).await)
     }
     fn new(state: State) -> Self {
         Self {
