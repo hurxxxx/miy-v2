@@ -33,7 +33,7 @@ pub enum AppCommand {
     },
     /// Transactionally update the compatible project CLI, guidance and MCP settings.
     #[command(
-        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure Codex/Claude MCP. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
+        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure Codex, Claude Code and Pi MCP. For Hermes, review the returned hermes.connect arguments for the intended profile. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
     )]
     Setup,
     /// Upgrade a supported SDK bundle while preserving business code and applied SQL.
@@ -297,7 +297,7 @@ pub(crate) fn check() -> Result<Manifest> {
     Ok(m)
 }
 fn removed(args: &[&str]) -> Result<Outcome> {
-    Err(CliError::new(Category::Usage,"removed_command","This command was removed. Use the replacement shown in recovery; launch Codex or Claude directly after app setup.").with_recovery("miy",args).into())
+    Err(CliError::new(Category::Usage,"removed_command","This command was removed. Use the replacement shown in recovery; launch your coding agent directly after app setup.").with_recovery("miy",args).into())
 }
 pub(crate) async fn selected_app() -> Result<String> {
     Ok(crate::cli_app_instance::selected(&session()?).await?.app_id)
@@ -570,7 +570,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             }
             crate::cli_config::bind_project(&path)?;
             let template_version = bundle::template_version();
-            crate::agent_tools::setup(&path, Some(&template_version))?;
+            let setup = crate::agent_tools::setup(&path, Some(&template_version))?;
             let mut next = Vec::new();
             if selected.is_none() {
                 next.push("miy context init (enter the target server URL)");
@@ -581,11 +581,11 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 "miy component sync",
                 "miy doctor --for develop",
                 "miy app register (creates the app and grants you dev access)",
-                "codex or claude (approve project trust/MCP when prompted)",
+                "Open Codex, Claude Code or Pi in the project. For Hermes, review hermes.connect for the intended profile.",
                 ".miy-tools/miy app check",
             ]);
             return Ok(Outcome::Data(
-                json!({"created":path.canonicalize()?,"cliVersion":crate::cli_guidance::VERSION,"guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,"templateVersion":template_version,"cliSkill":".agents/skills/miy-cli/SKILL.md","cliManual":"docs/CLI-REFERENCE.md","apiGuide":crate::cli_guidance::API_GUIDE_PATH,"appId":id,"bundleVersion":bundle::VERSION,"components":"Declared in miy.components.json; fetch after login","next":next}),
+                json!({"created":path.canonicalize()?,"mcpConfiguration":setup["mcpConfiguration"],"hermes":setup["hermes"],"cliVersion":crate::cli_guidance::VERSION,"guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,"templateVersion":template_version,"cliSkill":".agents/skills/miy-cli/SKILL.md","cliManual":"docs/CLI-REFERENCE.md","apiGuide":crate::cli_guidance::API_GUIDE_PATH,"appId":id,"bundleVersion":bundle::VERSION,"components":"Declared in miy.components.json; fetch after login","next":next}),
             ));
         }
         AppCommand::Fmt => run("cargo", &["fmt", "--package", "miy-app"])?,

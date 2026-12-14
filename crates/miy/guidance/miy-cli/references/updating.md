@@ -43,7 +43,7 @@ miy app setup
 ```
 
 This copies that executable into `.miy-tools`, refreshes CLI manuals/skills,
-`docs/API.md` and Codex/Claude MCP settings, and preserves authentication.
+`docs/API.md` and the project MCP settings for Codex, Claude Code and Pi while preserving authentication. For Hermes, reconnect the active profile with the project-specific `hermes.connect` arguments returned by setup.
 On Windows, new MCP configurations run a versioned executable. An active adapter can finish its work while setup installs a new version. Restart the agent to load the new tools.
 Running an old project's `.miy-tools/miy app setup` copies the
 old executable again. With the same SDK bundle, `app setup` is sufficient. If
@@ -59,7 +59,7 @@ revision and receive the current guidance on setup.
 
 4. **Restart the agent and verify the project executable.** A running stdio MCP
    process does not switch to the new executable or guidance automatically.
-   Reopen Codex/Claude Code and accept its normal project trust/MCP prompts.
+   Reopen the coding agent and accept its normal project trust/MCP prompts.
 
 ```sh
 ./.miy-tools/miy --version

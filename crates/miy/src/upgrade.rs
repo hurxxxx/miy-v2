@@ -245,20 +245,6 @@ pub async fn run() -> Result<Value> {
             .into_bytes(),
         );
     }
-    for (path, extra) in [
-        (".gitignore", "\n/.codex/config.toml\n/.mcp.json\n"),
-        (".dockerignore", "\n.codex\n.claude\n.agents\n.mcp.json\n"),
-    ] {
-        files.insert(
-            path.into(),
-            format!(
-                "{}{}",
-                String::from_utf8(read_input(path, &mut expected_files)?)?,
-                extra
-            )
-            .into_bytes(),
-        );
-    }
     files.insert(
         "miy.bundle.json".into(),
         serde_json::to_vec_pretty(

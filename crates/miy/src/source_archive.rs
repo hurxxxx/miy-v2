@@ -443,6 +443,7 @@ mod tests {
             "src\\a",
             "src/a:b",
             ".codex/config.toml",
+            ".pi/mcp.json",
         ] {
             assert!(!allowed(path), "{path}");
         }

@@ -14,6 +14,7 @@ blocked = {
     ".miy-tools",
     ".codex",
     ".mcp.json",
+    ".pi",
     ".gitmodules",
     ".config",
 }

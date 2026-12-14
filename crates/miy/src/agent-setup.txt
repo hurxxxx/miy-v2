@@ -65,7 +65,7 @@ miy --context CONTEXT --output json --no-input auth wait LOGIN_ID
 
 For an existing MIY app, open its root and run `miy context show --output json` there. Check that its selected origin matches this runbook. Ask before changing a context binding. Run `miy --context CONTEXT --no-input app setup` with the installed global CLI. If it reports a bundle or managed-file conflict, inspect the error and `miy describe --topic updates` before changing files.
 
-For a new app, first ask who should test its dev deployment: private (creator and people already authorized) or shared (all signed-in staff). In personal CLI 0.27, run miy app register interactively or pass --dev-visibility private or --dev-visibility shared for the first registration. For personal CLI 0.25 open @MIY_ORIGIN@/cli/apps/new with the same account and register the intended manifest ID and name with that choice. An authenticated HTTP MCP client can instead call register_dev_app with appKey, name, devVisibility and legacyCli=true. After registration the owner can change the dev test audience in Console → My apps → App settings without redeploying. Register/deploy retries preserve current settings. A shared dev app appears in All apps for signed-in employees after deployment. Each employee chooses their own shortcuts. Then use the requested path, app ID and display name. For a setup-only workspace, for example:
+For a new app, first ask who should test its dev deployment: private (creator and people already authorized) or shared (all signed-in staff). In personal CLI 0.27 or newer, run miy app register interactively or pass --dev-visibility private or --dev-visibility shared for the first registration. For personal CLI 0.25 open @MIY_ORIGIN@/cli/apps/new with the same account and register the intended manifest ID and name with that choice. An authenticated HTTP MCP client can instead call register_dev_app with appKey, name, devVisibility and legacyCli=true. After registration the owner can change the dev test audience in Console → My apps → App settings without redeploying. Register/deploy retries preserve current settings. A shared dev app appears in All apps for signed-in employees after deployment. Each employee chooses their own shortcuts. Then use the requested path, app ID and display name. For a setup-only workspace, for example:
 
 ```text
 miy --context CONTEXT --no-input app init ./miy-agent-workspace --id miy-agent-workspace --name "MIY agent workspace"
@@ -80,18 +80,27 @@ miy --context CONTEXT --no-input app check --harness-only
 miy --context CONTEXT --no-input doctor --for develop
 ```
 
-Open or restart the agent in this app root as the same OS user. Codex reads `.codex/config.toml`; Claude Code reads `.mcp.json`. The user approves project trust or the MCP prompt when required. Both configurations start the project's `miy_app` server over stdio. Call its tools in the actual agent session:
+Open or restart the agent in this app root as the same OS user. Codex reads `.codex/config.toml`; Claude Code reads `.mcp.json`. Pi reads `.pi/mcp.json` in a trusted project. The user approves project trust or the MCP prompt when required. Keep local MCP configurations out of source control and builds.
+
+- Pi with built-in MCP loads the project entry created by CLI 0.28.1 or newer. With CLI 0.28.0, review any existing `miy_app` entry first. Ignore `/.pi/mcp.json` in Git and `.pi` in Docker, then run this once in the app root on Unix:
+  `pi mcp add miy_app --local --env MIY_APP_DIRECTORY="$PWD" --exposure direct -- "$PWD/.miy-tools/miy" mcp`
+- Hermes stores MCP servers in the active profile. Use the `hermes.connect` arguments returned by `app init` or `app setup` when available. For CLI 0.28.0 on Unix, run this from the app root:
+  `hermes mcp add miy_app --command "$PWD/.miy-tools/miy" --env MIY_APP_DIRECTORY="$PWD" --args mcp`
+  Review the tool list and confirm in Hermes. Reconnect when switching projects or use separate profiles. Keep both absolute paths because the gateway may start outside the checkout.
+- In PowerShell on Windows use the command and directory from the generated `.mcp.json` entry. Read only `mcpServers.miy_app.command` and `mcpServers.miy_app.env.MIY_APP_DIRECTORY`. Pass these values as separate arguments to the same Pi or Hermes command. Never print the file or other entries.
+
+Call the project's `miy_app` tools over stdio in the actual agent session:
 
 ```text
 get_cli_help({"topic":"api"})
 get_contract({})
 ```
 
-The first call reads local CLI guidance and works offline. The second verifies the installed bundle and reads the live platform. Report the project path, selected context and returned `platformBundleVersion` when it succeeds. If tools are unavailable, tell the user which folder to reopen and which call to make there. Use `miy describe --topic api` for offline help and leave the live MCP check pending until it succeeds. Direct HTTP MCP at @MIY_ORIGIN@/mcp uses its own OAuth session.
+The first call reads local CLI guidance and works offline. The second verifies the installed bundle and reads the live platform. Report the project path, selected context and returned `platformBundleVersion` when it succeeds. If tools are unavailable, tell the user which folder to reopen and which call to make there. Use `miy describe --topic api` for offline help and leave the live MCP check pending until it succeeds. After app registration, call `get_development_context({})` and compare `target.appInstanceId` with the project CLI's `miy app dev-context`. A missing manifest or different UUID requires checking the project path and client binding before proceeding. Direct HTTP MCP at @MIY_ORIGIN@/mcp uses its own OAuth session.
 
 ## 4. Implement and check the app
 
-Read the generated AGENTS.md (Codex) or CLAUDE.md (Claude Code), the referenced project skills and docs/CLI-REFERENCE.md for the installed version. Inspect CLI inputs, permissions and effects with `miy describe --command "app build"`. Discover platform APIs with `search_api({"query":"KEYWORD"})` and then `get_api({"id":"OPERATION_ID"})` using an ID from the results. Use `list_components` and `get_component` to find shared UI components. New starters use AppShell for app-owned navigation. Run `miy component sync` to install the project defaults and consult the installed bundle contract for usage.
+Read the generated AGENTS.md (Codex, Pi, Hermes) or CLAUDE.md (Claude Code), the referenced project skills and docs/CLI-REFERENCE.md for the installed version. Inspect CLI inputs, permissions and effects with `miy describe --command "app build"`. Discover platform APIs with `search_api({"query":"KEYWORD"})` and then `get_api({"id":"OPERATION_ID"})` using an ID from the results. Use `list_components` and `get_component` to find shared UI components. New starters use AppShell for app-owned navigation. Run `miy component sync` to install the project defaults and consult the installed bundle contract for usage.
 
 Implement business code in src/ and web/src/ and add new numbered SQL files under migrations/. Use the app's database, verified SDK identity and permitted platform APIs. Follow docs/API.md for app endpoints. After changing an app API, run `pnpm api:generate` and include the generated OpenAPI document and TypeScript types. Run `miy app fmt` and the full `miy app check`. The earlier harness-only check covers setup.
 

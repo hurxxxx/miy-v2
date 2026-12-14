@@ -641,7 +641,7 @@ fn behavior(command: &str) -> Value {
             json!({"localOnly":"Skips remote revocation explicitly; local deletion failures and uncertain remote revocation are reported separately."})
         }
         "doctor" => {
-            json!({"operate":"Default: context, identity, connection and server features; no local source or development tools required.","develop":"Adds project integrity, exact Codex/Claude MCP configuration, bounded local MCP initialize/tools/list, Rust linker/rustfmt, versions and server architecture checks; Docker engine checks require --runtime docker. Requires development.sessions.v1 and preview.browser.v1.","mcpLimit":"The local stdio probe does not verify a real agent session or live API tool calls."})
+            json!({"operate":"Default: context, identity, connection and server features; no local source or development tools required.","develop":"Adds project integrity, exact Codex/Claude/Pi project MCP configuration, bounded local MCP initialize/tools/list, Rust linker/rustfmt, versions and server architecture checks; Docker engine checks require --runtime docker. Requires development.sessions.v1 and preview.browser.v1.","mcpLimit":"The local stdio probe does not verify a real agent session or live API tool calls."})
         }
         "app init" => {
             json!({"serverAddress":"Uses an explicitly selected context or --url; no built-in IP/domain or localhost fallback. Without either, scaffolds an offline unbound project requiring server registration before remote work."})

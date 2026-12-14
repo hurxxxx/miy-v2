@@ -390,6 +390,7 @@ pub(crate) fn public_update_guide(origin: &str) -> ApiResult<Value> {
     } else if version == PUBLIC_CLI_028 {
         update["cliVersion"] = json!(version);
         update["bundleVersion"] = json!("0.18.0");
+        update["guidanceVersion"] = json!("1.4.0");
     }
     update["releaseNotes"] = notes_for_version(version);
     Ok(update)
@@ -729,6 +730,11 @@ mod tests {
             "app setup",
             "get_cli_help({\"topic\":\"api\"})",
             "get_contract({})",
+            ".pi/mcp.json",
+            "pi mcp add miy_app --local",
+            "hermes mcp add miy_app",
+            "MIY_APP_DIRECTORY",
+            "get_development_context({})",
             "data.authenticated",
             "data.verificationUrl",
             "data.userCode",

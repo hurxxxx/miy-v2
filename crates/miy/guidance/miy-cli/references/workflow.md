@@ -145,17 +145,24 @@ registered people. App sharing uses the grants for that instance and environment
 The operate doctor checks authentication/server capabilities without requiring
 Rust, Node or Docker. Develop additionally checks project integrity, components,
 Rust/Node/pnpm/Git versions, rustfmt, an actual tiny Rust link (MSVC/Windows
-SDK on Windows), exact Codex/Claude MCP configuration, a bounded local stdio MCP
+SDK on Windows), exact Codex/Claude/Pi project MCP configuration, a bounded local stdio MCP
 initialize/tools/list probe and server architecture. `--runtime docker` additionally checks the Linux Docker engine.
 The local MCP probe does not prove that a real agent loaded the project or that
 live API tool calls work. Develop requires server capability development.sessions.v1.
 A failed diagnostic returns exit 7 and its check results.
 
 `app setup` synchronizes the compatible project executable, CLI skills/manual and
-Codex/Claude MCP settings. Accept each agent client's project trust/MCP prompt
-normally. Start plain `codex` or `claude`; the configured root `miy mcp` stdio
-server uses the selected CLI context/session. Its catalog/contract tools are read
-operations; deployment remains an explicit CLI operation.
+the project MCP settings for Codex, Claude Code and Pi. Open the app root and
+approve the client's normal project trust and MCP prompts for trusted code.
+Hermes keeps servers in its active profile. Review the `hermes.connect` argument
+array in `app init` or `app setup` output and invoke it once for that project.
+It uses the absolute project executable and `MIY_APP_DIRECTORY` so the gateway
+can start elsewhere. Use a separate profile per active project or reconnect
+after switching projects. Check the `miy_app` binding before working.
+The server uses your selected CLI session. Call `get_cli_help` with `topic=api`
+and compare `get_development_context` with `miy app dev-context` after registration.
+Confirm the same app UUID. Tool discovery alone cannot verify this binding.
+Deployment requires an explicit CLI operation.
 
 `app fmt` rewrites application Rust formatting. `app check` runs Rust tests and
 frontend tooling and writes dependencies/artifacts; project code executes. It
@@ -298,7 +305,7 @@ and credentials. Stop processes using the executable before replacing it.
 Global installation does not update every project's pinned CLI. In a compatible
 project run the intended new global `miy app setup`; for a different SDK bundle,
 commit clean source and use explicit `miy app upgrade`. Review changes and check
-again. Restart Codex/Claude Code to reload the new project MCP executable and
+again. Restart the coding agent to reload the new project MCP executable and
 guidance, then verify the project CLI version and `auth status`. Reauthenticate
 only when the authentication error requires it. Applied SQL and user business
 files must be preserved. Keep managed files

@@ -7,12 +7,12 @@
       "rustSdkVersion": "0.7.1",
       "date": "2026-12-11",
       "ko": {
-        "change": "새 앱 템플릿과 공용 UI 안내에서 사이트별 문구를 정리했습니다.",
-        "action": "새 프로젝트는 공용 UI 2.1.1을 사용합니다. 기존 앱은 필요할 때 SDK와 UI 버전을 갱신할 수 있습니다."
+        "change": "새 앱에 공용 UI 2.1.1을 적용했습니다. Pi용 프로젝트 MCP 설정과 Hermes 프로필 연결 명령을 제공합니다.",
+        "action": "기존 앱에서 SDK를 갱신한 뒤 에이전트를 다시 여세요. Hermes는 설치 결과의 hermes.connect 명령으로 해당 프로젝트에 연결하세요."
       },
       "en": {
-        "change": "New app templates and shared UI documentation use site-independent wording.",
-        "action": "New projects use UI 2.1.1. Existing apps can upgrade the SDK and UI explicitly."
+        "change": "New apps use UI 2.1.1. Project setup adds Pi MCP settings and a project-specific Hermes command.",
+        "action": "Upgrade existing projects explicitly and restart the agent. For Hermes use hermes.connect in the setup result."
       }
     },
     {

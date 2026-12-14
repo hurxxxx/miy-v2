@@ -1,4 +1,4 @@
-//! A standard stdio MCP adapter shared by Codex and Claude Code, backed by live API contracts.
+//! A standard stdio MCP adapter for coding agents, backed by live API contracts.
 use crate::app_cli::{api, session};
 use anyhow::{Result, ensure};
 use clap::CommandFactory;
@@ -59,9 +59,12 @@ pub(crate) fn setup_changes(
     let binary = root.join(crate::platform::project_mcp_relative());
     crate::cli_guidance::preflight(&root)?;
     crate::cli_guidance::safe_target(&root, ".codex/config.toml")?;
-    crate::cli_guidance::safe_target(&root, ".mcp.json")?;
     let path = root.join(".codex/config.toml");
     let original = if path.exists() {
+        ensure!(
+            std::fs::metadata(&path)?.len() <= 1024 * 1024,
+            "codex_config_too_large"
+        );
         std::fs::read_to_string(&path)?
     } else {
         String::new()
@@ -87,36 +90,12 @@ pub(crate) fn setup_changes(
         );
         format!("{original}\n{block}\n")
     };
-    let claude_path = root.join(".mcp.json");
-    let mut claude: Value = if claude_path.exists() {
-        serde_json::from_slice(&std::fs::read(&claude_path)?)?
-    } else {
-        json!({"mcpServers":{}})
-    };
-    let servers = claude
-        .get_mut("mcpServers")
-        .and_then(Value::as_object_mut)
-        .ok_or_else(|| anyhow::anyhow!("invalid_claude_mcp_config"))?;
-    if let Some(existing) = servers.get("miy_app") {
-        ensure!(
-            existing["command"].as_str().is_some_and(|v| {
-                let path = v.replace('\\', "/");
-                path.ends_with("/.miy-tools/miy")
-                    || path.ends_with("/.miy-tools/miy.exe")
-                    || path
-                        .rsplit_once("/.miy-tools/mcp/")
-                        .is_some_and(|(_, rest)| {
-                            rest.strip_suffix("/miy.exe")
-                                .is_some_and(|v| crate::component_contract::version(v).is_ok())
-                        })
-            }) && (existing["args"] == json!(["app", "mcp"]) || existing["args"] == json!(["mcp"])),
-            "existing_claude_miy_app_config"
-        );
-    }
-    servers.insert(
-        "miy_app".into(),
-        json!({"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}}),
-    );
+    // Parse before any files are committed. A malformed user file must never
+    // leave a partially installed project executable or a broken MCP client.
+    ensure!(changed.len() <= 1024 * 1024, "codex_config_too_large");
+    verify_codex(&changed, &root, &binary)?;
+    let claude = json_client(&root, ".mcp.json", "claude", &binary)?;
+    let pi = json_client(&root, ".pi/mcp.json", "pi", &binary)?;
     let mut changes: Vec<_> = crate::cli_guidance::planned_files(&root, initialized_with)?
         .into_iter()
         .map(|(path, bytes)| Change::new(path, bytes))
@@ -139,21 +118,148 @@ pub(crate) fn setup_changes(
     let mut codex = Change::new(".codex/config.toml", changed.into_bytes());
     codex.private = true;
     changes.push(codex);
-    let mut claude = Change::new(".mcp.json", serde_json::to_vec_pretty(&claude)?);
-    claude.private = true;
-    changes.push(claude);
+    changes.extend([claude, pi]);
+    for (path, entries) in [
+        (
+            ".gitignore",
+            &["/.codex/config.toml", "/.mcp.json", "/.pi/mcp.json"][..],
+        ),
+        (
+            ".dockerignore",
+            &[".codex", ".claude", ".agents", ".mcp.json", ".pi"][..],
+        ),
+    ] {
+        crate::cli_guidance::safe_target(&root, path)?;
+        let mut contents = if root.join(path).exists() {
+            std::fs::read_to_string(root.join(path))?
+        } else {
+            String::new()
+        };
+        let before = contents.len();
+        for entry in entries {
+            if !contents.lines().any(|line| line == *entry) {
+                if !contents.is_empty() && !contents.ends_with('\n') {
+                    contents.push('\n');
+                }
+                contents.push_str(entry);
+                contents.push('\n');
+            }
+        }
+        if before != contents.len() {
+            changes.push(Change::new(path, contents));
+        }
+    }
     changes
         .into_iter()
         .map(|change| change.observe(&root))
         .collect()
 }
 
+fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
+    let mut server =
+        json!({"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}});
+    if client == "pi" {
+        // Direct tool exposure also works with models without code mode.
+        server["exposure"] = json!("direct");
+    }
+    server
+}
+
+fn json_client(
+    root: &Path,
+    relative: &str,
+    client: &str,
+    binary: &Path,
+) -> Result<crate::file_transaction::Change> {
+    crate::cli_guidance::safe_target(root, relative)?;
+    let path = root.join(relative);
+    let mut config = if path.exists() {
+        ensure!(
+            std::fs::metadata(&path)?.len() <= 1024 * 1024,
+            "{client}_config_too_large"
+        );
+        serde_json::from_slice(&std::fs::read(&path)?)
+            .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))?
+    } else {
+        json!({})
+    };
+    let servers = config
+        .as_object_mut()
+        .and_then(|obj| {
+            obj.entry("mcpServers")
+                .or_insert_with(|| json!({}))
+                .as_object_mut()
+        })
+        .ok_or_else(|| anyhow::anyhow!("invalid_{client}_mcp_config"))?;
+    if let Some(existing) = servers.get("miy_app") {
+        ensure!(
+            existing["command"].as_str().is_some_and(|v| {
+                let path = v.replace('\\', "/");
+                path.ends_with("/.miy-tools/miy")
+                    || path.ends_with("/.miy-tools/miy.exe")
+                    || path
+                        .rsplit_once("/.miy-tools/mcp/")
+                        .is_some_and(|(_, rest)| {
+                            rest.strip_suffix("/miy.exe")
+                                .is_some_and(|v| crate::component_contract::version(v).is_ok())
+                        })
+            }) && (existing["args"] == json!(["app", "mcp"]) || existing["args"] == json!(["mcp"])),
+            "existing_{client}_miy_app_config"
+        );
+    }
+    servers.insert("miy_app".into(), json_target(binary, root, client));
+    let bytes = serde_json::to_vec_pretty(&config)?;
+    ensure!(bytes.len() <= 1024 * 1024, "{client}_config_too_large");
+    let mut change = crate::file_transaction::Change::new(relative, bytes);
+    change.private = true;
+    Ok(change)
+}
+
+/// Hermes persists stdio servers in the active profile. Its gateway can launch
+/// from a different directory. Pin both paths and leave the profile decision to
+/// the user, including any confirmation to replace a previous project binding.
+fn hermes_connection(root: &Path) -> Value {
+    let binary = root.join(crate::platform::project_mcp_relative());
+    json!({
+        "scope": "profile",
+        "connect": [
+            "hermes", "mcp", "add", "miy_app", "--command", binary,
+            "--env", format!("MIY_APP_DIRECTORY={}", root.display()), "--args", "mcp"
+        ],
+        "verify": "In Hermes call get_development_context and match the appInstanceId to the project CLI. Reconnect on project change or use a separate profile."
+    })
+}
+
 pub(crate) fn setup_result(root: &Path) -> Result<Value> {
     let guidance = crate::cli_guidance::verify(root)?;
     let mcp = verify_setup(root)?;
-    Ok(
-        json!({"cliGuidance":guidance,"mcpConfiguration":mcp,"cliVersion":crate::cli_guidance::VERSION,"configured":["Codex","Claude Code"],"transport":"stdio MCP using CLI login","next":["Restart Codex/Claude Code to load the project executable and guidance; accept normal project trust/MCP prompts.","Run the project CLI auth status; use auth login only when login_required or reauthentication_required is reported."],"agentRestartRequired":true,"authenticationChanged":false,"globalSettingsChanged":false}),
-    )
+    Ok(json!({
+        "cliGuidance": guidance, "cliVersion": crate::cli_guidance::VERSION,
+        "configured": mcp["clients"], "mcpConfiguration": mcp,
+        "transport": "stdio MCP using CLI login",
+        "next": [
+            "Restart Codex, Claude Code or Pi in this project and accept the project trust or MCP prompt.",
+            "For Hermes, review the hermes.connect command and run it in the intended profile.",
+            "Check the project CLI auth status. Use auth login only for login_required or reauthentication_required."
+        ],
+        "agentRestartRequired": true,
+        "hermes": hermes_connection(&root.canonicalize()?),
+        "authenticationChanged": false, "globalSettingsChanged": false
+    }))
+}
+
+fn verify_codex(contents: &str, root: &Path, binary: &Path) -> Result<()> {
+    let codex: toml::Value =
+        toml::from_str(contents).map_err(|_| anyhow::anyhow!("invalid_codex_mcp_config"))?;
+    let configured = codex
+        .get("mcp_servers")
+        .and_then(|servers| servers.get("miy_app"));
+    ensure!(
+        serde_json::to_value(configured)?
+            == json!({"command":binary,"args":["mcp"],"cwd":root,"required":true}),
+        "codex_mcp_config_mismatch"
+    );
+    Ok(())
 }
 
 /// Validate the actual agent configuration, including TOML syntax/duplicate
@@ -163,6 +269,7 @@ pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
     for path in [
         ".codex/config.toml",
         ".mcp.json",
+        ".pi/mcp.json",
         crate::platform::project_cli_relative(),
     ] {
         crate::cli_guidance::safe_target(&root, path)?;
@@ -174,34 +281,26 @@ pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
         "project_cli_unavailable"
     );
     let codex_path = root.join(".codex/config.toml");
-    let claude_path = root.join(".mcp.json");
     ensure!(
         std::fs::metadata(&codex_path)?.len() <= 1024 * 1024,
         "codex_config_too_large"
     );
-    ensure!(
-        std::fs::metadata(&claude_path)?.len() <= 1024 * 1024,
-        "claude_config_too_large"
-    );
-    let codex: toml::Value = toml::from_str(&std::fs::read_to_string(codex_path)?)
-        .map_err(|_| anyhow::anyhow!("invalid_codex_mcp_config"))?;
-    let configured = codex
-        .get("mcp_servers")
-        .and_then(|servers| servers.get("miy_app"));
-    ensure!(
-        serde_json::to_value(configured)?
-            == json!({"command":binary,"args":["mcp"],"cwd":root,"required":true}),
-        "codex_mcp_config_mismatch"
-    );
-    let claude: Value = serde_json::from_slice(&std::fs::read(claude_path)?)
-        .map_err(|_| anyhow::anyhow!("invalid_claude_mcp_config"))?;
-    ensure!(
-        claude["mcpServers"]["miy_app"]
-            == json!({"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}}),
-        "claude_mcp_config_mismatch"
-    );
+    verify_codex(&std::fs::read_to_string(codex_path)?, &root, &binary)?;
+    for (client, relative) in [("claude", ".mcp.json"), ("pi", ".pi/mcp.json")] {
+        let path = root.join(relative);
+        ensure!(
+            std::fs::metadata(&path)?.len() <= 1024 * 1024,
+            "{client}_config_too_large"
+        );
+        let config: Value = serde_json::from_slice(&std::fs::read(path)?)
+            .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))?;
+        ensure!(
+            config["mcpServers"]["miy_app"] == json_target(&binary, &root, client),
+            "{client}_mcp_config_mismatch"
+        );
+    }
     Ok(
-        json!({"valid":true,"clients":["Codex","Claude Code"],"transport":"stdio","liveProbe":false}),
+        json!({"valid":true,"clients":["Codex","Claude Code","Pi"],"transport":"stdio","liveProbe":false}),
     )
 }
 #[derive(Clone)]
@@ -447,6 +546,78 @@ mod configuration_tests {
     }
 
     #[test]
+    fn private_pi_setup_preserves_other_servers_and_rejects_invalid_inputs() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("띄어 쓴 앱");
+        std::fs::create_dir_all(root.join(".pi")).unwrap();
+        let binary = root.join(crate::platform::project_mcp_relative());
+        let path = root.join(".pi/mcp.json");
+        let plan = || json_client(&root, ".pi/mcp.json", "pi", &binary);
+        let existing =
+            json!({"mcpServers":{"other":{"key":"PRIVATE-SENTINEL"}},"settings":{"allow":false}});
+        std::fs::write(&path, existing.to_string()).unwrap();
+        let change = plan().unwrap();
+        assert!(change.private);
+        let config: Value = serde_json::from_slice(&change.bytes).unwrap();
+        assert_eq!(config["settings"], existing["settings"]);
+        assert_eq!(
+            config["mcpServers"]["other"],
+            existing["mcpServers"]["other"]
+        );
+        assert_eq!(
+            config["mcpServers"]["miy_app"],
+            json!({
+                "command": binary, "args":["mcp"], "type":"stdio", "exposure":"direct",
+                "env":{"MIY_APP_DIRECTORY":root}
+            })
+        );
+        let hermes = hermes_connection(&root);
+        assert_eq!(
+            hermes["connect"],
+            json!([
+                "hermes",
+                "mcp",
+                "add",
+                "miy_app",
+                "--command",
+                binary,
+                "--env",
+                format!("MIY_APP_DIRECTORY={}", root.display()),
+                "--args",
+                "mcp"
+            ])
+        );
+        assert!(!hermes.to_string().contains("PRIVATE-SENTINEL"));
+        std::fs::write(&path, &change.bytes).unwrap();
+        assert_eq!(plan().unwrap().bytes, change.bytes);
+        for bytes in [
+            b"{PRIVATE-SENTINEL".to_vec(),
+            b"[]".to_vec(),
+            br#"{"mcpServers":null}"#.to_vec(),
+            br#"{"mcpServers":{"miy_app":{"command":"PRIVATE-SENTINEL"}}}"#.to_vec(),
+            vec![b' '; 1024 * 1024 + 1],
+        ] {
+            std::fs::write(&path, &bytes).unwrap();
+            let error = plan().err().expect("must reject unsafe config");
+            assert!(!error.to_string().contains("PRIVATE-SENTINEL"));
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn agent_setup_refuses_pi_symlinks_outside_the_project() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("app");
+        let other = temp.path().join("other");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::os::unix::fs::symlink(&other, root.join(".pi")).unwrap();
+        assert!(json_client(&root, ".pi/mcp.json", "pi", Path::new("miy")).is_err());
+        assert!(!other.join("mcp.json").exists());
+    }
+
+    #[test]
     fn actual_mcp_configuration_rejects_wrong_targets_duplicates_and_private_extra_fields() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
@@ -464,6 +635,9 @@ mod configuration_tests {
         let claude = json!({"mcpServers":{"other":{"token":"PRIVATE-SENTINEL"},"miy_app":{"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}}}});
         let codex_path = root.join(".codex/config.toml");
         let claude_path = root.join(".mcp.json");
+        std::fs::create_dir(root.join(".pi")).unwrap();
+        let pi = json_client(&root, ".pi/mcp.json", "pi", &binary).unwrap();
+        std::fs::write(root.join(".pi/mcp.json"), pi.bytes).unwrap();
         std::fs::write(&codex_path, &codex).unwrap();
         std::fs::write(&claude_path, claude.to_string()).unwrap();
         assert!(
@@ -481,6 +655,16 @@ mod configuration_tests {
         assert_eq!(error, "invalid_codex_mcp_config");
         assert!(!error.contains("PRIVATE-SENTINEL"));
         std::fs::write(&codex_path, &codex).unwrap();
+        let pi_path = root.join(".pi/mcp.json");
+        let saved = std::fs::read(&pi_path).unwrap();
+        let mut bad: Value = serde_json::from_slice(&saved).unwrap();
+        bad["mcpServers"]["miy_app"]["exposure"] = json!("hidden");
+        std::fs::write(&pi_path, bad.to_string()).unwrap();
+        assert_eq!(
+            verify_setup(&root).unwrap_err().to_string(),
+            "pi_mcp_config_mismatch"
+        );
+        std::fs::write(pi_path, saved).unwrap();
         let mut invalid = claude;
         invalid["mcpServers"]["miy_app"]["env"]["MIY_APP_DIRECTORY"] = json!("wrong-directory");
         std::fs::write(&claude_path, invalid.to_string()).unwrap();

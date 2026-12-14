@@ -12,6 +12,7 @@ dist/image.json
 .claude
 .agents
 .mcp.json
+.pi
 
 !dist/server/node_modules
 !dist/server/node_modules/**
