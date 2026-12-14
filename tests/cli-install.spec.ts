@@ -58,7 +58,7 @@ test("public installation guide uses server configuration and copies exact comma
   await expect(page.getByLabel("Windows 설치 명령", { exact: true })).toHaveCount(0);
   const agentUrl = serverUrl + "/api/v1/cli/agent-setup";
   await expect(page.getByRole("link", { name: "에이전트용 원본 안내문 열기" })).toHaveAttribute("href", agentUrl);
-  for (const agent of ["Codex", "Claude Code"]) {
+  for (const agent of ["Codex", "Claude Code", "Pi", "Hermes"]) {
     await page.getByRole("button", { name: agent, exact: true }).click();
     const label = agent + "에 보낼 요청문";
     const prompt = await page.getByLabel(label, { exact: true }).innerText();
@@ -208,6 +208,15 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await expect(chapter.getByRole("link", { name: "콘솔에서 내 CLI 연결 열기" })).toHaveAttribute("href", serverUrl + "/cli/sessions");
   await page.goBack();
   await expect(chapter).toContainText("claude mcp get miy_app");
+  await expect(chapter).toContainText('pi mcp add miy_app --local');
+  await expect(chapter).toContainText('hermes mcp add miy_app --command "$PWD/.miy-tools/miy"');
+  await expect(chapter).toContainText('get_development_context');
+  await chapter.getByRole('button', { name: 'Windows PowerShell' }).click();
+  await expect(chapter).toContainText('MIY_APP_DIRECTORY=$($projectMcp.env.MIY_APP_DIRECTORY)');
+  await expect(chapter).toContainText('hermes mcp add miy_app --command $projectMcp.command');
+  await expect(chapter).not.toContainText('$PWD/.miy-tools/miy');
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.reload();
   await expect(chapter).toContainText("codex mcp get miy_app");
   await page.goForward();
@@ -223,5 +232,7 @@ test("English setup guide uses the same project and remote MCP workflow", async 
   await expect(page.getByRole("article")).toContainText("platformBundleVersion");
   await contents.getByRole("link", { name: "MCP setup" }).click();
   await expect(page.getByRole("article")).toContainText("get_cli_help");
+  await expect(page.getByRole("article")).toContainText("Connect the project in Pi");
+  await expect(page.getByRole("article")).toContainText("Connect a Hermes profile");
   await expect(page.getByRole("article")).toContainText(serverUrl + "/mcp");
 });

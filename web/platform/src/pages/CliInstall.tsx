@@ -62,20 +62,27 @@ function Step({ title, body, command }: { title: string; body: string; command: 
   </section>;
 }
 
+const agents = [
+  { name: "Codex", steps: "codexSteps", url: "https://developers.openai.com/codex/quickstart/" },
+  { name: "Claude Code", steps: "claudeSteps", url: "https://code.claude.com/docs/en/quickstart" },
+  { name: "Pi", steps: "piSteps", url: "https://docs.pi.dev/latest/quickstart" },
+  { name: "Hermes", steps: "hermesSteps", url: "https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/" },
+] as const;
+
 function AgentSetup({ guide }: { guide: InstallGuide }) {
   const { t } = useTranslation("portal");
-  const [agent, setAgent] = useState<"Codex" | "Claude Code">("Codex");
+  const [selected, setSelected] = useState<typeof agents[number]>(agents[0]);
+  const agent = selected.name;
   const agentUrl = new URL("/api/v1/cli/agent-setup", guide.serverUrl).href;
-  const codex = agent === "Codex";
   return <>
     <p>{t("cliInstall.agentIntro")}</p>
     <div className="setup-agent-picker" role="group" aria-label={t("cliInstall.agentChoice")}>
-      {(["Codex", "Claude Code"] as const).map((name) => <Button key={name} aria-pressed={agent === name}
-        variant={agent === name ? "primary" : "secondary"} onClick={() => setAgent(name)}>{name}</Button>)}
+      {agents.map((item) => <Button key={item.name} aria-pressed={selected === item}
+        variant={selected === item ? "primary" : "secondary"} onClick={() => setSelected(item)}>{item.name}</Button>)}
     </div>
     <h3>{t("cliInstall.agentOpen", { agent })}</h3>
-    <p><Trans t={t} i18nKey={codex ? "cliInstall.codexSteps" : "cliInstall.claudeSteps"} components={markup} />{" "}
-      <a href={codex ? "https://developers.openai.com/codex/quickstart/" : "https://code.claude.com/docs/en/quickstart"}>{t("cliInstall.agentInstall", { agent })}</a>
+    <p><Trans t={t} i18nKey={"cliInstall." + selected.steps} components={markup} />{" "}
+      <a href={selected.url}>{t("cliInstall.agentInstall", { agent })}</a>
     </p>
     <h3>{t("cliInstall.agentRequest", { agent })}</h3>
     <Command key={agent} label={t("cliInstall.agentRequest", { agent })}
@@ -192,13 +199,29 @@ function Reference() {
 
 function McpSetup({ guide }: { guide: InstallGuide }) {
   const { t } = useTranslation("portal");
+  const [windows, setWindows] = useState(false);
+  // Use setup's versioned MCP binary on Windows, even during a CLI update.
+  const project = '$projectMcp = (Get-Content -Raw -LiteralPath .mcp.json | ConvertFrom-Json).mcpServers.miy_app\n';
+  const pi = windows
+    ? project + 'pi mcp add miy_app --local --env "MIY_APP_DIRECTORY=$($projectMcp.env.MIY_APP_DIRECTORY)" --exposure direct -- $projectMcp.command mcp'
+    : 'pi mcp add miy_app --local --env MIY_APP_DIRECTORY="$PWD" --exposure direct -- "$PWD/.miy-tools/miy" mcp';
+  const hermes = windows
+    ? project + 'hermes mcp add miy_app --command $projectMcp.command --env "MIY_APP_DIRECTORY=$($projectMcp.env.MIY_APP_DIRECTORY)" --args mcp'
+    : 'hermes mcp add miy_app --command "$PWD/.miy-tools/miy" --env MIY_APP_DIRECTORY="$PWD" --args mcp';
   return <>
     <p><Trans t={t} i18nKey="cliInstall.mcpIntro" components={markup} /></p>
     <Step title="mcpLocal" body="mcpLocalBody" command="miy app setup" />
     <p>{t("cliInstall.mcpNew")} <GuideLink chapter="cli-usage" /></p>
     <Step title="mcpCodex" body="mcpCodexBody" command="codex mcp get miy_app" />
     <Step title="mcpClaude" body="mcpClaudeBody" command="claude mcp get miy_app" />
+    <div className="setup-agent-picker" role="group" aria-label={t("cliInstall.agentShell")}>
+      <Button aria-pressed={!windows} variant={!windows ? "primary" : "secondary"} onClick={() => setWindows(false)}>macOS / Linux</Button>
+      <Button aria-pressed={windows} variant={windows ? "primary" : "secondary"} onClick={() => setWindows(true)}>Windows PowerShell</Button>
+    </div>
+    <Step key={"pi-" + windows} title="mcpPi" body="mcpPiBody" command={pi} />
+    <Step key={"hermes-" + windows} title="mcpHermes" body="mcpHermesBody" command={hermes} />
     <Step title="mcpTools" body="mcpToolsBody" command={'get_cli_help({"topic":"api"})\nget_contract({})'} />
+    <p><Trans t={t} i18nKey="cliInstall.agentBinding" components={markup} /></p>
     <Step title="mcpRemote" body="mcpRemoteBody" command={new URL("/mcp", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.mcpRemoteVerify" components={markup} /></p>
     <GuideLink chapter="maintenance" />
