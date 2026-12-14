@@ -123,6 +123,7 @@ mod launcher;
 mod live;
 #[cfg(feature = "server")]
 mod mcp;
+mod mcp_guidance;
 mod native_preview;
 #[cfg(feature = "server")]
 mod notifications;

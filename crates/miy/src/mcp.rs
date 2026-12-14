@@ -88,6 +88,12 @@ struct DevRegistration {
 }
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevContext {
+    /// Immutable appInstanceId from registration. Never a display key or a storage ID.
+    app_instance_id: Uuid,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DevBuild {
     /// The appId returned by registration or the development context.
     app_id: String,
@@ -118,6 +124,26 @@ struct DevRemoval {
 }
 #[tool_router]
 impl Mcp {
+    #[tool(
+        description = "Read the authorized dev context by appInstanceId. Returns the target, actions, preview, database status, deployed release, permissionReview and your latest visible build. Local project files are available only through the project CLI.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_development_context(
+        &self,
+        Parameters(input): Parameters<DevContext>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let principal = principal(&ctx)?;
+        result(
+            crate::app_identity::development_context(
+                &self.state,
+                &principal,
+                input.app_instance_id,
+            )
+            .await,
+        )
+    }
+
     #[tool(
         description = "Register your own app without administrator approval. Ask the user to choose private or shared dev testing first. A shared app grants signed-in staff use only after dev deployment. For the personal CLI 0.25 set legacyCli=true before running app register."
     )]
@@ -517,39 +543,10 @@ impl Mcp {
 impl ServerHandler for Mcp {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::default();
-        info.capabilities = ServerCapabilities::builder()
-            .enable_tools()
-            .enable_resources()
-            .build();
-        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
+        info.capabilities = crate::mcp_guidance::capabilities();
+        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. Read get_development_context with its appInstanceId to check effective actions and permissionReview. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
     }
-    async fn list_resources(
-        &self,
-        _: Option<PaginatedRequestParams>,
-        _: RequestContext<RoleServer>,
-    ) -> Result<ListResourcesResult, McpError> {
-        Ok(ListResourcesResult {
-            resources: vec![Resource::new(
-                "miy://contracts/v1alpha1",
-                "miy application development contract",
-            )],
-            ..Default::default()
-        })
-    }
-    async fn read_resource(
-        &self,
-        v: ReadResourceRequestParams,
-        _: RequestContext<RoleServer>,
-    ) -> Result<ReadResourceResponse, McpError> {
-        if v.uri != "miy://contracts/v1alpha1" {
-            return Err(McpError::resource_not_found("unknown_resource", None));
-        }
-        Ok(ReadResourceResult::new(vec![ResourceContents::text(
-            domain::get_contract().to_string(),
-            v.uri,
-        )])
-        .into())
-    }
+    crate::mcp_guidance::handlers!();
 }
 pub fn router(state: State) -> Router<State> {
     use rmcp::transport::streamable_http_server::{

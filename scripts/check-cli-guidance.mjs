@@ -29,8 +29,30 @@ async function mcp(cwd){
  child.stdout.on('data',bytes=>{buffer+=bytes;let n;while((n=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,n);buffer=buffer.slice(n+1);if(line.trim()){const value=JSON.parse(line);pending.get(value.id)?.(value);}}});
  function call(method,params){const id=++sequence;return new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('MCP timeout')),10000);pending.set(id,value=>{clearTimeout(timer);pending.delete(id);resolve(value);});child.stdin.write(JSON.stringify({jsonrpc:'2.0',id,method,params})+'\n');});}
  try{
-  assert((await call('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'guidance-regression',version:'1'}})).result);
+  const init=(await call('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'guidance-regression',version:'1'}})).result;
+  for(const feature of ['tools','resources','prompts'])assert(init.capabilities[feature]);
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
+  const docs=(await call('resources/list')).result.resources;
+  assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow']);
+  const bundled=new Map();
+  for(const {uri,mimeType} of docs){
+   const entry=(await call('resources/read',{uri})).result.contents[0];
+   assert.equal(entry.uri,uri);assert.equal(entry.mimeType,mimeType);assert(entry.text.length>80);
+   bundled.set(uri,entry.text);
+  }
+  const contract=JSON.parse(bundled.get('miy://contracts/v1alpha1'));
+  assert.equal(contract.guidance,bundled.get('miy://guides/sdk'));
+  assert.equal(bundled.get('miy://guides/api'),cli(['describe','--topic','api'],cwd).guide);
+  assert.equal((await call('resources/read',{uri:'miy://guides/unknown'})).error.code,-32002);
+  const prompts=(await call('prompts/list')).result.prompts;
+  assert.deepEqual(prompts.map(p=>p.name),['develop_app','review_dev_release','verify_isolation']);
+  for(const {name} of prompts){
+   const messages=(await call('prompts/get',{name,arguments:{}})).result.messages;
+   assert.equal(messages.length,1);assert.equal(messages[0].role,'user');
+   assert.match(messages[0].content.text,/get_development_context/);
+  }
+  for(const params of [{name:'unknown'},{name:'develop_app',arguments:{unexpected:'value'}}])
+   assert.equal((await call('prompts/get',params)).error.code,-32602);
   for(const [arguments_,args] of [[{},['describe']],[{command:'app deploy'},['describe','--command','app deploy']],[{search:'job'},['describe','--search','job']],[{topic:'updates'},['describe','--topic','updates']],[{topic:'harness'},['describe','--topic','harness']],[{topic:'api'},['describe','--topic','api']]]){
    const reply=await call('tools/call',{name:'get_cli_help',arguments:arguments_});assert(!reply.result.isError);assert.deepEqual(JSON.parse(reply.result.content[0].text),cli(args,cwd));
   }
@@ -73,7 +95,7 @@ for(const client of ['.agents','.claude'])assert.equal(readFileSync(join(fresh,c
 mkdirSync(env.MIY_CONFIG_DIR,{recursive:true});const configPath=join(env.MIY_CONFIG_DIR,'config.json'),savedConfig=existsSync(configPath)?readFileSync(configPath):null;
 try{writeFileSync(configPath,'invalid configuration');await mcp(fresh);assert.equal(readFileSync(configPath,'utf8'),'invalid configuration');}
 finally{if(savedConfig)writeFileSync(configPath,savedConfig);else rmSync(configPath);}
-ok('MCP discovery, updates and API guidance match CLI and installed documents even with broken configuration');
+ok('MCP resources and prompts work offline and CLI guidance matches installed documents even with broken configuration');
 const manualPath=join(fresh,'docs/CLI-REFERENCE.md'),oldBinary=hash(join(fresh,'.miy-tools/miy'+suffix));
 writeFileSync(manualPath,'custom local notes');fails(['app','setup'],fresh,CLI_EXIT.environment,/cli_guidance_modified_or_conflict/);assert.equal(hash(join(fresh,'.miy-tools/miy'+suffix)),oldBinary);assert.equal(readFileSync(manualPath,'utf8'),'custom local notes');writeFileSync(manualPath,manual);
 rmSync(join(fresh,'.claude/skills/miy-cli/references/commands.md'));app(['setup'],fresh);assert(existsSync(join(fresh,'.claude/skills/miy-cli/references/commands.md')));

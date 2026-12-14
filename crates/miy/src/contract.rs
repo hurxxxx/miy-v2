@@ -397,7 +397,6 @@ impl ContractInput {
     }
 }
 
-#[cfg(any(feature = "server", test))]
 pub fn get_contract() -> Value {
     ContractInput {
         section: Some(ContractSection::Full),
