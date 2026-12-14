@@ -17,7 +17,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 /// Shared with user state changes: one account change is decided at a time.
-pub(crate) const ACCOUNT_LOCK: i64 = 73490130;
+pub(crate) const ACCOUNT_LOCK: i64 = crate::advisory_lock::Lock::Account as i64;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

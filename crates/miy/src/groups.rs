@@ -20,7 +20,7 @@ use sqlx::Row;
 use uuid::Uuid;
 
 /// Serializes hierarchy changes so two concurrent moves cannot form a cycle.
-const HIERARCHY_LOCK: i64 = 73490140;
+const HIERARCHY_LOCK: i64 = crate::advisory_lock::Lock::Hierarchy as i64;
 
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

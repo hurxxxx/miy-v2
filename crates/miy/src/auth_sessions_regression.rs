@@ -961,6 +961,25 @@ pub async fn run(state: &State, client: &Client, base: &str) -> Result<Vec<Strin
         base: base.trim_end_matches('/'),
     };
     let mut passed = vec![];
+    // A server build holds its session lock through all of compilation. Exercise
+    // real device admission on another connection while the build is active.
+    {
+        let mut build = state.pool.begin().await?;
+        let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
+            .bind(crate::advisory_lock::Lock::Build as i64)
+            .fetch_one(&mut *build)
+            .await?;
+        ensure!(acquired, "unexpected build in the isolated auth fixture");
+        let device = tokio::time::timeout(std::time::Duration::from_secs(5), h.device())
+            .await
+            .context("CLI device login blocked by the build lock")??;
+        build.rollback().await?;
+        sqlx::query("DELETE FROM cli_device_authorizations WHERE id=$1")
+            .bind(device.id)
+            .execute(&state.pool)
+            .await?;
+        passed.push("device login completes while a build owns its lock".into());
+    }
     let login_client = Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()?;

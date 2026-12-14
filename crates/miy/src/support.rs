@@ -90,7 +90,8 @@ async fn submit(
     let mut tx = s.pool.begin().await?;
     // Bounded database-wide intake, shared by all server processes. Never trust
     // X-Forwarded-For, and never store IP addresses or user-supplied identities.
-    let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(73310424)")
+    let locked: bool = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock($1)")
+        .bind(crate::advisory_lock::Lock::Support as i64)
         .fetch_one(&mut *tx)
         .await?;
     if !locked {

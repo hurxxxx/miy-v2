@@ -132,7 +132,8 @@ pub(crate) async fn active_locked(connection: &mut PgConnection, user: &str) -> 
 /// and stop before inserting attacker-controlled keys after that limit is hit.
 pub(crate) async fn limits(pool: &PgPool, entries: &[(&str, &str, i32)]) -> ApiResult<()> {
     let mut tx = pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(73490126)")
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::advisory_lock::Lock::AuthLimits as i64)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM cli_auth_rate_limits WHERE window_start < date_trunc('minute',now()) - interval '1 minute'")
@@ -176,7 +177,8 @@ pub async fn start(
     )
     .await?;
     let mut tx = state.pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(73490125)")
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::advisory_lock::Lock::DeviceAdmission as i64)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM cli_device_authorizations WHERE expires_at<=now()")

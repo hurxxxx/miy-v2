@@ -1034,7 +1034,8 @@ async fn set_user_state(
 ) -> ApiResult<Json<Value>> {
     domain::admin(&s, &p).await?;
     let mut tx = crate::policy::Write::begin(&s.pool).await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(73490130)")
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::advisory_lock::Lock::Account as i64)
         .execute(&mut *tx)
         .await?;
     // Lock actor and target in one ID order, as primary-group changes do, so the

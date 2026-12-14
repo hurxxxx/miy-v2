@@ -12,7 +12,8 @@ pub async fn run(pool: sqlx::PgPool) -> Result<()> {
     // reclaim another live runner's jobs. On process death PostgreSQL releases it.
     let mut guard = pool.acquire().await?;
     guard.close_on_drop();
-    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock(73490123)")
+    let acquired: bool = sqlx::query_scalar("SELECT pg_try_advisory_lock($1)")
+        .bind(crate::advisory_lock::Lock::Worker as i64)
         .fetch_one(&mut *guard)
         .await?;
     anyhow::ensure!(acquired, "another_db_runner_is_active");

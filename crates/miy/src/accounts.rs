@@ -413,7 +413,8 @@ async fn request_signup(
     }
     crate::auth_sessions::limits(&s.pool, &[("signup", "global", 30)]).await?;
     let mut tx = s.pool.begin().await?;
-    sqlx::query("SELECT pg_advisory_xact_lock(76432935)")
+    sqlx::query("SELECT pg_advisory_xact_lock($1)")
+        .bind(crate::advisory_lock::Lock::Signup as i64)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM signup_requests WHERE created_at < now()-interval '30 days' AND status <> 'approved'").execute(&mut *tx).await?;

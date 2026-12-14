@@ -24,7 +24,7 @@ const BUILD_SECONDS: u64 = 1800;
 const OUTPUT_LIMIT: usize = 1024 * 1024;
 const LOG_LIMIT: usize = 2 * 1024 * 1024;
 const ARTIFACT_LIMIT: u64 = 128 * 1024 * 1024;
-const BUILD_LOCK: i64 = 73490125;
+const BUILD_LOCK: i64 = crate::advisory_lock::Lock::Build as i64;
 
 // Docker may dispatch buildx as a subprocess. Cancel the complete owned client
 // group on timeout/task abort so its BuildKit connection cannot outlive the job.

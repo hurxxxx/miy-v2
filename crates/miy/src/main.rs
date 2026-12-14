@@ -10,6 +10,8 @@ mod accounts;
 mod accounts_regression;
 #[cfg(feature = "server")]
 mod admin_overview;
+#[cfg(feature = "server")]
+mod advisory_lock;
 mod agent_tools;
 mod api_contract;
 mod api_error;
