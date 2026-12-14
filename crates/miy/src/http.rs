@@ -994,6 +994,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "app.calls.v1",
         "app.builds.v1",
         "app.instances.v1",
+        "app.portal-links.v1",
         "app.release-source.v1",
         "apps.distribution.v1",
         "runtime.official-release.v1",
@@ -1016,6 +1017,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
     Json(
         json!({"schemaVersion":1,"cliContractVersion":1,"serverVersion":env!("CARGO_PKG_VERSION"),
         "runtimePlatform":crate::runtime_platform::server(),
+        "browserOrigins":{"dev":s.auth.dev_portal_origin,"prod":s.auth.origin},
         "userActivationSource":"core.users.enabled",
         "userActivationPropagation":"each authenticated request and queued operation; no Keycloak synchronization implied",
         "features":features}),

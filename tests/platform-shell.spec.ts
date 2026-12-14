@@ -56,6 +56,15 @@ test("a legacy bookmark stays on its original UUID when another owner uses the s
   await page.goto(legacy);
   await expect(page.getByText("앱에 접근할 수 없습니다")).toBeVisible();
   expect(new URL(page.url()).pathname).toBe("/environments/dev/apps/inventory/items");
+  // The published CLI printed the internal ID for owner-scoped apps.
+  const cliLink = legacy.replace("inventory", peer.appId);
+  await page.goto(cliLink);
+  await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).search + new URL(page.url()).hash)
+    .toBe(`/a/${peer.appInstanceId}/items?view=grid#today`);
+  installations = [{ ...peer, appInstanceId: original.appInstanceId }];
+  await page.goto(cliLink);
+  await expect(page.getByText("앱에 접근할 수 없습니다")).toBeVisible();
+  installations = [peer];
   await page.goto(`/a/${peer.appInstanceId}`);
   await expect(page.getByText("앱이 실행 중이 아닙니다")).toBeVisible();
 });

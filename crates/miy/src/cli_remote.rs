@@ -363,6 +363,30 @@ pub async fn execute_grant(command: GrantCommand) -> Result<Outcome> {
     data(app_cli::api_method(&app_cli::session()?,"/api/v1/grants",reqwest::Method::PUT,Some(json!({"userId":input.user_id,"appId":app,"environment":input.environment,"permission":input.permission,"enabled":enabled}))).await?)
 }
 
+// Use the browser listener for the exact installation, even when the CLI
+// itself talks to a different origin. Display keys can be shared by owners.
+fn installation_url(capabilities: &Value, item: &Value, instance: Option<Uuid>) -> Result<String> {
+    let invalid = || {
+        CliError::new(
+            Category::Network,
+            "invalid_app_response",
+            "The server did not return a matching app instance and portal origin.",
+        )
+    };
+    let id = instance
+        .filter(|id| !id.is_nil() && item["appInstanceId"] == id.to_string())
+        .ok_or_else(invalid)?;
+    let environment = match item["environment"].as_str() {
+        Some(env @ ("dev" | "prod")) => env,
+        _ => return Err(invalid().into()),
+    };
+    let origin = capabilities["browserOrigins"][environment]
+        .as_str()
+        .ok_or_else(invalid)?;
+    let origin = crate::cli_client::origin(origin).map_err(|_| invalid())?;
+    Ok(format!("{origin}/a/{id}"))
+}
+
 pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
     let (filter, stewards, roster_path) = match &command {
         RemoteAppCommand::Status {
@@ -396,18 +420,18 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
         RemoteAppCommand::Show | RemoteAppCommand::Status { .. } => {
             let app = app_cli::selected_app().await?;
             let session = app_cli::session()?;
-            require_features(&session, &["lists.pagination.v1"]).await?;
+            let capabilities =
+                require_features(&session, &["lists.pagination.v1", "app.portal-links.v1"]).await?;
             let mut value = app_cli::api(&session, &format!("/api/v1/apps/{app}"), None).await?;
             // Read through the contract type; the output keeps fields this CLI does not know.
-            serde_json::from_value::<crate::api_contract::AppDetail>(value.clone()).map_err(
-                |_| {
+            let detail = serde_json::from_value::<crate::api_contract::AppDetail>(value.clone())
+                .map_err(|_| {
                     CliError::new(
                         Category::Network,
                         "invalid_app_response",
                         "The server did not return a valid app.",
                     )
-                },
-            )?;
+                })?;
             let local = app_cli::manifest()
                 .ok()
                 .filter(|m| value["app"]["appKey"] == m.id);
@@ -448,11 +472,11 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
                         )
                         .await?;
                     }
-                    item["url"] = json!(format!(
-                        "{}/environments/{}/apps/{app}",
-                        session.origin,
-                        item["environment"].as_str().unwrap_or("dev")
-                    ));
+                    item["url"] = json!(installation_url(
+                        &capabilities,
+                        item,
+                        detail.app.app_instance_id
+                    )?);
                     if let Some(ref manifest) = local {
                         if let Some(commit) = item["sourceCommit"].as_str() {
                             item["sourceInLocalHistory"] =
@@ -1700,6 +1724,27 @@ async fn logs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_links_bind_the_environment_to_the_same_immutable_app() {
+        let id = Uuid::new_v4();
+        let mut caps = json!({"browserOrigins":{"dev":"https://dev.example.test:8443","prod":"https://work.example.test"}});
+        let row = |environment: &str| json!({"environment":environment, "appInstanceId":id});
+        assert_eq!(
+            installation_url(&caps, &row("dev"), Some(id)).unwrap(),
+            format!("https://dev.example.test:8443/a/{id}")
+        );
+        assert_eq!(
+            installation_url(&caps, &row("prod"), Some(id)).unwrap(),
+            format!("https://work.example.test/a/{id}")
+        );
+        assert!(installation_url(&caps, &row("test"), Some(id)).is_err());
+        assert!(installation_url(&caps, &row("dev"), Some(Uuid::new_v4())).is_err());
+        assert!(installation_url(&caps, &row("dev"), None).is_err());
+        caps["browserOrigins"]["dev"] = json!("https://dev.example.test/extra");
+        assert!(installation_url(&caps, &row("dev"), Some(id)).is_err());
+    }
+
     #[test]
     fn structured_grant_input_rejects_unknown_fields_and_missing_required_values() {
         assert!(

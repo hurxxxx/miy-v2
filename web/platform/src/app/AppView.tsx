@@ -17,6 +17,14 @@ type Tab = {
   basePath: string;
 };
 
+// A legacy display key is valid only on its original registration. Owner-scoped
+// links printed by CLI 0.28.0 carry the ID generated from that registration's UUID.
+function matchesRegisteredId(app: Installation, id: string) {
+  if (app.appId !== id) return false;
+  if (!("appKey" in app) || app.appKey === id) return true;
+  return !!app.appInstanceId && id === "i-" + app.appInstanceId.replaceAll("-", "");
+}
+
 export function AppView({ environment, paths, onPanelOpened }: {
   environment: string; paths: Map<string, string>; onPanelOpened: (promotion: string) => void;
 }) {
@@ -29,7 +37,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
   const instanceRoute = parts[1] === "a";
   const requested = appId ? installs.items?.find(a => a.environment === environment && (instanceRoute
     ? ("appInstanceId" in a && a.appInstanceId === appId)
-    : a.appId === appId && (!("appKey" in a) || a.appKey === a.appId))) : undefined;
+    : matchesRegisteredId(a, appId))) : undefined;
   const routeBase = parts[1] === "environments" ? parts.slice(0, 5).join("/") : parts.slice(0, 3).join("/");
   const base = requested ? environmentPath(environment, requested) : "";
   const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
