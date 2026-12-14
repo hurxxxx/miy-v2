@@ -4,6 +4,8 @@
 - Match the wire contract. Cover parameters, omitted versus null fields, success and error responses, and media types. Record file headers and limits. For WebSockets, record the upgrade and message protocol. Version breaking operations.
 - Use generated TypeScript types with `runtime.api`, `runtime.fileApi` or `runtime.live`. Use platform-verified `Identity`, the app's ACL and its injected DB. Keep reads free of business writes. Approved cross-app calls use `runtime.appApi` or Rust `Identity::app_api`.
 
+Use the same router to serve requests and generate documentation. Pass `router().with_state(pool).into()` to the SDK and call `router().get_openapi()` to generate or check the OpenAPI document. A separate `ApiDoc::openapi()` list can pass a file comparison even after a runtime method or path changes. `api_router_contract_review` flags this pattern for review.
+
 New apps can follow `GET /ping` in `src/api.rs` and `web/src/api.ts`. Existing apps can follow a registered operation and its generated types.
 
 1. Install dependencies with `pnpm install --frozen-lockfile`.

@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-pub const VERSION: &str = "0.18.2";
+pub const VERSION: &str = "0.18.3";
 // The contextual Rust SDK changes independently of the compatible browser/UI
 // component contract. SDK bundle upgrades remain explicit and hash checked.
 pub fn component_compatible(version: &str) -> bool {
@@ -31,6 +31,7 @@ pub fn component_compatible(version: &str) -> bool {
                 | "0.17.2"
                 | "0.18.0"
                 | "0.18.1"
+                | "0.18.2"
         )
 }
 pub const GUIDANCE: &str = include_str!("../../../templates/rust-react/docs/CONTRACT.md");
@@ -87,6 +88,10 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
         .context("bundle_version_mismatch")?;
     let hashes: Value = match version {
         VERSION => serde_json::to_value(protected_hashes())?,
+        "0.18.2" => {
+            serde_json::from_str::<Value>(include_str!("../bundles/0.18.2.json"))?["protectedFiles"]
+                .clone()
+        }
         "0.18.1" => {
             serde_json::from_str::<Value>(include_str!("../bundles/0.18.1.json"))?["protectedFiles"]
                 .clone()

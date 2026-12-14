@@ -198,8 +198,52 @@ fn examine(source: &str, path: &str, findings: &mut Vec<Finding>) -> (bool, bool
     (uses_ui, uses_directory_or_files)
 }
 
+// This is a review hint for the starter layout, not a proof of route coverage.
+// A manually maintained Utoipa list can serialize successfully while the Axum
+// router mounts different paths or methods.
+fn separate_api_router(source: &str) -> Option<usize> {
+    use Token::{Punct, Word};
+    let rust = tokens(source);
+    let document = rust.windows(4).any(|parts| {
+        matches!(
+            parts,
+            [
+                (Punct(b':'), _),
+                (Punct(b':'), _),
+                (Word("openapi"), _),
+                (Punct(b'('), _)
+            ]
+        )
+    });
+    if !document {
+        return None;
+    }
+    rust.windows(3).find_map(|parts| match parts {
+        [
+            (Punct(b'.'), _),
+            (Word("route" | "route_service"), line),
+            (Punct(b'('), _),
+        ] => Some(*line),
+        _ => None,
+    })
+}
+
 pub(crate) fn inspect(root: &Path, manifest: &crate::contract::Manifest) -> Result<Vec<Finding>> {
     let mut findings = Vec::new();
+    if manifest.api_contract.is_some() {
+        let api = "src/api.rs";
+        crate::cli_guidance::safe_target(root, api)?;
+        if root.join(api).is_file()
+            && let Some(line) = separate_api_router(&fs::read_to_string(root.join(api))?)
+        {
+            findings.push(Finding {
+                code: "api_router_contract_review",
+                path: api.into(),
+                line: Some(line),
+                message: "Check for separately maintained Axum routes and OpenAPI definitions. Use OpenApiRouter with routes! and get_openapi() from the same router, then run pnpm api:generate. See docs/API.md.",
+            });
+        }
+    }
     let mut uses_ui = false;
     let mut uses_directory_or_files = false;
     crate::platform::reject_reparse(&root.join("web"))?;
@@ -259,6 +303,33 @@ pub(crate) fn inspect(root: &Path, manifest: &crate::contract::Manifest) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn warns_about_independent_routes_and_api_documentation() {
+        let manual = r#"fn router() -> Router {
+    Router::new().route("/items", get(list_items))
+}
+fn document() { let _ = ApiDoc::openapi(); }"#;
+        assert_eq!(separate_api_router(manual), Some(2));
+        assert_eq!(
+            separate_api_router(
+                "OpenApiRouter::new().routes(routes!(list_items)); router().get_openapi();"
+            ),
+            None
+        );
+        assert_eq!(
+            separate_api_router("// ApiDoc::openapi()\nrouter.route(path, f)"),
+            None
+        );
+        assert_eq!(
+            separate_api_router("ApiDoc::openapi(); /* .route(path, f) */"),
+            None
+        );
+        assert_eq!(
+            separate_api_router("let example = \".route(\"; ApiDoc::openapi()"),
+            None
+        );
+    }
 
     #[test]
     fn declared_api_contract_requires_local_openapi_and_unique_operations() {

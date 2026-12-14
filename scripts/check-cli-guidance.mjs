@@ -42,6 +42,11 @@ async function mcp(cwd){
   }
   const contract=JSON.parse(bundled.get('miy://contracts/v1alpha1'));
   assert.equal(contract.guidance,bundled.get('miy://guides/sdk'));
+  assert(contract.guidance.startsWith('# MIY application bundle '+contract.bundleVersion+'\n'));
+  assert(!contract.guidance.includes('miy registration approve'));
+  assert(contract.guidance.includes('app register --dev-visibility private'));
+  const defaultUi=JSON.parse(readFileSync(join(root,'templates/rust-react/miy.components.json'))).defaults.ui;
+  assert(contract.guidance.includes('component update ui --version '+defaultUi));
   assert.equal(bundled.get('miy://guides/api'),cli(['describe','--topic','api'],cwd).guide);
   assert.equal((await call('resources/read',{uri:'miy://guides/unknown'})).error.code,-32002);
   const prompts=(await call('prompts/list')).result.prompts;

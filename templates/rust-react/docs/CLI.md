@@ -1,4 +1,4 @@
-# CLI 0.6 quick reference
+# Project CLI quick reference
 
 Use `.miy-tools/miy` in this app (`.miy-tools/miy.exe` on Windows). Start with
 `describe`, then `describe --command "GROUP ACTION"`; `--search` finds candidates
@@ -11,7 +11,8 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Sign in | `auth login`, `auth wait LOGIN_ID`, `auth status` | Approve the public URL/user code; noninteractive login returns pending |
 | Diagnose | `doctor --for operate`, `doctor --for develop` | Development also checks rustfmt/Rust linking, exact MCP config and bounded local MCP startup, plus native tool checks (Docker only with --runtime docker) |
 | Configure agents | `app setup`, then Codex, Claude Code or Pi | Project stdio `mcp` uses the CLI session. For Hermes, review `hermes.connect` and confirm the active profile and project UUID |
-| Register | `app register`, `--app-instance UUID app bind` | Registration grants the creator dev access and binds the project to its instance |
+| Register | `app register --dev-visibility private` or `shared`, `--app-instance UUID app bind` | Confirm the audience with the user. Registration grants the creator dev access and binds this project to its instance. |
+| Review | `app dev-context`, `permissions get --environment dev` | Compare local requests with the deployed dev release and its effective approvals before testing platform services. |
 | Development state | `app dev-context`, MCP `get_development_context` | Effective actions, dev database, preview ownership and local build receipt |
 | Permissions | `user list`, `grant list`, `grant set`, `grant revoke` | Administrator grants are scoped to app/environment |
 | Develop | `app fmt`, `app check`, `app dev`, `app dev-stop` | Preview uses the server dev DB; stop before deployment; --runtime docker --database local is explicit |
