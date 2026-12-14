@@ -82,11 +82,20 @@ fn json_line(writer: &mut impl Write, value: &Value) -> io::Result<()> {
     writer.write_all(b"\n")
 }
 
-fn metadata(data: &Value) -> Value {
+#[derive(Default)]
+struct OutputContext<'a> {
+    server: Option<(String, String)>,
+    notice: Option<&'a crate::cli_update::Notice>,
+}
+
+fn metadata(data: &Value, context: &OutputContext<'_>) -> Value {
     let mut meta = serde_json::Map::new();
-    if let Ok((name, context)) = crate::cli_config::selected() {
+    if let Some((name, origin)) = &context.server {
         meta.insert("context".into(), json!(name));
-        meta.insert("origin".into(), json!(context.origin));
+        meta.insert("origin".into(), json!(origin));
+    }
+    if let Some(notice) = context.notice {
+        meta.insert("cliVersionNotice".into(), json!(notice));
     }
     if let Some(cursor) = data.get("nextCursor") {
         meta.insert("nextCursor".into(), cursor.clone());
@@ -99,17 +108,14 @@ fn emit_to(
     command: &str,
     result: &Result<Outcome, anyhow::Error>,
     raw: bool,
-    notice: Option<&crate::cli_update::Notice>,
+    context: &OutputContext<'_>,
     stdout: &mut impl Write,
     stderr: &mut impl Write,
 ) -> io::Result<i32> {
     match result {
         Ok(Outcome::Raw) => Ok(0),
         Ok(Outcome::Data(data)) => {
-            let mut meta = metadata(data);
-            if let Some(notice) = notice {
-                meta["cliVersionNotice"] = json!(notice);
-            }
+            let meta = metadata(data, context);
             let projected;
             let data = if let Some(fields) = crate::cli_config::options().fields.as_deref() {
                 match crate::cli_input::project(data, fields) {
@@ -118,7 +124,7 @@ fn emit_to(
                         &projected
                     }
                     Err(error) => {
-                        return emit_to(mode, command, &Err(error), raw, notice, stdout, stderr);
+                        return emit_to(mode, command, &Err(error), raw, context, stdout, stderr);
                     }
                 }
             } else {
@@ -146,7 +152,7 @@ fn emit_to(
                     stdout,
                     &json!({
                         "schemaVersion":1,"command":command,"ok":false,
-                        "data":null,"error":failure,"meta":notice.map_or_else(|| json!({}), |n| json!({"cliVersionNotice":n}))
+                        "data":null,"error":failure,"meta":context.notice.map_or_else(|| json!({}), |n| json!({"cliVersionNotice":n}))
                     }),
                 )?;
             }
@@ -164,12 +170,18 @@ pub fn emit(
 ) -> io::Result<i32> {
     let stdout = io::stdout();
     let mode = mode.resolve(stdout.is_terminal());
+    let server = match result {
+        Ok(Outcome::Data(_)) if mode != OutputMode::Text => crate::cli_config::selected()
+            .ok()
+            .map(|(name, context)| (name, context.origin)),
+        _ => None,
+    };
     emit_to(
         mode,
         command,
         result,
         raw,
-        notice,
+        &OutputContext { server, notice },
         &mut stdout.lock(),
         &mut io::stderr().lock(),
     )
@@ -192,12 +204,24 @@ mod tests {
             "app status",
             &result,
             raw,
-            None,
+            &OutputContext::default(),
             &mut stdout,
             &mut stderr,
         )
         .unwrap();
         (code, stdout, stderr)
+    }
+
+    #[test]
+    fn selected_server_and_pagination_are_explicit_output_metadata() {
+        let context = OutputContext {
+            server: Some(("example".into(), "https://portal.example".into())),
+            notice: None,
+        };
+        assert_eq!(
+            metadata(&json!({"nextCursor":"more"}), &context),
+            json!({"context":"example","origin":"https://portal.example","nextCursor":"more"})
+        );
     }
 
     #[test]
@@ -315,7 +339,7 @@ mod tests {
             "app status",
             &Ok(Outcome::Data(json!({}))),
             false,
-            None,
+            &OutputContext::default(),
             &mut Closed,
             &mut vec![],
         )
