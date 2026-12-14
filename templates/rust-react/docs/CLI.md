@@ -10,7 +10,7 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Connect | `context init`, `context add NAME --url URL`, `context use NAME` | Explicit HTTP/HTTPS origin; no default address; optional CA and user binding |
 | Sign in | `auth login`, `auth wait LOGIN_ID`, `auth status` | Approve the public URL/user code; noninteractive login returns pending |
 | Diagnose | `doctor --for operate`, `doctor --for develop` | Development also checks rustfmt/Rust linking, exact MCP config and bounded local MCP startup, plus native tool checks (Docker only with --runtime docker) |
-| Configure agents | `app setup`, then ordinary `codex` or `claude` | Project stdio `mcp`; accept normal trust/MCP prompts |
+| Configure agents | `app setup`, then Codex, Claude Code or Pi | Project stdio `mcp` uses the CLI session. For Hermes, review `hermes.connect` and confirm the active profile and project UUID |
 | Register | `app register`, `--app-instance UUID app bind` | Registration grants the creator dev access and binds the project to its instance |
 | Development state | `app dev-context`, MCP `get_development_context` | Effective actions, dev database, preview ownership and local build receipt |
 | Permissions | `user list`, `grant list`, `grant set`, `grant revoke` | Administrator grants are scoped to app/environment |

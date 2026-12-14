@@ -42,9 +42,9 @@ export function AppShell({
       {desktopSidebar
         ? <DesktopSidebar text={desktopSidebar}>{sidebar}</DesktopSidebar>
         : <div className="min-h-0 w-[228px] max-[980px]:hidden">{sidebar}</div>}
-      <main className="ui-scrollbar grid min-h-0 content-start gap-0 overflow-y-auto px-4 pb-4 pt-0 max-[980px]:overflow-visible max-[980px]:px-4 max-[980px]:pb-4 max-[980px]:pt-0">
+      <main className="ui-scrollbar grid min-h-0 min-w-0 grid-cols-1 content-start gap-0 overflow-y-auto px-4 pb-4 pt-0 max-[980px]:overflow-visible max-[980px]:px-4 max-[980px]:pb-4 max-[980px]:pt-0">
         {mobileSidebar && <MobileSidebar config={mobileSidebar}>{sidebar}</MobileSidebar>}
-        <div className="grid w-full max-w-[1500px] gap-2 pt-1.5 max-[980px]:gap-2 max-[980px]:pt-0">
+        <div className="miy-app-shell__content grid w-full min-w-0 max-w-[1500px] grid-cols-1 gap-2 pt-1.5 max-[980px]:gap-2 max-[980px]:pt-0">
           {header}
           {children}
         </div>

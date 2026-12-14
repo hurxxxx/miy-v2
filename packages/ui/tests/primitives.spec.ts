@@ -562,6 +562,29 @@ test("AppShell resizes, collapses and previews the desktop menu without moving t
   expect(await mainLeft()).toBe(190);
 });
 
+test("AppShell fits nested form controls inside a narrow app frame", async ({ page }) => {
+  await page.goto("/primitives.html?view=narrow-form");
+  const input = page.getByRole("spinbutton", { name: "상자 수" });
+  const memo = page.getByRole("textbox", { name: "배송 메모" });
+  await input.fill("17");
+  await memo.fill("배송 요청");
+  // The host portal also occupies part of the phone viewport.
+  for (const width of [358, 328, 288, 1120, 328]) {
+    await page.setViewportSize({ width, height: 740 });
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue("17");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    for (const control of [input, memo]) {
+      const fits = await control.evaluate(el => {
+        const field = el.getBoundingClientRect();
+        const panel = el.closest("section")!.getBoundingClientRect();
+        return field.left >= panel.left && field.right <= panel.right;
+      });
+      expect(fits).toBe(true);
+    }
+  }
+});
+
 test("AppShell mobile navigation traps focus and restores its trigger on selection, Escape and close", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "?view=shell");

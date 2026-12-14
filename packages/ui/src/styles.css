@@ -39,6 +39,14 @@
   textarea {
     font: inherit;
   }
+
+  /* A native control's preferred size can exceed the available space in an
+     embedded phone viewport, especially in nested grid labels and panels.
+     Keep explicit app-level or component-level width rules in control. */
+  :where(.miy-app-shell__content) :where(input, select, textarea) {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 
 /* Mantine/BlockNote ship unlayered global resets after the app CSS is loaded.

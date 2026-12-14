@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const version = "2.1.1";
-const bundleVersion = "0.18.1";
+const version = "2.1.2";
+const bundleVersion = "0.18.2";
 const source = join(root, "packages/ui/src");
 const destination = join(root, "registry/components/ui", version);
 
@@ -128,7 +128,7 @@ const metadata = {
   version,
   description: "App shell with desktop and mobile navigation, directory selection, resource sharing and small attachments",
   uiContract: "miy.ui/v1alpha1",
-  bundleVersions: [bundleVersion],
+  bundleVersions: ["0.18.0", "0.18.1", bundleVersion],
   dependencies: sortedDependencies,
   files: [...files.keys()].sort(),
 };

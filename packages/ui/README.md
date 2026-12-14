@@ -2,7 +2,7 @@
 
 `src/`가 새 공용 UI 버전의 유지관리 원본이다. 게시된 `registry/components/ui/`의 버전(1.0.0·1.0.1·1.1.0)은 수정하지 않는다. `scripts/build-ui-component.mjs`가 새 버전을 만들며, 호환 SDK 번들은 그 스크립트의 `version`·`bundleVersion`(생성되는 `component.json`의 `bundleVersions`)과 CLI의 `crates/miy/src/bundle.rs`에서 관리한다. 새 프로젝트의 기본 버전은 `templates/rust-react/miy.components.json`이다.
 
-현재 유지관리 소스는 공용 UI 2.1.1 후보이며 SDK 0.18.1 템플릿에서 사용한다. 이전 게시 버전은 그대로 복원할 수 있다.
+공용 UI 2.1.2는 SDK 0.18.2 템플릿의 기본값이다. 좁은 앱 프레임에서 중첩된 패널과 입력 필드가 화면 너비를 따른다. SDK 0.18.0과 0.18.1도 지원한다. 기존 앱은 `miy component update ui --version 2.1.2`로 별도 갱신하고 변경 사항을 검토한 후 다시 빌드·배포한다.
 
 ## 구성
 

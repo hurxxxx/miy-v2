@@ -640,7 +640,25 @@ createRoot(document.getElementById("root")!).render(
     <FeedbackProvider
       labels={{ close: "알림 닫기", item: "알림", region: "알림 영역" }}
     >
-      {view === "shell" ? (
+      {view === "narrow-form" ? (
+        <Shell>
+          <Panel title="주문">
+            <Panel title="포장 수량">
+              <div className="grid gap-3">
+                <label className="grid gap-1">
+                  상자 수
+                  <input type="number" />
+                </label>
+                <label className="grid gap-1">
+                  배송 메모
+                  <input size={40} />
+                </label>
+                <Button type="button">계산</Button>
+              </div>
+            </Panel>
+          </Panel>
+        </Shell>
+      ) : view === "shell" ? (
         <Shell>
           <Gallery inShell />
         </Shell>

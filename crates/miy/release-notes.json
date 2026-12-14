@@ -3,15 +3,15 @@
   "releases": [
     {
       "cliVersion": "0.28.1",
-      "bundleVersion": "0.18.1",
+      "bundleVersion": "0.18.2",
       "rustSdkVersion": "0.7.1",
-      "date": "2026-12-11",
+      "date": "2026-12-14",
       "ko": {
-        "change": "새 앱에 공용 UI 2.1.1을 적용했습니다. Pi용 프로젝트 MCP 설정과 Hermes 프로필 연결 명령을 제공합니다.",
+        "change": "새 앱에 공용 UI 2.1.2을 적용했습니다. Pi용 프로젝트 MCP 설정과 Hermes 프로필 연결 명령을 제공합니다.",
         "action": "기존 앱에서 SDK를 갱신한 뒤 에이전트를 다시 여세요. Hermes는 설치 결과의 hermes.connect 명령으로 해당 프로젝트에 연결하세요."
       },
       "en": {
-        "change": "New apps use UI 2.1.1. Project setup adds Pi MCP settings and a project-specific Hermes command.",
+        "change": "New apps use UI 2.1.2. Project setup adds Pi MCP settings and a project-specific Hermes command.",
         "action": "Upgrade existing projects explicitly and restart the agent. For Hermes use hermes.connect in the setup result."
       }
     },
