@@ -416,15 +416,18 @@ impl Tools {
         )
     }
     #[tool(
-        description = "Read this installed bundle's SDK contract and guidelines, plus the live platform version.",
+        description = "Verify the installed bundle and live platform. Omit section for the overview. Choose sdk, agent, cli or full to read detailed guidance.",
         annotations(read_only_hint = true)
     )]
-    async fn get_contract(&self) -> Result<CallToolResult, McpError> {
+    async fn get_contract(
+        &self,
+        Parameters(input): Parameters<crate::contract::ContractInput>,
+    ) -> Result<CallToolResult, McpError> {
         result(
             async {
                 crate::bundle::verify(Path::new("."))?;
                 let remote = api(&session()?, "/api/v1/contracts", None).await?;
-                let mut local = crate::contract::get_contract();
+                let mut local = input.response();
                 local["platformBundleVersion"] = remote["bundleVersion"].clone();
                 local["guidanceSource"] = json!(
                     "installed verified bundle; query search_api for live server capabilities"

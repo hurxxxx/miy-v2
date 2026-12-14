@@ -409,7 +409,7 @@ impl Mcp {
         }
     }
     #[tool(
-        description = "Get miy app contract, manifest schema, UI and SDK guidance. Read this before development.",
+        description = "Read platform contract versions, manifest schema and protected files. Choose section sdk, agent, cli or full for guidance.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,
@@ -417,8 +417,11 @@ impl Mcp {
             open_world_hint = false
         )
     )]
-    async fn get_contract(&self) -> Result<CallToolResult, McpError> {
-        result(Ok(domain::get_contract()))
+    async fn get_contract(
+        &self,
+        Parameters(input): Parameters<crate::contract::ContractInput>,
+    ) -> Result<CallToolResult, McpError> {
+        result(Ok(input.response()))
     }
     #[tool(
         description = "Search the supported V0-V1 public APIs by ID or description",

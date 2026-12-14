@@ -336,13 +336,106 @@ pub fn verified_artifact(root: &Path, id: &str) -> anyhow::Result<std::path::Pat
     Ok(path)
 }
 
+/// Keep the complete contract available for direct downloads and the MCP
+/// resource. Ordinary tool calls need a bounded response even as manuals grow.
+#[derive(Deserialize, schemars::JsonSchema, Default)]
+#[serde(deny_unknown_fields)]
+pub struct ContractInput {
+    /// Omit for versions, manifest schema, protected hashes and guidance links.
+    section: Option<ContractSection>,
+}
+
+#[derive(Deserialize, schemars::JsonSchema, Default, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum ContractSection {
+    #[default]
+    Overview,
+    Sdk,
+    Agent,
+    Cli,
+    Full,
+}
+
+impl ContractInput {
+    pub fn response(&self) -> Value {
+        use ContractSection::*;
+        let section = self.section.unwrap_or_default();
+        let mut result = json!({
+            "version": VERSION,
+            "bundleVersion": crate::bundle::VERSION,
+            "templateVersion": crate::bundle::template_version(),
+            "guidanceVersion": crate::cli_guidance::GUIDANCE_VERSION,
+            "uiVersion": "miy.ui/v1alpha1",
+            "cliVersion": crate::cli_guidance::VERSION,
+            "manifestSchema": schemars::schema_for!(Manifest),
+            "protectedFiles": crate::bundle::protected_hashes(),
+            "sdkExample": "export default function AppRoot({runtime}) { return <button onClick={() => runtime.navigate('/detail/1')}>Open</button>; }"
+        });
+        if matches!(section, Overview) {
+            result["sections"] = json!({
+                "sdk":"docs/CONTRACT.md",
+                "agent":"AGENTS.md",
+                "cli":"docs/CLI-REFERENCE.md",
+                "full":"All sections. Prefer section=sdk for implementation rules."
+            });
+            result["development"] = json!([
+                "Use the SDK identity and the app's own database. Treat permissions as requests. Check installation approval and user access separately.",
+                "Preserve protected files and applied migrations. Install locked platform components with component sync.",
+                "Test in dev. Wait for build receipt recovery before the deployment dry-run. Promotion requires separate authorization."
+            ]);
+        }
+        if matches!(section, Sdk | Full) {
+            result["guidance"] = json!(crate::bundle::GUIDANCE);
+        }
+        if matches!(section, Agent | Full) {
+            result["agentGuidance"] = json!(crate::bundle::AGENT_GUIDANCE);
+        }
+        if matches!(section, Cli | Full) {
+            result["cliGuidance"] = json!(crate::cli_guidance::manual());
+        }
+        result
+    }
+}
+
+#[cfg(any(feature = "server", test))]
 pub fn get_contract() -> Value {
-    json!({"version":VERSION,"bundleVersion":crate::bundle::VERSION,"templateVersion":crate::bundle::template_version(),"guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,"uiVersion":"miy.ui/v1alpha1","manifestSchema":schemars::schema_for!(Manifest),"guidance":crate::bundle::GUIDANCE,"agentGuidance":crate::bundle::AGENT_GUIDANCE,"cliVersion":crate::cli_guidance::VERSION,"cliGuidance":crate::cli_guidance::manual(),"protectedFiles":crate::bundle::protected_hashes(),"sdkExample":"export default function AppRoot({runtime}) { return <button onClick={() => runtime.navigate('/detail/1')}>Open</button>; }"})
+    ContractInput {
+        section: Some(ContractSection::Full),
+    }
+    .response()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mcp_contract_keeps_identity_and_selects_manuals_individually() {
+        let overview = ContractInput::default().response();
+        let full = get_contract();
+        assert!(overview.to_string().len() < 16 * 1024);
+        assert_eq!(overview["protectedFiles"], full["protectedFiles"]);
+        assert_eq!(overview["manifestSchema"], full["manifestSchema"]);
+        let sections = [
+            ("sdk", "guidance"),
+            ("agent", "agentGuidance"),
+            ("cli", "cliGuidance"),
+        ];
+        for (section, field) in sections {
+            assert!(overview.get(field).is_none());
+            let request: ContractInput =
+                serde_json::from_value(json!({"section":section})).unwrap();
+            let value = request.response();
+            assert!(value[field].as_str().is_some_and(|v| !v.is_empty()));
+            assert_eq!(value[field], full[field]);
+            for (_, other) in sections {
+                if other != field {
+                    assert!(value.get(other).is_none());
+                }
+            }
+        }
+        assert!(serde_json::from_value::<ContractInput>(json!({"section":"invalid"})).is_err());
+    }
+
     fn archive(members: &[(&str, tar::EntryType, &[u8])]) -> Vec<u8> {
         let mut builder = tar::Builder::new(Vec::new());
         for (name, kind, bytes) in members {

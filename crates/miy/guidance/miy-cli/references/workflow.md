@@ -170,6 +170,7 @@ administrator review of that dev release. `unknown` means a fresh review could
 not be verified. A local preview can run before approval, but external calls
 remain subject to live checks. Approval does not imply user or resource access.
 Production always has its own installation and review.
+Use `get_contract({})` for versions, manifest schema and protected hashes. For the SDK contract request `get_contract({"section":"sdk"})`. The other sections are `agent`, `cli` and `full`. Prefer `get_cli_help` for one command.
 Deployment requires an explicit CLI operation.
 
 `app fmt` rewrites application Rust formatting. `app check` runs Rust tests and
