@@ -241,6 +241,10 @@ pub(crate) async fn context() -> Result<Value> {
         None
     };
     let (target, mut value) = resolve(&s, manifest.as_ref().map(|m| m.id.as_str()), true).await?;
+    if let Some(manifest) = manifest.as_ref() {
+        value["platformAccess"] =
+            crate::cli_app_permissions::report(&manifest.requested_permissions, &value);
+    }
     let can_build = value["actions"]["build"] == true;
     let mut local_build = crate::cli_build::local_build_status(&s, &target, can_build).await;
     if can_build
@@ -253,7 +257,7 @@ pub(crate) async fn context() -> Result<Value> {
         && let Ok(head) = app_cli::output("git", &["rev-parse", "HEAD"])
         && value["latestBuild"]["sourceCommit"] == head
     {
-        local_build["recovery"] = json!({"executable":"miy","args":["--app-instance",target.app_instance_id,"job","resume",job]});
+        local_build["recovery"] = json!({"executable":"miy","args":["--app-instance",target.app_instance_id,"job","resume",job,"--environment","dev"]});
     }
     value["localBuild"] = local_build;
     Ok(value)

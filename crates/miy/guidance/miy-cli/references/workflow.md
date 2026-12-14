@@ -162,6 +162,14 @@ after switching projects. Check the `miy_app` binding before working.
 The server uses your selected CLI session. Call `get_cli_help` with `topic=api`
 and compare `get_development_context` with `miy app dev-context` after registration.
 Confirm the same app UUID. Tool discovery alone cannot verify this binding.
+
+Check `platformAccess` for local manifest requests and `permissionReview` for the
+current dev installation. `dev_deployment_required` means the request needs an
+initial or updated dev deployment. `review_required` and `not_approved` require
+administrator review of that dev release. `unknown` means a fresh review could
+not be verified. A local preview can run before approval, but external calls
+remain subject to live checks. Approval does not imply user or resource access.
+Production always has its own installation and review.
 Deployment requires an explicit CLI operation.
 
 `app fmt` rewrites application Rust formatting. `app check` runs Rust tests and
@@ -223,7 +231,10 @@ Rust tests and React checks/build execute inside its trusted Docker recipe.
 The build never applies SQL or changes an installation. Use `job get BUILD_ID`,
 `job watch BUILD_ID --timeout 1800`, `job logs BUILD_ID --after 0` and
 `job resume BUILD_OR_REQUEST_ID --environment dev` for durable observations.
-JSONL watch emits log sequence cursors. Duplicate input recovers existing work.
+Finish receipt recovery in the project before starting the deployment dry-run.
+Check `app dev-context` for `localBuild.status=matchesCheckout` and
+`localBuild.serverVerification=verified`. Reuse `localBuild.recovery` when
+available. JSONL watch emits log sequence cursors. Duplicate input recovers existing work.
 After terminal failure, resume observes the original result; a new explicit
 `app build` starts a new attempt. A successful result writes a receipt
 bound to context, actor, app, source hash/commit and immutable image. Dev deploy

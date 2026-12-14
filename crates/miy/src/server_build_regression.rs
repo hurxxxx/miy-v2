@@ -706,6 +706,7 @@ async fn personal_registration(h: &Harness, other: &Actor) -> Result<()> {
         let result = response(h.request(&member, Method::GET, path).send().await?, 200).await?;
         ensure!(
             result["target"]["appInstanceId"] == instance
+                && result.get("permissionReview") == Some(&Value::Null)
                 && result["target"]["appKey"] == app
                 && result["actions"]["build"] == true
                 && result["actions"]["deploy"] == true

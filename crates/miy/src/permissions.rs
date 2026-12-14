@@ -68,6 +68,34 @@ pub async fn requested(
         .collect())
 }
 
+/// Resolve the installation decision in one read, including any still-existing
+/// app bindings. The effective set is always limited by the immutable release.
+async fn decision(
+    pool: &sqlx::PgPool,
+    installation: Uuid,
+    release: Uuid,
+    requested: &[String],
+) -> ApiResult<(Vec<String>, Option<sqlx::postgres::PgRow>)> {
+    let current = sqlx::query(
+        "SELECT revision, reviewed_permissions,
+                ARRAY(SELECT p FROM jsonb_array_elements_text(c.permissions) p
+                      WHERE p NOT LIKE 'app:%' OR EXISTS (
+                        SELECT 1 FROM apps a WHERE a.app_instance_id=(c.connection_targets->>p)::uuid
+                      )) AS permissions
+         FROM installation_permissions c WHERE c.installation_id=$1 AND c.release_id=$2",
+    )
+    .bind(installation)
+    .bind(release)
+    .fetch_optional(pool)
+    .await?;
+    let mut allowed: Vec<String> = current
+        .as_ref()
+        .map(|row| row.get("permissions"))
+        .unwrap_or_default();
+    allowed.retain(|permission| requested.contains(permission));
+    Ok((allowed, current))
+}
+
 /// Every use re-intersects the immutable manifest with the current approval.
 pub async fn effective(
     pool: &sqlx::PgPool,
@@ -75,14 +103,42 @@ pub async fn effective(
     release: Uuid,
 ) -> ApiResult<Vec<String>> {
     let requested = requested(pool, installation, release).await?;
-    let value:Option<Value>=sqlx::query_scalar("SELECT coalesce(jsonb_agg(p),'[]') FROM installation_permissions c CROSS JOIN LATERAL jsonb_array_elements_text(c.permissions) p
-        WHERE c.installation_id=$1 AND c.release_id=$2 AND (p NOT LIKE 'app:%' OR EXISTS(SELECT 1 FROM apps a WHERE a.app_instance_id=(c.connection_targets->>p)::uuid))")
-        .bind(installation).bind(release).fetch_optional(pool).await?;
-    let approved: Vec<String> = serde_json::from_value(value.unwrap_or_else(|| json!([])))?;
-    Ok(approved
-        .into_iter()
-        .filter(|p| requested.contains(p))
-        .collect())
+    Ok(decision(pool, installation, release, &requested).await?.0)
+}
+
+fn unreviewed<'a>(
+    requested: &'a [String],
+    current: Option<&sqlx::postgres::PgRow>,
+) -> Vec<&'a String> {
+    let Some(current) = current else {
+        return requested.iter().collect();
+    };
+    // NULL means the administrator reviewed the complete manifest. An
+    // inherited decision can instead describe only the previous subset.
+    let Some(reviewed) =
+        current.get::<Option<sqlx::types::Json<Vec<String>>>, _>("reviewed_permissions")
+    else {
+        return vec![];
+    };
+    requested.iter().filter(|p| !reviewed.contains(p)).collect()
+}
+
+/// The caller has already checked Observe for this development installation.
+/// Return no reviewers, connection UUIDs, candidates or audit history.
+pub(crate) async fn development_review(
+    pool: &sqlx::PgPool,
+    installation: &crate::runtime_contract::InstallationState,
+) -> ApiResult<Value> {
+    let (id, release) = (installation.installation_id, installation.release_id);
+    let requested = requested(pool, id, release).await?;
+    let (effective, current) = decision(pool, id, release, &requested).await?;
+    Ok(json!({
+        "installationId": id, "releaseId": release,
+        "revision": current.as_ref().map(|r|r.get::<i64,_>("revision")).unwrap_or(0),
+        "requestedPermissions": requested,
+        "effectivePermissions": effective,
+        "unreviewedPermissions": unreviewed(&requested, current.as_ref())
+    }))
 }
 
 /// The approved UUID and both installations are resolved in one environment.
@@ -174,14 +230,7 @@ async fn record(
     } else {
         vec![]
     };
-    let reviewed = match &current {
-        Some(row) => row
-            .get::<Option<sqlx::types::Json<Vec<String>>>, _>("reviewed_permissions")
-            .map(|v| v.0)
-            .unwrap_or_else(|| requested.clone()),
-        None => vec![],
-    };
-    let unreviewed: Vec<_> = requested.iter().filter(|p| !reviewed.contains(p)).collect();
+    let unreviewed = unreviewed(&requested, current.as_ref());
     Ok(
         json!({"connectionCandidates":candidates,"unreviewedPermissions":unreviewed,"installationId":installation,"releaseId":release,"requestedPermissions":requested,
         "connectionTargets":current.as_ref().map(|r|r.get::<Value,_>("connection_targets")).unwrap_or_else(||json!({})),

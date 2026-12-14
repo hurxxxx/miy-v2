@@ -111,6 +111,12 @@ pub async fn context(
     .fetch_optional(&s.pool)
     .await?;
     let snapshot = crate::runtime_preflight::snapshot(&s.pool, &id, "dev").await?;
+    let review = match &snapshot.installation {
+        Some(installation) => {
+            Some(crate::permissions::development_review(&s.pool, installation).await?)
+        }
+        None => None,
+    };
     let mut database = snapshot.database.map(serde_json::to_value).transpose()?;
     let mut database_blocker = None;
     if let Some(database) = database.as_mut() {
@@ -153,7 +159,7 @@ pub async fn context(
         "target":{"appId":id,"appKey":row.get::<String,_>("app_key"),
             "appInstanceId":row.get::<Uuid,_>("app_instance_id"),"ownerSubject":row.get::<Option<String>,_>("owner_subject"),"environment":"dev"},
         "actions":{"read":true,"build":can(Action::Build),"dev_session":can(Action::DevSession),"deploy":can(Action::Deploy)},
-        "installation":snapshot.installation,"database":database,
+        "installation":snapshot.installation,"database":database,"permissionReview":review,
         "preview":preview
     })))
 }

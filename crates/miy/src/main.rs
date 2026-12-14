@@ -45,6 +45,7 @@ mod browser_boundary_regression;
 mod browser_sessions;
 mod bundle;
 mod cli_app_instance;
+mod cli_app_permissions;
 #[cfg(feature = "server")]
 mod cli_auth;
 mod cli_build;

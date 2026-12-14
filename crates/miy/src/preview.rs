@@ -498,6 +498,7 @@ async fn serve_preview(
         user["id"].as_str().context("missing_preview_subject")?,
     )
     .await?;
+    crate::cli_app_permissions::preview_notice(&session, &target, installation, &m).await;
     app_cli::run("pnpm", &["install", "--frozen-lockfile"])?;
     // The Dockerfile copies the packaged UI. Native preview serves the
     // standalone preview bundle; node-profile apps may also build a sidecar.
