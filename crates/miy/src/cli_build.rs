@@ -748,6 +748,7 @@ pub async fn execute(no_wait: bool, timeout: u64) -> Result<Outcome> {
     // Until the journal and its input index are durable, no request can use
     // this new archive for recovery. Drop it on every early exit.
     let mut archive = tempfile::TempPath::try_from_path(archive)?;
+    crate::app_harness::api_handlers::check(&root, &packed.manifest)?;
     let target = crate::cli_app_instance::project(&session, &packed.manifest.id).await?;
     if let Ok(detail) =
         app_cli::api(&session, &format!("/api/v1/apps/{}", target.app_id), None).await

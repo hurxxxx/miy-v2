@@ -49,8 +49,18 @@ with `topic=api` before changing an API. Existing apps can enable
 
 Run `miy app check --harness-only` for a quick offline source review. The full
 `miy app check` includes the same findings alongside build and integrity results.
-Findings are advisory source patterns and review prompts. Inspect the reported
-locations and use the relevant acceptance tests to establish behavior.
+Inspect reported locations and use acceptance tests to establish behavior.
+Full check and CLI build stop for two direct patterns in `src/api.rs`.
+Other findings are review prompts.
+
+- `api_routes_method_overlap` means two handlers using the same HTTP method
+  share one `routes!` call. Register each handler separately as shown in
+  `docs/API.md`. Preserve existing paths and route tests.
+- `api_read_handler_sql_write` means a GET or HEAD handler directly executes a
+  mutating SQLx literal. Use a separate write method with a JSON request body,
+  regenerate the OpenAPI files and test both users after a reload. Review
+  indirect calls, dynamic SQL and code in other files separately.
+
 The output also shows the guidance version installed in this project and the
 version available from the current executable.
 

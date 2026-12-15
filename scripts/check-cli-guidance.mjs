@@ -84,6 +84,24 @@ assert.equal(currentGuidance.guidanceVersion, lock.guidanceVersion);
 assert.equal(currentGuidance.setupRequired, false);
 assert.equal(apiGuide.apiGuidance, readFileSync(join(fresh, apiGuide.apiGuide), 'utf8'));
 assert.equal(apiGuide.guidanceVersion, lock.guidanceVersion);
+assert.match(apiGuide.apiGuidance, /\.routes\(routes!\(get_note\)\)/);
+const apiSource = join(fresh, 'src/api.rs');
+const cleanSource = readFileSync(apiSource, 'utf8');
+try {
+  const secondRead = '#[utoipa::path(get, path = "/note")] async fn read_note() {}';
+  writeFileSync(apiSource, cleanSource.replace('routes!(ping)', 'routes!(ping, read_note)') + '\n' + secondRead);
+  const findings = () => app(['check', '--harness-only'], fresh).findings;
+  assert(findings().some(item => item.code === 'api_routes_method_overlap' && item.path === 'src/api.rs' && item.line > 0));
+  const writes = secondRead.replace('{}', '{ sqlx::query("INSERT INTO personal VALUES ($1)").bind(body).execute(&pool).await?; }');
+  writeFileSync(apiSource, cleanSource + '\n' + writes);
+  const violation = findings().find(item => item.code === 'api_read_handler_sql_write');
+  assert(violation?.line > 0 && !JSON.stringify(violation).includes('personal'));
+  writeFileSync(apiSource, cleanSource + '\n' + writes.replace('path(get', 'path(put'));
+  assert(!findings().some(item => item.code === 'api_read_handler_sql_write'));
+} finally {
+  writeFileSync(apiSource, cleanSource);
+}
+ok('API checks identify conflicting GET routes and direct SQL writes without exposing submitted data');
 assert(!summary.commands.some(row=>row.command.includes(' ')),'default discovery must remain compact');
 for(const [path,expected]of Object.entries(lock.files))assert.equal(hash(join(fresh,path)),expected,path);
 assert.equal(readFileSync(join(fresh,'.agents/skills/miy-cli/SKILL.md'),'utf8'),readFileSync(join(fresh,'.claude/skills/miy-cli/SKILL.md'),'utf8'));

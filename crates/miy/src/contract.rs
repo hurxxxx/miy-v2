@@ -380,6 +380,7 @@ impl ContractInput {
             });
             result["development"] = json!([
                 "Use the SDK identity and the app's own database. Treat permissions as requests. Check installation approval and user access separately.",
+                "Register each handler in its own .routes(routes!(handler)) call. Keep GET and HEAD free of writes. Use JSON request bodies for changes and test per-user access. See docs/API.md.",
                 "Preserve protected files and applied migrations. Install locked platform components with component sync.",
                 "Test in dev. Wait for build receipt recovery before the deployment dry-run. Promotion requires separate authorization."
             ]);

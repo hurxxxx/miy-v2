@@ -1,4 +1,5 @@
-//! Local advisory checks for common SDK and UI integration mistakes.
+//! Local checks for common SDK and UI integration mistakes.
+pub(crate) mod api_handlers;
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde_json::Value;
@@ -233,15 +234,17 @@ pub(crate) fn inspect(root: &Path, manifest: &crate::contract::Manifest) -> Resu
     if manifest.api_contract.is_some() {
         let api = "src/api.rs";
         crate::cli_guidance::safe_target(root, api)?;
-        if root.join(api).is_file()
-            && let Some(line) = separate_api_router(&fs::read_to_string(root.join(api))?)
-        {
-            findings.push(Finding {
+        if root.join(api).is_file() {
+            let source = fs::read_to_string(root.join(api))?;
+            findings.extend(api_handlers::review(&source));
+            if let Some(line) = separate_api_router(&source) {
+                findings.push(Finding {
                 code: "api_router_contract_review",
                 path: api.into(),
                 line: Some(line),
                 message: "Check for separately maintained Axum routes and OpenAPI definitions. Use OpenApiRouter with routes! and get_openapi() from the same router, then run pnpm api:generate. See docs/API.md.",
             });
+            }
         }
     }
     let mut uses_ui = false;

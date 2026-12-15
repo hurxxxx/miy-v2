@@ -274,6 +274,7 @@ pub(crate) fn check_project() -> Result<Manifest> {
 }
 pub(crate) fn check() -> Result<Manifest> {
     let m = check_project()?;
+    crate::app_harness::api_handlers::check(Path::new("."), &m)?;
     run("cargo", &["fmt", "--all", "--check"])?;
     run("cargo", &["test", "--locked"])?;
     run("pnpm", &["install", "--frozen-lockfile"])?;

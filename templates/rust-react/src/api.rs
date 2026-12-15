@@ -24,6 +24,9 @@ async fn ping() -> Json<PingResponse> {
 }
 
 fn router() -> OpenApiRouter<PgPool> {
+    // Add each handler with a separate .routes(routes!(handler)) call.
+    // Two GETs in a single routes! overlap, even for different paths.
+    // Keep GET/HEAD read-only. See docs/API.md for JSON writes.
     let mut router = OpenApiRouter::new().routes(routes!(ping));
     router.get_openapi_mut().info = Info::new("App API", env!("CARGO_PKG_VERSION"));
     router
