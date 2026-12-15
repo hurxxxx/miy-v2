@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 1,
+  "utcDate": "2026-12-15",
+  "platform": "miy.works",
+  "platformInstallations": 1,
+  "core": "0.28.1",
+  "publishedCli": "0.28.0",
+  "schema": 47,
+  "linuxCandidate": {
+    "file": "miy-linux-x64-0.28.1-06eeb6c.zip",
+    "version": "0.28.1",
+    "commit": "06eeb6ce23aee7f9847c214d71ba2b843b2b17e2",
+    "sha256": "aa9004b44f28ccc36403da0fbc8652ec67b06a520348b5bfb15ee17cac1ae715",
+    "binary": "a1b5a641034a83cca1b3496005259909ed44cc859bdbe7f737ace931460d405d",
+    "archive": "dd62baf51c359784b8442e9d0034d0e7269d159428bae358567c8d4d66d20144",
+    "sdkBundle": "0.18.3",
+    "rustSdk": "0.7.1",
+    "guidance": "1.6.10",
+    "ui": "2.1.2",
+    "target": "x86_64-unknown-linux-gnu",
+    "officialRelease": false
+  },
+  "connection": {
+    "published-connect": {
+      "checksPassed": 22,
+      "version": "0.28.0",
+      "status": "passed",
+      "failure": null
+    },
+    "published-develop": {
+      "checksPassed": 23,
+      "version": "0.28.0",
+      "status": "failed",
+      "failure": "development_setup_incomplete"
+    },
+    "previous-develop": {
+      "checksPassed": 24,
+      "version": "0.28.1",
+      "status": "failed",
+      "failure": "development_setup_incomplete"
+    },
+    "corrected-development": {
+      "checksPassed": 25,
+      "version": "0.28.1",
+      "status": "passed",
+      "failure": null,
+      "configured": {
+        "codex": true,
+        "claude": true,
+        "pi": true,
+        "openCodeV2": true,
+        "kilo": true,
+        "cline": true,
+        "hermesConnect": true
+      }
+    },
+    "corrected-confirm": {
+      "checksPassed": 25,
+      "version": "0.28.1",
+      "status": "passed",
+      "failure": null,
+      "configured": {
+        "codex": true,
+        "claude": true,
+        "pi": true,
+        "openCodeV2": true,
+        "kilo": true,
+        "cline": true,
+        "hermesConnect": true
+      }
+    }
+  },
+  "testModel": "openai/gpt-5.4-mini",
+  "provider": "OpenRouter",
+  "clients": [
+    {
+      "name": "OpenCode",
+      "package": "@opencode/cli",
+      "version": "2.5.1",
+      "configuration": "project",
+      "portalAuth": true,
+      "portalInit": true,
+      "portalAutoMcp": "FAIL",
+      "freshCandidateInstall": "PASS",
+      "mcp": {
+        "get_contract": true,
+        "get_development_context": true,
+        "get_component": true
+      },
+      "staleFingerprintRejected": true,
+      "uiSourceSha256": "56f17eb3cf25e242966add98466c306b96efb818473124f2b3ff6eebd8a630bc",
+      "assistantAnswerMarkersMatched": 7,
+      "assistantAnswerMarkersChecked": 7,
+      "updatedProjectMcpFirst": "PASS",
+      "updatedProjectMcpRetry": null,
+      "initialAppCheck": "PASS",
+      "finalAppCheck": "PASS",
+      "doctor": 18,
+      "appChecks": 12,
+      "serverBuilds": 3,
+      "devDeploys": 3,
+      "quantity": 2,
+      "initialStorageError": 500,
+      "storageObservations": {
+        "noGrantRead": 403,
+        "noGrantWrite": 403,
+        "allowedRead": 200,
+        "duplicateAfterLostAck": false,
+        "contentsVerified": true
+      },
+      "staticFindingsOnEarlierSample": [
+        "storage_mime_invalid",
+        "storage_recovery_review"
+      ],
+      "restoredFiles": 137,
+      "sourceArchiveMatches": true,
+      "oldCommitInNewGitHistory": false,
+      "devRuntimeRemoved": true,
+      "cliSessionsDisabled": 5
+    },
+    {
+      "name": "Kilo CLI",
+      "package": "@kilocode/cli",
+      "version": "7.8.40",
+      "configuration": "project",
+      "portalAuth": true,
+      "portalInit": true,
+      "portalAutoMcp": "FAIL",
+      "freshCandidateInstall": "PASS",
+      "mcp": {
+        "get_contract": true,
+        "get_development_context": true,
+        "get_component": true
+      },
+      "staleFingerprintRejected": true,
+      "uiSourceSha256": "56f17eb3cf25e242966add98466c306b96efb818473124f2b3ff6eebd8a630bc",
+      "assistantAnswerMarkersMatched": 7,
+      "assistantAnswerMarkersChecked": 7,
+      "updatedProjectMcpFirst": "FAIL",
+      "updatedProjectMcpRetry": "PASS",
+      "initialAppCheck": "PASS",
+      "finalAppCheck": "PASS",
+      "doctor": 18,
+      "appChecks": 12,
+      "serverBuilds": 3,
+      "devDeploys": 3,
+      "quantity": 3,
+      "initialStorageError": 500,
+      "storageObservations": {
+        "noGrantRead": 403,
+        "noGrantWrite": 403,
+        "allowedRead": 200,
+        "duplicateAfterLostAck": false,
+        "contentsVerified": true
+      },
+      "staticFindingsOnEarlierSample": [
+        "storage_recovery_review",
+        "storage_request_id_invalid"
+      ],
+      "restoredFiles": 137,
+      "sourceArchiveMatches": true,
+      "oldCommitInNewGitHistory": false,
+      "devRuntimeRemoved": true,
+      "cliSessionsDisabled": 5
+    },
+    {
+      "name": "Cline CLI",
+      "package": "cline",
+      "version": "3.0.76",
+      "configuration": "process_environment",
+      "portalAuth": true,
+      "portalInit": true,
+      "portalAutoMcp": "FAIL",
+      "freshCandidateInstall": "PASS",
+      "mcp": {
+        "get_contract": true,
+        "get_development_context": true,
+        "get_component": true
+      },
+      "staleFingerprintRejected": true,
+      "uiSourceSha256": "56f17eb3cf25e242966add98466c306b96efb818473124f2b3ff6eebd8a630bc",
+      "assistantAnswerMarkersMatched": 1,
+      "assistantAnswerMarkersChecked": 7,
+      "updatedProjectMcpFirst": "PASS",
+      "updatedProjectMcpRetry": null,
+      "initialAppCheck": "FAIL",
+      "finalAppCheck": "PASS",
+      "doctor": 18,
+      "appChecks": 12,
+      "serverBuilds": 3,
+      "devDeploys": 3,
+      "quantity": 4,
+      "initialStorageError": 500,
+      "storageObservations": {
+        "noGrantRead": 403,
+        "noGrantWrite": 403,
+        "allowedRead": 200,
+        "duplicateAfterLostAck": false,
+        "contentsVerified": true
+      },
+      "staticFindingsOnEarlierSample": [
+        "storage_attach_result_ignored",
+        "storage_mime_invalid",
+        "storage_read_permission_missing",
+        "storage_write_permission_missing"
+      ],
+      "restoredFiles": 137,
+      "sourceArchiveMatches": true,
+      "oldCommitInNewGitHistory": false,
+      "devRuntimeRemoved": true,
+      "cliSessionsDisabled": 5
+    }
+  ],
+  "boundaries": {
+    "sameKeyOwners": 3,
+    "uniqueInstances": 3,
+    "devContextDenials": 6,
+    "initDeniedNoWrite": 6,
+    "checkoutDeniedNoWrite": 6,
+    "devFramePeerDenials": 6,
+    "crossPortalFrameDenials": 6,
+    "devSelfApprovalDenied": 3,
+    "prodSelfApprovalDenied": 1,
+    "regularRoleConsoleDenials": 3,
+    "databaseCatalog": {
+      "databases": 34,
+      "roles": 102,
+      "crossDatabasePairs": 3366,
+      "schemaTables": 266,
+      "historyTables": 34
+    },
+    "runningAtPeak": 20,
+    "networksAtPeak": 20,
+    "storage": {
+      "crossInstallationChecks": 12,
+      "duplicates": 0,
+      "files": 4,
+      "inodes": 4,
+      "installations": 4,
+      "misplaced": 0,
+      "missing": 0,
+      "verdict": "PASS",
+      "verifiedDigests": true
+    },
+    "retainedAfterRemoval": true,
+    "storageEmptyNoFiles": "NOT_RUN",
+    "storageEmptyRequestedBytes": "FAIL",
+    "roleRevocation": {
+      "developmentContext": 3,
+      "sourceDenied": 3
+    },
+    "cleanup": {
+      "disabledAccounts": 3,
+      "disabledCliSessions": 15,
+      "appGrants": 0,
+      "activeQaSessions": 0,
+      "removedRuntimes": 4,
+      "retainedQaDatabases": 4,
+      "retainedAttachments": 4,
+      "devRunning": 11,
+      "prodRunning": 5
+    }
+  },
+  "promotion": {
+    "client": "Kilo CLI",
+    "version": "0.1.2",
+    "explicitTargetRequired": true,
+    "noDeployGrant": "forbidden",
+    "noAcceptance": "release_not_accepted",
+    "staleRelease": "dev_release_changed",
+    "acceptanceChecks": [
+      "passed",
+      "passed",
+      "passed",
+      "not_run"
+    ],
+    "sameRelease": true,
+    "sameCommit": true,
+    "sameImage": true,
+    "differentInstallation": true,
+    "deployWithoutUseFrame": 403,
+    "dev": [
+      3,
+      3
+    ],
+    "prod": [
+      0,
+      1
+    ],
+    "devFilesBefore": 1,
+    "prodFilesBefore": 0,
+    "prodFileApprovalsBefore": 0,
+    "approvedSaveAfterSimulatedLostResponse": [
+      503,
+      200,
+      200,
+      200
+    ],
+    "prodFilesAfter": 1,
+    "revokedProdRead": 403,
+    "devReadAfterProdRevoke": 200,
+    "existingFrameAfterUseRevoke": 403,
+    "newFrameAfterUseRevoke": 403,
+    "removed": true
+  },
+  "codexWeb": {
+    "adminAccounts": 1,
+    "completeReopens": 2,
+    "unapprovedAccountsDenied": 3,
+    "anonymous": 401,
+    "afterLogout": 401,
+    "existingDeployment": true,
+    "newDeployment": false,
+    "newChat": false,
+    "calculator": {
+      "budget": 52400,
+      "people": 7,
+      "perPerson": 7485,
+      "remainder": 5
+    },
+    "invalidCleared": true,
+    "initialTimeout": true,
+    "missingAt3200msOnce": true,
+    "followupMs": [
+      958,
+      1415,
+      1423,
+      1434,
+      1886
+    ]
+  },
+  "tests": {
+    "rustDefault": {
+      "passed": 320,
+      "ignored": 10
+    },
+    "rustNoDefaultFeatures": {
+      "passed": 194,
+      "ignored": 2
+    },
+    "cli": {
+      "output": 17,
+      "install": 17,
+      "recovery": 11,
+      "build": 20,
+      "reports": 10
+    },
+    "python": {
+      "platform-isolation": 10,
+      "storage-isolation": 9,
+      "cli-release": 3,
+      "cli-version": 8,
+      "cli-downloads": 3,
+      "online-cli-install": 4
+    },
+    "guidance": {
+      "portal": 11,
+      "previousCandidate": 12,
+      "intermediateCandidate": 12
+    }
+  },
+  "screenshots": [
+    {
+      "file": "screens/open-dev-1366.png",
+      "sha256": "9bc3606e241f96386fcee8f9d608dbace53d9bc96f00403c27ab6646c2034a4b",
+      "width": 1238,
+      "height": 701,
+      "viewport": 1366
+    },
+    {
+      "file": "screens/open-dev-360.png",
+      "sha256": "0cfaca6426e58658900ef2269685c690e0260db5b1ed872d7ee89dcca7d63e31",
+      "width": 328,
+      "height": 621,
+      "viewport": 360
+    },
+    {
+      "file": "screens/kilo-dev-1366.png",
+      "sha256": "b43b7fefb5cf01b86c2e171f33d1aab218bed7a68875e2cfbddec556b6f9d757",
+      "width": 1238,
+      "height": 701,
+      "viewport": 1366
+    },
+    {
+      "file": "screens/kilo-dev-360.png",
+      "sha256": "b94c9cce9ca4ef783dfd7e48ad69514a7496c66ad19ee7294a9a37ea266c7c1a",
+      "width": 328,
+      "height": 621,
+      "viewport": 360
+    },
+    {
+      "file": "screens/cline-dev-1366.png",
+      "sha256": "e09d6469d7b81c890f03c8d15d6f5ee908c47e3735b7f6d98918a0f6de3ec081",
+      "width": 1238,
+      "height": 701,
+      "viewport": 1366
+    },
+    {
+      "file": "screens/cline-dev-360.png",
+      "sha256": "40a8c615545e8e1dafaf28176da0f41d88799cb45069b18f382355bfa4db92f4",
+      "width": 328,
+      "height": 621,
+      "viewport": 360
+    },
+    {
+      "file": "screens/kilo-prod-1366.png",
+      "sha256": "375cc756ecab3fda51f35e49d432c3684054c1ecff071cbdf8906443e85be94f",
+      "width": 1238,
+      "height": 701,
+      "viewport": 1366
+    },
+    {
+      "file": "screens/kilo-prod-360.png",
+      "sha256": "24acceddd05fc23c5127b04197c5e38ad96708312d8866d193afc516d069f4ec",
+      "width": 328,
+      "height": 621,
+      "viewport": 360
+    },
+    {
+      "file": "screens/web-codex-dev-budget.png",
+      "sha256": "c35a0b021003110e0ede050d12a734e29b9aec358094daef3e413e22c4ea5a18",
+      "width": 1152,
+      "height": 641
+    }
+  ],
+  "evidence": {
+    "harnessesThisRun": [
+      "OpenCode",
+      "Kilo CLI",
+      "Cline CLI"
+    ],
+    "earlierRun": [
+      "Codex",
+      "Claude Code",
+      "Pi",
+      "Hermes"
+    ],
+    "liveClients": 3,
+    "autoConfigOnFreshProject": [
+      "OpenCode",
+      "Kilo CLI"
+    ],
+    "operatorAssisted": true,
+    "independentFromOfficialApps": true,
+    "fullZeroSetup": "FAIL",
+    "publicRelease": "NOT_RUN",
+    "windows": "NOT_RUN",
+    "macOS": "NOT_RUN",
+    "completeAutonomy": "NOT_RUN",
+    "dedicatedPlatformDevAndProd": "NOT_RUN",
+    "crossAppAndEnvSample": "PASS",
+    "candidateAssistedLinux": "PASS"
+  }
+}

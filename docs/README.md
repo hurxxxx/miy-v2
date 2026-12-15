@@ -6,7 +6,7 @@
 
 ## 현재 기준
 
-[플랫폼 인수 결과와 한계](releases/miy-works-platform-acceptance-2026-12-15.md)에서 Linux용 CLI 후보, 공개 설치본, 실제 에이전트 네 종류와 관리자 웹 Codex 시연 결과를 비교할 수 있다.
+[OpenCode·Kilo·Cline 추가 검증](releases/miy-works-harness-2026-12-15.md)에서 실제 앱 개발, 운영 승격, 설치별 데이터 분리와 권한 회수 결과를 확인한다. [기존 인수 기록](releases/miy-works-platform-acceptance-2026-12-15.md)은 Codex·Claude Code·Pi·Hermes와 관리자 웹 Codex 시연을 다룬다.
 
 | 질문·작업 | 담당 문서 | 이 문서가 관리하는 것 |
 | --- | --- | --- |

@@ -6,6 +6,8 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 ## 개발 후보 0.28.1
 
+[Linux 후보 실증 결과](releases/miy-works-harness-2026-12-15.md)에서 OpenCode·Kilo·Cline의 실제 설치, MCP 호출과 앱 개발 절차를 확인한다. 이 후보의 배포 파일 해시와 검사 범위는 [검증 기록](releases/miy-works-harness-2026-12-15.json)에 있다.
+
 개인 앱에서 `app status`와 `app accept --dry-run`이 [같은 인스턴스와 로컬 Git 이력](RUNNING.md#릴리스에서-개발-이어가기)을 기준으로 배포 커밋을 판정한다. 같은 키인 다른 소유자의 설치나 새 세대의 설치를 현재 프로젝트로 취급하지 않는다.
 
 `app check --harness-only`의 `findings`와 전체 `app check`의 `harnessFindings`에서 Rust 파일의 직접적인 Storage 호출을 검토한다. 권한 누락, 일부 명백히 잘못된 예약 UUID·MIME, 첨부 결과를 버리는 코드에 위치와 수정 방법을 표시한다. 검토 안내이므로 컴파일 성공 여부와 별개로 확인한다. 실제 설치의 권한 승인과 저장·읽기·회수 검사는 [파일 연동 안내](../crates/miy/guidance/miy-cli/references/harness.md#file-integration)를 따른다.
