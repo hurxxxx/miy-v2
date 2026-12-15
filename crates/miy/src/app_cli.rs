@@ -19,7 +19,10 @@ pub struct RemovedArgs {
 pub enum AppCommand {
     #[command(flatten)]
     Remote(crate::cli_remote::RemoteAppCommand),
-    /// Create an independent Rust + React application.
+    /// Create a Rust + React starter. With --app-instance UUID, verify and bind an existing dev target.
+    #[command(
+        long_about = "Create a starter in a new or empty directory. Use --id for the manifest key, not the storage ID. For an existing app, --app-instance UUID verifies dev access and the key before writing the starter. This does not register an app or restore deployed code. To continue work on a release, use app source checkout instead."
+    )]
     Init {
         path: PathBuf,
         #[arg(long)]
@@ -505,14 +508,6 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                     "invalid_app_identity"
                 )
             );
-            anyhow::ensure!(
-                !path.exists() || std::fs::read_dir(&path)?.next().is_none(),
-                CliError::new(
-                    Category::Conflict,
-                    "destination_must_be_empty",
-                    "destination_must_be_empty"
-                )
-            );
             let selected = crate::cli_config::optional_selected()?;
             let (url, ca_file) = if let Some((_, context)) = &selected {
                 if let Some(ref explicit) = url {
@@ -531,6 +526,15 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             };
             let url = url.as_deref().map(crate::cli_client::origin).transpose()?;
             crate::cli_client::client(ca_file.as_deref(), 20)?;
+            let binding = crate::cli_app_instance::initial_binding(&id).await?;
+            anyhow::ensure!(
+                !path.exists() || std::fs::read_dir(&path)?.next().is_none(),
+                CliError::new(
+                    Category::Conflict,
+                    "destination_must_be_empty",
+                    "Choose a new or empty app directory. Use app bind in an existing matching project. Do not overwrite the manifest."
+                )
+            );
             std::fs::create_dir_all(&path)?;
             for (relative, content) in bundle::template() {
                 let target = path.join(relative);
@@ -570,6 +574,9 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 crate::cli_client::configure(&path, url, ca_file.as_deref())?;
             }
             crate::cli_config::bind_project(&path)?;
+            if let Some(target) = &binding {
+                crate::cli_app_instance::store(&path, target, None)?;
+            }
             let template_version = bundle::template_version();
             let setup = crate::agent_tools::setup(&path, Some(&template_version))?;
             let mut next = Vec::new();
@@ -583,14 +590,32 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 "miy component sync",
                 "miy app check --harness-only",
                 "miy doctor --for develop",
-                "Confirm who may test the dev app. Run miy app register --dev-visibility private for the owner and existing grants, or --dev-visibility shared for all signed-in staff.",
+                if binding.is_some() {
+                    "This starter is bound to the verified dev instance. Keep its existing registration. It does not contain the app's released source."
+                } else {
+                    "Confirm who may test the dev app. Run miy app register --dev-visibility private for the owner and existing grants, or --dev-visibility shared for all signed-in staff."
+                },
                 "Open Codex, Claude Code or Pi in the project. For Hermes, review hermes.connect for the intended profile.",
                 "Compare miy app dev-context with MCP get_development_context before coding. Read docs/API.md before implementing app API changes.",
                 ".miy-tools/miy app check",
             ]);
-            return Ok(Outcome::Data(
-                json!({"created":path.canonicalize()?,"mcpConfiguration":setup["mcpConfiguration"],"hermes":setup["hermes"],"cliVersion":crate::cli_guidance::VERSION,"guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,"templateVersion":template_version,"cliSkill":".agents/skills/miy-cli/SKILL.md","cliManual":"docs/CLI-REFERENCE.md","apiGuide":crate::cli_guidance::API_GUIDE_PATH,"appId":id,"bundleVersion":bundle::VERSION,"components":"Declared in miy.components.json; fetch after login","next":next}),
-            ));
+            return Ok(Outcome::Data(json!({
+                "created":path.canonicalize()?,
+                "appId":id,
+                "appKey":id,
+                "appInstanceId":binding.as_ref().map(|target| target.app_instance_id),
+                "mcpConfiguration":setup["mcpConfiguration"],
+                "hermes":setup["hermes"],
+                "cliVersion":crate::cli_guidance::VERSION,
+                "guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,
+                "templateVersion":template_version,
+                "cliSkill":".agents/skills/miy-cli/SKILL.md",
+                "cliManual":"docs/CLI-REFERENCE.md",
+                "apiGuide":crate::cli_guidance::API_GUIDE_PATH,
+                "bundleVersion":bundle::VERSION,
+                "components":"Declared in miy.components.json; fetch after login",
+                "next":next
+            })));
         }
         AppCommand::Fmt => run("cargo", &["fmt", "--package", "miy-app"])?,
         AppCommand::Check { harness_only } => {

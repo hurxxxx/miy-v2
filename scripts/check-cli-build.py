@@ -356,8 +356,8 @@ def check(cli):
                               f'/api/v1/app-keys/{APP_KEY}/development-context'):
                     target = PEER if str(PEER_INSTANCE) in path else TARGET
                     latest = next(reversed(state['jobs'].values()), None)
-                    self.reply(200, {'target': {**target, 'environment': 'dev'},
-                                     'actions': {'read': True, 'build': True, 'dev_session': True, 'deploy': True},
+                    self.reply(200, {'target': {**target, 'environment': state.get('dev_environment', 'dev')},
+                                     'actions': {'read': state.get('dev_read', True), 'build': True, 'dev_session': True, 'deploy': True},
                                      'database': None, 'installation': None, 'preview': {'status': 'available'},
                                      'latestBuild': latest if target == TARGET else None})
                 elif path in (f'/api/v1/app-instances/{INSTANCE}', f'/api/v1/app-instances/{PEER_INSTANCE}'):
@@ -561,6 +561,31 @@ def check(cli):
                     'Project setup must check the selected identity before fetching defaults and checking the harness')
             require(any('--dev-visibility private' in step and '--dev-visibility shared' in step for step in steps),
                     'Initialization omitted the explicit choice of authorized dev users')
+            require(started['appInstanceId'] is None and not (project / '.miy/app-instance.json').exists(),
+                    'Offline starter was silently bound')
+            starter = root / '새 앱 starter'
+            def init_bound(key=APP_KEY, expected=0):
+                return call(['--context', 'fixture', '--app-instance', str(PEER_INSTANCE), 'app', 'init', str(starter),
+                             '--id', key, '--name', 'Shared starter'], expected=expected, cwd=root)
+            require(init_bound('different-key', expected=6)['error']['code'] == 'app_instance_mismatch'
+                    and not starter.exists(), 'Init ignored the key of the selected app instance')
+            for flag, value in [('dev_environment', 'prod'), ('dev_read', False)]:
+                state[flag] = value
+                try:
+                    require(init_bound(expected=6)['error']['code'] == 'app_instance_mismatch' and not starter.exists(),
+                            'Non-dev or non-readable target created a starter')
+                finally:
+                    del state[flag]
+            starter.mkdir()
+            bound = init_bound()['data']
+            require(bound['appKey'] == APP_KEY and bound['appInstanceId'] == str(PEER_INSTANCE) and not any('app register' in step for step in bound['next']),
+                    'A bound starter suggests another registration')
+            peer_context = call(['--project', str(starter), 'app', 'dev-context'], cwd=root)['data']['target']
+            require(peer_context['appId'] == PEER['appId'] and peer_context['appInstanceId'] == str(PEER_INSTANCE),
+                    'A same-key starter lost its explicit dev instance')
+            require(init_bound(expected=6)['error']['code'] == 'destination_must_be_empty',
+                    'Bound starter overwrote an existing checkout')
+            ok('explicit app init binds a verified dev instance before any registration and rejects conflicting selectors')
             info = call(['describe', '--command', 'app register'])['data']['command']
             option = next(arg for arg in info['arguments'] if arg['long'] == 'dev-visibility')
             require(set(option['schema']['enum']) == {'private', 'shared'}, 'CLI help lacks the first-registration choices')

@@ -139,6 +139,21 @@ miy --yes context remove work
 
 CLI context·API의 대표 주소는 prod 포털이며 device의 브라우저 승인만 콘솔 세션으로 처리한다. 게시 CLI가 받는 상대 `verificationPath`는 서버가 설정된 콘솔의 승인 페이지로 고정 리디렉션한다. 임의 목적지나 토큰을 URL에 넣지 않는다. device 시작·poll·refresh는 비브라우저 경로로 제공한다. 0.5 이전 CLI의 legacy 로그인은 종료했으므로(410 `cli_upgrade_required`) 업그레이드 후 `miy auth login`을 다시 실행한다. `miy-web` OIDC client에는 prod/dev/console 세 출처의 정확한 callback/logout URI를 등록한다. 개발 단계의 후속 변경에 구 형식 호환을 요구하지 않는다. 게시 버전과 후보 출처는 [CLI 릴리스](CLI-RELEASE.md)를 따른다.
 
+## 기존 앱에 빈 프로젝트 연결
+
+기존 릴리스의 소스를 이어서 개발할 때는 [릴리스에서 개발 이어가기](#릴리스에서-개발-이어가기)를 따른다. 이미 로컬 소스가 있으면 프로젝트에서 `miy --app-instance UUID app bind`를 사용한다.
+
+기본 템플릿으로 새 작업본을 만들어 기존 dev 앱에 연결하려면 먼저 `miy app list`의 소유자, 앱 키, UUID를 확인한다. CLI 0.28.1 후보의 `miy app init --help`에 개발 권한 검사가 명시돼 있으면 아래 명령을 사용한다. 지정한 UUID와 키가 다르거나 dev 조회 권한이 없으면 프로젝트를 쓰기 전에 거부한다.
+
+```sh
+miy --app-instance UUID app init ./project --id APP_KEY --name '표시 이름'
+miy --project ./project component sync
+miy --project ./project app check --harness-only
+miy --project ./project app dev-context
+```
+
+게시 CLI 0.28.0은 `app init`의 UUID를 저장하지 않는다. 이 버전에서는 UUID 없이 생성한 뒤 `miy --project ./project --app-instance UUID app bind`를 실행한다. 두 경로 모두 기존 등록과 배포, 데이터를 유지한다. 기본 템플릿에 기존 소스가 없으므로 새 앱으로 다시 등록하거나 이 템플릿을 기존 앱 위에 배포하지 않는다.
+
 ## 새 앱 준비와 등록
 
 ```sh
@@ -152,7 +167,7 @@ miy user list
 miy --app my-app grant set --user USER_ID --permission use --environment dev
 ```
 
-miy.works의 CLI 0.27은 첫 등록에서 개인용·공용을 묻는다. 자동화는 `miy app register --dev-visibility private` 또는 `miy app register --dev-visibility shared`를 사용한다. 등록자가 dev에 배포하면 공용 앱은 로그인한 사내 사용자의 dev 목록에 표시된다.
+miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다. 자동화는 `miy app register --dev-visibility private` 또는 `miy app register --dev-visibility shared`를 사용한다. 등록자가 dev에 배포하면 공용 앱은 로그인한 사내 사용자의 dev 목록에 표시된다.
 
 사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **플랫폼 관리 → 사용자 초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 같은 화면에서 재설정 링크를 만든다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 같은 miy 화면에서 관리자 지정, 개발자 역할, 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
 

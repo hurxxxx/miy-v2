@@ -23,6 +23,7 @@ pub struct Options {
     /// Select an immutable app instance, including apps shared by another owner.
     #[arg(long, global = true)]
     pub app_instance: Option<uuid::Uuid>,
+    /// Run the command inside this directory, for example --project ./my-app component sync.
     #[arg(long, global = true)]
     pub project: Option<PathBuf>,
     #[arg(long, global = true)]

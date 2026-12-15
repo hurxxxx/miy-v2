@@ -263,6 +263,26 @@ pub(crate) async fn context() -> Result<Value> {
     value["localBuild"] = local_build;
     Ok(value)
 }
+/// A default scaffold is offline and must not inherit the enclosing project's
+/// binding. An explicit instance is an instruction to verify a dev target.
+pub(crate) async fn initial_binding(key: &str) -> Result<Option<Binding>> {
+    let opts = cli_config::options();
+    if opts.app_instance.is_none() {
+        ensure!(opts.app.as_deref().is_none_or(|v| v == key), mismatch());
+        return Ok(None);
+    }
+    Ok(Some(development_binding(key).await?))
+}
+
+async fn development_binding(key: &str) -> Result<Binding> {
+    let (target, context) = resolve(&app_cli::session()?, Some(key), true).await?;
+    ensure!(
+        context["target"]["environment"] == "dev" && context["actions"]["read"] == true,
+        mismatch()
+    );
+    Ok(target)
+}
+
 pub(crate) async fn bind() -> Result<Value> {
     ensure!(
         cli_config::options().app_instance.is_some(),
@@ -273,7 +293,7 @@ pub(crate) async fn bind() -> Result<Value> {
         )
     );
     let key = app_cli::manifest()?.id;
-    let (target, _) = resolve(&app_cli::session()?, Some(&key), true).await?;
+    let target = development_binding(&key).await?;
     store(Path::new("."), &target, None)?;
     Ok(json!(target))
 }

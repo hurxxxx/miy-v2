@@ -71,6 +71,11 @@ async function mcp(cwd){
 }
 const fresh=join(out,'한글 app');
 const initialized = app(['init', fresh, '--id', 'cli-guidance-probe', '--name', 'CLI guidance probe']);
+assert.equal(initialized.appKey, 'cli-guidance-probe');
+assert.equal(initialized.appInstanceId, null);
+const wrongTarget=join(out,'mismatched-app');
+fails(['--app','other-app','app','init',wrongTarget,'--id','cli-guidance-probe','--name','Conflicting selector'],root,CLI_EXIT.conflict,/app_instance_mismatch/);
+assert(!existsSync(wrongTarget));
 assert.match(initialized.next[0], /context init/);
 assert(initialized.next.includes('miy auth status'));
 assert(!initialized.next.includes('miy auth login'));

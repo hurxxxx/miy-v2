@@ -563,6 +563,13 @@ fn data_schema(command: &str) -> Value {
         "auth status" => {
             json!({"type":"object","required":["authenticated","context","userId","sessionId","expiresAt","refreshExpiresAt"],"properties":{"authenticated":{"const":true},"context":{"type":"string"},"userId":{"type":"string"},"sessionId":{"type":"string","format":"uuid"},"expiresAt":{"type":"integer"},"refreshExpiresAt":{"type":"integer"},"delegation":{"type":["object","null"],"description":"Server-confirmed app, environment, actions and expiry for a delegated credential"}},"additionalProperties":true})
         }
+        "app init" => {
+            json!({"type":"object","required":["appKey","appInstanceId","created","next"],"properties":{
+                "appKey":{"type":"string","description":"Manifest key. The legacy appId field in this response is also a key."},
+                "appInstanceId":{"type":["string","null"],"format":"uuid","description":"Verified dev app UUID, or null for an unbound starter."},
+                "created":{"type":"string"},"next":{"type":"array","items":{"type":"string"}}
+            },"additionalProperties":true})
+        }
         "app dev-context" => {
             json!({"type":"object","required":["target","actions","database","installation","preview","localBuild"],"description":"Authenticated dev snapshot for one app instance, plus local build receipt status."})
         }
@@ -644,7 +651,11 @@ fn behavior(command: &str) -> Value {
             json!({"operate":"Default: context, identity, connection and server features; no local source or development tools required.","develop":"Adds project integrity, exact Codex/Claude/Pi project MCP configuration, bounded local MCP initialize/tools/list, Rust linker/rustfmt, versions and server architecture checks; Docker engine checks require --runtime docker. Requires development.sessions.v1 and preview.browser.v1.","mcpLimit":"The local stdio probe does not verify a real agent session or live API tool calls."})
         }
         "app init" => {
-            json!({"serverAddress":"Uses an explicitly selected context or --url; no built-in IP/domain or localhost fallback. Without either, scaffolds an offline unbound project requiring server registration before remote work."})
+            json!({
+                "serverAddress":"A starter without --app-instance can be created offline. Select a context or provide --url for server setup.",
+                "existingInstance":"Only with --app-instance UUID, validate dev read access and the manifest --id against that UUID before writing a project. Use the appKey from app list. Does not register an app or download a release.",
+                "restoreRelease":"To resume deployed work, use app source checkout instead of a fresh starter."
+            })
         }
         "app dev" => {
             json!({"runtimeDefault":"native","native":"Compiles the native Rust backend, serves the built React preview on loopback and runs the authenticated DB tunnel in-process; no Docker, WSL or local PostgreSQL required.","databaseDefault":"server","previewChecks":"Validates project integrity, installs locked dependencies, builds the preview UI and backend. Use full app check for tests, typecheck and OpenAPI drift before publishing.","startup":"Requires develop access on the registered app and preview.browser.v1. The browser signs in through the dev portal as its own user. Use separate browser profiles to test multiple identities. A first dev deployment and directory approval are optional for startup. Directory calls check the active dev release approval.","localDatabase":"Only --runtime docker --database local stores SQL and attachments in a private volume bound to this checkout, server, application instance and developer. Authentication, directory, approved connections and permission checks still use dev. The CLI never falls back to shared storage or selects local mode automatically.","serverDatabase":"Requires app registration and development.sessions.v1. The server prepares/applies SQL and the local app connects through an authenticated WS/WSS tunnel.","concurrency":"One local session per app; stop it with app dev-stop before dev deployment.","migration":"Schema changes stop the deployed dev app; applied SQL cannot be edited or deleted. Dev deployment reuses the same database and rows; prod uses a separate database."})
@@ -924,9 +935,14 @@ fn policy(command: &str, group: bool) -> Policy {
             ];
         }
         "app init" => {
+            policy.permissions =
+                "Local OS user. --app-instance additionally requires read access to that dev app.";
             policy.local_effects = &[
-                "Creates a project, bundled CLI, SDKs, instructions and MCP configuration at the requested path. No server URL is invented when scaffolding an unbound offline project.",
-            ]
+                "Creates the project, CLI, SDKs, instructions and MCP settings in a new or empty directory. Saves a verified instance binding only if explicitly requested.",
+            ];
+            policy.remote_effects = &[
+                "Only with --app-instance, reads the selected development context. Never registers or deploys an app.",
+            ];
         }
         "app setup" | "app setup-codex" => {
             policy.local_effects = &[

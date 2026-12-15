@@ -1,6 +1,6 @@
 # MIY CLI workflows
 
-This is the CLI 0.7 command contract. Use the project's `.miy-tools/miy` on Unix or
+Use the project's `.miy-tools/miy` on Unix or
 `.miy-tools/miy.exe` on Windows. Use the intended global `miy` to initialize or
 explicitly update a project. Exact parser definitions are in the generated
 [command reference](commands.md); start with `describe --command "GROUP ACTION"`.
@@ -10,8 +10,10 @@ repository validation records for actual OS, server and end-to-end evidence.
 ## Context and authentication
 
 ```sh
-# Fresh interactive setup asks for the target URL; there is no default address.
+# Only when no server has been configured, supply the intended server URL.
 miy context init
+miy auth status
+# Keep an authenticated session. Only if the CLI reports that sign-in is required:
 miy auth login
 # When login returned pending, approve its URL/code, then:
 miy auth wait LOGIN_UUID
@@ -134,6 +136,15 @@ miy app dev-context
 miy --app-instance INSTANCE_UUID grant set --user USER_ID --permission use --environment dev
 ```
 
+Choose the workflow that matches your starting point.
+
+- **New app:** use the initialization and registration commands above.
+- **Existing local source:** verify its manifest, then use `miy --app-instance UUID app bind` in that project.
+- **Existing release with no local source:** use `miy --app-instance UUID app source checkout --release RELEASE_UUID --out NEW_DIRECTORY` to preserve its exact code.
+- **Empty starter for an existing dev target:** only when the user specifically wants a fresh template, read `app list` and verify `ownerSubject`, `appKey` and `appInstanceId`. Run `miy --app-instance UUID app init ./project --id APP_KEY --name 'Display name'`. Check the returned `appInstanceId`. This reads the dev context, creates a new starter and binds that UUID. It never registers the app, copies release code or changes the deployment. Never deploy a starter over existing work without an explicit review.
+
+Do not create a manifest or a binding by hand. You can run `miy --project ./project component sync` and `miy --project ./project app check --harness-only` from the parent directory. Use the same account and server. Restart the client in the generated project directory for MCP.
+
 At first registration choose private or shared testing. In automation use `miy app register --dev-visibility private` or `--dev-visibility shared`. Shared gives signed-in staff dev access after deployment.
 
 Use `miy job cancel JOB_ID` to withdraw your queued dev build or deployment. Ctrl-C stops observation. Once the worker starts, the cancellation response names its current step. To remove a deployed dev runtime and keep the database, review `miy app remove --environment dev --dry-run` and explicitly confirm the removal. HTTP MCP provides `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment` and `get_dev_deployment`.
@@ -185,8 +196,8 @@ frontend tooling and writes dependencies/artifacts; project code executes. It
 checks managed files, migration rules and build assets, but does not prove actual
 browser behavior or database migration execution.
 
-`app init` with no selected context or explicit URL scaffolds an offline unbound
-project; it does not invent a localhost address. Register/select the intended
+Without a context, URL or instance selection, `app init` creates an offline
+unbound project. With `--app-instance` it needs a selected, authenticated context. Register/select the intended
 server before remote work. Register a new project or bind a shared project by UUID.
 
 With a matching 0.21.x CLI and core, start local preview before the first dev
