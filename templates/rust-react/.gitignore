@@ -8,3 +8,5 @@ node_modules/
 /.codex/config.toml
 /.mcp.json
 /.pi/mcp.json
+/.opencode/opencode.json
+/.kilo/kilo.json

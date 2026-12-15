@@ -341,7 +341,11 @@ async fn main() -> Result<()> {
             let result = Err(CliError::new(
                 Category::Usage,
                 "invalid_arguments",
-                "Invalid command arguments. Run miy --help or miy app <command> --help.",
+                if argv.windows(2).any(|args| args[0] == "app" && args[1] == "init") {
+                    "Usage: miy app init PATH --id APP_KEY --name DISPLAY_NAME. Run miy app init --help for options."
+                } else {
+                    "Invalid command arguments. Run miy --help or miy app <command> --help."
+                },
             )
             .into());
             // An unknown subcommand may have shipped in a newer CLI. Avoid guessing

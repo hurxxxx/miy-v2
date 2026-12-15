@@ -329,7 +329,7 @@ fn project_checks(root: &Path) -> Vec<Check> {
         validation_check(
             "projectMcpConfiguration",
             crate::agent_tools::verify_setup(root).is_ok(),
-            "The Codex, Claude Code and Pi MCP entries must point to this project's CLI and directory; run app setup when compatible.",
+            "The Codex, Claude Code, Pi, OpenCode v2, Kilo and Cline MCP files must point to this project’s CLI and directory. For a compatible project run miy app setup.",
         ),
         validation_check(
             "projectComponents",
@@ -474,7 +474,7 @@ async fn mcp_start_check(root: &Path) -> Check {
         Ok(()) => "mcp_stdio_ready",
         Err(ProbeFailure::TimedOut) => "mcp_stdio_timed_out",
         Err(_) => "mcp_stdio_failed",
-    }, "Starts the project CLI and performs local MCP initialize/tools/list within eight seconds. Verify client trust, Hermes profile binding and live tools in the actual agent session.")
+    }, "Starts the project CLI and performs local MCP initialize/tools/list within eight seconds. Verify client trust, Cline process settings, Hermes profile binding and live tools in the actual agent session.")
         .details(json!({"transport":"stdio","agentSessionVerified":false,"liveApiToolsVerified":false}))
 }
 

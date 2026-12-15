@@ -13,6 +13,8 @@ dist/image.json
 .agents
 .mcp.json
 .pi
+.opencode
+.kilo
 
 !dist/server/node_modules
 !dist/server/node_modules/**

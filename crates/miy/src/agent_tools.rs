@@ -114,8 +114,6 @@ fn setup_changes_for(
     // leave a partially installed project executable or a broken MCP client.
     ensure!(changed.len() <= 1024 * 1024, "codex_config_too_large");
     verify_codex(&changed, project, &binary)?;
-    let claude = json_client(root, project, ".mcp.json", "claude", &binary)?;
-    let pi = json_client(root, project, ".pi/mcp.json", "pi", &binary)?;
     let mut changes: Vec<_> = crate::cli_guidance::planned_files(root, initialized_with)?
         .into_iter()
         .map(|(path, bytes)| Change::new(path, bytes))
@@ -138,7 +136,9 @@ fn setup_changes_for(
     let mut codex = Change::new(".codex/config.toml", changed.into_bytes());
     codex.private = true;
     changes.push(codex);
-    changes.extend([claude, pi]);
+    for (client, relative) in JSON_CLIENTS {
+        changes.push(json_client(root, project, relative, client, &binary)?);
+    }
     changes.extend(ignore_changes(root)?);
     changes
         .into_iter()
@@ -158,6 +158,8 @@ fn ignore_changes(root: &Path) -> Result<Vec<crate::file_transaction::Change>> {
                 "/.codex/config.toml",
                 "/.mcp.json",
                 "/.pi/mcp.json",
+                "/.opencode/opencode.json",
+                "/.kilo/kilo.json",
             ][..],
         ),
         (
@@ -171,6 +173,8 @@ fn ignore_changes(root: &Path) -> Result<Vec<crate::file_transaction::Change>> {
                 ".agents",
                 ".mcp.json",
                 ".pi",
+                ".opencode",
+                ".kilo",
             ][..],
         ),
     ] {
@@ -220,7 +224,29 @@ pub(crate) fn setup_checkout(root: &Path, project: &Path, version: &str) -> Resu
     setup_result_for(root, project).map(Some)
 }
 
+const CLINE_CONFIG: &str = ".miy-tools/cline-mcp.json";
+const JSON_CLIENTS: [(&str, &str); 5] = [
+    ("claude", ".mcp.json"),
+    ("pi", ".pi/mcp.json"),
+    ("opencode", ".opencode/opencode.json"),
+    ("kilo", ".kilo/kilo.json"),
+    ("cline", CLINE_CONFIG),
+];
+
+// OpenCode v2 nests servers one level deeper than Kilo. Keep each client's
+// configuration in its own directory so they can coexist in one checkout.
+fn server_keys(client: &str) -> &'static [&'static str] {
+    match client {
+        "opencode" => &["mcp", "servers"],
+        "kilo" => &["mcp"],
+        _ => &["mcpServers"],
+    }
+}
+
 fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
+    if matches!(client, "opencode" | "kilo") {
+        return json!({"type":"local","command":[binary,"mcp"],"environment":{"MIY_APP_DIRECTORY":root}});
+    }
     let mut server =
         json!({"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}});
     if client == "pi" {
@@ -230,6 +256,54 @@ fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
     server
 }
 
+fn read_config(root: &Path, relative: &str, client: &str) -> Result<Value> {
+    crate::cli_guidance::safe_target(root, relative)?;
+    let path = root.join(relative);
+    if !path.try_exists()? {
+        return Ok(json!({}));
+    }
+    ensure!(
+        std::fs::metadata(&path)?.len() <= 1024 * 1024,
+        "{client}_config_too_large"
+    );
+    serde_json::from_slice(&std::fs::read(&path)?)
+        .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))
+}
+
+fn managed_command(command: &str) -> bool {
+    let path = command.replace('\\', "/");
+    path.ends_with("/.miy-tools/miy")
+        || path.ends_with("/.miy-tools/miy.exe")
+        || path
+            .rsplit_once("/.miy-tools/mcp/")
+            .is_some_and(|(_, rest)| {
+                rest.strip_suffix("/miy.exe")
+                    .is_some_and(|v| crate::component_contract::version(v).is_ok())
+            })
+}
+
+// Permit a move or CLI upgrade, but never take over a custom command with the
+// same server name. The new clients must have the exact generated shape.
+fn managed_target(entry: &Value, client: &str) -> bool {
+    if matches!(client, "claude" | "pi") {
+        return entry["command"].as_str().is_some_and(managed_command)
+            && (entry["args"] == json!(["app", "mcp"]) || entry["args"] == json!(["mcp"]));
+    }
+    let (binary, directory) = if client == "cline" {
+        (&entry["command"], &entry["env"]["MIY_APP_DIRECTORY"])
+    } else {
+        (
+            &entry["command"][0],
+            &entry["environment"]["MIY_APP_DIRECTORY"],
+        )
+    };
+    let (Some(binary), Some(directory)) = (binary.as_str(), directory.as_str()) else {
+        return false;
+    };
+    managed_command(binary)
+        && *entry == json_target(Path::new(binary), Path::new(directory), client)
+}
+
 fn json_client(
     root: &Path,
     project: &Path,
@@ -237,43 +311,34 @@ fn json_client(
     client: &str,
     binary: &Path,
 ) -> Result<crate::file_transaction::Change> {
-    crate::cli_guidance::safe_target(root, relative)?;
-    let path = root.join(relative);
-    let mut config = if path.exists() {
-        ensure!(
-            std::fs::metadata(&path)?.len() <= 1024 * 1024,
-            "{client}_config_too_large"
-        );
-        serde_json::from_slice(&std::fs::read(&path)?)
-            .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))?
-    } else {
-        json!({})
-    };
-    let servers = config
+    let mut config = read_config(root, relative, client)?;
+    let mut servers = &mut config;
+    for key in server_keys(client) {
+        servers = servers
+            .as_object_mut()
+            .ok_or_else(|| anyhow::anyhow!("invalid_{client}_mcp_config"))?
+            .entry(*key)
+            .or_insert_with(|| json!({}));
+    }
+    let servers = servers
         .as_object_mut()
-        .and_then(|obj| {
-            obj.entry("mcpServers")
-                .or_insert_with(|| json!({}))
-                .as_object_mut()
-        })
         .ok_or_else(|| anyhow::anyhow!("invalid_{client}_mcp_config"))?;
     if let Some(existing) = servers.get("miy_app") {
         ensure!(
-            existing["command"].as_str().is_some_and(|v| {
-                let path = v.replace('\\', "/");
-                path.ends_with("/.miy-tools/miy")
-                    || path.ends_with("/.miy-tools/miy.exe")
-                    || path
-                        .rsplit_once("/.miy-tools/mcp/")
-                        .is_some_and(|(_, rest)| {
-                            rest.strip_suffix("/miy.exe")
-                                .is_some_and(|v| crate::component_contract::version(v).is_ok())
-                        })
-            }) && (existing["args"] == json!(["app", "mcp"]) || existing["args"] == json!(["mcp"])),
+            managed_target(existing, client),
             "existing_{client}_miy_app_config"
         );
     }
-    servers.insert("miy_app".into(), json_target(binary, project, client));
+    let entry = json_target(binary, project, client);
+    servers.insert("miy_app".into(), entry.clone());
+    // Cline CLI normally shares its MCP profile across workspaces. Its
+    // process-only override must never inherit another client's private servers.
+    if client == "cline" {
+        ensure!(
+            config == json!({"mcpServers":{"miy_app":entry}}),
+            "unexpected_cline_mcp_settings"
+        );
+    }
     let bytes = serde_json::to_vec_pretty(&config)?;
     ensure!(bytes.len() <= 1024 * 1024, "{client}_config_too_large");
     let mut change = crate::file_transaction::Change::new(relative, bytes);
@@ -329,11 +394,16 @@ fn setup_result_for(root: &Path, project: &Path) -> Result<Value> {
         "transport": "stdio MCP using CLI login",
         "next": [
             "Review cliGuidance.trackedFiles, including miy.cli.json, for the next Git commit. Keep local MCP files, .miy and .miy-tools out of Git.",
-            "Restart Codex, Claude Code or Pi in this project and accept the project trust or MCP prompt.",
+            "Open Codex, Claude Code, Pi, OpenCode v2 or Kilo in this project and review any trust or MCP prompts.",
+            "For Cline CLI, apply cline.environment only to the cline process launched in this project. This selects the dedicated MIY server list.",
             "For Hermes, review the hermes.connect command and run it in the intended profile.",
             "Check the project CLI auth status. Use auth login only for login_required or reauthentication_required."
         ],
         "agentRestartRequired": true,
+        "cline": {
+            "scope":"process", "command":"cline",
+            "environment":{"CLINE_MCP_SETTINGS_PATH":project.join(CLINE_CONFIG)}
+        },
         "hermes": hermes_connection(project),
         "authenticationChanged": false, "globalSettingsChanged": false
     }))
@@ -362,8 +432,6 @@ pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
 fn verify_setup_for(root: &Path, project: &Path) -> Result<Value> {
     for path in [
         ".codex/config.toml",
-        ".mcp.json",
-        ".pi/mcp.json",
         crate::platform::project_cli_relative(),
     ] {
         crate::cli_guidance::safe_target(root, path)?;
@@ -381,22 +449,22 @@ fn verify_setup_for(root: &Path, project: &Path) -> Result<Value> {
         "codex_config_too_large"
     );
     verify_codex(&std::fs::read_to_string(codex_path)?, project, &binary)?;
-    for (client, relative) in [("claude", ".mcp.json"), ("pi", ".pi/mcp.json")] {
-        let path = root.join(relative);
+    for (client, relative) in JSON_CLIENTS {
+        let config = read_config(root, relative, client)?;
+        let target = json_target(&binary, project, client);
+        let servers = server_keys(client)
+            .iter()
+            .fold(&config, |value, key| &value[*key]);
         ensure!(
-            std::fs::metadata(&path)?.len() <= 1024 * 1024,
-            "{client}_config_too_large"
-        );
-        let config: Value = serde_json::from_slice(&std::fs::read(path)?)
-            .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))?;
-        ensure!(
-            config["mcpServers"]["miy_app"] == json_target(&binary, project, client),
+            servers["miy_app"] == target
+                && (client != "cline" || config == json!({"mcpServers":{"miy_app":target}})),
             "{client}_mcp_config_mismatch"
         );
     }
-    Ok(
-        json!({"valid":true,"clients":["Codex","Claude Code","Pi"],"transport":"stdio","liveProbe":false,"projectFingerprint":directory_fingerprint(project)}),
-    )
+    Ok(json!({
+        "valid":true, "clients":["Codex","Claude Code","Pi","OpenCode v2","Kilo"],
+        "transport":"stdio","liveProbe":false,"projectFingerprint":directory_fingerprint(project)
+    }))
 }
 #[derive(Clone)]
 struct Tools {
@@ -794,6 +862,59 @@ mod configuration_tests {
     }
 
     #[test]
+    fn project_mcp_files_follow_a_moved_checkout_and_refuse_conflicting_commands() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().canonicalize().unwrap();
+        let old = dir.join("한글 A");
+        let new = dir.join("new B");
+        for (client, rel) in JSON_CLIENTS {
+            let plan = |project: &Path| {
+                json_client(
+                    &dir,
+                    project,
+                    rel,
+                    client,
+                    &project.join(crate::platform::project_mcp_relative()),
+                )
+            };
+            let path = dir.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            let first = plan(&old).unwrap();
+            assert!(first.private);
+            std::fs::write(&path, &first.bytes).unwrap();
+            let moved = plan(&new).unwrap();
+            assert!(moved.private);
+            assert_ne!(first.bytes, moved.bytes);
+            std::fs::write(&path, &moved.bytes).unwrap();
+            assert_eq!(plan(&new).unwrap().bytes, moved.bytes);
+            let mut body: Value = serde_json::from_slice(&moved.bytes).unwrap();
+            let mut servers = &mut body;
+            for key in server_keys(client) {
+                servers = &mut servers[*key];
+            }
+            servers["miy_app"]["command"] = json!(["custom", "PRIVATE-SENTINEL"]);
+            std::fs::write(&path, body.to_string()).unwrap();
+            let err = plan(&new).err().unwrap().to_string();
+            assert_eq!(err, format!("existing_{client}_miy_app_config"));
+            assert_eq!(std::fs::read_to_string(path).unwrap(), body.to_string());
+        }
+    }
+
+    #[test]
+    fn cline_process_override_cannot_import_other_servers() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let binary = dir.join(crate::platform::project_mcp_relative());
+        std::fs::create_dir_all(dir.join(".miy-tools")).unwrap();
+        let other = json!({"mcpServers":{"other":{"token":"PRIVATE-SENTINEL"}}});
+        std::fs::write(dir.join(CLINE_CONFIG), other.to_string()).unwrap();
+        let error = json_client(dir, dir, CLINE_CONFIG, "cline", &binary)
+            .err()
+            .unwrap();
+        assert_eq!(error.to_string(), "unexpected_cline_mcp_settings");
+    }
+
+    #[test]
     fn actual_mcp_configuration_rejects_wrong_targets_duplicates_and_private_extra_fields() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
@@ -811,9 +932,12 @@ mod configuration_tests {
         let claude = json!({"mcpServers":{"other":{"token":"PRIVATE-SENTINEL"},"miy_app":{"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}}}});
         let codex_path = root.join(".codex/config.toml");
         let claude_path = root.join(".mcp.json");
-        std::fs::create_dir(root.join(".pi")).unwrap();
-        let pi = json_client(&root, &root, ".pi/mcp.json", "pi", &binary).unwrap();
-        std::fs::write(root.join(".pi/mcp.json"), pi.bytes).unwrap();
+        for (client, relative) in JSON_CLIENTS {
+            let config = json_client(&root, &root, relative, client, &binary).unwrap();
+            let path = root.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, config.bytes).unwrap();
+        }
         std::fs::write(&codex_path, &codex).unwrap();
         std::fs::write(&claude_path, claude.to_string()).unwrap();
         assert!(

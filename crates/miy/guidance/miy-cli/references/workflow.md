@@ -156,7 +156,7 @@ registered people. App sharing uses the grants for that instance and environment
 The operate doctor checks authentication/server capabilities without requiring
 Rust, Node or Docker. Develop additionally checks project integrity, components,
 Rust/Node/pnpm/Git versions, rustfmt, an actual tiny Rust link (MSVC/Windows
-SDK on Windows), exact Codex/Claude/Pi project MCP configuration, a bounded local stdio MCP
+SDK on Windows), the project MCP configuration for Codex, Claude Code, Pi, OpenCode v2, Kilo and Cline CLI, a bounded local stdio MCP
 initialize/tools/list probe and server architecture. `--runtime docker` additionally checks the Linux Docker engine.
 Run this check from the app directory after component sync. The optional
 `gitCommitIdentity` check reports whether Git can create a commit. If missing,
@@ -168,8 +168,16 @@ live API tool calls work. Develop requires server capability development.session
 A failed diagnostic returns exit 7 and its check results.
 
 `app setup` synchronizes the compatible project executable, CLI skills/manual and
-the project MCP settings for Codex, Claude Code and Pi. Open the app root and
-approve the client's normal project trust and MCP prompts for trusted code.
+the project MCP settings for Codex, Claude Code, Pi, OpenCode v2 and Kilo. Open the app root and
+review project trust and MCP prompts. OpenCode v2 reads `.opencode/opencode.json`
+under `mcp.servers`. Kilo reads `.kilo/kilo.json` under `mcp`. Check real tool
+calls in the project session even if a standalone server list is empty.
+
+For Cline CLI, apply the returned `cline.environment` only to the child process.
+From the project root on Unix run `CLINE_MCP_SETTINGS_PATH="$PWD/.miy-tools/cline-mcp.json" cline`.
+This selects only this project's MIY server for this invocation. Do not change the
+global profile or reuse this path in another project. Restart on project changes.
+
 Hermes keeps servers in its active profile. Review the `hermes.connect` argument
 array in `app init` or `app setup` output and invoke it once for that project.
 It uses the absolute project executable and `MIY_APP_DIRECTORY` so the gateway

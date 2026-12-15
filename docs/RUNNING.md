@@ -86,7 +86,7 @@ miy app setup
 
 SDK 번들이 같으면 이것으로 충분하다. 번들이 다르면 변경을 검토하고 깨끗한 커밋을 만든 뒤 명시적으로 `miy app upgrade`를 사용한다. 게시 SDK 파일을 직접 고치지 않는다.
 
-4. **Codex·Claude Code를 재시작**하여 프로젝트 MCP와 가이드를 다시 불러온다. 같은 OS 사용자·context로 프로젝트 실행 파일을 확인한다.
+4. **사용 중인 에이전트를 재시작**하여 프로젝트 MCP와 가이드를 다시 불러온다. 같은 OS 사용자·context로 프로젝트 실행 파일을 확인한다.
 
 ```sh
 ./.miy-tools/miy --version
@@ -176,6 +176,28 @@ miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다.
 `doctor --for develop`의 기본 runtime은 native다. manifest·번들·CLI 지침·컴포넌트 잠금, Rust/Node/pnpm/Git, 실제 Rust 링크와 프로젝트 MCP 시작을 검사한다. Docker 버전·Linux 모드·엔진/서버 아키텍처 검사는 `--runtime docker`를 명시했을 때 추가한다. 필수 검사 실패는 exit 7과 개별 결과로 반환한다. 새 앱은 로그인 후 component sync를 먼저 해야 컴포넌트 검사를 통과할 수 있다.
 
 생성기는 SDK·지침·스킬과 프로젝트 Codex/Claude MCP 설정을 제공한다. 호환 CLI로 `app setup`을 실행하면 프로젝트 실행 파일·설정·CLI 지침을 함께 갱신한다. 일반 `codex` 또는 `claude`로 앱 폴더를 열고 각 클라이언트의 프로젝트 신뢰/MCP 승인을 정상적으로 진행한다. 전역 모델·권한 설정을 우회하지 않는다. 루트 `miy mcp` stdio 서버는 선택한 CLI context/session으로 계약과 허용된 API·컴포넌트 목록을 읽는다. API 사용 지침과 실제 배포 실행을 구분한다.
+
+### 프로젝트 MCP 연결
+
+설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.8** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
+
+| 클라이언트 | 앱 루트에서 연결하는 방법 |
+| --- | --- |
+| Codex · Claude Code · Pi | 각각 `.codex/config.toml` · `.mcp.json` · `.pi/mcp.json`을 읽는다. 프로젝트 신뢰와 도구 승인을 확인한다. |
+| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `.opencode/opencode.json`에서 `mcp.servers.miy_app`을 읽는다. 대화에서 실제 도구를 호출한다. |
+| [Kilo CLI](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) | `.kilo/kilo.json`의 `mcp.miy_app`을 사용한다. OpenCode v2와 JSON 구조가 다르다. |
+| [Cline CLI](https://github.com/cline/cline/blob/main/docs/mcp/mcp-overview.mdx) | 앱 디렉터리에서 `cline.environment`를 해당 프로세스에만 적용한다. 이번 실행에서는 이 앱의 MIY 서버만 사용한다. |
+| Hermes | `hermes.connect` 인수를 확인한 뒤 대상 프로필에서 실행한다. 프로젝트 전환 시 경로를 다시 확인한다. |
+
+Linux에서 Cline CLI를 실행하는 예시다. 전역 프로필이나 셸 시작 파일을 수정하지 않는다.
+
+```sh
+CLINE_MCP_SETTINGS_PATH="$PWD/.miy-tools/cline-mcp.json" cline
+```
+
+다른 앱으로 전환하거나 폴더를 옮긴 뒤에는 새 경로에서 호환되는 전역 CLI로 `miy app setup`을 실행한다. 자동 설정 파일의 다른 서버는 유지한다. 같은 이름의 다른 명령이 있으면 사용자가 충돌을 검토해야 한다. 설정 파일은 Git과 빌드에 포함하지 않는다.
+
+`miy --output json app check --harness-only`의 `data.projectFingerprint`를 MCP의 `get_contract({})`와 비교한다. 등록한 앱은 이 값을 `expectedProjectFingerprint`로 전달해 `get_development_context`를 호출하고 `target.appInstanceId`가 `miy app dev-context`와 일치하는지 확인한다. 파일과 CLI 진단만으로 에이전트의 실제 도구 연결을 판정할 수 없다.
 
 ## 공식 앱 공급과 설치
 
@@ -311,7 +333,7 @@ miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source chec
 - **상위 폴더만 준비한다.** 마지막 `NEW_DIRECTORY`는 CLI가 만든다. 빈 폴더라도 이미 있으면 `release_source_output_exists`로 거부한다. 다른 작업본을 덮어쓰거나 이름을 임의로 바꾸지 않는다. 서버가 보관한 원본 tar의 크기와 SHA-256, 앱 키와 보호 파일을 검증한다. `archiveSha256`은 원본 tar 기준이다.
 - 새 디렉터리에는 빌드에 포함됐던 소스, 로그인 컨텍스트 이름과 앱 UUID 연결 정보를 둔다. Git 이력, 인증 정보, DB 내용과 첨부 파일은 포함하지 않는다. 개발 권한을 회수해도 이미 받은 파일은 로컬에 남는다.
 - 코드·에이전트 지침·변경된 CLI 안내의 원본(`.miy/release-guidance/`)을 검토한 다음 새 디렉터리에서 Git을 초기화하고 첫 커밋을 만든다. 복원 명령은 프로젝트 코드와 Git을 실행하지 않는다. `upgradeRequired`가 참이면 깨끗한 작업본에서 전역 `miy app upgrade`로 SDK를 명시적으로 갱신한다.
-- 현재 SDK라면 Codex·Claude Code·Pi용 프로젝트 MCP가 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
+- 현재 SDK라면 [프로젝트 MCP 연결](#프로젝트-mcp-연결)에 필요한 로컬 파일이 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
 
 Hermes에서 작업본을 바꿀 때는 기존 연결 교체와 도구 선택을 모두 확인하고 에이전트를 다시 시작한다. 취소해도 종료 코드가 0일 수 있다. 개발 후보의 로컬 CLI에서 `miy --output json app check --harness-only`의 `data.projectFingerprint`를 읽고, 프로젝트 MCP의 `get_contract`가 반환한 같은 필드와 대조한다. `get_development_context`에 `expectedProjectFingerprint`로 전달하면 서버 조회 전에 다른 디렉터리를 거부한다. 같은 작업본과 같은 앱 인스턴스인지는 각각 확인한다. 이 값은 경로 비교용 해시이며 권한 증명이 아니다. HTTP MCP에는 작업 디렉터리 정보가 없다.
 

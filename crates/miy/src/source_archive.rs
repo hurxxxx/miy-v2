@@ -444,6 +444,9 @@ mod tests {
             "src/a:b",
             ".codex/config.toml",
             ".pi/mcp.json",
+            ".opencode/opencode.json",
+            ".kilo/kilo.json",
+            ".miy-tools/cline-mcp.json",
         ] {
             assert!(!allowed(path), "{path}");
         }

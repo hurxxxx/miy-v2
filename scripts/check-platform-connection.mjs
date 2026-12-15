@@ -7,7 +7,7 @@
 // For a split rollout specify --expected-server-version. To check an unpublished
 // candidate also supply --candidate-provenance /path/to/provenance-TARGET.json.
 // The default still requires matching published CLI bytes and Core version.
-// --profile development adds the four client configurations, compact contract,
+// --profile development adds the seven client bindings, compact contract,
 // registry download, integrity, per-file source and MCP command checks.
 // It does not run an LLM, register a remote app or change server permissions.
 import { spawn } from "node:child_process";
@@ -422,9 +422,16 @@ try {
   if (result.profile === "development") {
     stage = "development_setup";
     const codex = (await readFile(join(project, ".codex", "config.toml"), "utf8")).split(/\r?\n/);
-    let pi;
-    try { pi = json(await readFile(join(project, ".pi", "mcp.json"), "utf8"), "pi_invalid_config").mcpServers?.miy_app; }
-    catch (e) { if (e.code !== "ENOENT") throw e; }
+    const readLocalConfig = async (file) => {
+      try { return json(await readFile(join(project, file), "utf8"), "invalid_agent_config"); }
+      catch (e) { if (e.code !== "ENOENT") throw e; return {}; }
+    };
+    const pi = (await readLocalConfig(".pi/mcp.json")).mcpServers?.miy_app;
+    const openCode = await readLocalConfig(".opencode/opencode.json");
+    const kilo = await readLocalConfig(".kilo/kilo.json");
+    const clinePath = ".miy-tools/cline-mcp.json";
+    const cline = await readLocalConfig(clinePath);
+    const localServer = { type: "local", command: [configured.command, "mcp"], environment: { MIY_APP_DIRECTORY: project } };
     const connect = ["hermes", "mcp", "add", "miy_app", "--command", configured.command,
       "--env", "MIY_APP_DIRECTORY=" + project, "--args", "mcp"];
     const local = await cli(["app", "check", "--harness-only"], { cwd: project });
@@ -448,6 +455,12 @@ try {
       claude: true, // Verified against the actual command, arguments, directory and hash above.
       pi: pi?.exposure === "direct" && pi?.command === configured.command
         && pi.env?.MIY_APP_DIRECTORY === project && digest(pi.args ?? []) === digest(["mcp"]),
+      openCodeV2: digest(openCode.mcp?.servers?.miy_app ?? {}) === digest(localServer),
+      kilo: digest(kilo.mcp?.miy_app ?? {}) === digest(localServer),
+      cline: digest(cline) === digest({ mcpServers: { miy_app: configured } })
+        && digest(initialized.cline ?? {}) === digest({
+          scope: "process", command: "cline", environment: { CLINE_MCP_SETTINGS_PATH: join(project, clinePath) },
+        }),
       hermesConnect: digest(initialized.hermes?.connect ?? []) === digest(connect),
       compactContract: Boolean(contract.sections?.full) && Buffer.byteLength(JSON.stringify(contract)) <= 16 * 1024,
     };
@@ -495,7 +508,7 @@ try {
       passed("pinned_ui_button_source_matches_cli_mcp_and_installed_bytes", { file, fileSha256, pages });
     }
     requireThat(Object.values(result.development).every(value => value === true), "development_setup_incomplete");
-    passed("four_agent_bindings_compact_contract_and_current_ui_commands");
+    passed("seven_agent_bindings_compact_contract_and_current_ui_commands");
   }
 } catch (failure) {
   result.failure = { stage, code: failure.safeCode || "verification_failed" };

@@ -346,6 +346,8 @@ def check(cli):
             response = run(args, expected=2)
             require(response["error"]["code"] == "invalid_arguments", "Argument errors must have a stable code")
         destination = root / "must not exist"
+        usage = run(["app", "init", str(destination), "--key", SENTINEL, "--name", "Rejected"], expected=2)
+        require("--id APP_KEY" in usage["error"]["message"] and not destination.exists(), "Init must explain --id without creating files")
         run(["--output", "jsonl", "app", "init", str(destination), "--id", "rejected", "--name", "Rejected"], expected=2, command="app init")
         require(not destination.exists(), "Unsupported JSONL mutated the destination")
         ok("parse errors hide argument secrets; unsupported JSONL has no init side effects")

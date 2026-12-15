@@ -45,7 +45,7 @@ miy app setup
 ```
 
 This copies that executable into `.miy-tools`, refreshes CLI manuals/skills,
-`docs/API.md` and the project MCP settings for Codex, Claude Code and Pi while preserving authentication. For Hermes, reconnect the active profile with the project-specific `hermes.connect` arguments returned by setup.
+`docs/API.md` and the project MCP settings for Codex, Claude Code, Pi, OpenCode v2 and Kilo while preserving authentication. For Cline CLI, set the process-only environment from `cline.environment` when starting in the app root. For Hermes, reconnect the active profile with the project-specific `hermes.connect` arguments returned by setup.
 On Windows, new MCP configurations run a versioned executable. An active adapter can finish its work while setup installs a new version. Restart the agent to load the new tools.
 Running an old project's `.miy-tools/miy app setup` copies the
 old executable again. With the same SDK bundle, `app setup` is sufficient. If
@@ -61,8 +61,8 @@ baseline before proceeding. Never edit `miy.components.json` to install a UI.
 Use `miy component update ui --version VERSION` and `miy component check`.
 Review `cliGuidance.trackedFiles` from setup and commit the guidance lock
 `miy.cli.json` with generated manuals, skills and `.gitattributes` after
-review. Keep `.miy/`, `.miy-tools/`, `.codex/config.toml`, `.mcp.json` and
-`.pi/mcp.json` local. Check `git status --short` before requesting a build.
+review. Keep `.miy/`, `.miy-tools/`, `.codex/config.toml`, `.mcp.json`,
+`.pi/mcp.json`, `.opencode/opencode.json` and `.kilo/kilo.json` local. Check `git status --short` before requesting a build.
 
 The lock `miy.cli.json` records `guidanceVersion`
 and, for projects created by an initializer that records it, `templateVersion`.

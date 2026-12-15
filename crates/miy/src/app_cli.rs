@@ -36,7 +36,7 @@ pub enum AppCommand {
     },
     /// Transactionally update the compatible project CLI, guidance and MCP settings.
     #[command(
-        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure Codex, Claude Code and Pi MCP. For Hermes, review the returned hermes.connect arguments for the intended profile. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
+        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure project MCP for Codex, Claude Code, Pi, OpenCode v2 and Kilo. For Cline CLI, launch cline with the returned cline.environment for this process only. For Hermes, review the returned hermes.connect arguments for the intended profile. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
     )]
     Setup,
     /// Upgrade a supported SDK bundle while preserving business code and applied SQL.
@@ -595,7 +595,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 } else {
                     "Confirm who may test the dev app. Run miy app register --dev-visibility private for the owner and existing grants, or --dev-visibility shared for all signed-in staff."
                 },
-                "Open Codex, Claude Code or Pi in the project. For Hermes, review hermes.connect for the intended profile.",
+                "Open Codex, Claude Code, Pi, OpenCode v2 or Kilo in the project. For Cline CLI, use cline.environment for this process only. For Hermes, review hermes.connect for the intended profile.",
                 "Compare miy app dev-context with MCP get_development_context before coding. Read docs/API.md before implementing app API changes.",
                 ".miy-tools/miy app check",
             ]);
@@ -605,6 +605,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 "appKey":id,
                 "appInstanceId":binding.as_ref().map(|target| target.app_instance_id),
                 "mcpConfiguration":setup["mcpConfiguration"],
+                "cline":setup["cline"],
                 "hermes":setup["hermes"],
                 "cliVersion":crate::cli_guidance::VERSION,
                 "guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,
