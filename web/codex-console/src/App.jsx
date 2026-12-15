@@ -122,7 +122,8 @@ const emptyFeed = { events: [], live: null, info: {}, loaded: false, offline: fa
 function useFeed(room, thread, onAuth) {
   const [feed, setFeed] = useState(emptyFeed);
   useEffect(() => {
-    setFeed(emptyFeed);
+    const initial = { ...emptyFeed, room, thread };
+    setFeed(initial);
     if (!room) return;
     const ctrl = new AbortController();
     let cursor = 0,
@@ -158,7 +159,7 @@ function useFeed(room, thread, onAuth) {
           }
           active = d.thread;
           if (reset) {
-            setFeed(emptyFeed);
+            setFeed(initial);
             immediate = true;
             version = null;
             continue;
@@ -170,6 +171,7 @@ function useFeed(room, thread, onAuth) {
           const { events, ...info } = d;
           setFeed((s) => ({
             room,
+            thread,
             events: events.length ? [...s.events, ...events] : s.events,
             live,
             info,
@@ -189,7 +191,9 @@ function useFeed(room, thread, onAuth) {
     })();
     return () => ctrl.abort();
   }, [room, thread]);
-  return feed;
+  // Effects reset after render. Never pair the previous conversation's data
+  // with a new room's account request, approval buttons or draft storage key.
+  return feed.room === room && feed.thread === thread ? feed : emptyFeed;
 }
 
 function useTheme() {
@@ -464,8 +468,8 @@ export function App() {
 
   useEffect(() => store.set("miy-codex-room", roomId), [roomId]);
 
-  const feed = useFeed(home ? roomId : "", viewThread, onAuth);
   const room = home?.rooms.find((r) => r.id === roomId);
+  const feed = useFeed(room?.id || "", viewThread, onAuth);
   const info = feed.info;
   const status = info.status || room?.status;
   const readonly = !!info.readonly;
@@ -814,7 +818,7 @@ export function App() {
         theme={theme}
         onTheme={toggleTheme}
         onSelectRoom={(id) => {
-          if (id === roomId) setViewThread(null);
+          setViewThread(null);
           setRoomId(id);
           setSideOpen(false);
         }}
@@ -1191,6 +1195,7 @@ export function App() {
             const r = await api("create", data);
             await refresh();
             setDialog(null);
+            setViewThread(null);
             setRoomId(r.id);
             notify("작업공간을 준비하고 있습니다.", "ok");
           }}

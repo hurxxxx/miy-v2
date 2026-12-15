@@ -30,6 +30,8 @@ try {
   }
 
   const room = "11111111-1111-4111-8111-111111111111";
+  const preparing = "77777777-7777-4777-8777-777777777777";
+  const prematureChecks = [];
   const release = "22222222-2222-4222-8222-222222222222";
   const promoted = "33333333-3333-4333-8333-333333333333";
   const pasted = "44444444-4444-4444-8444-444444444444";
@@ -82,10 +84,17 @@ try {
     }
     const input = route.request().postDataJSON() || {};
     const action = path.slice(5);
+    if (input.room === preparing && action === "codexStatus") prematureChecks.push(input.room);
     if (action === "events") {
       polls++;
       // A waiting poll stays open, as the server holds it until the feed changes.
       if (input.wait) return;
+      if (input.room === preparing) {
+        return route.fulfill({ json: {
+          events: [], more: false, status: "new", thread: null, viewing: null,
+          progress: { label: "소스 복원과 프로젝트 설정" },
+        } });
+      }
       return route.fulfill({
         json: {
           events: stored,
@@ -105,7 +114,10 @@ try {
     }
     const fixtures = {
       home: {
-        rooms: [{ id: room, name: "개발 샘플", app: "sample", status: "waiting", thread, chats: [{ thread, title: "Add a filter", updated: Date.now(), messages: 2 }] }],
+        rooms: [
+          { id: room, name: "개발 샘플", app: "sample", status: "waiting", thread, chats: [{ thread, title: "Add a filter", updated: Date.now(), messages: 2 }] },
+          { id: preparing, name: "준비 중인 앱", app: "preparing", status: "new", thread: null, chats: [] },
+        ],
         localOwner: true,
         miyConnected: true,
         viewer: "test-operator",
@@ -169,6 +181,17 @@ try {
     page.getByRole("button", { name: "승인", exact: true }).click(),
   ]);
   assert.deepEqual(approvals, ["accept"]);
+  // A previous room's loaded feed must never drive the next room's controls or draft migration.
+  const draft = "miy-codex-draft:" + preparing;
+  await page.evaluate(key => localStorage.setItem(key, "keep until a thread is ready"), draft);
+  await page.locator(".ws-head").filter({ hasText: "준비 중인 앱" }).click();
+  await page.getByText("소스 복원과 프로젝트 설정", { exact: true }).first().waitFor();
+  assert.deepEqual(prematureChecks, []);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), draft), "keep until a thread is ready");
+  assert.equal(await page.getByRole("alertdialog").count(), 0);
+  await page.locator(".ws-head").filter({ hasText: "개발 샘플" }).click();
+  await page.getByText("Done with").waitFor();
+  console.log("PASS workspace switches isolate account checks, drafts and approvals");
   assert.equal(await page.getByRole("button", { name: "이 세션 동안 허용" }).count(), 0);
   console.log("PASS approval offers only the decisions the request allows");
   await page.getByRole("button", { name: "게시" }).click();
