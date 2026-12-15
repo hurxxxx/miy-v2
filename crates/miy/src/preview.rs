@@ -124,7 +124,16 @@ async fn remove_owned(name: &str, project: &str) -> Result<()> {
                 && meta["Config"]["Labels"]["org.miy.preview"] == project,
             "unmanaged_preview_container"
         );
-        runtime::docker(&["rm", "-f", &id]).await?;
+        if name == format!("{project}-db") {
+            // The local PostgreSQL volume survives previews. Let the image's
+            // stop signal finish its checkpoint instead of sending SIGKILL.
+            // The Docker client call is bounded separately. On failure keep
+            // the container and runner marker for a later dev-stop retry.
+            runtime::docker(&["stop", "--timeout", "-1", &id]).await?;
+            runtime::docker(&["rm", &id]).await?;
+        } else {
+            runtime::docker(&["rm", "-f", &id]).await?;
+        }
     }
     Ok(())
 }
@@ -183,10 +192,10 @@ fn stop_requested(run: &str) -> bool {
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|v| v["runId"] == run)
 }
-pub async fn stop() -> Result<()> {
+pub async fn stop() -> Result<Value> {
     if let Some(reply) = hosted_control("stop").await? {
         eprintln!("{reply}");
-        return Ok(());
+        return Ok(json!({"completed":true}));
     }
     let lock = lock_file()?;
     let runtime = saved_runtime()?;
@@ -222,10 +231,7 @@ pub async fn stop() -> Result<()> {
     }
     crate::development_client::stop_saved().await?;
     remove_state();
-    eprintln!(
-        "Local preview stopped: gateway, backend, database tunnel and project lock released; database data retained."
-    );
-    Ok(())
+    Ok(json!({"completed":true,"cleanupComplete":true,"databaseDataRetained":true}))
 }
 #[derive(Clone)]
 struct Preview {

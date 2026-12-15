@@ -3,7 +3,8 @@
 
 Runs the real CLI's receipt check/journal/submit/resume paths. A deployment names the
 server build that produced its image, so a temporary fake Docker executable only
-records that it was called: it must never be. This does not validate server builds,
+records that it was called: it must never be. The separate POSIX preview check
+simulates Docker stop errors and recovery. This does not validate server builds,
 worker execution, or deployed services. Those require runtime regression.
 Only Python's standard library and Git are needed. No global settings are changed.
 """
@@ -64,6 +65,53 @@ def install_fake_docker(root, env):
         )
     env["PATH"] = str(directory) + os.pathsep + env.get("PATH", "")
     env["MIY_RECOVERY_DOCKER_LOG"] = str(root / "docker-calls.txt")
+
+
+def check_preview_stop(root, project, env, run):
+    """A failed database shutdown must leave the preview recoverable by dev-stop."""
+    env.pop("MIY_CODEX_PREVIEW_CONTROL", None)
+    marker = project / ".miy" / "preview-run.json"
+    marker.parent.mkdir(exist_ok=True)
+    marker.write_text('{"runtime":"docker"}', encoding="utf-8")
+    prefix = "miy-preview-" + hashlib.sha256(os.fsencode(project)).hexdigest()[:16]
+    container_id = "b" * 64
+    log = root / "preview-docker.jsonl"
+    env.update(MIY_PREVIEW_TEST_PREFIX=prefix, MIY_PREVIEW_TEST_ID=container_id,
+               MIY_PREVIEW_TEST_LOG=str(log))
+    # Reuse the executable already first in PATH. No Docker daemon or volume is needed.
+    (root / "fake-tools" / "docker").write_text("""#!/usr/bin/env python3
+import json, os, sys
+args = sys.argv[1:]
+prefix = os.environ["MIY_PREVIEW_TEST_PREFIX"]
+db_id = os.environ["MIY_PREVIEW_TEST_ID"]
+mode = os.environ["MIY_PREVIEW_TEST_MODE"]
+if args[0] == "ps":
+    if args[-1] == "name=^/" + prefix + "-db$":
+        print(db_id)
+elif args == ["inspect", db_id]:
+    label = "other" if mode == "foreign" else prefix
+    print(json.dumps([dict(Id=db_id, Name="/" + prefix + "-db",
+                           Config=dict(Labels={"org.miy.preview": label}))]))
+elif args[:2] != ["network", "ls"]:
+    with open(os.environ["MIY_PREVIEW_TEST_LOG"], "a", encoding="utf-8") as out:
+        print(json.dumps(args), file=out)
+    if args[0] == "stop" and mode == "error":
+        raise SystemExit(1)
+""", encoding="utf-8")
+    stop = ["stop", "--timeout", "-1", container_id]
+    for mode, expected in (("foreign", []), ("error", [stop]), ("retry", [stop, ["rm", container_id]])):
+        env["MIY_PREVIEW_TEST_MODE"] = mode
+        log.write_text("", encoding="utf-8")
+        result = run(["app", "dev-stop"], cwd=project, expected=0 if mode == "retry" else 7)
+        require([json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] == expected,
+                "Unexpected Docker mutation during preview cleanup")
+        require(marker.exists() == (mode != "retry"), "Incorrect preview cleanup marker")
+        if mode == "retry":
+            require(result["data"] == {"completed": True, "cleanupComplete": True, "databaseDataRetained": True},
+                    "Missing cleanup confirmation")
+        else:
+            require(result["error"]["code"] == "preview_cleanup_failed" and
+                    result["error"]["recovery"]["args"] == ["app", "dev-stop"], "Missing recovery")
 
 
 class Fixture:
@@ -509,6 +557,10 @@ def check(cli):
             require(not state.failures, "Fixture contract checks failed: " + "; ".join(state.failures))
             ok("promotion of a release whose image the server did not build is refused from the plan and names app build")
             counts = {"deployment": {"dockerCalls": 0, "buildReceiptChecks": state.build_checks, "runtimePosts": state.runtime_posts}, "lifecycle": {"preflights": state.lifecycle_preflights, "runtimePosts": state.lifecycle_posts, "failedJobs": 2, "freshSuccessfulJobs": 2}}
+
+        if os.name == "posix":
+            check_preview_stop(root, project, env, run)
+            ok("preview stops its own database before removal and retains the marker on failure")
 
     print(json.dumps({"passed": len(passed), "scope": "CLI wire/client recovery", "counts": counts, "liveServicesUsed": False, "realDockerUsed": False, "temporaryProjectsRemoved": True}))
 

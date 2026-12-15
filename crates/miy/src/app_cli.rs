@@ -441,7 +441,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             database,
             runtime,
         } => crate::preview::run(port, no_open, database, runtime).await?,
-        AppCommand::DevStop => crate::preview::stop().await?,
+        AppCommand::DevStop => return Ok(Outcome::Data(crate::preview::stop().await?)),
         AppCommand::SourcePin => {
             // The scratch directory contains the full proprietary app source.
             let temp = tempfile::tempdir_in(crate::cli_config::ensure_root()?)?;
