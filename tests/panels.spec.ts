@@ -343,10 +343,16 @@ for (const count of [1, 5, 10]) {
     page.on("websocket", ws => { ++sockets; ws.on("close", () => --sockets); });
     await open(page, { installations: () => apps });
     await page.goto("/environments/prod/apps/bench-0");
-    for (const app of apps) {
-      await page.locator(".rail-apps").getByRole("link", { name: app.name, exact: true }).click();
-      await page.frameLocator(`iframe[title="${app.name}"]`).getByLabel("문서 제목").waitFor();
+    for (const [index, app] of apps.entries()) {
+      if (index > 0) {
+        // The shortcut rail only shows a subset of the installed apps.
+        await page.getByRole("button", { name: "앱 런처" }).click({ timeout: 10_000 });
+        await page.getByRole("menu", { name: "앱 런처" })
+          .getByRole("menuitem", { name: app.name + " 열기", exact: true }).click({ timeout: 10_000 });
+      }
+      await page.frameLocator(`iframe[title="${app.name}"]`).getByLabel("문서 제목").waitFor({ timeout: 10_000 });
     }
+    await expect(page.locator("iframe.app-frame")).toHaveCount(count);
     const cdp = await browser.newBrowserCDPSession();
     async function rendererCost() {
       const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");
