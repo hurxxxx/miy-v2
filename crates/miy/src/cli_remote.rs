@@ -421,8 +421,9 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
             data(app_cli::api(&session, &query("/api/v1/apps", &[]), None).await?)
         }
         RemoteAppCommand::Show | RemoteAppCommand::Status { .. } => {
-            let app = app_cli::selected_app().await?;
             let session = app_cli::session()?;
+            let selected = crate::cli_app_instance::selected(&session).await?;
+            let app = &selected.app_id;
             let capabilities =
                 require_features(&session, &["lists.pagination.v1", "app.portal-links.v1"]).await?;
             let mut value = app_cli::api(&session, &format!("/api/v1/apps/{app}"), None).await?;
@@ -435,14 +436,12 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
                         "The server did not return a valid app.",
                     )
                 })?;
-            let local = app_cli::manifest()
-                .ok()
-                .filter(|m| value["app"]["appKey"] == m.id);
+            let local = selected.checkout_manifest(&detail)?;
             let build = if local.is_some() {
                 std::fs::read("dist/image.json")
                     .ok()
                     .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-                    .filter(|v| v["appId"] == app)
+                    .filter(|v| v["appId"].as_str() == Some(app.as_str()))
             } else {
                 None
             };

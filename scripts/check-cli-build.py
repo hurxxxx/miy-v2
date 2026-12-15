@@ -336,7 +336,9 @@ def check(cli):
                     self.authenticated()
                 if path == '/api/v1/capabilities':
                     self.reply(200, {'schemaVersion': 1, 'cliContractVersion': 1, 'runtimePlatform': 'linux/amd64',
+                                    'browserOrigins': {'dev': surfaces.portal_origin, 'prod': surfaces.portal_origin},
                                     'features': ['auth.device.v1', 'auth.sessions.v1', 'app.instances.v1', 'app.builds.v1', 'app.release-source.v1',
+                                                 'lists.pagination.v1', 'app.portal-links.v1',
                                                  'runtime.preflight.v2', 'runtime.jobs.v1', 'runtime.events.v1']})
                 elif path == release_source:
                     raw = state['released_bytes']
@@ -368,7 +370,8 @@ def check(cli):
                     require(query.get('appId') == [APP], 'Registration results must be scoped to the bound storage ID')
                     self.reply(200, {'registrations': [state['registration']], 'nextCursor': None})
                 elif path == f'/api/v1/apps/{APP}':
-                    self.reply(200, {'app': {**TARGET, 'id': APP}, 'installations': []})
+                    self.reply(200, {'app': {**TARGET, 'id': APP, 'name': 'Remote build fixture'},
+                                     'installations': state.get('installations', [])})
                 elif path.startswith(f'/api/v1/apps/{APP}/build-requests/'):
                     request = path.rsplit('/', 1)[-1]
                     if state['hide_lookup']:
@@ -541,8 +544,9 @@ def check(cli):
             return value
 
         def git(*args):
-            subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false', *args],
-                           cwd=project, env=env, capture_output=True, check=True, timeout=30)
+            return subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                                   '-c', 'commit.gpgsign=false', *args], cwd=project, env=env,
+                                  capture_output=True, check=True, timeout=30).stdout.decode().strip()
 
         def change_source(label):
             with (project / 'src/main.rs').open('a', encoding='utf-8', newline='\n') as file:
@@ -633,6 +637,25 @@ def check(cli):
             git('-c', 'init.templateDir=', 'init', '--quiet')
             git('add', '.')
             git('commit', '--quiet', '-m', 'Committed synthetic app')
+            installation = {**TARGET, 'id': str(uuid.uuid4()), 'name': 'Remote build fixture',
+                            'manifestName': 'Fixture', 'version': '0.1.0', 'environment': 'dev', 'releaseId': release_id,
+                            'kind': 'docker_app', 'dbStatus': 'ready', 'runtimeStatus': 'running', 'desiredState': 'running',
+                            'generation': 1, 'health': {'status': 'healthy', 'consecutiveFailures': 0},
+                            'canManage': True, 'canPromote': False}
+            state['installations'] = [installation]
+            for commit, present in [(git('rev-parse', 'HEAD'), True), ('a' * 40, False)]:
+                installation['sourceCommit'] = commit
+                running = call(['--context', 'fixture', 'app', 'status'])['data']['installations'][0]
+                accepting = call(['--context', 'fixture', 'app', 'accept', '--dry-run'])['data']['target']
+                require(all(item['releaseId'] == release_id and item['sourceInLocalHistory'] is present
+                            for item in (running, accepting)), 'Status and acceptance disagree with checkout history')
+            state['installations'] = [{**installation, **PEER}]
+            for view in (['status'], ['accept', '--dry-run']):
+                error = call(['--context', 'fixture', 'app', *view], expected=8)['error']
+                require(error['code'] == 'invalid_app_identity', 'An installation of a same-key peer was trusted')
+            del state['installations']
+            ok('status and acceptance share instance-bound Git history and reject a same-key peer installation')
+
             dirty = project / 'src/uncommitted.rs'
             dirty.write_text('// uncommitted source must not reach server', encoding='utf-8', newline='\n')
             invalid = call(['--context', 'fixture', 'app', 'build', '--no-wait'], expected=6)

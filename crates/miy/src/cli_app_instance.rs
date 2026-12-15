@@ -57,6 +57,37 @@ impl Binding {
             app_instance_id: uuid,
         })
     }
+    // An owner-scoped key alone cannot identify the checkout of a specific generation.
+    fn identifies_checkout(&self, saved: Option<&Self>, manifest_key: &str) -> bool {
+        self.app_key == manifest_key
+            && saved.map_or_else(|| self.app_id == self.app_key, |binding| binding == self)
+    }
+
+    pub(crate) fn checkout_manifest(
+        &self,
+        detail: &crate::api_contract::AppDetail,
+    ) -> Result<Option<crate::contract::Manifest>> {
+        let matches = |id: &str, key: Option<&str>, instance: Option<Uuid>| {
+            id == self.app_id
+                && key == Some(self.app_key.as_str())
+                && instance == Some(self.app_instance_id)
+        };
+        let app = &detail.app;
+        ensure!(
+            matches(&app.id, app.app_key.as_deref(), app.app_instance_id)
+                && detail.installations.iter().all(|i| matches(
+                    &i.app_id,
+                    i.app_key.as_deref(),
+                    i.app_instance_id
+                )),
+            invalid()
+        );
+        let saved = local(Path::new("."))?;
+        Ok(app_cli::manifest()
+            .ok()
+            .filter(|m| self.identifies_checkout(saved.as_ref(), &m.id)))
+    }
+
     fn matches(&self, selector: &str) -> bool {
         selector == self.app_key || selector == self.app_id
     }
@@ -429,6 +460,25 @@ mod tests {
         )
         .unwrap()
     }
+    #[test]
+    fn local_history_requires_the_matching_project_and_instance() {
+        let app = target("https://root.example");
+        let peer = target(&app.origin);
+        assert!(app.identifies_checkout(Some(&app), "inventory"));
+        assert!(!app.identifies_checkout(Some(&app), "other"));
+        assert!(!app.identifies_checkout(Some(&peer), "inventory"));
+        assert!(!app.identifies_checkout(None, "inventory"));
+        let mut other_server = app.clone();
+        other_server.origin = "https://other.example".into();
+        assert!(!app.identifies_checkout(Some(&other_server), "inventory"));
+        let canonical = Binding {
+            app_id: app.app_key.clone(),
+            ..app.clone()
+        };
+        assert!(canonical.identifies_checkout(None, "inventory"));
+        assert!(!canonical.identifies_checkout(Some(&app), "inventory"));
+    }
+
     #[test]
     fn same_named_checkouts_remain_bound_to_their_own_generation() {
         let project = tempfile::tempdir().unwrap();

@@ -352,11 +352,13 @@ async fn accept(
         )
         .into());
     }
-    let app = selected_app().await?;
     let s = session()?;
+    let selected = crate::cli_app_instance::selected(&s).await?;
+    let app = &selected.app_id;
     let (release_id, target) = if dry_run {
         let detail: crate::api_contract::AppDetail =
             serde_json::from_value(api(&s, &format!("/api/v1/apps/{app}"), None).await?)?;
+        let local = selected.checkout_manifest(&detail)?;
         let dev = detail
             .installations
             .into_iter()
@@ -369,7 +371,7 @@ async fn accept(
                 )
             })?;
         let target = json!({"appId":app,"releaseId":dev.release_id,"version":dev.version,"sourceCommit":dev.source_commit,
-            "sourceInLocalHistory":dev.source_commit.as_deref().and_then(|commit|manifest().ok().filter(|m|m.id==app).and_then(|_|crate::cli_build::source_in_local_history(commit)))});
+            "sourceInLocalHistory":local.as_ref().and(dev.source_commit.as_deref()).and_then(crate::cli_build::source_in_local_history)});
         if release.is_some_and(|id| id != dev.release_id) {
             return Err(CliError::new(
                 Category::Conflict,

@@ -324,6 +324,8 @@ Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환
 
 ### 릴리스에서 개발 이어가기
 
+개발 후보 0.28.1에서 `miy app status`의 dev 설치와 `miy app accept --dry-run`의 `target`은 같은 기준으로 `sourceInLocalHistory`를 표시한다. 개인 앱은 프로젝트에 연결된 서버, 앱 키, 내부 ID와 인스턴스 UUID가 일치해야 한다. 값이 `true`면 해당 커밋이 현재 Git HEAD의 이력에 있다. `false`면 이 체크아웃에서 조상 커밋으로 확인되지 않았다. 값이 비어 있거나 필드가 없으면 판정에 필요한 연결, 커밋 또는 로컬 Git 이력을 먼저 확인한다. 같은 앱 키로 만든 새 저장소에는 원래 커밋 이력이 없을 수 있다. 이 값은 소스 내용 검증과 dev 인수 검사를 대신하지 않는다.
+
 개발 후보 CLI 0.28.1의 `miy app source --help`에 `checkout`이 표시될 때 사용한다. 먼저 개인 계정으로 로그인한다. `miy app list`에서 앱 인스턴스 UUID를, `miy --app-instance INSTANCE_UUID app status`에서 원하는 환경의 릴리스 UUID를 확인한다. 해당 앱 dev의 `develop` 권한이 필요하다.
 
 ```sh
