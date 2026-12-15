@@ -111,6 +111,33 @@ pub async fn ensure_active(pool: &PgPool, user: &str) -> ApiResult<()> {
     active_result(enabled)
 }
 
+pub(crate) async fn active_mcp_identity(
+    pool: &PgPool,
+    user: &str,
+    issued_at: Option<i64>,
+) -> ApiResult<()> {
+    let row: Option<(bool, Option<DateTime<Utc>>)> =
+        sqlx::query_as("SELECT enabled,browser_login_after FROM users WHERE id=$1")
+            .bind(user)
+            .fetch_optional(pool)
+            .await?;
+    check_mcp_identity(row, issued_at)
+}
+
+fn check_mcp_identity(
+    row: Option<(bool, Option<DateTime<Utc>>)>,
+    issued_at: Option<i64>,
+) -> ApiResult<()> {
+    let (enabled, cutoff) = row.ok_or_else(ApiError::unauthorized)?;
+    active_result(Some(enabled))?;
+    // JWT iat has second resolution. A token from the transition second
+    // cannot prove it was issued after the cutoff.
+    if cutoff.is_some_and(|t| issued_at.is_none_or(|iat| iat <= t.timestamp())) {
+        return Err(ApiError::unauthorized());
+    }
+    Ok(())
+}
+
 fn active_result(enabled: Option<bool>) -> ApiResult<()> {
     match enabled {
         Some(true) => Ok(()),
@@ -649,6 +676,23 @@ pub async fn revoke_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mcp_requires_an_active_user_and_a_new_token_after_reactivation() {
+        let cutoff = Utc::now();
+        let iat = cutoff.timestamp();
+        let user = Some((true, Some(cutoff)));
+        assert!(check_mcp_identity(None, Some(iat + 1)).is_err());
+        let disabled = check_mcp_identity(Some((false, Some(cutoff))), Some(iat + 1)).unwrap_err();
+        assert_eq!(disabled.code, "user_disabled");
+        assert!(check_mcp_identity(Some((true, None)), None).is_ok());
+        for old in [None, Some(iat - 1), Some(iat)] {
+            assert_eq!(
+                check_mcp_identity(user, old).unwrap_err().status,
+                StatusCode::UNAUTHORIZED
+            );
+        }
+        assert!(check_mcp_identity(user, Some(iat + 1)).is_ok());
+    }
 
     #[test]
     fn device_code_is_high_entropy_formatted_and_bound_to_login_id() {

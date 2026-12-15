@@ -1068,7 +1068,15 @@ async fn set_user_state(
             return Err(ApiError::conflict("last_enabled_administrator"));
         }
     }
-    sqlx::query("UPDATE users SET enabled=$2 WHERE id=$1")
+    if input.enabled
+        && !before
+        && let Some(identity) = &s.auth.accounts
+    {
+        identity.revoke_before_reactivation(&id).await?;
+    }
+    // Fence pending browser callbacks and IdP-signed access tokens across
+    // state changes. Idempotent requests must not disturb active sessions.
+    sqlx::query("UPDATE users SET enabled=$2, browser_login_after=CASE WHEN enabled<>$2 THEN clock_timestamp() ELSE browser_login_after END WHERE id=$1")
         .bind(&id)
         .bind(input.enabled)
         .execute(&mut *tx)

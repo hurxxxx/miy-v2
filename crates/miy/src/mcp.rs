@@ -563,17 +563,8 @@ async fn guard(S(state): S<State>, mut req: Request, next: Next) -> Response {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
     let auth = match token {
-        Some(t) => match if t.starts_with("miy_access_") {
-            crate::auth_sessions::principal(&state, t).await
-        } else {
-            state.auth.bearer(t).await
-        } {
-            Ok(p) => match crate::auth_sessions::ensure_active(&state.pool, &p.id).await {
-                Ok(()) => Ok(p),
-                Err(e) => Err(e),
-            },
-            Err(e) => Err(e),
-        },
+        Some(t) if t.starts_with("miy_access_") => crate::auth_sessions::principal(&state, t).await,
+        Some(t) => state.auth.bearer(&state.pool, t).await,
         None => Err(ApiError::unauthorized()),
     };
     match auth {

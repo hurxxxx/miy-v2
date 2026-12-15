@@ -248,12 +248,48 @@ impl IdentityAdmin {
         let Ok(token) = self.token().await else {
             return false;
         };
-        self.client
+        self.logout(subject, &token).await.is_ok()
+    }
+
+    async fn logout(&self, subject: &str, token: &str) -> ApiResult<()> {
+        let response = self
+            .client
             .post(self.users(&format!("/{subject}/logout")))
             .bearer_auth(token)
             .send()
             .await
-            .is_ok_and(|reply| reply.status().is_success())
+            .map_err(|_| unavailable())?;
+        if !response.status().is_success() {
+            return Err(unavailable());
+        }
+        Ok(())
+    }
+
+    /// Core disable must work even with the IdP down. Before reopening the
+    /// account, invalidate online SSO/refresh sessions and the separate
+    /// offline grant of the public MCP client. Never change the IdP enabled flag.
+    pub(crate) async fn revoke_before_reactivation(&self, subject: &str) -> ApiResult<()> {
+        let id = crate::user_admin::subject(subject)?;
+        // The user's row and the account change lock are held. Bound the
+        // complete round trip and retry only while Core still denies access.
+        tokio::time::timeout(std::time::Duration::from_secs(5), async {
+            let token = self.token().await?;
+            self.logout(&id, &token).await?;
+            let offline = self
+                .client
+                .delete(self.users(&format!("/{id}/consents/miy-codex")))
+                .bearer_auth(token)
+                .send()
+                .await
+                .map_err(|_| unavailable())?;
+            // Most accounts have no offline grant. Keycloak returns 404 for that case.
+            match offline.status().as_u16() {
+                204 | 404 => Ok(()),
+                _ => Err(unavailable()),
+            }
+        })
+        .await
+        .map_err(|_| unavailable())?
     }
 
     /// Undo a sign-in account whose registration did not commit.
@@ -1143,6 +1179,67 @@ mod tests {
             &format!("{}/", "a".repeat(42)),
         ] {
             assert!(!valid_token(value), "{value}");
+        }
+    }
+
+    #[tokio::test]
+    async fn reactivation_revokes_the_selected_users_sessions_and_offline_grant() {
+        use axum::{
+            Router,
+            routing::{delete, post},
+        };
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        for (logout, grant, allowed) in [
+            (204, 204, true),
+            (204, 404, true),
+            (403, 204, false),
+            (503, 204, false),
+            (204, 403, false),
+            (204, 503, false),
+        ] {
+            let target = Uuid::new_v4().to_string();
+            let prefix = format!("/admin/realms/miy/users/{target}");
+            let count = Arc::new(AtomicUsize::new(0));
+            let called = count.clone();
+            let service = Router::new()
+                .route(
+                    "/realms/miy/protocol/openid-connect/token",
+                    post(|| async { Json(json!({"access_token":"fixture"})) }),
+                )
+                .route(
+                    &format!("{prefix}/logout"),
+                    post(move || async move { StatusCode::from_u16(logout).unwrap() }),
+                )
+                .route(
+                    &format!("{prefix}/consents/miy-codex"),
+                    delete(move || async move {
+                        called.fetch_add(1, Ordering::Relaxed);
+                        StatusCode::from_u16(grant).unwrap()
+                    }),
+                );
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let identity = IdentityAdmin {
+                base: admin_base(&format!("http://{}", listener.local_addr().unwrap())).unwrap(),
+                client: reqwest::Client::builder().no_proxy().build().unwrap(),
+                secret: String::new(),
+            };
+            let task = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+            assert!(
+                identity
+                    .revoke_before_reactivation("invalid")
+                    .await
+                    .is_err()
+            );
+            let result = identity.revoke_before_reactivation(&target).await;
+            task.abort();
+            assert_eq!(result.is_ok(), allowed);
+            if let Err(e) = result {
+                assert_eq!(e.code, "identity_unavailable");
+            }
+            assert_eq!(count.load(Ordering::Relaxed), usize::from(logout == 204));
         }
     }
 

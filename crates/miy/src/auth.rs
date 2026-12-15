@@ -100,6 +100,7 @@ pub struct Tokens {
 #[derive(Deserialize)]
 struct Claims {
     sub: String,
+    iat: Option<i64>,
     #[serde(default)]
     scope: String,
     #[serde(default)]
@@ -343,11 +344,12 @@ impl Auth {
         }
         Ok(data.sub)
     }
-    pub async fn bearer(&self, token: &str) -> ApiResult<Principal> {
+    pub async fn bearer(&self, pool: &sqlx::PgPool, token: &str) -> ApiResult<Principal> {
         let c = self.claims(token, &format!("{}/mcp", self.origin))?;
         if self.active(token, false).await? != c.sub {
             return Err(ApiError::unauthorized());
         }
+        crate::auth_sessions::active_mcp_identity(pool, &c.sub, c.iat).await?;
         let scopes: Vec<_> = c.scope.split_whitespace().map(str::to_string).collect();
         if !scopes.iter().any(|s| s == "miy.read") {
             return Err(ApiError::forbidden());
