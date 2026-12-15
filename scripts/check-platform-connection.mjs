@@ -8,7 +8,7 @@
 // candidate also supply --candidate-provenance /path/to/provenance-TARGET.json.
 // The default still requires matching published CLI bytes and Core version.
 // --profile development adds the four client configurations, compact contract,
-// registry download, component integrity and current MCP command checks.
+// registry download, integrity, per-file source and MCP command checks.
 // It does not run an LLM, register a remote app or change server permissions.
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -463,6 +463,31 @@ try {
     result.development.componentCommands = guidance.installCommand === "miy component add ui --version " + defaults.ui
       && guidance.updateCommand === "miy component update ui --version " + defaults.ui;
     passed("component_sync_and_check_against_mcp_and_server", { version: defaults.ui, sha256: installed.sha256 });
+    // Read a real public widget through both transports. Compare all UTF-8 pages with the lock-verified install.
+    const file = "lib/primitives/button.tsx";
+    result.development.componentSource = false;
+    if (Array.isArray(guidance.files) && guidance.files.includes(file)) {
+      const localFile = await readFile(join(project, "platform-components", "ui", file));
+      const fileSha256 = hash(localFile);
+      let offset = 0, pages = 0;
+      do {
+        const args = ["component", "show", "ui", "--version", defaults.ui, "--file", file];
+        if (offset) args.push("--offset", String(offset));
+        const direct = await cli(args, { cwd: project });
+        const page = await mcp.tool("get_component", { name: "ui", version: defaults.ui, file, offset });
+        requireThat(page.file === file && page.sha256 === registry.sha256 && page.fileSha256 === fileSha256
+          && page.bytes === localFile.length && page.offset === offset && typeof page.content === "string"
+          && digest(direct) === digest(page), "component_source_mismatch");
+        const chunk = Buffer.from(page.content);
+        const end = offset + chunk.length;
+        requireThat(chunk.length > 0 && end <= localFile.length && chunk.equals(localFile.subarray(offset, end))
+          && page.nextOffset === (end < localFile.length ? end : null), "component_source_page_mismatch");
+        offset = page.nextOffset;
+        pages++;
+      } while (offset !== null);
+      result.development.componentSource = true;
+      passed("pinned_ui_button_source_matches_cli_mcp_and_installed_bytes", { file, fileSha256, pages });
+    }
     requireThat(Object.values(result.development).every(value => value === true), "development_setup_incomplete");
     passed("four_agent_bindings_compact_contract_and_current_ui_commands");
   }

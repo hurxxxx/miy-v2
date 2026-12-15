@@ -318,6 +318,7 @@ fn setup_result_for(root: &Path, project: &Path) -> Result<Value> {
         "configured": mcp["clients"], "mcpConfiguration": mcp,
         "transport": "stdio MCP using CLI login",
         "next": [
+            "Review cliGuidance.trackedFiles, including miy.cli.json, for the next Git commit. Keep local MCP files, .miy and .miy-tools out of Git.",
             "Restart Codex, Claude Code or Pi in this project and accept the project trust or MCP prompt.",
             "For Hermes, review the hermes.connect command and run it in the intended profile.",
             "Check the project CLI auth status. Use auth login only for login_required or reauthentication_required."
@@ -423,6 +424,9 @@ fn failure_hint(code: &str) -> &'static str {
         "mcp_project_mismatch" => {
             "Reconnect the intended project MCP or switch profiles. Confirm the projectFingerprint using this checkout's app check --harness-only."
         }
+        "component_file_not_found" | "component_file_required" | "invalid_component_offset" => {
+            "Read get_component with the locked name and version. Choose an exact path from files. Start without offset, then use the returned nextOffset until null."
+        }
         "credential_storage_unavailable" | "login_credential_not_saved" => {
             "Local credential storage failed. Do not repeat browser approval or read credential files. Inspect the safe error details; use this project's CLI report send --message <description> to submit a report without authentication."
         }
@@ -494,7 +498,7 @@ impl Tools {
         )
     }
     #[tool(
-        description = "Read a live component's usage, compatibility and exact install command. Omitting version selects the latest compatible release. Does not install or execute code.",
+        description = "Read a component's usage and files, or pass file to read exact source and props. Pin the project's locked version or omit for latest compatible. Does not install or run code.",
         annotations(read_only_hint = true)
     )]
     async fn get_component(
@@ -504,7 +508,7 @@ impl Tools {
         result(
             async {
                 let r = crate::component_cli::select(&session()?, &v.name, v.version).await?;
-                Ok(crate::component_contract::guidance(r))
+                crate::component_cli::guide(r, v.file.as_deref(), v.offset)
             }
             .await,
         )

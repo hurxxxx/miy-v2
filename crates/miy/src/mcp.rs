@@ -402,7 +402,7 @@ impl Mcp {
         )
     }
     #[tool(
-        description = "Read usage and CLI commands for a component. Omit version for the latest release compatible with the platform bundle. Does not install code.",
+        description = "Read a component's usage and files, or pass file to read exact source and props. Pin the project's locked version or omit for latest compatible. Does not install or run code.",
         annotations(read_only_hint = true)
     )]
     async fn get_component(

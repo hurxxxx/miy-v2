@@ -2,7 +2,11 @@
 
 Before implementing a feature, read `docs/CONTRACT.md` or MCP `get_contract`.
 After `component sync`, inspect the locked UI and call `list_components` and
-`get_component` when you need the catalog or an example. Start with the existing
+`get_component` when you need the catalog or an example. Check the version
+in `miy.components.lock.json`. Read the defining file from the returned
+`files` list with `get_component` and `file`, or inspect the synced source.
+Check Button variants in `lib/primitives/button.tsx` for UI 2.1.2. Run
+the full `miy app check` to catch unsupported props. Start with the existing
 `DirectoryPicker` for people or organizations, `ShareEditor` for share grants,
 and `FileTransferPanel` for small transfers. Import from `@miy/components/ui`.
 Keep business role choices, revocation checks and storage references in the app

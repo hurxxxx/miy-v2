@@ -59,6 +59,11 @@ covers the local MCP configuration and CLI guidance. Check `guidance.nextCommand
 If protected files differ, inspect the diff and restore the exact reviewed
 baseline before proceeding. Never edit `miy.components.json` to install a UI.
 Use `miy component update ui --version VERSION` and `miy component check`.
+Review `cliGuidance.trackedFiles` from setup and commit the guidance lock
+`miy.cli.json` with generated manuals, skills and `.gitattributes` after
+review. Keep `.miy/`, `.miy-tools/`, `.codex/config.toml`, `.mcp.json` and
+`.pi/mcp.json` local. Check `git status --short` before requesting a build.
+
 The lock `miy.cli.json` records `guidanceVersion`
 and, for projects created by an initializer that records it, `templateVersion`.
 The latter identifies the original scaffold by its SHA-256. Setup and bundle

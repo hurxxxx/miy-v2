@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.6.2";
+pub const GUIDANCE_VERSION: &str = "1.6.3";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
@@ -271,8 +271,14 @@ pub fn verify(root: &Path) -> Result<Value> {
     let lock =
         load(root)?.context("cli_guidance_missing: run the compatible global miy app setup")?;
     verify_lock(root, &lock)?;
+    let tracked = lock
+        .files
+        .keys()
+        .map(String::as_str)
+        .chain([LOCK])
+        .collect::<Vec<_>>();
     Ok(
-        json!({"valid":true,"cliVersion":VERSION,"bundleVersion":crate::bundle::VERSION,"guidanceVersion":GUIDANCE_VERSION,"templateVersion":lock.template_version,"skills":[".agents/skills/miy-cli",".claude/skills/miy-cli"],"manual":"docs/CLI-REFERENCE.md","apiGuide":API_GUIDE_PATH,"lock":LOCK}),
+        json!({"valid":true,"trackedFiles":tracked,"cliVersion":VERSION,"bundleVersion":crate::bundle::VERSION,"guidanceVersion":GUIDANCE_VERSION,"templateVersion":lock.template_version,"skills":[".agents/skills/miy-cli",".claude/skills/miy-cli"],"manual":"docs/CLI-REFERENCE.md","apiGuide":API_GUIDE_PATH,"lock":LOCK}),
     )
 }
 

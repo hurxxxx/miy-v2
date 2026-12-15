@@ -68,7 +68,7 @@ const TASKS: &[Task] = &[
     Task {
         name: "develop_app",
         title: "Develop and test an app in the selected dev workspace",
-        text: "Check get_contract and the project's pinned CLI and SDK. Confirm who should be able to test a new app before registration. For a registered app, check get_development_context and its immutable appInstanceId, effective actions and permission review. Use list_components and get_component before writing shared UI. Preserve protected files and existing SQL. Implement the requested feature, run the full project app check, then verify it with a signed-in dev preview. Report missing approvals and untested steps. Never print credentials or change prod.",
+        text: "Check get_contract and the project's pinned CLI and SDK. Confirm who should be able to test a new app before registration. For a registered app, check get_development_context and its immutable appInstanceId, effective actions and permission review. Use list_components and get_component before writing shared UI. Check the locked version and read the file defining the props. Preserve protected files and existing SQL. Implement the requested feature, run the full project app check, then verify it with a signed-in dev preview. Report missing approvals and untested steps. Never print credentials or change prod.",
     },
     Task {
         name: "review_dev_release",

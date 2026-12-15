@@ -32,6 +32,9 @@ async function mcp(cwd){
   const init=(await call('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'guidance-regression',version:'1'}})).result;
   for(const feature of ['tools','resources','prompts'])assert(init.capabilities[feature]);
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
+  const component=(await call('tools/list',{})).result.tools.find(t=>t.name==='get_component');
+  assert.deepEqual(component.inputSchema.required,['name']);
+  for(const field of ['name','version','file','offset'])assert(component.inputSchema.properties[field]);
   const mismatch = await call('tools/call',{name:'get_development_context',arguments:{expectedProjectFingerprint:'0'.repeat(64)}});
   assert.equal(mismatch.result.isError,true);
   assert.equal(JSON.parse(mismatch.result.content[0].text).error.code,'mcp_project_mismatch');
@@ -202,6 +205,7 @@ fails(['app', 'setup'], existing, CLI_EXIT.environment, /cli_guidance_modified_o
 assert.equal(readFileSync(existingApiGuide, 'utf8'), 'Existing custom API notes');
 rmSync(existingApiGuide);
 const updated = app(['setup'], existing).cliGuidance;
+assert.deepEqual([...updated.trackedFiles].sort(),[...Object.keys(JSON.parse(readFileSync(join(existing,'miy.cli.json'))).files),'miy.cli.json'].sort());
 assert.equal(updated.guidanceVersion, initialized.guidanceVersion);
 assert.equal(updated.templateVersion, null);
 assert.equal(app(['check', '--harness-only'], existing).guidance.setupRequired, false);

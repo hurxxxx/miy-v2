@@ -107,6 +107,8 @@ When MCP advertises resources, read individual guides at `miy://guides/sdk`, `mi
 
 For common components, use `miy component sync` for the template defaults and missing locked files. For a new component run `miy component add NAME --version VERSION`. To change an installed version explicitly run `miy component update NAME --version VERSION` and review the lock diff. Verify with `miy component check`. Project MCP in CLI 0.28.0 can suggest the retired `app components` form. Use the current commands above.
 
+Read the locked version in `miy.components.lock.json`. If `get_component` returns `files`, call it again with the same name and version and an exact `file` from that list to verify props. You can also read the matching source in `platform-components/` after a successful component check. Review the generated CLI manuals, skills, `.gitattributes` and `miy.cli.json` together in Git. Keep local MCP configuration, executables and credentials out of Git.
+
 ## 4. Implement and check the app
 
 Read the generated AGENTS.md (Codex, Pi, Hermes) or CLAUDE.md (Claude Code), the referenced project skills and docs/CLI-REFERENCE.md for the installed version. Inspect CLI inputs, permissions and effects with `miy describe --command "app build"`. Discover platform APIs with `search_api({"query":"KEYWORD"})` and then `get_api({"id":"OPERATION_ID"})` using an ID from the results. Use `list_components` and `get_component` to find shared UI components. New starters use AppShell for app-owned navigation. Run `miy component sync` to install the project defaults and consult the installed bundle contract for usage.

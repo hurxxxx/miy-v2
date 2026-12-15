@@ -24,6 +24,12 @@ pub enum ComponentCommand {
         name: String,
         #[arg(long)]
         version: Option<String>,
+        /// Read one exact source path in the verified release.
+        #[arg(long)]
+        file: Option<String>,
+        /// Continue a long file at nextOffset (bytes) with the same version.
+        #[arg(long, requires = "file")]
+        offset: Option<usize>,
     },
     /// Install a new component; does not execute package hooks or change business code.
     Add {
@@ -468,6 +474,15 @@ pub async fn fetch(s: &Session, name: &str, version: &str) -> Result<registry::R
     }
     Ok(release)
 }
+pub(crate) fn guide(
+    release: registry::Release,
+    file: Option<&str>,
+    offset: Option<usize>,
+) -> Result<Value> {
+    registry::guidance(release, file, offset).map_err(|code| {
+        CliError::new(Category::Usage, code, "Use an exact path from this component's files and omit offset or supply the returned nextOffset.").into()
+    })
+}
 pub async fn select(s: &Session, name: &str, v: Option<String>) -> Result<registry::Release> {
     if !contract::valid_id(name) {
         return Err(CliError::new(
@@ -563,8 +578,18 @@ pub async fn execute(command: ComponentCommand) -> Result<Value> {
             let catalog = app_cli::api(&s, "/api/v1/components", None).await?;
             component_page(catalog, &scope, options.limit, boundary)
         }
-        ComponentCommand::Show { name, version } => {
-            Ok(serde_json::to_value(select(&s, &name, version).await?)?)
+        ComponentCommand::Show {
+            name,
+            version,
+            file,
+            offset,
+        } => {
+            let r = select(&s, &name, version).await?;
+            if file.is_some() {
+                guide(r, file.as_deref(), offset)
+            } else {
+                Ok(serde_json::to_value(r)?)
+            }
         }
         ComponentCommand::Publish { path } => {
             app_cli::api(

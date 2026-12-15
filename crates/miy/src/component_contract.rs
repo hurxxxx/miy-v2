@@ -225,6 +225,10 @@ pub(crate) struct ComponentId {
     pub name: String,
     /// Omit to select the highest compatible semantic version.
     pub version: Option<String>,
+    /// Exact entry from the returned files list, for example lib/primitives/button.tsx.
+    pub file: Option<String>,
+    /// For long files, continue at nextOffset in bytes using the same name, version and file.
+    pub offset: Option<usize>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
@@ -268,20 +272,49 @@ pub(crate) fn latest_compatible(entries: &[Value], name: &str) -> Option<String>
         .map(|(_, v)| v.to_owned())
 }
 
-pub fn guidance(release: Release) -> Value {
+const PAGE_BYTES: usize = 12 * 1024;
+
+/// Both callers verify the release digest and compatibility first. Only look
+/// up exact package keys here. Never resolve client input against a filesystem.
+pub fn guidance(
+    release: Release,
+    file: Option<&str>,
+    offset: Option<usize>,
+) -> Result<Value, &'static str> {
     let p = release.package;
+    if let Some(file) = file {
+        let content = p.files.get(file).ok_or("component_file_not_found")?;
+        let start = offset.unwrap_or_default();
+        if !content.is_char_boundary(start) {
+            return Err("invalid_component_offset");
+        }
+        let end = content.floor_char_boundary(start + PAGE_BYTES);
+        return Ok(json!({
+            "name":p.name,"version":p.version,"sha256":release.sha256,
+            "file":file,"fileSha256":contract::hash(content),"bytes":content.len(),
+            "content":&content[start..end],"offset":start,
+            "nextOffset":(end < content.len()).then_some(end),
+        }));
+    }
+    if offset.is_some() {
+        return Err("component_file_required");
+    }
+    let readme = &p.files["README.md"];
+    let end = readme.floor_char_boundary(PAGE_BYTES);
     let name = p.name;
     let version = p.version;
-    json!({
+    Ok(json!({
         "name":name,"version":version,"sha256":release.sha256,"description":p.description,
         "bundleVersions":p.bundle_versions,"uiContract":p.ui_contract,
-        "usage":p.files.get("README.md"),"dependencies":p.dependencies,
+        "usage":&readme[..end],"usageTruncated":end < readme.len(),"dependencies":p.dependencies,
+        "files":p.files.keys().collect::<Vec<_>>(),
+        "readSource":"Call get_component again with this name, version and a file from files. Inspect exported props before use. For long files, pass nextOffset as offset until null.",
         "installCommand":format!("miy component add {name} --version {version}"),
         "updateCommand":format!("miy component update {name} --version {version}"),
         "syncCommand":"miy component sync",
         "checkCommand":"miy component check",
         "instructions":"Use the project CLI. Sync installs template defaults or restores the lock. Add a new component or explicitly update an installed one, then check the result."
-    })
+    }))
 }
 #[cfg(test)]
 mod tests {
@@ -309,10 +342,15 @@ mod tests {
         assert!(latest_compatible(&catalog, "absent").is_none());
         let mut metadata = package("2.10.0");
         metadata["protocol"] = json!(PROTOCOL);
-        let guide = guidance(Release {
-            sha256: "a".repeat(64),
-            package: serde_json::from_value(metadata).unwrap(),
-        });
+        let guide = guidance(
+            Release {
+                sha256: "a".repeat(64),
+                package: serde_json::from_value(metadata).unwrap(),
+            },
+            None,
+            None,
+        )
+        .unwrap();
         assert_eq!(
             guide["installCommand"],
             "miy component add ui --version 2.10.0"
@@ -334,6 +372,72 @@ mod tests {
                 "{command}"
             );
         }
+    }
+
+    #[test]
+    fn read_verified_package_entries_in_bounded_utf8_pages() {
+        let body = format!("{}한글🙂", "a".repeat(PAGE_BYTES - 1));
+        let r = release(Package {
+            protocol: PROTOCOL.into(),
+            name: "ui".into(),
+            version: "2.1.2".into(),
+            description: "controls".into(),
+            ui_contract: "miy.ui/v1alpha1".into(),
+            bundle_versions: vec![crate::bundle::VERSION.to_owned()],
+            dependencies: BTreeMap::new(),
+            files: BTreeMap::from([
+                ("index.ts".into(), String::new()),
+                ("README.md".into(), body.clone()),
+                (
+                    "lib/button.tsx".into(),
+                    "export const Button = '고정';".into(),
+                ),
+            ]),
+        })
+        .unwrap();
+        let read = |path, start| guidance(r.clone(), path, start);
+        let guide = read(None, None).unwrap();
+        assert_eq!(
+            guide["files"],
+            json!(["README.md", "index.ts", "lib/button.tsx"])
+        );
+        assert_eq!(guide["usageTruncated"], true);
+        assert_eq!(guide["usage"].as_str().unwrap().len(), PAGE_BYTES - 1);
+        let first = read(Some("README.md"), None).unwrap();
+        let last = read(Some("README.md"), Some(PAGE_BYTES - 1)).unwrap();
+        assert_eq!(first["nextOffset"], PAGE_BYTES - 1);
+        assert_eq!(first["content"], guide["usage"]);
+        assert_eq!(last["content"], "한글🙂");
+        assert!(last["nextOffset"].is_null());
+        assert_eq!(last["sha256"], r.sha256);
+        assert_eq!(last["fileSha256"], contract::hash(&body));
+        assert_eq!(last["bytes"], body.len());
+        assert_eq!(read(Some("index.ts"), None).unwrap()["content"], "");
+        for start in [PAGE_BYTES, body.len() + 1, usize::MAX] {
+            assert_eq!(
+                read(Some("README.md"), Some(start)).unwrap_err(),
+                "invalid_component_offset"
+            );
+        }
+        assert_eq!(read(None, Some(0)).unwrap_err(), "component_file_required");
+        for missing in [
+            "../README.md",
+            "/README.md",
+            "lib/../README.md",
+            "lib/missing.ts",
+            "",
+        ] {
+            assert_eq!(
+                read(Some(missing), None).unwrap_err(),
+                "component_file_not_found"
+            );
+        }
+        let mut tampered = r;
+        tampered
+            .package
+            .files
+            .insert("index.ts".into(), "changed".into());
+        assert!(verify_release(&tampered).is_err());
     }
 
     #[test]

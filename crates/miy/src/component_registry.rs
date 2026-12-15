@@ -68,7 +68,8 @@ pub(crate) async fn component_guide(
     if !crate::component_contract::compatible(&release.package) {
         return Err(ApiError::bad("incompatible_component"));
     }
-    Ok(crate::component_contract::guidance(release))
+    crate::component_contract::guidance(release, requested.file.as_deref(), requested.offset)
+        .map_err(ApiError::bad)
 }
 
 pub async fn catalog(S(s): S<State>) -> ApiResult<Json<Vec<Value>>> {

@@ -218,7 +218,15 @@ Do not claim success while shutdown is pending. Preview is build-and-run, not HM
 ## Components and immutable deployment
 
 `component list` / `show` and MCP `list_components` / `get_component` discover live
-registry metadata. `component sync` restores locked releases; `add` and `update`
+registry metadata. Use `miy.components.lock.json` to pin the version when
+reading props. Select a path from the MCP response's `files`. For example,
+`get_component({"name":"ui","version":"2.1.2","file":"lib/primitives/button.tsx"})`
+and `miy component show ui --version 2.1.2 --file lib/primitives/button.tsx`
+return the verified Button source. For long files, pass `nextOffset` as
+`offset` or `--offset` with the same version and file until it is null.
+Compare `sha256` with the package lock. `fileSha256` covers the whole file.
+
+`component sync` restores locked releases. `add` and `update`
 change them explicitly. Commit `platform-components/` and its lock; custom code
 belongs outside managed files. Publishing requires administrator authority and
 never updates an installed or running app automatically.
