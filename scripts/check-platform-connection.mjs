@@ -3,7 +3,13 @@
 // Only this run's browser and CLI sessions are revoked. No app is registered.
 // Example: node scripts/check-platform-connection.mjs --origin https://platform.example
 //   --cli /absolute/miy --credentials-file /private/credentials.json --output /private/new-evidence
-// The credentials file is { "developer": "password" }. It is never copied or logged.
+// The private file supplies developer and optionally developerUsername. Never logged.
+// For a split rollout specify --expected-server-version. To check an unpublished
+// candidate also supply --candidate-provenance /path/to/provenance-TARGET.json.
+// The default still requires matching published CLI bytes and Core version.
+// --profile development adds the four client configurations, compact contract,
+// registry download, component integrity and current MCP command checks.
+// It does not run an LLM, register a remote app or change server permissions.
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { chmod, copyFile, lstat, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
@@ -176,7 +182,7 @@ function startMcp(configured, project, env) {
 }
 
 const result = { schemaVersion: 1, startedAt: new Date().toISOString(), finishedAt: null, status: "running",
-  scope: "two_purpose_oidc_and_read_only_platform_cli_stdio_mcp", executionCliSha256: null, cliVersion: null,
+  scope: "three_purpose_oidc_and_read_only_platform_cli_stdio_mcp", executionCliSha256: null, cliVersion: null,
   observedServerVersion: null, observedInstallCliVersion: null, repositoryCommit: null, harnessCommit: null,
   harnessSha256: null, passes: [], cleanupFailures: [] };
 let output, outputReady = false, stage = "arguments", browser, context, me, mcp, cli, cliStarted = false;
@@ -189,16 +195,23 @@ try {
   const values = {};
   for (let i = 2; i < process.argv.length; i += 2) {
     const flag = process.argv[i], value = process.argv[i + 1];
-    requireThat(["--origin", "--cli", "--credentials-file", "--output", "--browser-channel"].includes(flag)
+    requireThat(["--origin", "--cli", "--credentials-file", "--output", "--browser-channel", "--expected-server-version", "--candidate-provenance", "--profile"].includes(flag)
       && value && !value.startsWith("--") && values[flag] === undefined, "invalid_arguments");
     values[flag] = value;
   }
   requireThat(["--origin", "--cli", "--credentials-file", "--output"].every(key => values[key]), "required_arguments_missing");
   requireThat(isAbsolute(values["--cli"]) && isAbsolute(values["--credentials-file"]), "absolute_private_input_paths_required");
+  result.profile = values["--profile"] ?? "connection";
+  requireThat(["connection", "development"].includes(result.profile), "invalid_profile");
   const originUrl = new URL(values["--origin"]), origin = originUrl.origin;
   requireThat(["http:", "https:"].includes(originUrl.protocol) && !originUrl.username && !originUrl.password
     && originUrl.pathname === "/" && !originUrl.search && !originUrl.hash, "invalid_server_origin");
   requireThat((await lstat(values["--cli"])).isFile() && (await lstat(values["--credentials-file"])).isFile(), "regular_private_input_files_required");
+  const inputMode = await lstat(values["--credentials-file"]);
+  if (process.platform !== "win32") {
+    requireThat(inputMode.uid === process.getuid() && (inputMode.mode & 0o077) === 0,
+      "private_credentials_file_required");
+  }
   output = resolve(values["--output"]);
   let outputStat;
   try { outputStat = await lstat(output); } catch (e) { if (e.code !== "ENOENT") throw e; }
@@ -238,10 +251,24 @@ try {
   result.observedServerVersion = capabilities.serverVersion;
   requireThat(guide.schemaVersion === 1 && guide.serverUrl === origin && versionPattern.test(guide.cliVersion), "install_guide_origin_mismatch");
   result.observedInstallCliVersion = guide.cliVersion;
-  requireThat(guide.cliVersion === result.cliVersion && capabilities.serverVersion === result.cliVersion, "published_cli_server_version_mismatch");
-  requireThat(Array.isArray(guide.downloads) && guide.downloads.some(row => row.binarySha256 === result.executionCliSha256), "execution_cli_not_in_published_install_guide");
+  const expectedServer = values["--expected-server-version"] ?? result.cliVersion;
+  requireThat(versionPattern.test(expectedServer) && capabilities.serverVersion === expectedServer, "published_cli_server_version_mismatch");
+  requireThat(Array.isArray(guide.downloads) && guide.downloads.length > 0, "missing_published_downloads");
+  if (values["--candidate-provenance"]) {
+    const candidate = json(await readFile(values["--candidate-provenance"], "utf8"), "invalid_candidate_provenance");
+    requireThat(candidate.schemaVersion === 1 && candidate.version === result.cliVersion
+      && candidate.binarySha256 === result.executionCliSha256 && /^[a-f0-9]{40}$/.test(candidate.commit)
+      && guide.downloads.some(row => row.target === candidate.target), "execution_cli_candidate_mismatch");
+    result.artifact = { type: "candidate", commit: candidate.commit, target: candidate.target };
+  } else {
+    requireThat(guide.cliVersion === result.cliVersion, "published_cli_version_mismatch");
+    requireThat(guide.downloads.some(row => row.version === result.cliVersion && row.binarySha256 === result.executionCliSha256),
+      "execution_cli_not_in_published_install_guide");
+    result.artifact = { type: "published" };
+  }
   if (/^[a-f0-9]{40}$/.test(guide.sourceCommit)) result.publishedSourceCommit = guide.sourceCommit;
-  passed("public_health_capabilities_and_published_cli_install_binding", { publishedArtifactCount: guide.downloads.length });
+  passed(result.artifact.type === "candidate" ? "candidate_cli_provenance_and_live_server_binding"
+    : "public_health_capabilities_and_published_cli_install_binding", { publishedArtifactCount: guide.downloads.length });
   const portalOptions = await publicJson(origin + "/auth/options");
   browserOrigins = validateBrowserOrigins(origin, portalOptions);
   const consoleOrigin = browserOrigins[1].origin;
@@ -281,7 +308,9 @@ try {
   await page.goto(origin + "/auth/login");
   const loginUrl = new URL(page.url());
   requireThat(loginUrl.origin === issuer.origin && loginUrl.pathname.startsWith(issuer.pathname.replace(/\/$/, "") + "/"), "oidc_login_target_mismatch");
-  await page.locator("input[name=username]").fill("developer");
+  const user = credentials.developerUsername ?? "developer";
+  requireThat(typeof user === "string" && user.trim().length > 0, "developer_username_required");
+  await page.locator("input[name=username]").fill(user);
   await page.locator("input[name=password]").fill(credentials.developer);
   credentials = null;
   await page.locator("#kc-login").click();
@@ -389,6 +418,54 @@ try {
   const help = await mcp.tool("get_cli_help", { command: "app dev" }), directHelp = await cli(["describe", "--command", "app dev"], { cwd: project });
   requireThat(help.scope === "command" && help.cliVersion === result.cliVersion && digest(help) === digest(directHelp), "mcp_cli_help_mismatch");
   passed("mcp_get_cli_help_matches_executed_cli_describe", { commandCount: 1, descriptionSha256: digest(help) });
+
+  if (result.profile === "development") {
+    stage = "development_setup";
+    const codex = (await readFile(join(project, ".codex", "config.toml"), "utf8")).split(/\r?\n/);
+    let pi;
+    try { pi = json(await readFile(join(project, ".pi", "mcp.json"), "utf8"), "pi_invalid_config").mcpServers?.miy_app; }
+    catch (e) { if (e.code !== "ENOENT") throw e; }
+    const connect = ["hermes", "mcp", "add", "miy_app", "--command", configured.command,
+      "--env", "MIY_APP_DIRECTORY=" + project, "--args", "mcp"];
+    const local = await cli(["app", "check", "--harness-only"], { cwd: project });
+    const checkout = local.projectFingerprint ? await mcp.tool("get_cli_help", { command: "app source checkout" }) : {};
+    const docs = initializedMcp.capabilities?.resources ? await mcp.call("resources/list", {}) : {};
+    const prompts = initializedMcp.capabilities?.prompts ? await mcp.call("prompts/list", {}) : {};
+    result.development = {
+      projectReady: local.guidance?.mcpConfigurationValid === true && local.guidance.cliGuidanceCurrent === true
+        && local.guidance.nextCommand === null && !local.guidance.setupRequired && !local.guidance.upgradeRequired,
+      projectFingerprint: /^[a-f0-9]{64}$/.test(local.projectFingerprint)
+        && local.projectFingerprint === contract.projectFingerprint
+        && initialized.mcpConfiguration?.projectFingerprint === local.projectFingerprint,
+      sourceCheckout: checkout.command?.command === "app source checkout"
+        && checkout.command.policy?.coverage === "reviewed",
+      resources: ["miy://contracts/v1alpha1", "miy://guides/sdk", "miy://guides/api", "miy://guides/workflow"]
+        .every(uri => docs.resources?.some(d => d.uri === uri)),
+      prompts: ["develop_app", "review_dev_release", "verify_isolation"]
+        .every(name => prompts.prompts?.some(p => p.name === name)),
+      codex: ["[mcp_servers.miy_app]", "command = " + JSON.stringify(configured.command),
+        'args = ["mcp"]', "cwd = " + JSON.stringify(project), "required = true"].every(line => codex.includes(line)),
+      claude: true, // Verified against the actual command, arguments, directory and hash above.
+      pi: pi?.exposure === "direct" && pi?.command === configured.command
+        && pi.env?.MIY_APP_DIRECTORY === project && digest(pi.args ?? []) === digest(["mcp"]),
+      hermesConnect: digest(initialized.hermes?.connect ?? []) === digest(connect),
+      compactContract: Boolean(contract.sections?.full) && Buffer.byteLength(JSON.stringify(contract)) <= 16 * 1024,
+    };
+    const defaults = json(await readFile(join(project, "miy.components.json"), "utf8"), "invalid_component_defaults").defaults;
+    requireThat(versionPattern.test(defaults?.ui), "default_ui_version_missing");
+    await cli(["component", "sync"], { cwd: project, timeout: 120000 });
+    const verified = await cli(["component", "check"], { cwd: project });
+    const registry = components.find(c => c.name === "ui" && c.version === defaults.ui);
+    const installed = verified.components?.find(c => c.name === "ui" && c.version === defaults.ui);
+    const guidance = await mcp.tool("get_component", { name: "ui", version: defaults.ui });
+    requireThat(verified.valid === true && /^[a-f0-9]{64}$/.test(registry?.sha256)
+      && installed?.sha256 === registry.sha256 && guidance.sha256 === registry.sha256, "ui_registry_hash_mismatch");
+    result.development.componentCommands = guidance.installCommand === "miy component add ui --version " + defaults.ui
+      && guidance.updateCommand === "miy component update ui --version " + defaults.ui;
+    passed("component_sync_and_check_against_mcp_and_server", { version: defaults.ui, sha256: installed.sha256 });
+    requireThat(Object.values(result.development).every(value => value === true), "development_setup_incomplete");
+    passed("four_agent_bindings_compact_contract_and_current_ui_commands");
+  }
 } catch (failure) {
   result.failure = { stage, code: failure.safeCode || "verification_failed" };
 } finally {

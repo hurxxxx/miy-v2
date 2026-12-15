@@ -83,6 +83,36 @@ CLI 0.5 계획·과거 검증표의 실행 이력은 [보관 결과](archive/res
 
 사용자 Windows 실행은 [WINDOWS-ACCEPTANCE](WINDOWS-ACCEPTANCE.md)로 인계하며, 새 후보를 만들었다는 이유로 남은 `NOT_RUN`을 지우지 않는다. OS·독립 AI 반복·별도 서버 등 정식 공개에 필요한 전체 조건은 [CLI-RELEASE의 공개 게이트](CLI-RELEASE.md#공개-릴리스-게이트)를 따른다. 독립 AI의 앱 개발 평가는 플랫폼 Hermes 실행 기능이나 전체 V7 인수의 완료 증거가 아니다. 새 서버는 프레임 런타임 설치를 포함한 전체 경로로 인수해야 하며 `up.sh`·플랫폼 빌드 성공만으로 완료 처리하지 않는다([실행 안내](RUNNING.md#현행-서버-구성-https-도메인과-사내-http-ip)).
 
+## 현재 설치에서 공통 플랫폼 검사
+
+### CLI·MCP 연결
+
+일반 개발자 계정으로 로그인과 로그아웃을 수행하고 별도 임시 출력 디렉터리 안에만 로컬 앱을 만든다. 아래 명령은 개발 작업본에서 실행한다. 테스트용 JSON에 `developerUsername`과 `developer`(암호)를 넣고 실행자만 읽을 수 있게 한다. 실제 운영 상태 파일을 입력으로 쓰지 않는다. 인증 코드와 쿠키를 저장하지 않는다.
+
+```sh
+node scripts/check-platform-connection.mjs \
+  --origin https://portal.example.org --cli /absolute/path/to/miy \
+  --credentials-file /private/connection.json --output /private/new-check
+```
+
+- 기본 검사는 공개 설치 안내의 CLI 바이너리 해시와 Core 버전을 대조한다. Core만 앞서 있는 경우 설치의 실제 버전을 `--expected-server-version VERSION`으로 명시한다. 기존 공개 CLI의 해시 검증은 유지한다.
+- 미게시 바이너리는 같은 빌드의 `--candidate-provenance /private/provenance-TARGET.json`을 제공한다. 버전·바이너리 해시·대상과 출처 커밋 형식을 확인한다. 이 검사는 후보의 서명이나 게시를 증명하지 않는다.
+- `--profile development`는 새 앱을 생성한 뒤 프로젝트 실행 파일과 Codex·Claude Code·Pi 설정, Hermes 등록 인수, 디렉터리 해시, SDK·MCP 지침·명령, 리소스·프롬프트, UI 동기화·해시까지 대조한다. 에이전트 모델을 실행하거나 서버에 앱을 등록하지 않는다. 실제 모델의 도구 호출·앱 변경과 dev/prod 인수는 별도 기록한다.
+- `result.json`만 결과로 보존한다. 검사에서 생성한 임시 앱과 설정 디렉터리는 종료 후 정리한다. 관리자용 웹 Codex는 [시연 전 점검](CODEX-CONSOLE.md#관리자-시연-전-점검)을 따른다.
+
+### 설치별 DB·실행 환경·파일
+
+Linux에서 한 Core가 하나의 PostgreSQL 클러스터와 로컬 Docker를 사용하는 경우에 적용한다. 해당 호스트의 `MIY_STATE_DIR`와 `MIY_DATABASE_CONTAINER`를 명시하고 승인된 Compose 래퍼의 절대 경로를 지정한다. [운영 안내](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)에서 실제 값을 확인한다. 래퍼의 `postgres` 서비스 ID와 지정 DB 컨테이너가 다르면 중단한다. Core DB 이름은 `miy_core`다. 배포·삭제가 진행 중이면 각 스냅샷에 시차가 생길 수 있다.
+
+```sh
+python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/to/approved-wrapper
+```
+
+- [DB 권한 검사](../scripts/check-database-isolation.sql)는 준비된 DB마다 실행·마이그레이션·소유 역할의 로그인, 연결 상한, 상속과 소속, 다른 설치·Core·그 외 DB의 CONNECT 권한, 실제 세션의 접속 DB를 확인한다. [스키마 검사](../scripts/check-installation-schema.sql)는 각 앱 DB에서 테이블 소유권, DDL, 마이그레이션 이력 접근, 검색 경로를 확인한다. 카탈로그 및 권한을 조회하며 앱의 업무 행은 읽지 않는다.
+- [실행 검사](../scripts/check-platform-isolation.py)는 실행 대상과 현재 실행 중인 설치를 대조한다. 컨테이너·릴리스·이미지와 네트워크 참여자, DB 경로, 실행 권한, 파일시스템, 장치, 자원 한도, 루프백 공개 상태를 확인한다. Docker의 필요한 필드만 요청한다. 외부 통신 차단, 물리적 호스트 분리나 앱 내부의 사용자별 행 권한을 보증하지 않는다.
+- [파일 검사](../scripts/check-storage-isolation.py)는 설치당 첨부 최대 8개, 전체 최대 512개의 위치와 inode·크기를 대조한다. 원본은 기본적으로 읽지 않는다. 직접 만든 테스트 파일만 있는 설치 두 곳 이상을 `--installation UUID`로 각각 명시한 경우 `--verify-bytes`를 추가해 SHA-256까지 검사할 수 있다. 과거 경로와 분할 경로 양쪽에서 중복을 찾는다. 앱을 통한 업로드·다운로드·ACL 회수의 동작 확인을 별도로 수행한다.
+- 출력은 합계와 위반 건수만 담는다. 종료 코드 0은 PASS, 1은 FAIL, 2는 표본 부족에 따른 NOT_RUN 또는 인자 오류다. 하나라도 실패하면 전체 FAIL이다. `python3 -B scripts/test-platform-isolation.py`와 `python3 -B scripts/test-storage-isolation.py`는 실행 환경을 바꾸지 않고 잘못된 권한·네트워크·파일 표본을 잡아내는지 검사한다.
+
 ## 루트 Playwright 설정
 
 루트 `playwright.config.ts`(`pnpm test:e2e`)는 명시적인 격리 상태·DB·origin·빌드 경로(`MIY_STATE_DIR`, `MIY_DATABASE_CONTAINER`, `MIY_TEST_ORIGIN`, `MIY_TEST_WEB_DIST`, `MIY_FIXTURE_DIST`, `MIY_BROWSER_CDP`)를 요구하는 `validation.spec.ts`, `development-login.spec.ts`만 실행한다. 운영 `.local`·DB와 `web/platform/dist`는 거부한다. 이 호스트에서는 `check.sh` 대신 정적/격리 도구를 사용한다. `validation.spec.ts`는 `stack-ui.sh up` 뒤 그 상태(`MIY_STATE_DIR=.local/stack-ui`, `MIY_DATABASE_CONTAINER=miy-stack-ui-postgres-1`, `MIY_TEST_ORIGIN=http://localhost:18300`, `MIY_TEST_WEB_DIST=.local/stack-ui/site`), 별도 fixture 빌드와 CDP로 연 Chromium으로도 실행할 수 있다. 다른 spec은 자기 설정과 서버를 함께 쓴다.
