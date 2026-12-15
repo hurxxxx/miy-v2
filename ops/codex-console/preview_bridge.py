@@ -21,6 +21,10 @@ async def main():
     out_pipe, flow = await loop.connect_write_pipe(
         asyncio.streams.FlowControlMixin, sys.stdout.buffer
     )
+    # This process exits on the app's EOF. The default drain() can leave the
+    # last chunk in asyncio's transport when the Docker client is still reading.
+    # Wait for every write to reach the OS pipe before reading the next chunk.
+    out_pipe.set_write_buffer_limits(high=0, low=0)
     stdout = asyncio.StreamWriter(out_pipe, flow, None, loop)
     try:
         reader, writer = await asyncio.open_connection("127.0.0.1", int(sys.argv[1]))
