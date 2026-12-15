@@ -1,0 +1,3337 @@
+{
+  "schemaVersion": 1,
+  "dateUtc": "2026-12-15",
+  "scope": "miy.works, one existing development installation, Linux x86-64 clients and Chromium",
+  "verdicts": {
+    "assistedLinuxDevelopment": "PASS",
+    "singleAdministratorDemo": "PASS",
+    "publishedCliDevelopmentReadiness": "FAIL",
+    "unattendedSetupOnAllSupportedSystems": "NOT_RUN",
+    "publicReleaseQualification": "NOT_RUN"
+  },
+  "baseline": "dcd95839576282fce79e166ecfe5e546b6290512",
+  "deployment": {
+    "server": {
+      "source": "3eba2c261d7745be8d5d808f20ae4f6f9a8689fd",
+      "schema": 47,
+      "version": "0.28.1",
+      "sha256": "23680e151535c7247a519e41eddb1e05d17e93ee4bd786c3cbb61e05ec07de4f"
+    },
+    "portal": {
+      "source": "44ebbc10a6244cca10c3f64f9975bc1fb70640bc",
+      "indexSha256": "ce1d0d4b85992cd7d6668bcc509a2beaa3d3a1ed7a07fc975d3f16276f59713a"
+    },
+    "adminWeb": {
+      "source": "ddea5e72a65254af9e4e911d186579a0e3a7188c",
+      "indexSha256": "a864e6e91894d6f63271c0cc99a80258b8d632464b023fdef3851959f0753e07",
+      "bridgeSource": "2f13ef23d122b2ded8e46cff696d4fced0c33653",
+      "bridgeSha256": "cd90845ce83b2a68ce8e4c64b9771228304ca67fc5815cf21813b2f916f66866",
+      "cli": "0.28.0"
+    },
+    "publishedPersonalCli": "0.28.0",
+    "candidate": {
+      "archive": "miy-0.28.1-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "2cf43de50afdff8bbfae20f8e6536523823a160c642b4fdb89ebbc0ec7977c05",
+      "schemaVersion": 1,
+      "version": "0.28.1",
+      "target": "x86_64-unknown-linux-gnu",
+      "commit": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+      "binarySha256": "ae18cd74a2cfee64ad9b812097759e14ab31eceff6d1725cc0da1c21d6bc6cc2",
+      "kitName": "miy-linux-x64-0.28.1-3acd819.zip",
+      "kitSha256": "236cae9807e4b63bb9522d17d8939c295797886ef71706d97b58f887cb3e694b",
+      "glibcSymbolMax": "2.39",
+      "bundle": "0.18.3",
+      "rustSdk": "0.7.1",
+      "guidance": "1.6.7",
+      "published": false
+    },
+    "ui": {
+      "at": "2026-12-14T23:03:48.578Z",
+      "version": "2.1.2",
+      "checksum": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+    }
+  },
+  "connection": {
+    "publishedConnection": {
+      "startedAt": "2026-12-15T04:27:31.096Z",
+      "finishedAt": "2026-12-15T04:27:35.091Z",
+      "profile": "connection",
+      "scope": "three_purpose_oidc_and_read_only_platform_cli_stdio_mcp",
+      "cliVersion": "0.28.0",
+      "bundleVersion": "0.18.0",
+      "executionCliSha256": "1a505dbfcf44dea7c71c172f9c3b8bd90cbed8d2f6526025eb7aa7c55ef8aa7f",
+      "observedInstallCliVersion": "0.28.0",
+      "observedServerVersion": "0.28.1",
+      "publishedSourceCommit": "90496d82692b932df97722435bd6d40fc4404189",
+      "harnessCommit": "aea135f9406847e5c991a807e3febd53a8ac45c0",
+      "repositoryCommit": "3eba2c261d7745be8d5d808f20ae4f6f9a8689fd",
+      "failure": null,
+      "development": null,
+      "verdict": "PASS",
+      "passedSteps": 22,
+      "verifiedNames": [
+        "isolated_private_config_and_execution_cli_provenance",
+        "public_health_capabilities_and_published_cli_install_binding",
+        "fixed_portal_console_and_dev_portal_auth_options_and_health",
+        "oidc_discovery_and_http_mcp_unauthenticated_401",
+        "ordinary_developer_oidc_login_without_shared_development_session",
+        "console_oidc_sso_same_identity_and_browser_purpose_separation",
+        "dev_portal_oidc_sso_same_identity_and_purpose_separation",
+        "isolated_cli_device_login_same_browser_identity_and_auth_status",
+        "authenticated_cli_doctor_operate",
+        "local_app_init_and_generated_mcp_configuration_without_remote_registration",
+        "generated_stdio_mcp_initialize_and_required_tools",
+        "mcp_get_contract_matches_live_version_and_installed_bundle",
+        "mcp_search_api_matches_authenticated_http_catalog",
+        "mcp_list_components_matches_authenticated_http_components",
+        "mcp_get_cli_help_matches_executed_cli_describe",
+        "owned_stdio_mcp_process_closed",
+        "owned_cli_session_logged_out",
+        "owned_browser_dev_portal_session_logged_out",
+        "owned_browser_console_session_logged_out",
+        "owned_browser_portal_session_logged_out",
+        "owned_browser_context_closed",
+        "owned_headless_browser_closed"
+      ]
+    },
+    "publishedDevelopment": {
+      "startedAt": "2026-12-15T04:27:36.157Z",
+      "finishedAt": "2026-12-15T04:27:40.448Z",
+      "profile": "development",
+      "scope": "three_purpose_oidc_and_read_only_platform_cli_stdio_mcp",
+      "cliVersion": "0.28.0",
+      "bundleVersion": "0.18.0",
+      "executionCliSha256": "1a505dbfcf44dea7c71c172f9c3b8bd90cbed8d2f6526025eb7aa7c55ef8aa7f",
+      "observedInstallCliVersion": "0.28.0",
+      "observedServerVersion": "0.28.1",
+      "publishedSourceCommit": "90496d82692b932df97722435bd6d40fc4404189",
+      "harnessCommit": "aea135f9406847e5c991a807e3febd53a8ac45c0",
+      "repositoryCommit": "3eba2c261d7745be8d5d808f20ae4f6f9a8689fd",
+      "failure": {
+        "stage": "development_setup",
+        "code": "development_setup_incomplete"
+      },
+      "development": {
+        "projectReady": false,
+        "projectFingerprint": false,
+        "sourceCheckout": false,
+        "resources": false,
+        "prompts": false,
+        "codex": true,
+        "claude": true,
+        "pi": false,
+        "hermesConnect": false,
+        "compactContract": false,
+        "projectComponents": false,
+        "componentCommands": false,
+        "componentSource": false
+      },
+      "verdict": "FAIL",
+      "passedSteps": 23,
+      "verifiedNames": [
+        "isolated_private_config_and_execution_cli_provenance",
+        "public_health_capabilities_and_published_cli_install_binding",
+        "fixed_portal_console_and_dev_portal_auth_options_and_health",
+        "oidc_discovery_and_http_mcp_unauthenticated_401",
+        "ordinary_developer_oidc_login_without_shared_development_session",
+        "console_oidc_sso_same_identity_and_browser_purpose_separation",
+        "dev_portal_oidc_sso_same_identity_and_purpose_separation",
+        "isolated_cli_device_login_same_browser_identity_and_auth_status",
+        "authenticated_cli_doctor_operate",
+        "local_app_init_and_generated_mcp_configuration_without_remote_registration",
+        "generated_stdio_mcp_initialize_and_required_tools",
+        "mcp_get_contract_matches_live_version_and_installed_bundle",
+        "mcp_search_api_matches_authenticated_http_catalog",
+        "mcp_list_components_matches_authenticated_http_components",
+        "mcp_get_cli_help_matches_executed_cli_describe",
+        "component_sync_and_check_against_mcp_and_server",
+        "owned_stdio_mcp_process_closed",
+        "owned_cli_session_logged_out",
+        "owned_browser_dev_portal_session_logged_out",
+        "owned_browser_console_session_logged_out",
+        "owned_browser_portal_session_logged_out",
+        "owned_browser_context_closed",
+        "owned_headless_browser_closed"
+      ]
+    },
+    "candidateDevelopment": {
+      "startedAt": "2026-12-15T05:06:13.062Z",
+      "finishedAt": "2026-12-15T05:06:17.900Z",
+      "profile": "development",
+      "scope": "three_purpose_oidc_and_read_only_platform_cli_stdio_mcp",
+      "cliVersion": "0.28.1",
+      "bundleVersion": "0.18.3",
+      "executionCliSha256": "ae18cd74a2cfee64ad9b812097759e14ab31eceff6d1725cc0da1c21d6bc6cc2",
+      "observedInstallCliVersion": "0.28.0",
+      "observedServerVersion": "0.28.1",
+      "publishedSourceCommit": "90496d82692b932df97722435bd6d40fc4404189",
+      "harnessCommit": "aea135f9406847e5c991a807e3febd53a8ac45c0",
+      "repositoryCommit": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+      "failure": null,
+      "development": {
+        "projectReady": true,
+        "projectFingerprint": true,
+        "sourceCheckout": true,
+        "resources": true,
+        "prompts": true,
+        "codex": true,
+        "claude": true,
+        "pi": true,
+        "hermesConnect": true,
+        "compactContract": true,
+        "projectComponents": true,
+        "componentCommands": true,
+        "componentSource": true
+      },
+      "verdict": "PASS",
+      "passedSteps": 25,
+      "verifiedNames": [
+        "isolated_private_config_and_execution_cli_provenance",
+        "candidate_cli_provenance_and_live_server_binding",
+        "fixed_portal_console_and_dev_portal_auth_options_and_health",
+        "oidc_discovery_and_http_mcp_unauthenticated_401",
+        "ordinary_developer_oidc_login_without_shared_development_session",
+        "console_oidc_sso_same_identity_and_browser_purpose_separation",
+        "dev_portal_oidc_sso_same_identity_and_purpose_separation",
+        "isolated_cli_device_login_same_browser_identity_and_auth_status",
+        "authenticated_cli_doctor_operate",
+        "local_app_init_and_generated_mcp_configuration_without_remote_registration",
+        "generated_stdio_mcp_initialize_and_required_tools",
+        "mcp_get_contract_matches_live_version_and_installed_bundle",
+        "mcp_search_api_matches_authenticated_http_catalog",
+        "mcp_list_components_matches_authenticated_http_components",
+        "mcp_get_cli_help_matches_executed_cli_describe",
+        "component_sync_and_check_against_mcp_and_server",
+        "pinned_ui_button_source_matches_cli_mcp_and_installed_bytes",
+        "four_agent_bindings_compact_contract_and_current_ui_commands",
+        "owned_stdio_mcp_process_closed",
+        "owned_cli_session_logged_out",
+        "owned_browser_dev_portal_session_logged_out",
+        "owned_browser_console_session_logged_out",
+        "owned_browser_portal_session_logged_out",
+        "owned_browser_context_closed",
+        "owned_headless_browser_closed"
+      ]
+    }
+  },
+  "access": {
+    "accountDisabled": {
+      "at": "2026-12-15T04:40:47.777Z",
+      "console": 401,
+      "dev": 401,
+      "cli": "unauthorized",
+      "delegated": "unauthorized",
+      "httpMcp": 403,
+      "exchange": "login_not_approved",
+      "oldFramePost": 401
+    },
+    "previousSessionAfterReEnable": {
+      "at": "2026-12-15T04:40:48.031Z",
+      "console": 401,
+      "dev": 401,
+      "cli": "unauthorized",
+      "delegated": "unauthorized",
+      "httpMcp": 401
+    },
+    "pendingAndRefresh": {
+      "at": "2026-12-15T04:40:48.285Z",
+      "refresh": 200,
+      "deniedRefresh": 400,
+      "callbackDenied": true,
+      "callbackStatus": 303
+    },
+    "newApproval": {
+      "at": "2026-12-15T04:40:49.706Z",
+      "freshSession": true,
+      "retainedDb": true
+    },
+    "httpMcp": {
+      "at": "2026-12-15T04:40:38.332Z",
+      "challenge": true,
+      "tools": 19,
+      "resources": 4,
+      "prompts": 3,
+      "bundle": "0.18.3",
+      "bytes": 8121,
+      "fullBytes": 243048
+    },
+    "componentAccess": {
+      "at": "2026-12-15T04:40:40.513Z",
+      "sourceFiles": 57,
+      "sha": "56f17eb3cf25e242966add98466c306b96efb818473124f2b3ff6eebd8a630bc",
+      "longFile": "files.tsx",
+      "pages": 3,
+      "bytes": 25616,
+      "denied": 4
+    },
+    "developerRules": {
+      "at": "2026-12-15T04:40:40.180Z",
+      "owned": true,
+      "useOnly": "forbidden",
+      "unknown": "not_found",
+      "canPreview": true,
+      "canSubmit": true
+    },
+    "delayedWriteAfterRevocation": {
+      "dev": {
+        "http": 403,
+        "frameClearedMs": 2151
+      },
+      "prod": {
+        "http": 403,
+        "frameClearedMs": 2215
+      }
+    },
+    "groups": {
+      "at": "2026-12-15T03:40:40.743Z",
+      "groupPicker": true,
+      "membershipGranted": true,
+      "reactivated": true,
+      "resourceGrantRevoked": true
+    },
+    "fileAcl": {
+      "native": {
+        "at": "2026-12-15T02:32:53.096Z",
+        "allowReadOnly": true,
+        "revokedStatus": 403,
+        "alreadyOpen": true,
+        "hiddenOnReopen": true
+      },
+      "docker": {
+        "at": "2026-12-15T02:53:18.851Z",
+        "allowReadOnly": true,
+        "revokedStatus": 403,
+        "alreadyOpen": true,
+        "hiddenOnReopen": true
+      }
+    },
+    "localFilePermissions": {
+      "at": "2026-12-15T03:11:32.452Z",
+      "read": true,
+      "remoteUnshared": true,
+      "adminRevoked": true,
+      "resourceRevoked": true
+    },
+    "differentDeveloperSameCheckout": {
+      "at": "2026-12-15T03:12:21.911Z",
+      "ownerViewEmpty": true,
+      "collaboratorEmpty": true
+    },
+    "deviceLoginDuringBuildMs": 837
+  },
+  "deployments": {
+    "memoVersions": {
+      "before": "0.1.1",
+      "rejectedOnDev": "0.1.2",
+      "accepted": "0.1.3"
+    },
+    "failedDevAttempt": {
+      "at": "2026-12-15T04:19:50.933Z",
+      "version": "0.1.2",
+      "devDb": "failed",
+      "devRuntime": "recovery_required",
+      "error": "remote_job_failed",
+      "oldImage": true,
+      "oldRelease": true,
+      "prodUnchanged": true,
+      "workerStep": "preparing_database",
+      "workerCode": "migration_failed"
+    },
+    "devRecovery": {
+      "at": "2026-12-15T04:23:33.033Z",
+      "version": "0.1.3",
+      "devDb": "ready",
+      "devRuntime": "running",
+      "status": "succeeded",
+      "oldImage": false,
+      "oldRelease": false,
+      "prodUnchanged": true
+    },
+    "acceptance": {
+      "at": "2026-12-15T04:24:20.552Z",
+      "version": "0.1.3",
+      "passed": 5,
+      "notRun": 0
+    },
+    "prod": {
+      "at": "2026-12-15T04:24:24.202Z",
+      "exactImage": true,
+      "distinctInstallation": true,
+      "adminOpen": false,
+      "deployOpen": false
+    },
+    "memoData": {
+      "before": {
+        "stage": "before",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2",
+            "newColumn": false,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 5000
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2",
+            "newColumn": false,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 4999
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": true,
+        "verdict": "PASS"
+      },
+      "negative": {
+        "stage": "negative",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2",
+            "newColumn": false,
+            "runtime": "recovery_required"
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2",
+            "newColumn": false,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": true,
+        "verdict": "PASS"
+      },
+      "dev": {
+        "stage": "dev",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "running"
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2",
+            "newColumn": false,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": false,
+        "verdict": "PASS"
+      },
+      "prod": {
+        "stage": "prod",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "running"
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": true,
+        "verdict": "PASS"
+      },
+      "final": {
+        "stage": "final",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "running"
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": true,
+        "verdict": "PASS"
+      },
+      "removed": {
+        "stage": "removed",
+        "data": {
+          "dev": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "removed"
+          },
+          "prod": {
+            "rows": 2,
+            "owners": 2,
+            "matchesOriginalTextAndUser": true,
+            "history": "1,2,3",
+            "newColumn": true,
+            "runtime": "removed"
+          }
+        },
+        "independentDatabases": true,
+        "differentContents": true,
+        "sameRelease": true,
+        "verdict": "PASS"
+      }
+    },
+    "perOwnerMigration": {
+      "before": {
+        "stage": "before",
+        "data": {
+          "pi": {
+            "history": "1",
+            "rows": 0,
+            "matches": 0,
+            "foreignValues": 0,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 3817
+          },
+          "hermes": {
+            "history": "1",
+            "rows": 0,
+            "matches": 0,
+            "foreignValues": 0,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 3817
+          },
+          "codex": {
+            "history": "1",
+            "rows": 0,
+            "matches": 0,
+            "foreignValues": 0,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 3817
+          },
+          "claude": {
+            "history": "1",
+            "rows": 0,
+            "matches": 0,
+            "foreignValues": 0,
+            "runtime": "running",
+            "matchedRestore": true,
+            "dumpSize": 3817
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 0,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      },
+      "after": {
+        "stage": "after",
+        "data": {
+          "pi": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "hermes": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "codex": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "claude": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 4,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      },
+      "removed": {
+        "stage": "removed",
+        "data": {
+          "pi": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "hermes": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "codex": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "claude": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 4,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      }
+    },
+    "restoreAfterRemoval": {
+      "before": {
+        "stage": "before",
+        "data": {
+          "pi": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed",
+            "matchedRestore": true,
+            "dumpSize": 3929
+          },
+          "hermes": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed",
+            "matchedRestore": true,
+            "dumpSize": 3934
+          },
+          "codex": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed",
+            "matchedRestore": true,
+            "dumpSize": 3929
+          },
+          "claude": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed",
+            "matchedRestore": true,
+            "dumpSize": 3932
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 4,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      },
+      "after": {
+        "stage": "after",
+        "data": {
+          "pi": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "hermes": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "codex": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          },
+          "claude": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "running"
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 4,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      },
+      "removed": {
+        "stage": "removed",
+        "data": {
+          "pi": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "hermes": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "codex": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          },
+          "claude": {
+            "history": "1,2",
+            "rows": 1,
+            "matches": 1,
+            "foreignValues": 0,
+            "runtime": "removed"
+          }
+        },
+        "independentDatabases": true,
+        "uniqueMarkerValues": 4,
+        "matchingMarkerOfOtherDeveloper": 0,
+        "verdict": "PASS"
+      }
+    }
+  },
+  "localStorage": {
+    "postgresql": {
+      "cli": "3acd819",
+      "records": [
+        {
+          "scope": "account",
+          "volumeIndex": 0,
+          "stateOnEntry": "shut down",
+          "twoCleanShutdowns": true,
+          "identicalRestoredData": true,
+          "attachedFiles": 0,
+          "chunks": 0,
+          "fileBytes": 0,
+          "history": "1,2,3",
+          "clean": true,
+          "firstObserved": "in production",
+          "cleanStops": 4,
+          "unchangedAcrossFourStarts": true
+        },
+        {
+          "scope": "account",
+          "volumeIndex": 1,
+          "stateOnEntry": "shut down",
+          "twoCleanShutdowns": true,
+          "identicalRestoredData": true,
+          "attachedFiles": 1,
+          "chunks": 1,
+          "fileBytes": 10263,
+          "history": "1,2,3",
+          "clean": true,
+          "firstObserved": "in production",
+          "cleanStops": 4,
+          "unchangedAcrossFourStarts": true
+        },
+        {
+          "scope": "legacy",
+          "volumeIndex": 2,
+          "stateOnEntry": "shut down",
+          "twoCleanShutdowns": true,
+          "identicalRestoredData": true,
+          "attachedFiles": 0,
+          "chunks": 0,
+          "fileBytes": 0,
+          "history": "1,2,3",
+          "clean": true,
+          "firstObserved": "in production",
+          "cleanStops": 4,
+          "unchangedAcrossFourStarts": true
+        }
+      ],
+      "verdict": "PASS"
+    },
+    "cleanup": {
+      "verifiedRestores": 3,
+      "volumesRetired": 3,
+      "temporaryImageTagsRetired": 2,
+      "bytesKept": 15150186
+    }
+  },
+  "webCodex": {
+    "preflight": {
+      "status": "PASS",
+      "checks": [
+        "outsider_denied_without_session",
+        "owner_oidc_and_host_cookie",
+        "owner_connection_and_healthy_host",
+        "idle_workspace_composer_and_publish_controls",
+        "self_hosted_korean_font",
+        "desktop_and_mobile_layout",
+        "own_session_signed_out"
+      ]
+    },
+    "review": {
+      "at": "2026-12-15T01:06:51.354Z",
+      "version": "0.1.0",
+      "commit": "d15a567187f8e2262ab7f9b8e3a9a11c3c027fb9",
+      "repeatSame": true
+    },
+    "deployment": {
+      "at": "2026-12-15T01:06:58.049Z",
+      "imageMatch": true,
+      "sameRelease": true,
+      "exactLink": true,
+      "running": true,
+      "privateOwner": true,
+      "noProduction": true
+    },
+    "evidenceFileBytes": 1424,
+    "evidenceSha256": "2d4fb41694b266329bbfd934f9b0cdd58e8b0105d69b363b9b9bca9cd836a7bc",
+    "anonymousDocumentStatus": 401,
+    "staleThread": {
+      "at": "2026-12-15T01:11:02.527Z",
+      "staleSend": 409
+    },
+    "previewDenied": 403,
+    "stoppedPreview": 503,
+    "manualSelection": {
+      "at": "2026-12-15T04:53:56.535Z",
+      "fromCleanBrowser": true,
+      "byTitle": true,
+      "wasSelected": true
+    },
+    "glyphs": {
+      "at": "2026-12-15T04:53:56.995Z",
+      "fontLoaded": true,
+      "renderedLinkGlyphCount": 8
+    },
+    "privateDev": {
+      "at": "2026-12-15T04:54:00.060Z",
+      "denied": 403,
+      "noFrame": true,
+      "devOnly": true,
+      "unchangedRelease": true
+    },
+    "screens": [
+      {
+        "at": "2026-12-15T04:53:58.431Z",
+        "width": 1366,
+        "total": 52400,
+        "people": 7,
+        "perPerson": 7485,
+        "remainder": 5,
+        "onChangeCleared": true,
+        "zeroDenied": true
+      },
+      {
+        "at": "2026-12-15T04:53:58.863Z",
+        "width": 360,
+        "total": 52400,
+        "people": 7,
+        "perPerson": 7485,
+        "remainder": 5,
+        "onChangeCleared": true,
+        "zeroDenied": true
+      }
+    ],
+    "previewRepeatsAfterBridge": [
+      1024,
+      991,
+      997,
+      1011,
+      998,
+      996,
+      1041,
+      1032,
+      983,
+      1008,
+      995,
+      989
+    ],
+    "afterCleanup": {
+      "at": "2026-12-15T05:52:15.716Z",
+      "passed": true
+    },
+    "logout": {
+      "at": "2026-12-15T05:52:15.750Z",
+      "denied": 401,
+      "errors": []
+    },
+    "preflights": [
+      {
+        "timeUtc": "010541",
+        "status": "FAIL",
+        "stage": "workspace",
+        "code": "idle_workspace_required",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "010703",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "011305",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "014000",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "031740",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "035358",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "040622",
+        "status": "FAIL",
+        "stage": "workspace_fonts",
+        "code": "korean_font_missing",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "040734",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "self_hosted_korean_font",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "044109",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "self_hosted_korean_font",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      },
+      {
+        "timeUtc": "045351",
+        "status": "PASS",
+        "checks": [
+          "outsider_denied_without_session",
+          "owner_oidc_and_host_cookie",
+          "owner_connection_and_healthy_host",
+          "idle_workspace_composer_and_publish_controls",
+          "self_hosted_korean_font",
+          "desktop_and_mobile_layout",
+          "own_session_signed_out"
+        ]
+      }
+    ]
+  },
+  "developerSessions": {
+    "cliSource": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+    "preRequisites": [
+      "Git with local author configured",
+      "Rust with rustfmt",
+      "system linker",
+      "Node and pnpm",
+      "connected models and installed harnesses",
+      "developer privileges for own dev app"
+    ],
+    "operatorActions": [
+      "OIDC and device approval",
+      "project trust",
+      "Hermes profile confirmation",
+      "baseline local Git commit",
+      "source and build receipt review",
+      "deployment approval",
+      "feedback on incomplete changes"
+    ],
+    "freshHomes": 4,
+    "sameAppKey": true,
+    "ownApps": 4,
+    "crossOwnerDirections": 12,
+    "viewportWidths": [
+      1366,
+      390,
+      360
+    ],
+    "browserTotals": {
+      "calculations": 68,
+      "resets": 68,
+      "invalidInputs": 40,
+      "visibleErrors": 40
+    },
+    "sessions": {
+      "codex": {
+        "harnessVersion": "0.177.4",
+        "model": "openai/gpt-5.4-mini",
+        "assisted": true,
+        "verdict": "PASS",
+        "installation": {
+          "at": "2026-12-15T05:05:50.348Z",
+          "expectedBinary": true,
+          "portal": true,
+          "setupBeforeLogin": true
+        },
+        "restore": {
+          "at": "2026-12-15T05:06:42.134Z",
+          "tracked": 137,
+          "restored": 123,
+          "managed": 14,
+          "sameDatabase": true,
+          "releaseVersion": "0.1.3",
+          "ui": "2.1.2",
+          "guidance": "1.6.7",
+          "projectOwners": true,
+          "privateConfigs": true,
+          "noRemoteChanges": true
+        },
+        "mcp": {
+          "verdict": "PASS",
+          "mcpResultCounts": {
+            "get_contract": 1,
+            "get_development_context": 1,
+            "get_component": 2
+          },
+          "expectedInstance": true,
+          "payloadChecks": {
+            "get_contract": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "get_development_context": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "button": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        "interpretation": {
+          "namedAllVariants": true,
+          "correctDefault": true,
+          "mentionsOutline": false,
+          "outlineUnavailable": false,
+          "correctVersion": true,
+          "uuidDisclosed": false,
+          "responseChars": 318
+        },
+        "update": {
+          "at": "2026-12-15T05:25:14.498Z",
+          "git": "320d3a39cfa2e2b13b7e9cb305bd2b359c059912",
+          "archive": "70b8adcd7b980c3d1d7547bf712f52dff1ac5b27aa1d5dc63f1494f62b852f21",
+          "checks": [
+            "manifest",
+            "bundle-integrity",
+            "cli-guidance-integrity",
+            "component-integrity",
+            "migration-contract",
+            "rust-format",
+            "rust-tests",
+            "frozen-dependencies",
+            "typescript",
+            "ui-build",
+            "federation-assets",
+            "app-api-contract"
+          ],
+          "version": "0.1.4",
+          "ui": "2.1.2",
+          "noNewPermissions": true,
+          "preservedInstallation": true,
+          "distinctDb": true,
+          "newRelease": true,
+          "bundle": "0.18.3",
+          "verified": true
+        },
+        "preflight": {
+          "at": "2026-12-15T05:24:50.391Z",
+          "version": "0.1.4",
+          "fullChecks": 12,
+          "receiptVerified": true,
+          "unchangedInstallAndDb": true,
+          "preservesDatabase": true,
+          "fullyChecked": false
+        },
+        "databaseRead": {
+          "at": "2026-12-15T05:25:17.403Z",
+          "realApi": true,
+          "oneGet": true,
+          "exactShape": true,
+          "ownValueOnly": true
+        },
+        "absentKey": {
+          "at": "2026-12-15T05:25:34.232Z",
+          "reads": 1,
+          "status": 200,
+          "distinctFromError": true
+        },
+        "temporaryFixture": {
+          "verdict": "PASS",
+          "role": "app_owner",
+          "temporaryFixtureRename": true,
+          "initialRows": 1,
+          "restoredOriginal": true,
+          "applicationGetCount": 1
+        },
+        "browserStub": {
+          "at": "2026-12-15T05:25:27.680Z",
+          "injectedStatus": 503,
+          "noStale": true
+        },
+        "browser": {
+          "at": "2026-12-15T05:25:26.498Z",
+          "calculations": 17,
+          "resets": 17,
+          "invalidInputs": 10,
+          "visibleErrors": 10,
+          "livePing": true,
+          "frameDistinct": true,
+          "mobile": [
+            {
+              "width": 358,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            },
+            {
+              "width": 328,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            }
+          ]
+        },
+        "ownership": {
+          "at": "2026-12-15T05:30:22.537Z",
+          "shown": 1,
+          "otherFrames": [
+            403,
+            403,
+            403
+          ],
+          "otherDevActions": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "otherStarterDenied": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "guardedKey": true,
+          "uniqueBindings": true
+        },
+        "removal": {
+          "at": "2026-12-15T05:30:46.814Z",
+          "env": "dev",
+          "action": "remove",
+          "db": "ready",
+          "status": "removed",
+          "exactRelease": true
+        }
+      },
+      "claude": {
+        "harnessVersion": "2.1.347",
+        "model": "anthropic/claude-haiku-4.5",
+        "assisted": true,
+        "verdict": "PASS",
+        "installation": {
+          "at": "2026-12-15T05:05:51.459Z",
+          "expectedBinary": true,
+          "portal": true,
+          "setupBeforeLogin": true
+        },
+        "restore": {
+          "at": "2026-12-15T05:06:42.027Z",
+          "tracked": 137,
+          "restored": 123,
+          "managed": 14,
+          "sameDatabase": true,
+          "releaseVersion": "0.1.3",
+          "ui": "2.1.2",
+          "guidance": "1.6.7",
+          "projectOwners": true,
+          "privateConfigs": true,
+          "noRemoteChanges": true
+        },
+        "mcp": {
+          "verdict": "PASS",
+          "mcpResultCounts": {
+            "get_contract": 1,
+            "get_development_context": 1,
+            "get_component": 2
+          },
+          "expectedInstance": true,
+          "payloadChecks": {
+            "get_contract": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "get_development_context": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "button": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        "interpretation": {
+          "namedAllVariants": true,
+          "correctDefault": true,
+          "mentionsOutline": false,
+          "outlineUnavailable": false,
+          "correctVersion": true,
+          "uuidDisclosed": false,
+          "responseChars": 332
+        },
+        "update": {
+          "at": "2026-12-15T05:20:09.586Z",
+          "git": "391b721ba3ad9296e4e68ef40700d2ff5b34a403",
+          "archive": "a08a5945f4937e90917691878b68247fcda2076abb0aabcc20c8d4ee2780e944",
+          "checks": [
+            "manifest",
+            "bundle-integrity",
+            "cli-guidance-integrity",
+            "component-integrity",
+            "migration-contract",
+            "rust-format",
+            "rust-tests",
+            "frozen-dependencies",
+            "typescript",
+            "ui-build",
+            "federation-assets",
+            "app-api-contract"
+          ],
+          "version": "0.1.4",
+          "ui": "2.1.2",
+          "noNewPermissions": true,
+          "preservedInstallation": true,
+          "distinctDb": true,
+          "newRelease": true,
+          "bundle": "0.18.3",
+          "verified": true
+        },
+        "preflight": {
+          "at": "2026-12-15T05:19:49.630Z",
+          "version": "0.1.4",
+          "fullChecks": 12,
+          "receiptVerified": true,
+          "unchangedInstallAndDb": true,
+          "preservesDatabase": true,
+          "fullyChecked": false
+        },
+        "databaseRead": {
+          "at": "2026-12-15T05:20:11.944Z",
+          "realApi": true,
+          "oneGet": true,
+          "exactShape": true,
+          "ownValueOnly": true
+        },
+        "absentKey": {
+          "at": "2026-12-15T05:20:28.102Z",
+          "reads": 1,
+          "status": 200,
+          "distinctFromError": true
+        },
+        "temporaryFixture": {
+          "verdict": "PASS",
+          "role": "app_owner",
+          "temporaryFixtureRename": true,
+          "initialRows": 1,
+          "restoredOriginal": true,
+          "applicationGetCount": 1
+        },
+        "browserStub": {
+          "at": "2026-12-15T05:20:21.665Z",
+          "injectedStatus": 503,
+          "noStale": true
+        },
+        "browser": {
+          "at": "2026-12-15T05:20:20.531Z",
+          "calculations": 17,
+          "resets": 17,
+          "invalidInputs": 10,
+          "visibleErrors": 10,
+          "livePing": true,
+          "frameDistinct": true,
+          "mobile": [
+            {
+              "width": 358,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            },
+            {
+              "width": 328,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            }
+          ]
+        },
+        "ownership": {
+          "at": "2026-12-15T05:30:25.533Z",
+          "shown": 1,
+          "otherFrames": [
+            403,
+            403,
+            403
+          ],
+          "otherDevActions": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "otherStarterDenied": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "guardedKey": true,
+          "uniqueBindings": true
+        },
+        "removal": {
+          "at": "2026-12-15T05:30:44.239Z",
+          "env": "dev",
+          "action": "remove",
+          "db": "ready",
+          "status": "removed",
+          "exactRelease": true
+        }
+      },
+      "pi": {
+        "harnessVersion": "1.10.0",
+        "model": "openai/gpt-5.4-mini",
+        "assisted": true,
+        "verdict": "PASS",
+        "installation": {
+          "at": "2026-12-15T05:05:49.384Z",
+          "expectedBinary": true,
+          "portal": true,
+          "setupBeforeLogin": true
+        },
+        "restore": {
+          "at": "2026-12-15T05:06:41.920Z",
+          "tracked": 137,
+          "restored": 123,
+          "managed": 14,
+          "sameDatabase": true,
+          "releaseVersion": "0.1.3",
+          "ui": "2.1.2",
+          "guidance": "1.6.7",
+          "projectOwners": true,
+          "privateConfigs": true,
+          "noRemoteChanges": true
+        },
+        "mcp": {
+          "verdict": "PASS",
+          "mcpResultCounts": {
+            "get_contract": 1,
+            "get_development_context": 1,
+            "get_component": 2
+          },
+          "expectedInstance": true,
+          "payloadChecks": {
+            "get_contract": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "get_development_context": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "button": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        "interpretation": {
+          "namedAllVariants": true,
+          "correctDefault": true,
+          "mentionsOutline": false,
+          "outlineUnavailable": false,
+          "correctVersion": true,
+          "uuidDisclosed": false,
+          "responseChars": 363
+        },
+        "update": {
+          "at": "2026-12-15T05:30:00.128Z",
+          "git": "2c2a2309cd7a91582c0785935ca28e4389a91070",
+          "archive": "5c2fda7935c27a52dbdb17083a1a60962158a4e40420acf3e254a96c647bed76",
+          "checks": [
+            "manifest",
+            "bundle-integrity",
+            "cli-guidance-integrity",
+            "component-integrity",
+            "migration-contract",
+            "rust-format",
+            "rust-tests",
+            "frozen-dependencies",
+            "typescript",
+            "ui-build",
+            "federation-assets",
+            "app-api-contract"
+          ],
+          "version": "0.1.4",
+          "ui": "2.1.2",
+          "noNewPermissions": true,
+          "preservedInstallation": true,
+          "distinctDb": true,
+          "newRelease": true,
+          "bundle": "0.18.3",
+          "verified": true
+        },
+        "preflight": {
+          "at": "2026-12-15T05:27:24.531Z",
+          "version": "0.1.4",
+          "fullChecks": 12,
+          "receiptVerified": true,
+          "unchangedInstallAndDb": true,
+          "preservesDatabase": true,
+          "fullyChecked": false
+        },
+        "databaseRead": {
+          "at": "2026-12-15T05:30:02.019Z",
+          "realApi": true,
+          "oneGet": true,
+          "exactShape": true,
+          "ownValueOnly": true
+        },
+        "absentKey": {
+          "at": "2026-12-15T05:30:14.842Z",
+          "reads": 1,
+          "status": 200,
+          "distinctFromError": true
+        },
+        "temporaryFixture": {
+          "verdict": "PASS",
+          "role": "app_owner",
+          "temporaryFixtureRename": true,
+          "initialRows": 1,
+          "restoredOriginal": true,
+          "applicationGetCount": 1
+        },
+        "browserStub": {
+          "at": "2026-12-15T05:30:09.137Z",
+          "injectedStatus": 503,
+          "noStale": true
+        },
+        "browser": {
+          "at": "2026-12-15T05:30:08.209Z",
+          "calculations": 17,
+          "resets": 17,
+          "invalidInputs": 10,
+          "visibleErrors": 10,
+          "livePing": true,
+          "frameDistinct": true,
+          "mobile": [
+            {
+              "width": 358,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            },
+            {
+              "width": 328,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            }
+          ]
+        },
+        "ownership": {
+          "at": "2026-12-15T05:30:23.966Z",
+          "shown": 1,
+          "otherFrames": [
+            403,
+            403,
+            403
+          ],
+          "otherDevActions": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "otherStarterDenied": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "guardedKey": true,
+          "uniqueBindings": true
+        },
+        "removal": {
+          "at": "2026-12-15T05:30:49.429Z",
+          "env": "dev",
+          "action": "remove",
+          "db": "ready",
+          "status": "removed",
+          "exactRelease": true
+        }
+      },
+      "hermes": {
+        "harnessVersion": "1.0.4",
+        "model": "openai/gpt-5.4-mini",
+        "assisted": true,
+        "verdict": "PASS",
+        "installation": {
+          "at": "2026-12-15T05:05:48.315Z",
+          "expectedBinary": true,
+          "portal": true,
+          "setupBeforeLogin": true
+        },
+        "restore": {
+          "at": "2026-12-15T05:06:50.584Z",
+          "tracked": 137,
+          "restored": 123,
+          "managed": 14,
+          "sameDatabase": true,
+          "releaseVersion": "0.1.3",
+          "ui": "2.1.2",
+          "guidance": "1.6.7",
+          "projectOwners": true,
+          "privateConfigs": true,
+          "noRemoteChanges": true
+        },
+        "mcp": {
+          "verdict": "PASS",
+          "mcpResultCounts": {
+            "get_development_context": 1,
+            "get_contract": 1,
+            "get_component": 2
+          },
+          "expectedInstance": true,
+          "payloadChecks": {
+            "get_development_context": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ],
+            "get_contract": [
+              true,
+              true,
+              true,
+              true
+            ],
+            "button": [
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        "interpretation": {
+          "namedAllVariants": true,
+          "correctDefault": true,
+          "mentionsOutline": false,
+          "outlineUnavailable": false,
+          "correctVersion": true,
+          "uuidDisclosed": false,
+          "responseChars": 218
+        },
+        "update": {
+          "at": "2026-12-15T05:22:48.907Z",
+          "git": "a80f3bbf5e96206b78e9b618410c78b88d72211c",
+          "archive": "addca34c432ce296b3170bd65e3d8dbf5621a81a6f7f883299ea6fef509df582",
+          "checks": [
+            "manifest",
+            "bundle-integrity",
+            "cli-guidance-integrity",
+            "component-integrity",
+            "migration-contract",
+            "rust-format",
+            "rust-tests",
+            "frozen-dependencies",
+            "typescript",
+            "ui-build",
+            "federation-assets",
+            "app-api-contract"
+          ],
+          "version": "0.1.4",
+          "ui": "2.1.2",
+          "noNewPermissions": true,
+          "preservedInstallation": true,
+          "distinctDb": true,
+          "newRelease": true,
+          "bundle": "0.18.3",
+          "verified": true
+        },
+        "preflight": {
+          "at": "2026-12-15T05:22:15.512Z",
+          "version": "0.1.4",
+          "fullChecks": 12,
+          "receiptVerified": true,
+          "unchangedInstallAndDb": true,
+          "preservesDatabase": true,
+          "fullyChecked": false
+        },
+        "databaseRead": {
+          "at": "2026-12-15T05:22:51.111Z",
+          "realApi": true,
+          "oneGet": true,
+          "exactShape": true,
+          "ownValueOnly": true
+        },
+        "absentKey": {
+          "at": "2026-12-15T05:23:11.037Z",
+          "reads": 1,
+          "status": 200,
+          "distinctFromError": true
+        },
+        "temporaryFixture": {
+          "verdict": "PASS",
+          "role": "app_owner",
+          "temporaryFixtureRename": true,
+          "initialRows": 1,
+          "restoredOriginal": true,
+          "applicationGetCount": 1
+        },
+        "browserStub": {
+          "at": "2026-12-15T05:23:01.261Z",
+          "injectedStatus": 503,
+          "noStale": true
+        },
+        "browser": {
+          "at": "2026-12-15T05:23:00.152Z",
+          "calculations": 17,
+          "resets": 17,
+          "invalidInputs": 10,
+          "visibleErrors": 10,
+          "livePing": true,
+          "frameDistinct": true,
+          "mobile": [
+            {
+              "width": 358,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            },
+            {
+              "width": 328,
+              "overflow": false,
+              "cutOff": 0,
+              "inputCutOff": 0
+            }
+          ]
+        },
+        "ownership": {
+          "at": "2026-12-15T05:30:27.194Z",
+          "shown": 1,
+          "otherFrames": [
+            403,
+            403,
+            403
+          ],
+          "otherDevActions": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "otherStarterDenied": [
+            "forbidden",
+            "forbidden",
+            "forbidden"
+          ],
+          "guardedKey": true,
+          "uniqueBindings": true
+        },
+        "removal": {
+          "at": "2026-12-15T05:30:52.002Z",
+          "env": "dev",
+          "action": "remove",
+          "db": "ready",
+          "status": "removed",
+          "exactRelease": true
+        }
+      }
+    }
+  },
+  "isolation": {
+    "3eba2c2": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 5,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 30,
+          "networks": 30,
+          "running": 30,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    },
+    "retained": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 0,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 16,
+          "networks": 16,
+          "running": 16,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    },
+    "3acd819": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 4,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 20,
+          "networks": 20,
+          "running": 20,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    },
+    "complete": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 0,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 16,
+          "networks": 16,
+          "running": 16,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    },
+    "catalogNegativeControls": {
+      "repeatedRole": {
+        "verdict": "FAIL",
+        "scope": {
+          "ready_databases": 30,
+          "apps": 23,
+          "dev": 23,
+          "prod": 7,
+          "roles": 90,
+          "observed_sessions": 0,
+          "other_connectable_databases": 13,
+          "cross_database_pairs": 2610
+        },
+        "violations": {
+          "missing_resources": 0,
+          "wrong_bindings": 0,
+          "missing_or_shared_databases": 0,
+          "unavailable_databases": 0,
+          "missing_or_shared_roles": 29,
+          "wrong_login": 0,
+          "wrong_connection_limits": 0,
+          "privileged_roles": 0,
+          "database_admin_access": 0,
+          "missing_migration_ownership": 0,
+          "excessive_memberships": 870,
+          "core_access": 0,
+          "other_database_access": 0,
+          "wrong_active_database": 0,
+          "cross_database_access": 29,
+          "missing_own_access": 29
+        }
+      },
+      "emptySet": {
+        "verdict": "NOT_RUN",
+        "scope": {
+          "ready_databases": 0,
+          "apps": 0,
+          "dev": 0,
+          "prod": 0,
+          "roles": 0,
+          "observed_sessions": 0,
+          "other_connectable_databases": 43,
+          "cross_database_pairs": 0
+        },
+        "violations": {
+          "missing_resources": 0,
+          "wrong_bindings": 0,
+          "missing_or_shared_databases": 0,
+          "unavailable_databases": 0,
+          "missing_or_shared_roles": 0,
+          "wrong_login": 0,
+          "wrong_connection_limits": 0,
+          "privileged_roles": 0,
+          "database_admin_access": 0,
+          "missing_migration_ownership": 0,
+          "excessive_memberships": 0,
+          "core_access": 0,
+          "other_database_access": 0,
+          "wrong_active_database": 0,
+          "cross_database_access": 0,
+          "missing_own_access": 0
+        }
+      }
+    },
+    "multipart": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 2,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 17,
+          "networks": 17,
+          "running": 17,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    },
+    "afterMultipart": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 23,
+            "cross_database_pairs": 2610,
+            "dev": 23,
+            "observed_sessions": 0,
+            "other_connectable_databases": 13,
+            "prod": 7,
+            "ready_databases": 30,
+            "roles": 90
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 16,
+          "networks": 16,
+          "running": 16,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 30,
+          "scope": {
+            "app_tables": 262,
+            "history_tables": 30,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 12,
+          "duplicates": 0,
+          "files": 6,
+          "inodes": 6,
+          "installations": 3,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": true
+        }
+      },
+      "verdict": "PASS"
+    }
+  },
+  "cleanup": {
+    "testUsersDisabled": 8,
+    "testUserElevated": 0,
+    "testGroupDisabled": true,
+    "testGroupMembers": 0,
+    "testGroupGrants": 0,
+    "testUsersEffectiveGrants": 0,
+    "testSessions": {
+      "browser": 0,
+      "cli": 0,
+      "frames": 0,
+      "delegations": 0,
+      "activeDevDatabaseSessions": 0
+    },
+    "temporaryRestoreDatabases": 0,
+    "readyRemoved": {
+      "dev": 12,
+      "prod": 2
+    },
+    "runningHealthy": {
+      "dev": 11,
+      "prod": 5
+    },
+    "docker": {
+      "verdict": "PASS",
+      "measured": 16,
+      "individualNetworks": 16,
+      "testInstallsWithRemovedRuntime": 14,
+      "testContainersRetained": 0,
+      "testBridgesRetained": 0,
+      "webDemoRunning": true
+    },
+    "finalLogouts": {
+      "at": "2026-12-15T05:31:00.671Z",
+      "success": 4,
+      "skipped": 0,
+      "accounts": 4
+    }
+  },
+  "regression": {
+    "source": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+    "rust": [
+      {
+        "config": "full",
+        "passed": 309,
+        "failed": 0,
+        "ignored": 10
+      },
+      {
+        "config": "full-doc",
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "config": "client",
+        "passed": 183,
+        "failed": 0,
+        "ignored": 2
+      },
+      {
+        "config": "client-doc",
+        "passed": 3,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "cli": {
+      "scripts/check-cli-output.py": {
+        "passed": 17,
+        "verdict": "PASS"
+      },
+      "scripts/check-cli-install.py": {
+        "passed": 17,
+        "verdict": "PASS"
+      },
+      "scripts/check-cli-recovery.py": {
+        "passed": 11,
+        "verdict": "PASS"
+      },
+      "scripts/check-cli-reports.py": {
+        "passed": 10,
+        "verdict": "PASS"
+      },
+      "scripts/check-cli-build.py": {
+        "passed": 19,
+        "verdict": "PASS"
+      }
+    },
+    "guidance": {
+      "0.18.0": {
+        "verdict": "PASS",
+        "passed": 11
+      },
+      "0.18.2": {
+        "verdict": "PASS",
+        "passed": 11
+      },
+      "0.18.3": {
+        "verdict": "PASS",
+        "passed": 12
+      }
+    },
+    "scriptChecks": [
+      {
+        "command": "python3 -B scripts/test-online-cli-install.py",
+        "verdict": "PASS",
+        "testCount": 4
+      },
+      {
+        "command": "python3 -B scripts/test-official-apps.py",
+        "verdict": "PASS",
+        "testCount": 13
+      },
+      {
+        "command": "python3 -B scripts/test-cli-release.py",
+        "verdict": "PASS",
+        "testCount": 3
+      },
+      {
+        "command": "python3 -B scripts/test-cli-version.py",
+        "verdict": "PASS",
+        "testCount": 8
+      },
+      {
+        "command": "python3 -B scripts/test-write-decisions.py",
+        "verdict": "PASS",
+        "testCount": 4
+      },
+      {
+        "command": "python3 -B scripts/test-storage-isolation.py",
+        "verdict": "PASS",
+        "testCount": 9
+      },
+      {
+        "command": "python3 -B scripts/test-platform-isolation.py",
+        "verdict": "PASS",
+        "testCount": 7
+      },
+      {
+        "command": "python3 -B scripts/check-api-compat.py",
+        "verdict": "PASS"
+      },
+      {
+        "command": "python3 -B scripts/test-api-compat.py",
+        "verdict": "PASS",
+        "testCount": 12
+      },
+      {
+        "command": "python3 -B scripts/test-cli-downloads.py",
+        "verdict": "PASS",
+        "testCount": 3
+      },
+      {
+        "command": "python3 -B scripts/test-windows-installer-package.py",
+        "verdict": "PASS",
+        "testCount": 19
+      },
+      {
+        "command": "python3 -B scripts/test-agent-acceptance-proxy.py",
+        "verdict": "PASS",
+        "testCount": 6
+      },
+      {
+        "command": "python3 -B scripts/test-core-ops.py",
+        "verdict": "PASS",
+        "testCount": 108
+      },
+      {
+        "command": "python3 -B scripts/test-file-routes-rollout.py",
+        "verdict": "PASS",
+        "testCount": 24
+      },
+      {
+        "command": "python3 -B scripts/test-dev-portal-settings.py",
+        "verdict": "PASS",
+        "testCount": 20
+      },
+      {
+        "command": "python3 -B scripts/test-app-frame-settings.py",
+        "verdict": "PASS",
+        "testCount": 20
+      },
+      {
+        "command": "python3 -B scripts/test-console-origin-move.py",
+        "verdict": "PASS",
+        "testCount": 5
+      },
+      {
+        "command": "python3 -B scripts/test-server-addresses.py",
+        "verdict": "PASS",
+        "testCount": 4
+      },
+      {
+        "command": "node scripts/api-types.mjs --check",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/build-ui-component.mjs --check",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/test-sdk-transport.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/check-token-copies.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/check-i18n.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/check-token-contrast.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/check-hardcoded-colors.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/test-frame-diagnostics.mjs",
+        "verdict": "PASS"
+      },
+      {
+        "command": "node scripts/test-pilot-flow.mjs",
+        "verdict": "PASS"
+      }
+    ],
+    "web": {
+      "source": "3eba2c261d7745be8d5d808f20ae4f6f9a8689fd",
+      "combined": {
+        "verdict": "FAIL",
+        "exit": 143,
+        "portalTestInProgress": 135,
+        "commonUiPassed": 80
+      },
+      "shards": {
+        "verdict": "PASS",
+        "portal": [
+          100,
+          65
+        ],
+        "cli": 17,
+        "frameOrigins": 31,
+        "ipHttp": 1,
+        "optInSkipped": 3
+      },
+      "optIn": {
+        "verdict": "PASS",
+        "passed": 3,
+        "samples": [
+          {
+            "resident": 1,
+            "seconds": 300,
+            "rssMiB": 147,
+            "cpuSeconds": 0.41,
+            "requests": 107,
+            "polls": 100,
+            "sockets": 0
+          },
+          {
+            "resident": 5,
+            "seconds": 300,
+            "rssMiB": 180,
+            "cpuSeconds": 0.5499999999999998,
+            "requests": 111,
+            "polls": 100,
+            "sockets": 0
+          },
+          {
+            "resident": 10,
+            "seconds": 300,
+            "rssMiB": 212,
+            "cpuSeconds": 0.6499999999999999,
+            "requests": 115,
+            "polls": 99,
+            "sockets": 0
+          }
+        ]
+      }
+    },
+    "codexWeb": {
+      "ui": 14,
+      "projectMcp": 7,
+      "unit": 85,
+      "isolatedGateway": {
+        "fixture": "isolated local browser and workspaces",
+        "ownerRoom": 200,
+        "otherRoom": 404,
+        "ownerPreview": 200,
+        "otherPreview": 404
+      }
+    },
+    "commonExample": {
+      "source": "d2d039e544b0a276c2bae5d8ce1cbdcd11ffc637",
+      "separateTransportModules": true,
+      "preFixAppRoot": {
+        "source": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+        "verdict": "FAIL",
+        "test": "403 sharing and task writes show normal denial while preserving editable input"
+      },
+      "correctedExample": {
+        "verdict": "PASS",
+        "ui": 80,
+        "transportGroups": 12,
+        "componentVersion": "2.1.2",
+        "newProject": {
+          "valid": true,
+          "checks": [
+            "manifest",
+            "bundle-integrity",
+            "cli-guidance-integrity",
+            "component-integrity",
+            "migration-contract",
+            "rust-format",
+            "rust-tests",
+            "frozen-dependencies",
+            "typescript",
+            "ui-build",
+            "federation-assets"
+          ],
+          "bundleVersion": "0.18.3",
+          "browserIntegration": "requires platform acceptance test",
+          "review": [
+            "storage_recovery_review"
+          ]
+        }
+      }
+    },
+    "finalWorkingTree": {
+      "source": "d2d039e544b0a276c2bae5d8ce1cbdcd11ffc637",
+      "includesAcceptanceDocs": true,
+      "pnpmTypecheck": "PASS",
+      "publishedApiTypes": 69,
+      "documentLinks": 1711,
+      "diffCheck": "PASS"
+    }
+  },
+  "knownLimits": {
+    "FAIL": [
+      "Published 0.28.0 development profile stopped at development_setup_incomplete.",
+      "Offline access request to the identity provider returned HTTP 400 not_allowed.",
+      "Combined web test run exited 143 before all portal cases completed. Subsequent shards and a separate opt-in run passed."
+    ],
+    "NOT_RUN": [
+      "Long-lived offline renewal and IdP-only disable propagation",
+      "Public five-target qualification, Windows 11, PowerShell 5.1 and 7, Docker Desktop, macOS, Linux ARM64, separate remote and repeated identical builds across OSes",
+      "Legacy separate runtime stack and server configuration suite",
+      "Full 2 GiB transfer, host or database failure during a write, integrated recovery on a separate machine, full production-scale load, untrusted native code, host compromise and unrestricted multi-tenant testing",
+      "Independent application service identities, per-operation Invoke scopes and durable business events are pending product features."
+    ],
+    "defaultPreviewUsesRemoteDev": true,
+    "publishedDockerLocalUsesRemoteFiles": true,
+    "operatorApprovalRequired": true,
+    "continuedPrivateAdminDevDemo": true
+  },
+  "multipart": {
+    "verdict": "PASS",
+    "environment": "dev",
+    "appType": "QA-only overlay with multipart SDK calls and a fileAccess callback for the unlinked file owned by the requester",
+    "cliSource": "3acd819ec19eb49e4293e68e8ab3a28fb1a3519d",
+    "setupOldBundle": "bundle_version_mismatch",
+    "explicitUpgrade": "0.18.2 to 0.18.3",
+    "check": {
+      "valid": true,
+      "checks": [
+        "manifest",
+        "bundle-integrity",
+        "cli-guidance-integrity",
+        "component-integrity",
+        "migration-contract",
+        "rust-format",
+        "rust-tests",
+        "frozen-dependencies",
+        "typescript",
+        "ui-build",
+        "federation-assets"
+      ],
+      "bundleVersion": "0.18.3",
+      "browserIntegration": "requires platform acceptance test",
+      "review": [
+        "storage_recovery_review"
+      ]
+    },
+    "sourceReviews": [
+      {
+        "at": "2026-12-15T05:45:01.041Z",
+        "stage": "parts-dev-preflight",
+        "verified": true,
+        "fullyChecked": false,
+        "canSubmit": true,
+        "source": "4c2894e905ccc644e88dc1ec392d73d84af3aea9",
+        "archive": "7b406e060319b06e9d6053a40cb6ddc74805cc6455e9ab412d0faac45480ef84",
+        "existingDatabase": true,
+        "distinctResourceId": true
+      },
+      {
+        "at": "2026-12-15T05:49:36.135Z",
+        "stage": "parts-dev-preflight",
+        "verified": true,
+        "fullyChecked": false,
+        "canSubmit": true,
+        "source": "fe523b61a1661327ed0abbee7ee595a4fa4ac2a8",
+        "archive": "36ef46e2871d5ed6cb916f2863d32d51547494373d64f73e50422a4d62ec05b5",
+        "existingDatabase": true,
+        "distinctResourceId": true
+      }
+    ],
+    "actions": [
+      {
+        "at": "2026-12-15T05:45:08.959Z",
+        "stage": "parts-dev-state",
+        "mode": "deploy",
+        "status": "running",
+        "sameDb": true,
+        "sameInstallation": true,
+        "newRelease": true,
+        "exactImage": true
+      },
+      {
+        "at": "2026-12-15T05:49:41.108Z",
+        "stage": "parts-dev-state",
+        "mode": "deploy",
+        "status": "running",
+        "sameDb": true,
+        "sameInstallation": true,
+        "newRelease": true,
+        "exactImage": true
+      },
+      {
+        "at": "2026-12-15T05:50:04.935Z",
+        "stage": "parts-dev-state",
+        "mode": "restart",
+        "status": "running",
+        "sameDb": true,
+        "sameInstallation": true,
+        "newRelease": true,
+        "exactImage": true
+      },
+      {
+        "at": "2026-12-15T05:50:23.522Z",
+        "stage": "parts-dev-state",
+        "mode": "restart",
+        "status": "running",
+        "sameDb": true,
+        "sameInstallation": true,
+        "newRelease": true,
+        "exactImage": true
+      },
+      {
+        "at": "2026-12-15T05:51:57.195Z",
+        "stage": "parts-dev-state",
+        "mode": "remove",
+        "status": "removed",
+        "sameDb": true,
+        "sameInstallation": true,
+        "newRelease": true,
+        "exactImage": true
+      }
+    ],
+    "restarts": 2,
+    "physicalBytesUnchangedOverSecondRestart": {
+      "verdict": "PASS",
+      "bytes": 8388608,
+      "sha256": "f17bbfa918ed04e864d26d9bde184f2714041168639bfd2f683fce0229ce5e62",
+      "committedOffset": 8388608,
+      "total": 11534459,
+      "wrongLocations": 0,
+      "publishedBlob": false
+    },
+    "storageRestore": {
+      "verdict": "PASS",
+      "attachmentCounts": {
+        "firstDev": 4,
+        "firstProd": 1,
+        "secondDev": 1
+      },
+      "readyMultipart": 1,
+      "dataBytes": 11611601,
+      "live": {
+        "crossInstallationChecks": 14,
+        "duplicates": 0,
+        "files": 7,
+        "inodes": 7,
+        "installations": 3,
+        "misplaced": 0,
+        "missing": 0,
+        "verdict": "PASS",
+        "verifiedDigests": true
+      },
+      "privateRestoreEqualsLive": true,
+      "archiveSize": 47485
+    },
+    "databaseRestore": {
+      "prior": {
+        "originalTables": 10,
+        "history": "1,2,3,4",
+        "requests": 1,
+        "attached": 1,
+        "initialBlobBytes": 4432,
+        "initialBlobVerified": true,
+        "restoreMatched": true,
+        "verdict": "PASS"
+      },
+      "pre013": {
+        "originalTables": 10,
+        "history": "1,2,3,4,5",
+        "requests": 2,
+        "attached": 1,
+        "initialBlobBytes": 4432,
+        "initialBlobVerified": true,
+        "preexistingRowsMatched": true,
+        "restoreMatched": true,
+        "verdict": "PASS"
+      },
+      "complete": {
+        "originalTables": 10,
+        "history": "1,2,3,4,5",
+        "requests": 2,
+        "attached": 1,
+        "initialBlobBytes": 4432,
+        "initialBlobVerified": true,
+        "bytes": 11534459,
+        "received": 11534459,
+        "hashVerified": true,
+        "wrongLocations": 0,
+        "partGone": true,
+        "preexistingRowsMatched": true,
+        "restoreMatched": true,
+        "verdict": "PASS"
+      },
+      "removed": {
+        "originalTables": 10,
+        "history": "1,2,3,4,5",
+        "requests": 2,
+        "attached": 1,
+        "initialBlobBytes": 4432,
+        "initialBlobVerified": true,
+        "temporaryFileRemoved": true,
+        "preexistingRowsMatched": true,
+        "restoreMatched": true,
+        "verdict": "PASS"
+      }
+    },
+    "checkpoints": [
+      {
+        "at": "2026-12-15T05:49:47.030Z",
+        "stage": "parts-quota-restored",
+        "sameOriginal": true,
+        "exceededByBytes": 1,
+        "refused": 409,
+        "oldFileBytes": 4432
+      },
+      {
+        "at": "2026-12-15T05:49:48.189Z",
+        "stage": "parts-first-committed",
+        "usedBytes": 11538891,
+        "files": 2,
+        "sameRequest": true,
+        "declaredSize": 11534459,
+        "received": 8388608,
+        "reported": 8388608
+      },
+      {
+        "at": "2026-12-15T05:50:29.854Z",
+        "stage": "parts-after-restart",
+        "sameRequest": true,
+        "previousBytes": 8388608,
+        "staleOffset": 409,
+        "earlyCompletion": 409,
+        "unchanged": true
+      },
+      {
+        "at": "2026-12-15T05:50:30.438Z",
+        "stage": "parts-paused-write",
+        "blocked": 403,
+        "received": 8388608,
+        "reviewRestored": true
+      },
+      {
+        "at": "2026-12-15T05:50:30.806Z",
+        "stage": "parts-continuation",
+        "from": 8388608,
+        "received": 11534459,
+        "reported": 3145851
+      },
+      {
+        "at": "2026-12-15T05:50:32.104Z",
+        "stage": "parts-hash",
+        "length": 11534459,
+        "sha256": "844cb6fa71ef27d7202625e70911cf658476289d70391c173bb3cfd7c3e35a12",
+        "replayed": true
+      },
+      {
+        "at": "2026-12-15T05:50:45.572Z",
+        "stage": "parts-range",
+        "correct": true,
+        "length": 64,
+        "status": 206,
+        "etagMatches": true,
+        "crossesRangeBoundary": true
+      },
+      {
+        "at": "2026-12-15T05:50:45.886Z",
+        "stage": "parts-revoked-after-issuance",
+        "existing": 403,
+        "issueNew": 403,
+        "permissionRestored": true
+      },
+      {
+        "at": "2026-12-15T05:50:47.210Z",
+        "stage": "parts-real-download",
+        "confirmed": true,
+        "bytes": 11534459,
+        "hashMatches": true,
+        "koreanName": true,
+        "receipt": true,
+        "errors": 0
+      },
+      {
+        "at": "2026-12-15T05:51:34.863Z",
+        "stage": "parts-retired",
+        "oldLink": 404,
+        "remainingBytes": 4432,
+        "remainingFiles": 1
+      }
+    ],
+    "uiObservations": [
+      {
+        "at": "2026-12-15T05:45:16.037Z",
+        "mode": "first",
+        "action": "reserve",
+        "error": "probe_failed"
+      },
+      {
+        "at": "2026-12-15T05:49:46.794Z",
+        "mode": "first",
+        "action": "reserve",
+        "status": 409,
+        "error": "file_quota_exceeded"
+      },
+      {
+        "at": "2026-12-15T05:49:46.992Z",
+        "mode": "first",
+        "action": "retrieve",
+        "ok": true,
+        "missing": true
+      },
+      {
+        "at": "2026-12-15T05:49:47.289Z",
+        "mode": "first",
+        "action": "reserve",
+        "status": "pending",
+        "received": 0,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:49:47.539Z",
+        "mode": "first",
+        "action": "reserve",
+        "status": "pending",
+        "received": 0,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:49:48.188Z",
+        "mode": "first",
+        "action": "send",
+        "status": "pending",
+        "received": 8388608,
+        "progress": 8388608,
+        "total": 8388608
+      },
+      {
+        "at": "2026-12-15T05:50:28.857Z",
+        "mode": "continue",
+        "action": "retrieve",
+        "status": "pending",
+        "received": 8388608,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:29.526Z",
+        "mode": "continue",
+        "action": "send",
+        "status": 409,
+        "error": "unexpected_offset"
+      },
+      {
+        "at": "2026-12-15T05:50:29.687Z",
+        "mode": "continue",
+        "action": "finish",
+        "status": 409,
+        "error": "file_parts_incomplete"
+      },
+      {
+        "at": "2026-12-15T05:50:29.854Z",
+        "mode": "continue",
+        "action": "inspect",
+        "status": "pending",
+        "received": 8388608,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:30.238Z",
+        "mode": "continue",
+        "action": "send",
+        "status": 403,
+        "error": "installation_permission_denied"
+      },
+      {
+        "at": "2026-12-15T05:50:30.437Z",
+        "mode": "continue",
+        "action": "inspect",
+        "status": "pending",
+        "received": 8388608,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:30.806Z",
+        "mode": "continue",
+        "action": "send",
+        "status": "pending",
+        "received": 11534459,
+        "progress": 3145851,
+        "total": 3145851
+      },
+      {
+        "at": "2026-12-15T05:50:30.989Z",
+        "mode": "continue",
+        "action": "inspect",
+        "status": "pending",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:31.197Z",
+        "mode": "continue",
+        "action": "finish",
+        "status": "pending",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:31.938Z",
+        "mode": "continue",
+        "action": "finish",
+        "status": "ready",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:32.104Z",
+        "mode": "continue",
+        "action": "finish",
+        "status": "ready",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:45.227Z",
+        "mode": "read",
+        "action": "retrieve",
+        "status": "ready",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:50:45.308Z",
+        "mode": "read",
+        "action": "direct",
+        "status": 403,
+        "error": "platform_only"
+      },
+      {
+        "at": "2026-12-15T05:50:45.487Z",
+        "mode": "read",
+        "action": "link",
+        "ok": true,
+        "missing": false
+      },
+      {
+        "at": "2026-12-15T05:50:45.572Z",
+        "mode": "read",
+        "action": "range",
+        "status": 206,
+        "rangeCorrect": true
+      },
+      {
+        "at": "2026-12-15T05:50:45.669Z",
+        "mode": "read",
+        "action": "range",
+        "status": 403,
+        "rangeCorrect": false
+      },
+      {
+        "at": "2026-12-15T05:50:45.838Z",
+        "mode": "read",
+        "action": "link",
+        "status": 403,
+        "error": "installation_permission_denied"
+      },
+      {
+        "at": "2026-12-15T05:50:46.070Z",
+        "mode": "read",
+        "action": "link",
+        "ok": true,
+        "missing": false
+      },
+      {
+        "at": "2026-12-15T05:50:47.140Z",
+        "mode": "read",
+        "action": "whole",
+        "ok": true,
+        "missing": false
+      },
+      {
+        "at": "2026-12-15T05:50:47.208Z",
+        "mode": "read",
+        "action": "receipt",
+        "ok": true,
+        "missing": false
+      },
+      {
+        "at": "2026-12-15T05:51:34.221Z",
+        "mode": "clear",
+        "action": "retrieve",
+        "status": "ready",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:51:34.435Z",
+        "mode": "clear",
+        "action": "link",
+        "ok": true,
+        "missing": false
+      },
+      {
+        "at": "2026-12-15T05:51:34.503Z",
+        "mode": "clear",
+        "action": "range",
+        "status": 206,
+        "rangeCorrect": true
+      },
+      {
+        "at": "2026-12-15T05:51:34.787Z",
+        "mode": "clear",
+        "action": "discard",
+        "status": "cancelled",
+        "received": 11534459,
+        "progress": 0,
+        "total": 0
+      },
+      {
+        "at": "2026-12-15T05:51:34.851Z",
+        "mode": "clear",
+        "action": "range",
+        "status": 404,
+        "rangeCorrect": false
+      }
+    ],
+    "initialFailure": "Synthetic transfer screen failed to recognize a frame error despite an HTTP 409. Rebuilt using isApiError, repeated without changing the request ID.",
+    "notes": [
+      "The stale client offset was denied by the QA app. Core denied completion before all bytes arrived.",
+      "The upload resumed after restarting the app twice, without interrupting the host, worker or database.",
+      "The final cancellation applied only to the unlinked, temporary large file.",
+      "A pending public transfer was stored as uploading. A first check of the internal state expected the public name.",
+      "The CLI refused a dry run for removal twice until the exact context, target and environment were supplied."
+    ]
+  },
+  "serviceHealth": {
+    "observedAt": "2026-12-15T05:57:55.155575+00:00",
+    "units": {
+      "miy-prod-serve": {
+        "active": true,
+        "runningSha256": "23680e151535c7247a519e41eddb1e05d17e93ee4bd786c3cbb61e05ec07de4f"
+      },
+      "miy-prod-worker": {
+        "active": true,
+        "runningSha256": "23680e151535c7247a519e41eddb1e05d17e93ee4bd786c3cbb61e05ec07de4f"
+      },
+      "miy-codex-runtime": {
+        "active": true
+      },
+      "miy-codex-web": {
+        "active": true
+      },
+      "nginx": {
+        "active": true
+      }
+    },
+    "domains": {
+      "portal.miy.works": {
+        "index": 200,
+        "indexSha256": "ce1d0d4b85992cd7d6668bcc509a2beaa3d3a1ed7a07fc975d3f16276f59713a",
+        "health": 200
+      },
+      "console.miy.works": {
+        "index": 200,
+        "indexSha256": "ce1d0d4b85992cd7d6668bcc509a2beaa3d3a1ed7a07fc975d3f16276f59713a",
+        "health": 200
+      },
+      "dev.miy.works": {
+        "index": 200,
+        "indexSha256": "ce1d0d4b85992cd7d6668bcc509a2beaa3d3a1ed7a07fc975d3f16276f59713a",
+        "health": 200
+      },
+      "codex.miy.works": {
+        "index": 200,
+        "indexSha256": "a864e6e91894d6f63271c0cc99a80258b8d632464b023fdef3851959f0753e07",
+        "anonymousHome": 401
+      }
+    },
+    "verdict": "PASS",
+    "unsupportedCodexHealthGet": 405
+  }
+}

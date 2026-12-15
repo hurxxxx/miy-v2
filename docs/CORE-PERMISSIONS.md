@@ -213,7 +213,7 @@ Rust SDK의 `Identity.context`로 검증된 호출자 정보를 읽는다. `Iden
 
 ## 공통 업무 권한과 앱 연계
 
-**상태: G4 디렉터리, 앱 소유 G5·G6 ACL·공유와 작은 첨부 Storage는 구현·게시·개발 서버 반영을 마쳤다.** [공통 기능 격리 검증](releases/common-components-2026-11-14-validation.json)과 [0.10.0 반영](releases/pilot-0.10.0-2026-11-15-deployment.json)을 구분한다. 배포 프레임·preview에서 이 기능들을 함께 사용하는 전체 경로는 아직 미인수다. API 전용 Invoke·서비스 자동화·업무 이벤트는 미구현이며 A2·Invoke·이벤트·대용량 파일은 각 기능 순서에 개발한다. PLM·PMS·PDM·MES·DAS는 독립 앱이고 아래 요구 전체가 v1에서 구현된 기능이라는 뜻은 아니다.
+**상태: G4 디렉터리, 앱 소유 G5·G6 ACL·공유와 작은 첨부 Storage는 구현·게시·개발 서버 반영을 마쳤다.** [공통 기능 격리 검증](releases/common-components-2026-11-14-validation.json)과 [0.10.0 반영](releases/pilot-0.10.0-2026-11-15-deployment.json)을 구분한다. [대표 앱 실서버 인수](releases/miy-works-platform-acceptance-2026-12-15.md)에서 배포 프레임과 native·Docker 미리보기의 디렉터리 선택, 공유, 첨부 및 회수를 확인했다. 그룹 멤버십과 활성 상태 회수도 배포 프레임에서 확인했다. API 전용 Invoke·서비스 자동화·업무 이벤트는 미구현이며 A2·Invoke·이벤트·대용량 파일은 각 기능 순서에 개발한다. PLM·PMS·PDM·MES·DAS는 독립 앱이고 아래 요구 전체가 v1에서 구현된 기능이라는 뜻은 아니다.
 
 ### 현행 기반과 공백
 
@@ -258,6 +258,8 @@ Core schema 23(2026-11-15 개발 서버 반영)이 파일 metadata를 소유하�
 SDK 사용·마이그레이션 예시는 [앱 계약](../templates/rust-react/docs/CONTRACT.md)과 [대표 프로젝트·업무 앱](../examples/common-work/README.md)에 있다. PLM/PDM 대형 파일, 서비스 주체·업무 이벤트·서버 간 파일 공유는 이 작은 첨부 구현의 완료 범위가 아니다.
 
 ### 대용량 전송(M10)
+
+[실제 프레임의 분할 전송과 복원 결과](releases/miy-works-platform-acceptance-2026-12-15.md#중단한-파일-전송과-복원)는 개발 설치의 11,534,459바이트 파일을 대상으로 했다. 앱이 받은 오류는 `isApiError(error)`로 확인한다. 프레임과 앱의 SDK 모듈이 별도 생성자를 사용하는 경우도 있다.
 
 [범용 기능 계획 §2.3](COMMON-FEATURES-PLAN.md#23-파일-저장)의 코어 설계를 정본으로 확정했다. 분할 전송·한도·다운로드 증표는 schema 33, 하위 디렉터리와 주기 무결성 확인은 schema 34에 해당한다. 호스트별 반영은 [서버 운영 안내](SERVER-OPERATIONS.md)를 따른다.
 

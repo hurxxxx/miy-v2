@@ -218,6 +218,8 @@ miy --context work --app planner app deploy --environment dev --release RELEASE_
 
 ## 공용 컴포넌트 설치와 업데이트
 
+[프로젝트·업무 예제](../examples/common-work/README.md)는 공용 UI에 사용자·그룹 선택, 공유, 첨부를 연결하는 방법을 보여 준다. 실행 프레임과 앱 모듈이 SDK를 따로 불러올 수 있다. 브라우저에서는 SDK가 제공하는 `isApiError(error)`로 오류를 판별한 뒤 HTTP 상태와 오류 코드를 확인한다.
+
 ```sh
 miy component list
 miy component show ui --version 1.0.1
@@ -230,6 +232,10 @@ miy component check
 Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Add/update는 명시적 변경이다. `platform-components/`와 잠금을 앱 저장소에 포함하고 업무 확장은 `web/src` 등에 둔다. `@miy/components/NAME`으로 import하며 기본 UI 별칭은 `@miy/ui`다. 관리자 `component publish PATH`는 새 불변 패키지를 게시할 뿐 실행 앱을 갱신하지 않는다. 컴포넌트 변경도 검사·버전·커밋·빌드·배포를 거쳐 반영한다.
 
 ## 로컬 개발, 빌드와 dev 배포
+
+프로젝트 폴더에서 `miy component sync` 뒤 `miy doctor --for develop`을 실행한다. 개발 후보 0.28.1의 `gitCommitIdentity`는 Git이 작성자와 커미터를 결정할 수 있는지 확인한다. 미설정이어도 미리보기는 가능하다. 첫 커밋 전에 저장소에서 본인의 이름과 이메일을 지정한다. 진단은 [Git의 식별자 확인 명령](https://git-scm.com/docs/git-var)을 사용하며 이름·이메일을 결과에 넣지 않는다.
+
+같은 템플릿으로 만든 앱들은 Rust 패키지와 실행 파일 이름이 같다. 이 후보의 `app check`와 native `app dev`는 각 프로젝트의 기본 `target`을 유지하고 [Cargo의 외부 출력·중간 빌드 경로](https://doc.rust-lang.org/cargo/reference/config.html#buildtarget-dir)에는 작업본별 하위 폴더를 만든다. 수동으로 `cargo`나 `pnpm api:generate`를 실행할 때는 앱마다 다른 경로를 쓰거나 공유 폴더 설정을 해제한다.
 
 | 방식 | 개발 PC에 필요한 도구 | 실행·DB 위치 |
 | --- | --- | --- |
@@ -276,7 +282,7 @@ Docker runtime의 서버 DB 연결에는 컨테이너에서 접근 가능한 서
 
 이전 CLI가 폴더만으로 만든 로컬 볼륨과 원격 첨부는 자동으로 이전하거나 삭제하지 않는다. 보존이 필요하면 전환 전에 이전 CLI에서 데이터를 내보낸다. `local-db` 설정이 든 `.miy` 디렉터리는 Git과 앱 빌드 대상에서 제외하고 원래 사용자만 읽도록 한다. 동명의 기존 볼륨에서 설정을 잃어버렸을 때 새 자격증명을 덮어쓰지 않는다.
 
-개발 후보 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL 볼륨과 서버의 데이터는 유지한다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
+개발 후보 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL은 정상 종료를 기다린 후 컨테이너를 제거한다. 로컬 볼륨과 서버 데이터는 유지한다. 종료 도중에는 DB 컨테이너를 강제로 지우지 않는다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
 
 로컬 preview는 앱 하나의 `AppRoot`와 AppRuntime을 같은 loopback 문서에서 실행하며 원격 자격증명을 앱 코드에 전달하지 않는다. 원격 dev/prod의 설치별 출처 iframe 브리지를 재현하는 검사가 아니다. preview의 UI·API 성공과 원격 프레임의 DOM·자격증명·메시지 경계 인수를 구분한다.
 
@@ -302,7 +308,7 @@ Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환
 miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source checkout --release RELEASE_ID --out NEW_DIRECTORY
 ```
 
-- 기존 경로에는 쓰지 않는다. 상위 디렉터리가 있어야 한다. 서버가 보관한 원본 tar의 크기와 SHA-256, 앱 키와 보호 파일을 검증한다. `archiveSha256`은 원본 tar 기준이다.
+- **상위 폴더만 준비한다.** 마지막 `NEW_DIRECTORY`는 CLI가 만든다. 빈 폴더라도 이미 있으면 `release_source_output_exists`로 거부한다. 다른 작업본을 덮어쓰거나 이름을 임의로 바꾸지 않는다. 서버가 보관한 원본 tar의 크기와 SHA-256, 앱 키와 보호 파일을 검증한다. `archiveSha256`은 원본 tar 기준이다.
 - 새 디렉터리에는 빌드에 포함됐던 소스, 로그인 컨텍스트 이름과 앱 UUID 연결 정보를 둔다. Git 이력, 인증 정보, DB 내용과 첨부 파일은 포함하지 않는다. 개발 권한을 회수해도 이미 받은 파일은 로컬에 남는다.
 - 코드·에이전트 지침·변경된 CLI 안내의 원본(`.miy/release-guidance/`)을 검토한 다음 새 디렉터리에서 Git을 초기화하고 첫 커밋을 만든다. 복원 명령은 프로젝트 코드와 Git을 실행하지 않는다. `upgradeRequired`가 참이면 깨끗한 작업본에서 전역 `miy app upgrade`로 SDK를 명시적으로 갱신한다.
 - 현재 SDK라면 Codex·Claude Code·Pi용 프로젝트 MCP가 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
@@ -352,7 +358,7 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 
 내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 이 목록은 대기·진행 중인 작업과, 최근 7일 안에 실패한 뒤 같은 앱의 새 빌드·배포로 대체되지 않은 작업만 먼저 보여 준다. 끝난 작업은 **완료 이력 보기**에서 버전·시각과 함께 확인하고 작업 ID를 복사한다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.
 
-Prod 변경과 모든 환경의 app remove는 `--context`, `--app`, `--environment`를 명시해야 한다. Dry-run도 대상을 명시하지만 확인은 생략한다. 실행·retry·미접수 원본 재전송은 대화형 확인 또는 `--yes`가 필요하고, 서버는 권한·릴리스·상태를 재검사한다. 이미 접수된 job의 조회·관찰은 새 실행 승인을 요구하지 않는다. App remove는 DB를 보존한다. Context remove와는 다른 작업이다.
+prod 변경과 모든 환경의 `app remove`는 `--context`와 `--environment`, 그리고 `--app-instance UUID` 또는 `--app KEY`를 명시해야 한다. 소유자가 다른 동명 앱이 있으면 UUID를 사용한다. Dry-run도 대상을 명시하지만 확인은 생략한다. 실행·retry·미접수 원본 재전송은 대화형 확인 또는 `--yes`가 필요하고, 서버는 권한·릴리스·상태를 재검사한다. 이미 접수된 job의 조회·관찰은 새 실행 승인을 요구하지 않는다. App remove는 DB를 보존한다. Context remove와는 다른 작업이다.
 
 ```sh
 miy --app my-app app logs --environment dev --tail 100 --since 2026-10-27T00:00:00Z

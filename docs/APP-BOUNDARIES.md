@@ -23,7 +23,7 @@
 | 권한 | 기존 사용자·그룹·use/develop/deploy, 현재 권한 재검사. prod 사용과 관리 분리 | 새 역할 체계·업무 action별 API Invoke·서비스 주체 |
 | TLS | IP SAN 인증서 반입, CA·만료 검사와 단말/CLI 신뢰 등록 안내. 수동 교체 절차 | CA 신뢰 일괄 배포·인증서 자동 발급/갱신 |
 | 방어·복구 | Origin/CSRF, 쿠키 용도, 안전한 응답 헤더·텍스트, 기존 credential 회수 보완, 변경 범위 백업/복원 | 정교한 탐지·모든 기기 조합 시험·대규모 일괄 전환 도구 |
-| 업무 앱 | 공통 인증·앱 권한·backend 연결, 디렉터리·앱 소유 ACL·작은 첨부 | 실제 프레임·preview 공통 기능 인수, 서비스 자동화·업무 이벤트·대용량 파일은 해당 기능 순서 |
+| 업무 앱 | 공통 인증·앱 권한·backend 연결, 디렉터리·앱 소유 ACL·작은 첨부 | 서비스 자동화·업무 이벤트·대용량 파일은 해당 기능 순서 |
 
 후속 권장은 현재 기능 개발의 선행 조건으로 올리지 않는다. 미지원 권한·credential은 구현할 때까지 기본 거부다. PLM·PMS·PDM·MES·DAS는 독립 앱이며 코어에 내장하지 않는다. 플랫폼 전역 워크스페이스도 만들지 않는다.
 
@@ -244,7 +244,7 @@ CLI context·공개 서버 발견·작업 추적·API 경로·응답 형태를 �
 
 ### PLM 등 독립 업무 앱과 공통 ACL
 
-PLM·PMS·PDM·MES·DAS는 각자 개발·배포한다. **공통 신원·앱 입장·설치별 연결 승인과 디렉터리·앱 소유 ACL SDK·작은 첨부는 구현했다.** 배포 프레임·preview의 전체 연결 인수는 남아 있다([현행 계약](CORE-PERMISSIONS.md#디렉터리작은-첨부의-현행-계약)).
+PLM·PMS·PDM·MES·DAS는 각자 개발·배포한다. **공통 신원·앱 입장·설치별 연결 승인과 디렉터리·앱 소유 ACL SDK·작은 첨부는 구현했다.** [현행 계약](CORE-PERMISSIONS.md#디렉터리작은-첨부의-현행-계약)의 [대표 앱 검증](releases/miy-works-platform-acceptance-2026-12-15.md)은 설치 프레임, native·Docker 미리보기와 사용자·그룹 접근 회수를 포함한다.
 
 - 구현한 것: 디렉터리·현재 그룹 확인, 공통 ACL SDK/서버 검사·공유/회수. 앱 DB가 업무 데이터·선택적 공간·ACL 관계의 정본이다.
 - 이후 해당 기능 작업: UI Use와 API Invoke 구분, 범위 있는 서비스 주체, 업무 이벤트/outbox·중복 방지, Storage API와 대형 파일. 현재 보안 완료를 위해 전부 구현하지 않는다.
@@ -294,7 +294,7 @@ PLM·PMS·PDM·MES·DAS는 각자 개발·배포한다. **공통 신원·앱 입
 | BV-07 | 필수 AB-05 | Use만으로 운영 기록 거부, 관리 action·목록·상세·접수·worker 현재 권한 일치 | PASS: Use-only 기록 거부와 관리 목록/상세·worker·회수·CLI status 호환 |
 | BV-08 | 필수 AB-03·07 | 콘솔 /identity 실제 로그인/logout·realm/sub·miy-web 보존, 세 출처 callback·MCP metadata·재인증·구 flow/worker 정리. MFA 의무화는 후속 | 새 콘솔 issuer의 배포 후 OIDC 세 출처 SSO·별도 세션·로그아웃, CLI·stdio MCP 연결 22개 PASS. 직접 외부 OAuth MCP issuer 재인증·구 worker 정리 NOT_RUN |
 | BV-09 | 필수 AB-04·07 | 업무 앱 로딩·라우팅(2026-11-10부터 앱 프레임 기준, 결과는 APP-FRAMES FV-01·09 기록이며 BV로 옮기지 않음)·직접 링크·reload·preview·업데이트, 포털 내부 같은 탭·다른 출처 링크 새 탭. 새 테마·선택기·파일 기능은 각 작업 때 | 세 출처 격리 MF·입력 보호 PASS. 같은 탭 복귀는 [후속 검증](releases/boundary-followup-2026-11-09-validation.json). 초기 운영 dev 앱 2개 검사는 이전 두 출처 범위. 11-09 배포 당시 실제 dev/prod 앱 열기는 NOT_RUN이었고 11-12 앱 프레임 배포의 앱 4개 읽기 전용 열기는 별도 기록. 운영 native UI 전체·인쇄 인수는 NOT_RUN |
-| BV-10 | 필수 AB-06 | 기존 제한 CLI/MCP·위임·DB 터널 정상, 권한 확대·미지원 service/AI credential 거부, 반복 사람 승인 추가 없음 | PASS: CLI·제한 위임·합성 MCP 정책, shared DB/WS lease16개. 실제 OAuth MCP·새 gateway 경유 전체 DB 터널 인수 NOT_RUN |
+| BV-10 | 필수 AB-06 | 기존 제한 CLI/MCP·위임·DB 터널 정상, 권한 확대·미지원 service/AI credential 거부, 반복 사람 승인 추가 없음 | PASS: CLI·제한 위임·합성 MCP 정책, shared DB/WS lease16개. [실제 HTTP MCP의 OAuth와 개발 DB를 쓰는 native·Docker 미리보기](releases/miy-works-platform-acceptance-2026-12-15.md)도 확인했다. 오프라인 OAuth 갱신 토큰 회수는 발급되지 않아 NOT_RUN |
 | BV-11 | 필수 AB-06·07 | 게시 CLI의 상대 verificationPath·고정 콘솔 redirect, device start/poll/refresh·관리 API, legacy 흐름의 410 종료와 발급 토큰 목록·회수. 포털 승인 fallback 거부 | legacy 410·회수는 후속 격리 검증. 2026-11-09 콘솔 issuer 이동 후 게시 CLI device 승인/status/doctor·stdio MCP 포함 22개 PASS. 초기 게시 CLI 단일 IP HTTPS12개는 `a4ad370` 범위 |
 | BV-12 | 필수 AB-07 | 변경 범위 백업/별도 복원·migration·앱 ID/DB/파일/릴리스 보존·실패 복구. 전체 앱 재개발·일괄 SDK 전환 없음 | PASS: 격리 schema19→20·기존 credential/앱 DB 보존·반복 migration, 운영 백업의 별도 복원(Core 40테이블·1,474행, identity 101테이블·1,279행), 운영 schema19→20·앱 컨테이너 7개·독립 CLI credential 보존. 실제 운영 DB rollback·전체 복구 제품 인수는 NOT_RUN |
 | BV-13 | 후속 AB-04·06·07 | 베타 전 독립 에이전트 3회 개발·검사·배포·갱신. 플랫폼 소스·관리자 credential·Docker socket·평가 구현 없이 수행. 실패·개입 기록 | NOT_RUN |

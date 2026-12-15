@@ -9,7 +9,8 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker는 `3d9ad81`, 앱 프레임은 `90496d8`, schema 47. 플랫폼 웹은 `a568f55`로 배포했다. [포털 배포·검증 기록](releases/miy-works-portal-source-review-2026-12-11.json) 개인·웹 Codex CLI 0.28.0, SDK 번들 0.18.0, 공용 UI 2.1.0. 웹 Codex 실행기·화면 `0892d1d`, 앱 카탈로그 `5ade603`. [배포·복구 기록](releases/miy-works-0.28.0-2026-12-07.json) |
+| 배포 소스 | 서울 Core·worker 0.28.1 `3eba2c2`, schema 47. 플랫폼 웹 `44ebbc1`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `ddea5e7`, 미리보기 중계 `2f13ef2`. [반영·기능 검증·복구 기록](releases/miy-works-platform-acceptance-2026-12-15.md) |
+| 개발 도구 | [공개 개인 CLI와 웹 Codex CLI](releases/miy-works-0.28.0-2026-12-07.json)는 0.28.0, 번들 0.18.0, 기본 UI 2.1.0이다. UI 레지스트리에 2.1.1·2.1.2를 추가했다. [Linux 검증 후보](CLI-RELEASE.md#개발-후보-0281)는 공개 다운로드 대상에서 제외했다. |
 | 업무 포털 | `https://portal.miy.works` |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
