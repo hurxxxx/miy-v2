@@ -504,7 +504,7 @@ DB·파일 복구 지점은 변경 위험과 복구 정책에 맞춰 준비한�
 
 앱 목록에 이름·환경·담당자·활성/선택 버전·목표 상태·실제 상태·CPU·메모리·최근 작업을 표시한다. 앱 상세에서 시작·중지·재시작·업데이트·이전 버전 복구·삭제를 실행하고 로그·DB/파일 용량·진행 중 작업·실패 원인을 확인한다. 운영자는 Docker 명령이나 Kubernetes 리소스를 직접 다루지 않아도 된다.
 
-관리 화면·CLI·API·허용된 MCP 도구는 같은 관리 API를 사용한다. CLI 0.5는 `miy --context CONTEXT --app APP app start|stop|restart|remove --environment ENV`를 사용한다. Prod와 모든 app remove는 확인 또는 자동화의 `--yes`가 필요하고 DB를 보존한다. 업데이트는 새 dev deploy와 인수된 릴리스의 prod promote로 수행한다. 앱 사용 권한과 운영 제어 권한을 구분하고 앱·환경·행위별 위임을 검사한다. 코어가 영속 작업으로 요청을 기록하고 내부 runner가 제한된 명령으로 Docker Engine을 제어한다. 브라우저·사용자 앱·공개 API에 관리 소켓을 제공하지 않는다.
+관리 화면·CLI·API·허용된 MCP 도구는 같은 관리 API를 사용한다. CLI는 `miy --context CONTEXT --app-instance UUID app start|stop|restart|remove --environment ENV`를 사용한다. Prod와 모든 app remove는 확인 또는 자동화의 `--yes`가 필요하고 DB를 보존한다. 업데이트는 새 dev deploy와 인수된 릴리스의 prod promote로 수행한다. 앱 사용 권한과 운영 제어 권한을 구분하고 앱·환경·행위별 위임을 검사한다. 코어가 영속 작업으로 요청을 기록하고 내부 runner가 제한된 명령으로 Docker Engine을 제어한다. 브라우저·사용자 앱·공개 API에 관리 소켓을 제공하지 않는다.
 
 목표 상태는 실행·중지·제거로, 관측 상태는 설치 준비·시작 중·실행 중·중지 중·중지됨·업데이트 중·실패·복구 필요·상태 미확인·제거됨 등으로 구분한다. 버튼 클릭을 실제 완료로 표시하지 않는다. 코어·runner·호스트 재시작 후 저장된 목표와 실제 컨테이너를 대조한다. 운영자가 중지·삭제한 앱은 트래픽·예약 작업·재시작 정책으로 부활하지 않으며, 상태를 확인할 수 없을 때에는 중복 인스턴스를 새로 만들지 않는다.
 
@@ -590,6 +590,8 @@ miy --context work --app purchase --yes app promote --environment prod --release
 비TTY 로그인은 브라우저를 자동 실행하지 않고 pending을 반환한다. `--account developer`는 명시적으로 켠 HTTP loopback 개발 프로필에 한해 같은 device 승인 흐름을 자동 진행하는 검사 예외다. Access token은 최대 15분, 회전 refresh 세션은 최대 30일이며 origin/user별 보호 저장소에 보관한다. 갱신 응답 유실은 재로그인으로 복구한다. Core 사용자 활성 상태와 상위 IdP 비활성화의 전파·지연을 구분한다.
 
 빌드는 깨끗이 커밋된 소스를 서버로 보내 서버가 검사하고 불변 Linux 이미지를 만든다(CLI 0.11.0부터 로컬 배포용 빌드와 이미지 업로드는 없다). 서버는 자신이 빌드한 이미지만 dev에 배포하고 prod로 승격하며, 그렇지 않은 이미지는 `server_build_required`로 거부한다. 로컬 테스트는 `app dev`로 하고 그 결과물은 배포하지 않는다. Dry-run은 expected-state와 변경 계획을 조회하며 runtime job을 생성하지 않는다.
+
+CLI 0.28.1 후보는 `app start|stop|restart|remove`도 배포·승격과 같은 조건부 실행을 지원한다. 명시한 대상과 동작의 `--dry-run --output json` 결과를 보관하고 검토한 뒤 같은 명령에서 `--dry-run`을 `--if-current @plan.json` 또는 표준 입력 `--if-current -`로 바꾼다. 전체 성공 응답과 data 객체를 모두 받는다. 설치 세대나 DB 상태가 달라져 `state_changed`를 받으면 계획을 다시 확인한다. 명시적 대상·권한·변경 확인 요건은 유지된다. 게시 CLI 0.28.0은 배포·승격에만 이 옵션이 있다.
 
 Runtime payload, 원본 request key와 서버 빌드 영수증은 context/origin/user/app에 묶인 journal에 먼저 저장한다. 응답 유실은 `job resume REQUEST_OR_JOB_ID`로 복구한다. `job watch`는 cursor/JSONL 재연결을 제공하며 Ctrl-C는 원격 작업을 취소하지 않는다. `job retry`는 타입상 허용된 terminal failure만 새 preflight 후 재시도한다. Prod 및 모든 app remove의 실행·retry·미접수 재전송은 명시적 context/app/environment와 확인이 필요하며, 이미 접수된 job의 관찰은 새 승인 없이 가능하다.
 

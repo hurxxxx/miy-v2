@@ -297,9 +297,16 @@ job can always be observed without approving another mutation. Resubmission of a
 unacknowledged prod/remove request requires the explicit target and confirmation
 again, while keeping the original expected state. State changes are rejected.
 
-Promotion uses the accepted immutable image with a separate prod database; it
-neither rebuilds nor copies dev rows. `app start|stop|restart|remove` selects one
-app/environment; remove preserves its database. `app rename` changes administrative
+For `app deploy|promote|start|stop|restart|remove`, retain the JSON output of the
+same operation's `--dry-run`. Review the target, changes, and deferred checks. With
+authorization, repeat the command replacing `--dry-run` with `--if-current @plan.json`
+or `--if-current -` (stdin). Supply the original envelope or data object. If the
+installation or database changed, check the new plan and obtain approval for it.
+This option does not confirm a production change or removal.
+
+Promotion uses the accepted immutable image with a separate prod database.
+Dev rows stay in dev. `app start|stop|restart|remove` selects one
+app/environment. Removal preserves its database. `app rename` changes administrative
 display-name metadata, never source or manifest identity.
 
 `app logs --environment dev --tail 100 --since 2026-10-27T00:00:00Z` requests a bounded

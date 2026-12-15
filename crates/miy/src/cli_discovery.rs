@@ -652,10 +652,14 @@ fn behavior(command: &str) -> Value {
         "app deploy" | "app start" | "app stop" | "app restart" | "app remove" | "app promote"
         | "job retry" => json!({
             "runtimeEnvironmentDefault":if command=="app promote" {Value::Null}else{json!("dev (job retry inherits its original target)")},
-            "explicitTarget":"Prod operations and every app removal require --context, --app and --environment, including dry-run and retry.",
+            "explicitTarget":"Prod operations and every app removal require --context, --environment and either --app-instance UUID or --app KEY, including dry-run and retry.",
             "confirmation":"Dry-run skips confirmation. Execution requires interactive confirmation or --yes; permission checks remain mandatory.",
             "dryRun":"No runtime job; returns expected state, intended changes and worker checks that remain deferred.",
-            "conditionalSubmission":"app deploy and app promote accept --if-current @file or - containing either the full successful dry-run output or its data object (UTF-8 BOM accepted). The CLI compares the target, release or image, installation and database state before submission.",
+            "conditionalSubmission":if command=="job retry" {
+                "Retry performs a fresh preflight for the specified job. Use job resume to recover a previous request."
+            } else {
+                "Use --if-current @file or - containing the same command's successful dry-run output or its data object (UTF-8 BOM accepted). The CLI compares the action, target, release or image, installation and database state before submission. Confirmation rules still apply."
+            },
             "serverBuild":"Deploy the current project's succeeded server build, or use app deploy --release UUID to redeploy this app's registered official image to dev with current developer authority. Prod promotion requires dev acceptance.",
             "recovery":"Persisted request keys and payloads are recovered with job resume before creating another operation."}),
         "job resume" => {

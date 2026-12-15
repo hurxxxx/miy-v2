@@ -204,7 +204,7 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Parser)]
 #[command(
     version,
-    after_help = "CLI updates: miy describe --topic updates\nRe-run your server's installer, run the new global miy app setup in each project, then restart Codex/Claude Code."
+    after_help = "CLI updates: miy describe --topic updates\nRe-run your server's installer, run the new global miy app setup in each project, then restart the coding agent."
 )]
 struct Args {
     #[command(flatten)]

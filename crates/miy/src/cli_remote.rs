@@ -24,6 +24,9 @@ pub struct OperationArgs {
     /// Inspect admission and expected state without uploading or submitting work.
     #[arg(long)]
     pub dry_run: bool,
+    /// Submit a matching dry-run JSON result or its data object from @file or stdin (-). UTF-8 BOM accepted.
+    #[arg(long, conflicts_with = "dry_run")]
+    pub if_current: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -565,7 +568,7 @@ async fn lifecycle(action: Operation, args: OperationArgs) -> Result<Outcome> {
         None,
         None,
         None,
-        None,
+        args.if_current,
     )
     .await
 }
@@ -1724,6 +1727,43 @@ async fn logs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_controls_accept_reviewed_input_only_for_submission() {
+        use clap::Parser;
+        for action in ["start", "stop", "restart", "remove"] {
+            for source in ["-", "@approved.json"] {
+                let parsed =
+                    crate::Args::try_parse_from(["miy", "app", action, "--if-current", source])
+                        .unwrap();
+                let crate::Command::App {
+                    command:
+                        crate::app_cli::AppCommand::Remote(
+                            RemoteAppCommand::Start(args)
+                            | RemoteAppCommand::Stop(args)
+                            | RemoteAppCommand::Restart(args)
+                            | RemoteAppCommand::Remove(args),
+                        ),
+                } = parsed.command
+                else {
+                    panic!("unexpected operation")
+                };
+                assert_eq!(args.if_current.as_deref(), Some(source));
+                assert!(!args.dry_run);
+                assert!(
+                    crate::Args::try_parse_from([
+                        "miy",
+                        "app",
+                        action,
+                        "--dry-run",
+                        "--if-current",
+                        source
+                    ])
+                    .is_err()
+                );
+            }
+        }
+    }
 
     #[test]
     fn status_links_bind_the_environment_to_the_same_immutable_app() {
