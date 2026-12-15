@@ -253,7 +253,15 @@ assert.deepEqual(initialized.cline,{scope:'process',command:'cline',environment:
 assert.deepEqual(JSON.parse(readFileSync(cline)),{mcpServers:{miy_app:clineEntry}});
 for(const [file,container] of [[openCode,c=>c.mcp.servers],[kilo,c=>c.mcp]]){
  const settings=JSON.parse(readFileSync(file));
- assert.deepEqual(container(settings).miy_app,localServer);
+ assert.deepEqual(container(settings).miy_app,file===openCode?{...localServer,codemode:false}:localServer);
+ if(file===openCode){
+  const legacy=JSON.parse(readFileSync(file));
+  delete container(legacy).miy_app.codemode;
+  writeFileSync(file,JSON.stringify(legacy));
+  assert.equal(app(['check','--harness-only'],fresh).guidance.setupRequired,true);
+  app(['setup'],fresh);
+  assert.deepEqual(JSON.parse(readFileSync(file)),settings);
+ }
  container(settings).other={type:'local',command:['example'],environment:{TOKEN:'synthetic-fixture-only'}};
  settings.$schema='https://example.invalid/schema.json';
  writeFileSync(file,JSON.stringify(settings));

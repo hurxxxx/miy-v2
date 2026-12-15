@@ -170,7 +170,7 @@ A failed diagnostic returns exit 7 and its check results.
 `app setup` synchronizes the compatible project executable, CLI skills/manual and
 the project MCP settings for Codex, Claude Code, Pi, OpenCode v2 and Kilo. Open the app root and
 review project trust and MCP prompts. OpenCode v2 reads `.opencode/opencode.json`
-under `mcp.servers`. Kilo reads `.kilo/kilo.json` under `mcp`. Check real tool
+under `mcp.servers` with `codemode: false` to expose tools directly. Kilo reads `.kilo/kilo.json` under `mcp`. Check real tool
 calls in the project session even if a standalone server list is empty.
 
 For Cline CLI, apply the returned `cline.environment` only to the child process.

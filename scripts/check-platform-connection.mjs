@@ -455,7 +455,7 @@ try {
       claude: true, // Verified against the actual command, arguments, directory and hash above.
       pi: pi?.exposure === "direct" && pi?.command === configured.command
         && pi.env?.MIY_APP_DIRECTORY === project && digest(pi.args ?? []) === digest(["mcp"]),
-      openCodeV2: digest(openCode.mcp?.servers?.miy_app ?? {}) === digest(localServer),
+      openCodeV2: digest(openCode.mcp?.servers?.miy_app ?? {}) === digest({ ...localServer, codemode: false }),
       kilo: digest(kilo.mcp?.miy_app ?? {}) === digest(localServer),
       cline: digest(cline) === digest({ mcpServers: { miy_app: configured } })
         && digest(initialized.cline ?? {}) === digest({

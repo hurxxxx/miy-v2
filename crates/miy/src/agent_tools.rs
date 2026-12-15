@@ -245,7 +245,13 @@ fn server_keys(client: &str) -> &'static [&'static str] {
 
 fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
     if matches!(client, "opencode" | "kilo") {
-        return json!({"type":"local","command":[binary,"mcp"],"environment":{"MIY_APP_DIRECTORY":root}});
+        let mut server = json!({"type":"local","command":[binary,"mcp"],"environment":{"MIY_APP_DIRECTORY":root}});
+        if client == "opencode" {
+            // Advertise MIY tools to the model directly. Code Mode can expose
+            // resources even when the model fails to discover the tool namespace.
+            server["codemode"] = json!(false);
+        }
+        return server;
     }
     let mut server =
         json!({"type":"stdio","command":binary,"args":["mcp"],"env":{"MIY_APP_DIRECTORY":root}});
@@ -300,8 +306,13 @@ fn managed_target(entry: &Value, client: &str) -> bool {
     let (Some(binary), Some(directory)) = (binary.as_str(), directory.as_str()) else {
         return false;
     };
-    managed_command(binary)
-        && *entry == json_target(Path::new(binary), Path::new(directory), client)
+    let mut managed = json_target(Path::new(binary), Path::new(directory), client);
+    if client == "opencode" && entry.get("codemode").is_none() {
+        // The first v2 setup used implicit Code Mode. Only migrate that exact
+        // generated entry. Preserve an explicit user preference as a conflict.
+        managed.as_object_mut().unwrap().remove("codemode");
+    }
+    managed_command(binary) && *entry == managed
 }
 
 fn json_client(
@@ -898,6 +909,22 @@ mod configuration_tests {
             assert_eq!(err, format!("existing_{client}_miy_app_config"));
             assert_eq!(std::fs::read_to_string(path).unwrap(), body.to_string());
         }
+    }
+
+    #[test]
+    fn opencode_migrates_the_old_default_but_respects_explicit_code_mode() {
+        let root = Path::new("/workspace/app");
+        let binary = root.join(crate::platform::project_mcp_relative());
+        let mut target = json_target(&binary, root, "opencode");
+        assert_eq!(target["codemode"], false);
+        assert!(managed_target(&target, "opencode"));
+        target["codemode"] = json!(true);
+        assert!(!managed_target(&target, "opencode"));
+        target.as_object_mut().unwrap().remove("codemode");
+        assert!(managed_target(&target, "opencode"));
+        target["enabled"] = json!(false);
+        assert!(!managed_target(&target, "opencode"));
+        assert!(json_target(&binary, root, "kilo").get("codemode").is_none());
     }
 
     #[test]

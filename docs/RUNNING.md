@@ -179,12 +179,12 @@ miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다.
 
 ### 프로젝트 MCP 연결
 
-설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.8** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
+설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.9** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
 
 | 클라이언트 | 앱 루트에서 연결하는 방법 |
 | --- | --- |
 | Codex · Claude Code · Pi | 각각 `.codex/config.toml` · `.mcp.json` · `.pi/mcp.json`을 읽는다. 프로젝트 신뢰와 도구 승인을 확인한다. |
-| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `.opencode/opencode.json`에서 `mcp.servers.miy_app`을 읽는다. 대화에서 실제 도구를 호출한다. |
+| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `.opencode/opencode.json`에서 `mcp.servers.miy_app`을 읽는다. `codemode: false`로 MIY 도구를 직접 노출한다. 대화에서 실제 도구를 호출한다. |
 | [Kilo CLI](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) | `.kilo/kilo.json`의 `mcp.miy_app`을 사용한다. OpenCode v2와 JSON 구조가 다르다. |
 | [Cline CLI](https://github.com/cline/cline/blob/main/docs/mcp/mcp-overview.mdx) | 앱 디렉터리에서 `cline.environment`를 해당 프로세스에만 적용한다. 이번 실행에서는 이 앱의 MIY 서버만 사용한다. |
 | Hermes | `hermes.connect` 인수를 확인한 뒤 대상 프로필에서 실행한다. 프로젝트 전환 시 경로를 다시 확인한다. |
