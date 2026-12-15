@@ -78,6 +78,9 @@ const apiGuide = cli(['describe', '--topic', 'harness'], fresh);
 const apiTopic = cli(['describe', '--topic', 'api'], fresh);
 assert(summary.topics.some(({topic}) => topic === 'api'));
 assert.equal(apiTopic.path, apiGuide.apiGuide);
+for (const guide of [apiGuide.guide, readFileSync(join(fresh,'.agents/skills/miy-cli/references/workflow.md'),'utf8')]) {
+  assert(guide.includes('`platform-components/miy.components.lock.json`'));
+}
 assert.equal(apiTopic.guide, apiGuide.apiGuidance);
 assert.equal(apiTopic.authenticationRequired, false);
 assert.match(initialized.templateVersion, /^sha256:[0-9a-f]{64}$/);

@@ -218,7 +218,7 @@ Do not claim success while shutdown is pending. Preview is build-and-run, not HM
 ## Components and immutable deployment
 
 `component list` / `show` and MCP `list_components` / `get_component` discover live
-registry metadata. Use `miy.components.lock.json` to pin the version when
+registry metadata. Use `platform-components/miy.components.lock.json` to pin the version when
 reading props. Select a path from the MCP response's `files`. For example,
 `get_component({"name":"ui","version":"2.1.2","file":"lib/primitives/button.tsx"})`
 and `miy component show ui --version 2.1.2 --file lib/primitives/button.tsx`
