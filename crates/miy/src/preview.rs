@@ -489,6 +489,49 @@ export default {{ ...base, plugins: [{{name:"miy-hosted-preview",enforce:"pre", 
     )
 }
 
+// The server's build and image receipts belong to the committed checkout.
+// Native preview needs neither. Docker copies only synthetic preview metadata
+// from a temporary path, even if --no-wait build recovery runs concurrently.
+fn docker_preview_context(
+    root: &std::path::Path,
+    app_id: &str,
+    version: &str,
+) -> Result<tempfile::TempDir> {
+    crate::cli_guidance::safe_target(root, "dist/build.json")?;
+    crate::cli_guidance::safe_target(root, "Dockerfile")?;
+    let source = std::fs::read_to_string(root.join("Dockerfile"))?;
+    const STEP: &str = "COPY dist/build.json /miy/build.json";
+    ensure!(
+        source.lines().filter(|line| *line == STEP).count() == 1
+            && source.matches("dist/build.json").count() == 1,
+        CliError::new(
+            Category::Environment,
+            "preview_dockerfile_mismatch",
+            "The app Dockerfile is missing the managed preview metadata step. Check the project bundle."
+        )
+    );
+    let context = tempfile::Builder::new()
+        .prefix("miy-preview-")
+        .tempdir_in(root.join("dist"))?;
+    let folder = context
+        .path()
+        .file_name()
+        .and_then(|s| s.to_str())
+        .context("invalid_preview_path")?;
+    // Dockerfile paths use forward slashes even on Windows.
+    let copy = format!("COPY dist/{folder}/build.json /miy/build.json");
+    crate::platform::write_private(
+        &context.path().join("Dockerfile"),
+        source.replace(STEP, &copy).as_bytes(),
+    )?;
+    let preview = json!({"appId":app_id,"version":version,"sourceCommit":"0000000000000000000000000000000000000000","bundleVersion":crate::bundle::VERSION,"preview":true});
+    crate::platform::write_private(
+        &context.path().join("build.json"),
+        &serde_json::to_vec(&preview)?,
+    )?;
+    Ok(context)
+}
+
 async fn serve_preview(
     port: u16,
     no_open: bool,
@@ -543,18 +586,19 @@ async fn serve_preview(
         )?;
     }
     build_browser(previous_sdk)?;
-    app_cli::save(
-        "dist/build.json",
-        &json!({"appId":m.id,"version":m.version,"sourceCommit":"0000000000000000000000000000000000000000","bundleVersion":crate::bundle::VERSION,"preview":true}),
-    )?;
-    let _ = std::fs::remove_file("dist/image.json"); // Preview is not a releasable build.
     let project = prefix()?;
     let image = format!("miy-preview/{}:local", &project[12..]);
     let executable = if runtime == Runtime::Native {
         Some(crate::native_preview::build()?)
     } else {
         let app_id = format!("MIY_APP_ID={}", m.id);
-        let mut build = vec!["build"];
+        let context = docker_preview_context(std::path::Path::new("."), &m.id, &m.version)?;
+        let dockerfile = context.path().join("Dockerfile");
+        let mut build = vec![
+            "build",
+            "--file",
+            dockerfile.to_str().context("invalid_preview_path")?,
+        ];
         if m.runtime.profile == "rust-web-node-v1" {
             build.extend(["--target", "rust-web-node-v1"]);
         }
@@ -1754,6 +1798,49 @@ pub(crate) mod tests {
             server.abort();
         }
         ensure!(status.success(), "preview browser acceptance failed");
+        Ok(())
+    }
+
+    #[test]
+    fn docker_preview_is_independent_of_deployable_build_receipts() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path();
+        std::fs::create_dir(path.join("dist"))?;
+        let recipe = include_str!("../../../templates/rust-react/Dockerfile");
+        std::fs::write(path.join("Dockerfile"), recipe)?;
+        for present in [false, true] {
+            if present {
+                std::fs::write(path.join("dist/build.json"), "server metadata")?;
+                std::fs::write(path.join("dist/image.json"), "server receipt")?;
+            }
+            let context = docker_preview_context(path, "sample", "1.0.1")?;
+            let tmp = context.path().to_path_buf();
+            let metadata: Value = serde_json::from_slice(&std::fs::read(tmp.join("build.json"))?)?;
+            assert_eq!(metadata["sourceCommit"], "0".repeat(40));
+            assert_eq!(metadata["preview"], true);
+            assert!(metadata.get("imageId").is_none());
+            let generated = std::fs::read_to_string(tmp.join("Dockerfile"))?;
+            assert!(!generated.contains("dist/build.json"));
+            assert!(generated.contains(&format!(
+                "COPY dist/{}/build.json /miy/build.json",
+                tmp.file_name().unwrap().to_str().unwrap()
+            )));
+            assert_eq!(std::fs::read_to_string(path.join("Dockerfile"))?, recipe);
+            drop(context);
+            assert!(!tmp.exists());
+            assert_eq!(path.join("dist/build.json").exists(), present);
+            assert_eq!(path.join("dist/image.json").exists(), present);
+        }
+        std::fs::write(path.join("Dockerfile"), "FROM scratch\n")?;
+        assert!(docker_preview_context(path, "sample", "1.0.1").is_err());
+        assert_eq!(
+            std::fs::read_to_string(path.join("dist/build.json"))?,
+            "server metadata"
+        );
+        assert_eq!(
+            std::fs::read_to_string(path.join("dist/image.json"))?,
+            "server receipt"
+        );
         Ok(())
     }
 

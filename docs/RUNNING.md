@@ -226,7 +226,7 @@ Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Ad
 
 CLI 0.21.1의 로컬 미리보기는 프로젝트·SDK·지침·컴포넌트·마이그레이션을 검사하고 잠금 파일에 맞춰 의존성, 미리보기 UI, 백엔드를 준비한다. Docker와 Node 프로필은 실행에 필요한 앱 빌드도 수행한다. 전체 Rust 테스트, 타입 검사와 OpenAPI 대조는 게시 전에 `miy app check`로 실행한다. `app check --harness-only`가 `guidance.setupRequired: true`를 돌려주면 전역 `miy app setup`으로 지침을 갱신한다. 미리보기 주소는 실행 터미널과 프로젝트의 `.miy/preview.json`의 `url`에서 확인한다.
 
-서버는 **자신이 빌드한 이미지만 실행한다.** 로컬에서 배포용 이미지를 만들거나 이미지를 올리는 경로는 없다(CLI 0.11.0부터). 로컬 테스트는 `app dev`로 하고, 서버에 올릴 것은 커밋한 소스를 `app build`로 서버에서 빌드한다. 로컬 preview(native·Docker)의 결과물은 배포할 수 없다.
+서버는 **자신이 빌드한 이미지만 실행한다.** 로컬에서 배포용 이미지를 만들거나 이미지를 올리는 경로는 없다(CLI 0.11.0부터). 로컬 테스트는 `app dev`로 하고, 서버에 올릴 것은 커밋한 소스를 `app build`로 서버에서 빌드한다. 로컬 preview(native·Docker)의 결과물은 배포할 수 없다. 개발 후보 0.28.1의 미리보기는 기존 서버 빌드 영수증을 유지한다. 소스가 바뀌면 이전 영수증은 여전히 배포에 쓸 수 없다. 0.28.0에서 미리보기 실행으로 영수증이 사라진 경우 같은 커밋과 계정에서 `miy job resume BUILD_ID --environment dev`로 복구한다.
 
 ```sh
 miy app fmt
