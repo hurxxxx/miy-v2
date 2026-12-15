@@ -79,7 +79,9 @@ try {
           ? "text/javascript"
           : path.endsWith("css")
             ? "text/css"
-            : "text/html",
+            : path.endsWith(".woff2")
+              ? "font/woff2"
+              : "text/html",
       });
     }
     const input = route.request().postDataJSON() || {};
@@ -167,6 +169,15 @@ try {
   await page.goto("https://console-test.invalid");
   await page.getByText("MIY 개발 콘솔", { exact: true }).waitFor();
   assert.equal(await page.title(), "Codex 개발 콘솔 · MIY");
+  const heading = page.locator(".top h1", { hasText: "개발 샘플" });
+  await heading.waitFor();
+  const loaded = await heading.evaluate(async (node) => {
+    const style = getComputedStyle(node);
+    const faces = await document.fonts.load(style.fontWeight + " " + style.fontSize + " " + style.fontFamily, node.textContent);
+    return faces.some((face) => face.family.includes("Pretendard Variable") && face.status === "loaded");
+  });
+  assert(loaded, "The console must supply Korean glyphs on systems without a local Korean font");
+  console.log("PASS bundled Korean web font for workspace titles");
   await page.getByText("Checking the harness").first().waitFor();
   await page.getByText("Done with").waitFor();
   for (const event of stored.filter(e => e.kind === "status")) {

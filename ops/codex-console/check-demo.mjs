@@ -107,6 +107,15 @@ async function verify(browser, site, issuer, room, accounts, role) {
     await page.locator(".composer textarea:enabled").waitFor();
     await page.getByTitle("dev 게시", { exact: true }).waitFor();
     passed("idle_workspace_composer_and_publish_controls");
+    stage = "workspace_fonts";
+    const koreanReady = await heading.evaluate(async node => {
+      const style = getComputedStyle(node);
+      const faces = await document.fonts.load(style.fontWeight + " " + style.fontSize + " " + style.fontFamily, "개발 게시");
+      return faces.some(face => face.family.includes("Pretendard Variable") && face.status === "loaded");
+    });
+    expect(koreanReady, "korean_font_missing");
+    passed("self_hosted_korean_font");
+    stage = "workspace_layout";
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 820 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1),
