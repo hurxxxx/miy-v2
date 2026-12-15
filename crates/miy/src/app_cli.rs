@@ -577,12 +577,15 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 next.push("miy context init (enter the target server URL)");
             }
             next.extend([
-                "Read docs/API.md before implementing app API changes",
-                "miy auth login",
+                "In the new app directory, use the project CLI (.miy-tools/miy) for the following commands.",
+                "miy auth status",
+                "Keep the matching authenticated session. Only for login_required or reauthentication_required, run miy auth login and complete browser approval.",
                 "miy component sync",
+                "miy app check --harness-only",
                 "miy doctor --for develop",
-                "miy app register (creates the app and grants you dev access)",
+                "Confirm who may test the dev app. Run miy app register --dev-visibility private for the owner and existing grants, or --dev-visibility shared for all signed-in staff.",
                 "Open Codex, Claude Code or Pi in the project. For Hermes, review hermes.connect for the intended profile.",
+                "Compare miy app dev-context with MCP get_development_context before coding. Read docs/API.md before implementing app API changes.",
                 ".miy-tools/miy app check",
             ]);
             return Ok(Outcome::Data(

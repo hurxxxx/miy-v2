@@ -553,7 +553,14 @@ def check(cli):
         with output_contract.surface_servers(Handler, SimpleNamespace()) as (surfaces, origin):
             call(['context', 'add', 'fixture', '--url', origin], cwd=root)
             call(['--context', 'fixture', 'auth', 'login', '--account', 'developer'], cwd=root)
-            call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP_KEY, '--name', 'Remote build fixture'], cwd=root)
+            started = call(['--context', 'fixture', 'app', 'init', str(project), '--id', APP_KEY, '--name', 'Remote build fixture'], cwd=root)['data']
+            steps = started['next']
+            require('miy auth login' not in steps and 'miy auth status' in steps,
+                    'App initialization restarts login even with an active session')
+            require(steps.index('miy auth status') < steps.index('miy component sync') < steps.index('miy app check --harness-only'),
+                    'Project setup must check the selected identity before fetching defaults and checking the harness')
+            require(any('--dev-visibility private' in step and '--dev-visibility shared' in step for step in steps),
+                    'Initialization omitted the explicit choice of authorized dev users')
             info = call(['describe', '--command', 'app register'])['data']['command']
             option = next(arg for arg in info['arguments'] if arg['long'] == 'dev-visibility')
             require(set(option['schema']['enum']) == {'private', 'shared'}, 'CLI help lacks the first-registration choices')

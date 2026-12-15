@@ -71,6 +71,11 @@ async function mcp(cwd){
 }
 const fresh=join(out,'한글 app');
 const initialized = app(['init', fresh, '--id', 'cli-guidance-probe', '--name', 'CLI guidance probe']);
+assert.match(initialized.next[0], /context init/);
+assert(initialized.next.includes('miy auth status'));
+assert(!initialized.next.includes('miy auth login'));
+assert(initialized.next.some(step => step.includes('login_required') && step.includes('reauthentication_required')));
+assert(initialized.next.some(step => step.includes('get_development_context') && step.includes('app dev-context')));
 const summary=cli(['describe'],fresh),all=cli(['describe','--all'],fresh),lock=JSON.parse(readFileSync(join(fresh,'miy.cli.json'))),bundle=JSON.parse(readFileSync(join(fresh,'miy.bundle.json')));
 assert.equal(lock.cliVersion,summary.cliVersion);assert.equal(lock.bundleVersion,bundle.bundleVersion);
 const currentGuidance = app(['check', '--harness-only'], fresh).guidance;

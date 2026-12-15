@@ -76,6 +76,8 @@ miy --context CONTEXT --no-input app init ./miy-agent-workspace --id miy-agent-w
 cd miy-agent-workspace
 ```
 
+After initialization, check `auth status` in the project. Keep the matching session even if an older CLI lists `miy auth login` as an unconditional next step. Only start login for an explicit sign-in error as described in step 2.
+
 From the app root, use the project executable for app commands. Below, `miy` stands for `.miy-tools/miy` (PowerShell: `.\.miy-tools\miy.exe`). Use the pinned Rust toolchain and the project's Node and pnpm requirements.
 
 ```text
