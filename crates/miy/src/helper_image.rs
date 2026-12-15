@@ -144,6 +144,44 @@ fn verify_archive(path: &Path, expected: &Metadata, check_tag: bool) -> Result<(
     Ok(())
 }
 
+// This published helper uses the unchanged development.sessions.v1 tunnel.
+// Pin the exact source for the separately shipped CLI patch. Do not infer
+// protocol compatibility from semver or substitute a development image.
+fn compatible_helper(cli: &str, version: &str, commit: &str) -> bool {
+    version == cli
+        || matches!(
+            (cli, version, commit),
+            (
+                "0.28.1",
+                "0.28.0",
+                "90496d82692b932df97722435bd6d40fc4404189"
+            )
+        )
+}
+
+fn published_metadata(guide: &Value, row: &Value, cli: &str) -> Result<Metadata> {
+    let version = guide["cliVersion"].as_str().unwrap_or_default();
+    let commit = guide["sourceCommit"].as_str().unwrap_or_default();
+    ensure!(
+        compatible_helper(cli, version, commit),
+        CliError::new(
+            Category::Environment,
+            "helper_cli_version_mismatch",
+            "The published database tunnel does not match this CLI. Install the CLI from your platform or use the native runtime with the server database."
+        )
+    );
+    let invalid = || {
+        CliError::new(
+            Category::Environment,
+            "invalid_helper_provenance",
+            "The server's database tunnel metadata failed verification.",
+        )
+    };
+    let expected = Metadata::from_row(row, commit, version).map_err(|_| invalid())?;
+    ensure!(row["url"].as_str() == Some(&expected.url()), invalid());
+    Ok(expected)
+}
+
 pub(crate) async fn resolve(session: &Session) -> Result<String> {
     let info: Value =
         serde_json::from_str(&docker::docker(&["info", "--format", "{{json .}}"]).await?)?;
@@ -166,21 +204,7 @@ pub(crate) async fn resolve(session: &Session) -> Result<String> {
             CliError::new(Category::Environment, "development_helper_unavailable",
                 "The server has not published the development connection helper for this Docker platform.")
         })?;
-    ensure!(
-        guide["cliVersion"] == env!("CARGO_PKG_VERSION"),
-        "helper_cli_version_mismatch"
-    );
-    let expected = Metadata::from_row(
-        row,
-        guide["sourceCommit"]
-            .as_str()
-            .context("missing_helper_commit")?,
-        env!("CARGO_PKG_VERSION"),
-    )?;
-    ensure!(
-        row["url"].as_str() == Some(&expected.url()),
-        "invalid_helper_url"
-    );
+    let expected = published_metadata(&guide, row, env!("CARGO_PKG_VERSION"))?;
     let cache = crate::cli_config::ensure_root()?.join("cache");
     crate::platform::reject_reparse(&cache)?;
     std::fs::create_dir_all(&cache)?;
@@ -262,6 +286,47 @@ pub(crate) async fn resolve(session: &Session) -> Result<String> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn tunnel_patch_compatibility_is_pinned_and_preserves_provenance() {
+        let commit = "90496d82692b932df97722435bd6d40fc4404189";
+        let version = "0.28.0";
+        let guide = json!({"cliVersion":version, "sourceCommit":commit});
+        let file = format!("miy-db-tunnel-{version}-amd64.oci.tar");
+        let row = json!({"schemaVersion":1, "platform":"linux/amd64", "version":version,
+            "commit":commit,"file":file, "url":format!("/cli/downloads/{commit}/{file}"),
+            "imageTag":format!("miy-db-tunnel:{commit}-amd64"),"development":false,
+            "configSha256":"b".repeat(64),"sha256":"a".repeat(64)});
+        for cli in ["0.28.0", "0.28.1"] {
+            assert_eq!(
+                published_metadata(&guide, &row, cli).unwrap().version,
+                version
+            );
+        }
+        for cli in ["0.28.2", "0.27.0"] {
+            let err = published_metadata(&guide, &row, cli).unwrap_err();
+            assert_eq!(
+                crate::cli_error::classify(&err).code,
+                "helper_cli_version_mismatch"
+            );
+        }
+        assert!(!compatible_helper("0.28.1", version, &"c".repeat(40)));
+        for (key, invalid) in [
+            ("url", json!("/other")),
+            ("commit", json!("d".repeat(40))),
+            ("version", json!("0.28.1")),
+            ("development", json!(true)),
+            ("sha256", json!("unverified")),
+        ] {
+            let mut changed = row.clone();
+            changed[key] = invalid;
+            let err = published_metadata(&guide, &changed, "0.28.1").unwrap_err();
+            assert_eq!(
+                crate::cli_error::classify(&err).code,
+                "invalid_helper_provenance"
+            );
+        }
+    }
 
     fn fixture() -> (Metadata, Vec<u8>) {
         let commit = "a".repeat(40);

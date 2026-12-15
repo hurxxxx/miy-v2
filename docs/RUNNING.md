@@ -248,6 +248,8 @@ Check는 프로젝트 Rust 테스트와 프런트 도구를 실행하고 의존�
 
 Docker runtime의 서버 DB 연결에는 컨테이너에서 접근 가능한 서버 IP·도메인이 필요하다. 이 조합에서는 `localhost`, 루프백·미지정 IP를 빌드·DB 요청 전에 거부한다. 기본 native runtime에는 이 Docker 주소 제한을 적용하지 않는다. PostgreSQL 쿼리 취소 패킷은 지원하지 않으며 연결 종료 또는 `app dev-stop`을 사용한다. 이미 진행 중인 장시간 서버 마이그레이션은 중지 요청·CLI 대기 시간과 별개로 완료를 기다릴 수 있다. 임시 접속 권한의 만료와 마이그레이션 작업 취소는 구분한다.
 
+개발 후보 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL 볼륨과 서버의 데이터는 유지한다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
+
 로컬 preview는 앱 하나의 `AppRoot`와 AppRuntime을 같은 loopback 문서에서 실행하며 원격 자격증명을 앱 코드에 전달하지 않는다. 원격 dev/prod의 설치별 출처 iframe 브리지를 재현하는 검사가 아니다. preview의 UI·API 성공과 원격 프레임의 DOM·자격증명·메시지 경계 인수를 구분한다.
 
 `app build`는 깨끗이 커밋한 소스를 선택한 서버로 보내고, 서버의 Docker Engine이 서버 소유 빌드 절차로 검사·빌드한다. 잠긴 의존성만 받은 뒤 네트워크를 끊고 Rust 포맷 검사·테스트와 React 타입 검사·빌드를 실행하며, SDK·공용 컴포넌트 원본과 적용 SQL 이력을 확인한다. 이미지는 서버의 `runtimePlatform`용으로 만든다. 로컬 개발 세션을 종료하고 소스를 커밋한 뒤 실행한다. 기본은 완료까지 기다리고(`--timeout`, 기본 1800초) `--no-wait`는 접수한 빌드 작업을 바로 반환한다.

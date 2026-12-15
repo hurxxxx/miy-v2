@@ -644,6 +644,7 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
                 docker(&["rm", container]).await?;
             }
             remove_owned_container(&format!("{name}-previous"), installation).await?;
+            release_installation_network(installation).await?;
             sqlx::query(
                 "UPDATE installations SET runtime_status='removed',runtime_port=NULL WHERE id=$1",
             )
@@ -1174,37 +1175,128 @@ async fn deploy_installation(
     }
     Ok(())
 }
+fn database_container() -> String {
+    std::env::var("MIY_DATABASE_CONTAINER")
+        .unwrap_or_else(|_| "miy-v2-validation-postgres-1".into())
+}
+
+async fn installation_bridge(
+    name: &str,
+    installation: Uuid,
+) -> Result<Option<crate::docker::OwnedBridge>> {
+    crate::docker::owned_bridge(name, "org.miy.installation", &installation.to_string()).await
+}
+
+fn expected_app_peer(
+    peer: &Value,
+    id: &str,
+    installation: Uuid,
+    network: &str,
+    bridge: &str,
+) -> bool {
+    let name = format!("/miy-app-{}", installation.simple());
+    peer["Id"] == id
+        && (peer["Name"] == name || peer["Name"] == format!("{name}-previous"))
+        && peer["Config"]["Labels"]["org.miy.installation"] == installation.to_string()
+        && peer["NetworkSettings"]["Networks"][network]["NetworkID"] == bridge
+}
+
+// A label alone does not establish that the bridge is still dedicated to the
+// installation. Check existing peers before attaching the shared database.
+async fn verify_peers(
+    bridge: &crate::docker::OwnedBridge,
+    name: &str,
+    installation: Uuid,
+    database: &Value,
+) -> Result<()> {
+    for id in &bridge.peers {
+        if database["Id"] == *id {
+            anyhow::ensure!(
+                database_attached(database, name, &bridge.id),
+                "database_network_mismatch"
+            );
+        } else {
+            anyhow::ensure!(
+                expected_app_peer(&inspect(id).await?, id, installation, name, &bridge.id),
+                RuntimeFailure::new(FailureCode::ContainerOwnershipMismatch)
+            );
+        }
+    }
+    Ok(())
+}
+
 async fn installation_network(installation: Uuid) -> Result<String> {
     let name = format!("miy-runtime-{}", installation.simple());
-    let network = if let Ok(raw) = docker(&["network", "inspect", &name]).await {
-        owned_network_id(&raw, installation)?
-    } else {
-        docker(&[
-            "network",
-            "create",
-            "--label",
-            &format!("org.miy.installation={installation}"),
-            &name,
-        ])
-        .await?
+    let meta = inspect(&database_container()).await?;
+    let network = match installation_bridge(&name, installation).await? {
+        Some(bridge) => {
+            verify_peers(&bridge, &name, installation, &meta).await?;
+            bridge.id
+        }
+        None => {
+            crate::docker::create_bridge(&name, &format!("org.miy.installation={installation}"))
+                .await
+                .map_err(|error| {
+                    error
+                        .downcast::<RuntimeFailure>()
+                        .unwrap_or_else(|_| RuntimeFailure::new(FailureCode::NetworkUnavailable))
+                })?
+        }
     };
-    let database = std::env::var("MIY_DATABASE_CONTAINER")
-        .unwrap_or_else(|_| "miy-v2-validation-postgres-1".into());
-    let meta = inspect(&database).await?;
     connect_database(&name, &network, &meta).await?;
     Ok(name)
 }
 
-fn owned_network_id(raw: &str, installation: Uuid) -> Result<String> {
-    let metadata: Value = serde_json::from_str(raw)?;
+fn database_attached(meta: &Value, name: &str, id: &str) -> bool {
+    let endpoint = &meta["NetworkSettings"]["Networks"][name];
+    endpoint["NetworkID"] == id
+        && endpoint["Aliases"]
+            .as_array()
+            .is_some_and(|aliases| aliases.iter().any(|alias| alias == "postgres"))
+}
+
+fn removable_endpoint(
+    name: &str,
+    bridge: &crate::docker::OwnedBridge,
+    database: &Value,
+) -> Result<()> {
+    let [only] = bridge.peers.as_slice() else {
+        anyhow::bail!("unexpected_network_peer")
+    };
     anyhow::ensure!(
-        metadata[0]["Labels"]["org.miy.installation"] == installation.to_string(),
-        "unmanaged_network"
+        database["Id"] == *only && database_attached(database, name, &bridge.id),
+        "database_network_mismatch"
     );
-    Ok(metadata[0]["Id"]
-        .as_str()
-        .context("missing_network_id")?
-        .to_owned())
+    // Disconnect only a secondary endpoint. Removing the active gateway can
+    // break unrelated installations and the worker's own held connection.
+    let networks = &database["NetworkSettings"]["Networks"];
+    let priority = networks[name]["GwPriority"]
+        .as_i64()
+        .context("missing_network_priority")?;
+    anyhow::ensure!(
+        networks.as_object().is_some_and(|all| all
+            .values()
+            .any(|other| other["GwPriority"].as_i64().is_some_and(|v| v > priority))),
+        "cannot_remove_database_gateway"
+    );
+    Ok(())
+}
+
+// Only remove (never stop/restart) retires the dedicated installation bridge.
+// Database, storage, release and the installation identity survive a redeploy.
+async fn release_installation_network(installation: Uuid) -> Result<()> {
+    let name = format!("miy-runtime-{}", installation.simple());
+    let Some(bridge) = installation_bridge(&name, installation).await? else {
+        return Ok(());
+    };
+    if let Some(peer) = bridge.peers.first() {
+        let meta = inspect(&database_container()).await?;
+        removable_endpoint(&name, &bridge, &meta)?;
+        docker(&["network", "disconnect", &bridge.id, peer]).await?;
+    }
+    // The daemon also refuses to remove a bridge with an active endpoint.
+    docker(&["network", "rm", &bridge.id]).await?;
+    Ok(())
 }
 
 async fn connect_database(name: &str, network: &str, meta: &Value) -> Result<()> {
@@ -1229,15 +1321,18 @@ async fn connect_database(name: &str, network: &str, meta: &Value) -> Result<()>
         if let Err(error) = result {
             // A start/restart and the monitor may connect the same endpoint.
             // Check the exact database container before treating it as a failure.
-            let attached = inspect(database).await.is_ok_and(|current| {
-                current["NetworkSettings"]["Networks"][name]["Aliases"]
-                    .as_array()
-                    .is_some_and(|aliases| aliases.iter().any(|alias| alias == "postgres"))
-            });
+            let attached = inspect(database)
+                .await
+                .is_ok_and(|current| database_attached(&current, name, network));
             if !attached {
                 return Err(error);
             }
         }
+    } else {
+        anyhow::ensure!(
+            database_attached(meta, name, network),
+            "database_network_mismatch"
+        );
     }
     Ok(())
 }
@@ -1274,22 +1369,26 @@ async fn reattach_database(pool: &sqlx::PgPool) -> Result<()> {
     if ids.is_empty() {
         return Ok(());
     }
-    let database = std::env::var("MIY_DATABASE_CONTAINER")
-        .unwrap_or_else(|_| "miy-v2-validation-postgres-1".into());
+    let database = database_container();
     let mut meta = inspect(&database).await?;
     for id in ids {
         let name = format!("miy-runtime-{}", id.simple());
         if meta["NetworkSettings"]["Networks"].get(&name).is_some() {
             continue;
         }
-        let Ok(raw) = docker(&["network", "inspect", &name]).await else {
-            continue;
+        let bridge = match installation_bridge(&name, id).await {
+            Ok(Some(bridge)) => bridge,
+            Ok(None) => continue,
+            Err(_) => {
+                tracing::error!(event = "database_network_lookup_failed", installation_id = %id);
+                continue;
+            }
         };
         let result = async {
-            let network = owned_network_id(&raw, id)?;
             // Re-read the endpoint addresses and priorities after other connects.
             meta = inspect(&database).await?;
-            connect_database(&name, &network, &meta).await
+            verify_peers(&bridge, &name, id, &meta).await?;
+            connect_database(&name, &bridge.id, &meta).await
         }
         .await;
         match result {
@@ -1589,6 +1688,64 @@ mod tests {
             assert!(!image_id(value));
         }
     }
+    #[test]
+    fn database_reattachment_requires_an_owned_peer_on_the_same_bridge() {
+        use serde_json::json;
+        let app = uuid::Uuid::new_v4();
+        let name = format!("/miy-app-{}", app.simple());
+        let mut peer = json!({"Id":"one","Name":name,"Config":{"Labels":{"org.miy.installation":app}},
+            "NetworkSettings":{"Networks":{"app":{"NetworkID":"bridge"}}}});
+        let valid =
+            |peer: &serde_json::Value| super::expected_app_peer(peer, "one", app, "app", "bridge");
+        assert!(valid(&peer));
+        peer["Name"] = json!(format!("{name}-previous"));
+        assert!(valid(&peer));
+        assert!(!super::expected_app_peer(
+            &peer, "two", app, "app", "bridge"
+        ));
+        assert!(!super::expected_app_peer(
+            &peer,
+            "one",
+            app,
+            "app",
+            "different"
+        ));
+        peer["Name"] = json!("unrelated");
+        assert!(!valid(&peer));
+        peer["Name"] = json!(name);
+        peer["Config"]["Labels"]["org.miy.installation"] = json!(uuid::Uuid::new_v4());
+        assert!(!valid(&peer));
+    }
+
+    #[test]
+    fn removing_an_installation_only_detaches_its_secondary_database_endpoint() {
+        use serde_json::json;
+        let mut bridge = crate::docker::OwnedBridge {
+            id: "a".repeat(64),
+            peers: vec!["b".repeat(64)],
+        };
+        let db = json!({"Id":bridge.peers[0], "NetworkSettings":{"Networks":{
+            "core":{"GwPriority":0}, "app":{"Aliases":["postgres"],"NetworkID":bridge.id,"GwPriority":-1}
+        }}});
+        let validate = |meta| super::removable_endpoint("app", &bridge, &meta);
+        validate(db.clone()).unwrap();
+        for (key, invalid) in [
+            ("Aliases", json!(["another"])),
+            ("GwPriority", json!(0)),
+            ("GwPriority", json!(null)),
+            ("NetworkID", json!("c".repeat(64))),
+        ] {
+            let mut changed = db.clone();
+            changed["NetworkSettings"]["Networks"]["app"][key] = invalid;
+            assert!(validate(changed).is_err());
+        }
+        let mut changed = db.clone();
+        changed["Id"] = json!("d".repeat(64));
+        assert!(validate(changed).is_err());
+        bridge.peers.push("foreign".to_owned());
+        assert!(super::removable_endpoint("app", &bridge, &db).is_err());
+    }
+
     #[test]
     fn new_database_endpoints_rank_below_the_existing_gateway() {
         use serde_json::json;

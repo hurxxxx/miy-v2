@@ -2026,6 +2026,11 @@ async fn isolated_runtime_regression() -> Result<()> {
         &format!("label=org.miy.installation={dev_id}"),
     ])
     .await?;
+    let bridge_name = format!("miy-runtime-{}", dev_id.simple());
+    let released =
+        crate::docker::owned_bridge(&bridge_name, "org.miy.installation", &dev_id.to_string())
+            .await?
+            .is_none();
     let crash_triggered = root()
         .join("evidence/remove-crash-triggered.json")
         .is_file();
@@ -2035,8 +2040,9 @@ async fn isolated_runtime_regression() -> Result<()> {
             && after["status"] == "succeeded"
             && removal_state["runtimeStatus"] == "removed"
             && containers.is_empty()
+            && released
             && removed_database == original_database,
-        json!({"cliActor":submitted_by,"workerExit":exit.to_string(),"before":before,"after":after,"state":removal_state,"remainingContainers":containers,"originalDatabase":original_database,"removedDatabase":removed_database,"crashMarker":crash_triggered}),
+        json!({"cliActor":submitted_by,"workerExit":exit.to_string(),"before":before,"after":after,"state":removal_state,"remainingContainers":containers,"bridgeRemoved":released,"originalDatabase":original_database,"removedDatabase":removed_database,"crashMarker":crash_triggered}),
     );
     let again = submit(&s, &dev, "remove", "dev", None, None, "remove-again").await?;
     let again_job = finish(&pool, again).await?;
@@ -2050,12 +2056,18 @@ async fn isolated_runtime_regression() -> Result<()> {
     let restored = deployed(&s, &dev, &image("recovery"), "redeploy-after-remove").await?;
     let restored_database = retained_database(&pool, uuid(&restored["id"])).await?;
     let container = runtime::inspect(restored["runtimeContainer"].as_str().unwrap()).await?;
+    let bridge =
+        crate::docker::owned_bridge(&bridge_name, "org.miy.installation", &dev_id.to_string())
+            .await?
+            .context("missing_redeployed_network")?;
     report(
         "redeploy after interrupted removal restores same data",
         restored["runtimeStatus"] == "running"
             && container["State"]["Running"] == true
             && container["Id"] != metadata["Id"]
             && container["Config"]["Labels"]["org.miy.installation"] == dev_id.to_string()
+            && bridge.peers.len() == 2
+            && container["NetworkSettings"]["Networks"][&bridge_name]["NetworkID"] == bridge.id
             && restored_database == original_database,
         json!({"state":restored,"container":container["Id"],"originalDatabase":original_database,"restoredDatabase":restored_database}),
     );

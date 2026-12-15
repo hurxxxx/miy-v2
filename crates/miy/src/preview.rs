@@ -105,22 +105,25 @@ fn prefix() -> Result<String> {
     ))
 }
 async fn remove_owned(name: &str, project: &str) -> Result<()> {
-    let ids = runtime::docker(&[
+    let id = runtime::docker(&[
         "ps",
         "-a",
+        "--no-trunc",
+        "--quiet",
         "--filter",
-        &format!("name=^{name}$"),
-        "--format",
-        "{{.ID}}",
+        &format!("name=^/{name}$"),
     ])
     .await?;
-    if !ids.trim().is_empty() {
-        let meta = runtime::inspect(name).await?;
+    if !id.is_empty() {
+        ensure!(runtime::valid_id(&id), "ambiguous_preview_container");
+        let meta = runtime::inspect(&id).await?;
         ensure!(
-            meta["Config"]["Labels"]["org.miy.preview"] == project,
+            meta["Id"] == id
+                && meta["Name"] == format!("/{name}")
+                && meta["Config"]["Labels"]["org.miy.preview"] == project,
             "unmanaged_preview_container"
         );
-        runtime::docker(&["rm", "-f", name]).await?;
+        runtime::docker(&["rm", "-f", &id]).await?;
     }
     Ok(())
 }
@@ -139,6 +142,31 @@ async fn remove_containers() -> Result<()> {
     remove_owned(&format!("{name}-db"), &name).await?;
     remove_owned(&format!("{name}-tunnel"), &name).await
 }
+async fn empty_bridge(project: &str) -> Result<Option<runtime::OwnedBridge>> {
+    let bridge = runtime::owned_bridge(project, "org.miy.preview", project).await?;
+    ensure!(
+        bridge.as_ref().is_none_or(|bridge| bridge.peers.is_empty()),
+        "preview_network_in_use"
+    );
+    Ok(bridge)
+}
+
+async fn cleanup_docker() -> Result<()> {
+    let result: Result<()> = async {
+        remove_containers().await?;
+        if let Some(bridge) = empty_bridge(&prefix()?).await? {
+            runtime::docker(&["network", "rm", &bridge.id]).await?;
+        }
+        Ok(())
+    }
+    .await;
+    result.map_err(|_| CliError::new(
+        Category::Environment,
+        "preview_cleanup_failed",
+        "Could not clean up the project containers and bridge. Check Docker and network ownership, then retry stopping this preview.",
+    ).with_recovery("miy", &["app", "dev-stop"]).into())
+}
+
 fn remove_state() {
     for path in [
         ".miy/preview.json",
@@ -189,7 +217,7 @@ pub async fn stop() -> Result<()> {
         }
     }
     if runtime == Runtime::Docker {
-        remove_containers().await?;
+        cleanup_docker().await?;
     }
     crate::development_client::stop_saved().await?;
     remove_state();
@@ -334,7 +362,7 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     watcher.abort();
     let reason = *observed.borrow();
     let cleaned = if runtime == Runtime::Docker {
-        remove_containers().await
+        cleanup_docker().await
     } else {
         Ok(())
     };
@@ -349,7 +377,10 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     } else {
         crate::development_client::stop_saved().await
     };
-    remove_state();
+    // Keep the runtime marker on failure so dev-stop can retry Docker cleanup.
+    if cleaned.is_ok() {
+        remove_state();
+    }
     if reason == Shutdown::Interrupted {
         if cleaned.is_err() || released.is_err() {
             return Err(CliError::new(
@@ -758,25 +789,13 @@ fn browser_router(state: Arc<Preview>, dist: &std::path::Path) -> Router {
 }
 
 async fn ensure_network(project: &str) -> Result<()> {
-    if runtime::docker(&["network", "inspect", project])
-        .await
-        .is_err()
-    {
-        runtime::docker(&[
-            "network",
-            "create",
-            "--label",
-            &format!("org.miy.preview={project}"),
-            project,
-        ])
-        .await?;
-    } else {
-        let network: Value =
-            serde_json::from_str(&runtime::docker(&["network", "inspect", project]).await?)?;
-        ensure!(
-            network[0]["Labels"]["org.miy.preview"] == project,
-            "unmanaged_preview_network"
-        );
+    if empty_bridge(project).await?.is_none() {
+        runtime::create_bridge(project, &format!("org.miy.preview={project}"))
+            .await.map_err(|_| CliError::new(
+                Category::Environment,
+                "preview_network_unavailable",
+                "Docker could not allocate an isolated preview network. Check Docker and address pools. Server database previews can also use the native runtime.",
+            ))?;
     }
     Ok(())
 }
