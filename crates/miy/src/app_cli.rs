@@ -51,7 +51,7 @@ pub enum AppCommand {
         port: u16,
         #[arg(long)]
         no_open: bool,
-        /// Use the server development DB, or explicitly select an isolated local DB.
+        /// Use server dev SQL and storage, or local Docker SQL and attachments. Both require dev portal authentication.
         #[arg(long, value_enum, default_value = "server")]
         database: crate::development_client::DatabaseMode,
         /// Run Rust directly, or explicitly use a Linux Docker engine.

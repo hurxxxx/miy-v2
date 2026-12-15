@@ -12,7 +12,8 @@ use crate::{
     policy::{AppAction, Write},
     storage_contract::{
         AttachFile, DEFAULT_INSTALLATION_BYTES, DEFAULT_INSTALLATION_FILES, DetachFile, FileStatus,
-        FileTransfer, MAX_LARGE_FILE_BYTES, MAX_PART_BYTES, ReserveFile, StoredFile,
+        FileTransfer, ReserveFile, StoredFile, content_range, download_response, valid_reference,
+        validate_reservation,
     },
 };
 use axum::{
@@ -36,7 +37,7 @@ use tokio::{
 };
 use uuid::Uuid;
 
-pub use crate::storage_contract::{MAX_FILE_BYTES, TRANSFER_SECONDS, allowed_route};
+pub use crate::storage_contract::{MAX_FILE_BYTES, TRANSFER_SECONDS, allowed_route, attachment};
 /// Free space that stays after every promised byte: the larger of this and 5%
 /// of the file system (the store has no fixed total, docs/CAPACITY.md).
 const MIN_FREE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -134,38 +135,6 @@ fn file_row(row: &PgRow) -> ApiResult<StoredFile> {
         received,
         expires_at,
     })
-}
-
-fn validate_reservation(value: &mut ReserveFile) -> ApiResult<()> {
-    value.mime.make_ascii_lowercase();
-    let limit = match value.transfer {
-        FileTransfer::Single => MAX_FILE_BYTES,
-        FileTransfer::Parts => MAX_LARGE_FILE_BYTES,
-    };
-    if value.request_id.is_nil()
-        || value.size > limit
-        || (value.transfer == FileTransfer::Parts && value.size == 0)
-        || value.name.trim().is_empty()
-        || value.name.chars().count() > 255
-        || value
-            .name
-            .chars()
-            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
-        || value.mime.len() > 128
-        || value.mime.matches('/').count() != 1
-        || value.mime.split('/').any(str::is_empty)
-        || !value
-            .mime
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"/!#$&^_.+-".contains(&b))
-    {
-        return Err(ApiError::bad("invalid_file_reservation"));
-    }
-    Ok(())
-}
-
-fn valid_reference(value: &str) -> bool {
-    !value.trim().is_empty() && value.chars().count() <= 512 && !value.chars().any(char::is_control)
 }
 
 async fn root(artifacts: &FsPath, installation: Uuid) -> ApiResult<PathBuf> {
@@ -819,32 +788,6 @@ pub async fn upload(
         let _ = remove(&part).await;
     }
     stored.map(Json)
-}
-
-/// `Content-Range: bytes START-END/TOTAL` of one `parts` request.
-fn content_range(headers: &HeaderMap) -> ApiResult<(u64, u64, u64)> {
-    let invalid = || ApiError::bad("file_part_range_invalid");
-    let mut values = headers.get_all(header::CONTENT_RANGE).iter();
-    let (Some(value), None) = (values.next(), values.next()) else {
-        return Err(invalid());
-    };
-    let text = value.to_str().map_err(|_| invalid())?;
-    let (range, total) = text
-        .strip_prefix("bytes ")
-        .and_then(|rest| rest.split_once('/'))
-        .ok_or_else(invalid)?;
-    let (start, end) = range.split_once('-').ok_or_else(invalid)?;
-    let number = |value: &str| -> ApiResult<u64> {
-        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) || value.len() > 19 {
-            return Err(invalid());
-        }
-        value.parse().map_err(|_| invalid())
-    };
-    let (start, end, total) = (number(start)?, number(end)?, number(total)?);
-    if end < start || end >= total || end - start + 1 > MAX_PART_BYTES {
-        return Err(invalid());
-    }
-    Ok((start, end, total))
 }
 
 /// A `parts` row may take the range `start..=end` of `total` bytes now.
@@ -1683,18 +1626,6 @@ pub(crate) async fn verify(
     Ok(report)
 }
 
-pub fn attachment(name: &str) -> String {
-    let mut encoded = String::new();
-    for byte in name.bytes() {
-        if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
-            encoded.push(byte as char);
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    format!("attachment; filename=\"download\"; filename*=UTF-8''{encoded}")
-}
-
 pub fn secure_headers(headers: &mut HeaderMap) {
     crate::file_transfer::secure_headers(headers);
 }
@@ -1728,6 +1659,28 @@ async fn prepare_preview(
         release: row.get("release_id"),
     });
     Ok(id)
+}
+
+/// The local-database preview keeps its own bytes. It must still have a live
+/// preview identity and the same current dev grants as server-backed storage.
+/// This route accepts no file identifier, filename or file content.
+pub async fn preview_access(
+    S(s): S<State>,
+    Extension(p): Extension<Principal>,
+    Path((app, action)): Path<(String, String)>,
+    mut request: Request,
+) -> ApiResult<Json<serde_json::Value>> {
+    let write = match action.as_str() {
+        "read" => false,
+        "write" => true,
+        _ => return Err(ApiError::not_found()),
+    };
+    let id = prepare_preview(&s, &p, &app, &mut request).await?;
+    let granted = access(&s, &p, id, request.extensions(), write).await?;
+    Ok(Json(serde_json::json!({
+        "installationId": id, "releaseId":granted.get::<Uuid,_>("release_id"),
+        "userId":p.id, "action":action
+    })))
 }
 
 pub async fn preview_reserve(
@@ -1857,44 +1810,7 @@ pub async fn download(
             Ok(Some((Bytes::from(bytes), state)))
         },
     );
-    let mut response = Response::new(Body::from_stream(stream));
-    let headers = response.headers_mut();
-    secure_headers(headers);
-    headers.insert(
-        header::CONTENT_TYPE,
-        metadata
-            .mime
-            .parse()
-            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
-    );
-    headers.insert(
-        header::CONTENT_LENGTH,
-        metadata.size.to_string().parse().unwrap(),
-    );
-    headers.insert(
-        header::CONTENT_DISPOSITION,
-        attachment(&metadata.name)
-            .parse()
-            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
-    );
-    headers.insert(
-        header::ETAG,
-        format!("\"{}\"", metadata.sha256.as_deref().unwrap_or_default())
-            .parse()
-            .unwrap(),
-    );
-    headers.insert("x-miy-file-id", metadata.id.to_string().parse().unwrap());
-    headers.insert("x-miy-file-version", "1".parse().unwrap());
-    headers.insert(
-        "x-miy-file-sha256",
-        metadata
-            .sha256
-            .as_deref()
-            .unwrap_or_default()
-            .parse()
-            .unwrap(),
-    );
-    Ok(response)
+    download_response(&metadata, Body::from_stream(stream))
 }
 
 pub fn catalog() -> Vec<serde_json::Value> {
@@ -1911,6 +1827,7 @@ pub fn catalog() -> Vec<serde_json::Value> {
         serde_json::json!({"id":"app_file_write","method":"POST","path":"/api/v1/installations/{id}/files/{path}","permission":"current use and AppWrite delegation, current release; owning app ACL","description":"File mutation through the owning app, separate from the 4 MiB JSON gateway","binary":true}),
         serde_json::json!({"id":"preview_file_reserve","method":"POST","path":"/api/v1/preview/apps/{app}/platform/files","permission":"scoped preview browser grant, current dev use and platform:files:write approval","description":"Native local backend capability proxy only; never browser credentials or production installations","input":schemars::schema_for!(crate::storage_contract::ReserveFile)}),
         serde_json::json!({"id":"preview_file_read","method":"GET","path":"/api/v1/preview/apps/{app}/platform/files/{path}","permission":"scoped preview browser grant, current dev use and platform:files:read approval","description":"Same Storage metadata/stream contract scoped to the current dev installation"}),
+        serde_json::json!({"id":"preview_local_file_access","method":"GET","path":"/api/v1/preview/apps/{app}/platform/file-access/{action}","permission":"scoped preview browser grant, current dev use and the matching platform:files permission","description":"Check read or write access for a local preview without transferring local file metadata or bytes"}),
         serde_json::json!({"id":"preview_file_upload","method":"PUT","path":"/api/v1/preview/apps/{app}/platform/files/{path}","permission":"scoped preview browser grant, current dev use and platform:files:write approval","description":"Same bounded Storage upload contract through the local backend capability proxy","binary":true}),
         serde_json::json!({"id":"preview_file_attach","method":"POST","path":"/api/v1/preview/apps/{app}/platform/files/{path}","permission":"scoped preview browser grant, current dev use and platform:files:write approval","description":"Same Storage attach contract for the actual dev installation; the detach path takes the detach input","input":schemars::schema_for!(crate::storage_contract::AttachFile)}),
         serde_json::json!({"id":"preview_file_cancel","method":"DELETE","path":"/api/v1/preview/apps/{app}/platform/files/{path}","permission":"scoped preview browser grant, current dev use and platform:files:write approval","description":"Same explicit unattached cancellation contract for the actual dev installation"}),
@@ -1920,6 +1837,7 @@ pub fn catalog() -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage_contract::{MAX_LARGE_FILE_BYTES, MAX_PART_BYTES};
 
     #[test]
     fn file_metadata_cannot_supply_paths_headers_or_oversized_reservations() {

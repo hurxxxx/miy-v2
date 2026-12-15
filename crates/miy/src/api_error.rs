@@ -47,7 +47,6 @@ impl ApiError {
             code: code.into(),
         }
     }
-    #[cfg(feature = "server")]
     pub fn not_found() -> Self {
         Self {
             status: StatusCode::NOT_FOUND,

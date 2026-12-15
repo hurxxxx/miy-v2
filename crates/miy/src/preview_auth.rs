@@ -162,9 +162,9 @@ pub async fn exchange(
 /// checks its path app against the grant (including after streaming/body waits).
 pub fn data_route(route: &str, method: &Method) -> bool {
     match route.strip_prefix("/api/v1").unwrap_or(route) {
-        "/preview/apps/{app}/browser/viewer" | "/preview/apps/{app}/platform/directory" => {
-            method == Method::GET
-        }
+        "/preview/apps/{app}/browser/viewer"
+        | "/preview/apps/{app}/platform/directory"
+        | "/preview/apps/{app}/platform/file-access/{action}" => method == Method::GET,
         "/preview/apps/{app}/connections/{target}/api/{*path}"
         | "/preview/apps/{app}/platform/files"
         | "/preview/apps/{app}/platform/files/{*path}" => true,

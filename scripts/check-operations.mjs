@@ -63,7 +63,8 @@ export default function AppRoot({runtime}:AppProps){const [draft,setDraft]=useSt
  let info=await startPreview();
  local=await chromium.launch({channel:'chrome',headless:true});const ctx=await local.newContext(),page=await ctx.newPage();await page.goto(info.url);
       await page.getByRole("button", { name: /개발자/ }).click();await page.getByTestId('draft').waitFor();await guards(page,`http://127.0.0.1:18123/apps/${appId}`);
- fails(['dev','--database','local','--port','18124','--no-open'],CLI_EXIT.conflict,/preview_already_running/);
+ assert.equal(info.fileStorage,'local-only');
+ fails(['dev','--runtime','docker','--database','local','--port','18124','--no-open'],CLI_EXIT.conflict,/preview_already_running/);
  const project='miy-preview-'+createHash('sha256').update(app).digest('hex').slice(0,16);
  // Test retention using only this synthetic local DB, not any user's app data.
  execFileSync('docker',['exec',project+'-db','psql','-U','postgres','-d','postgres','-c',"CREATE TABLE lifecycle_probe(value text); INSERT INTO lifecycle_probe VALUES ('retained');"],{stdio:'ignore'});
@@ -114,7 +115,14 @@ export default function AppRoot({runtime}:AppProps){const [draft,setDraft]=useSt
  }
  sql(`BEGIN; DELETE FROM release_checks WHERE release_id IN (SELECT id FROM releases WHERE app_id='${appId}'); DELETE FROM runtime_jobs WHERE app_id='${appId}'; DELETE FROM jobs WHERE installation_id IN (SELECT id FROM installations WHERE app_id='${appId}'); DELETE FROM db_resources WHERE installation_id IN (SELECT id FROM installations WHERE app_id='${appId}'); DELETE FROM installations WHERE app_id='${appId}'; DELETE FROM releases WHERE app_id='${appId}'; DELETE FROM image_uploads WHERE app_id='${appId}'; DELETE FROM grants WHERE app_id='${appId}'; DELETE FROM app_registrations WHERE app_id='${appId}'; DELETE FROM apps WHERE id='${appId}'; COMMIT;`);
  const project='miy-preview-'+createHash('sha256').update(app).digest('hex').slice(0,16);
- for(const args of [['volume','rm',project+'-data'],['network','rm',project],['image','rm',`miy-app/${appId}:0.1.0`],['image','rm',`miy-preview/${project.slice(12)}:local`]])try{run('docker',args);}catch{}
+ const volumes=run('docker',['volume','ls','--filter','label=org.miy.preview='+project,'--quiet']).trim().split('\n').filter(Boolean);
+ for(const volume of volumes){
+  const scope=run('docker',['volume','inspect','--format','{{index .Labels "org.miy.local-scope"}}',volume]).trim();
+  assert(/^[0-9a-f]{64}$/.test(scope));
+  assert.equal(volume,project+'-'+scope.slice(0,32)+'-data');
+  run('docker',['volume','rm',volume]);
+ }
+ for(const args of [['network','rm',project],['image','rm',`miy-app/${appId}:0.1.0`],['image','rm',`miy-preview/${project.slice(12)}:local`]])try{run('docker',args);}catch{}
  const artifactSetting=readFileSync(join(root,'.local/runtime.env'),'utf8').split('\n').find(line=>line.startsWith('MIY_ARTIFACTS='))?.slice('MIY_ARTIFACTS='.length);
  if(artifactSetting)for(const hash of artifacts){assert(/^[a-f0-9]{64}$/.test(hash));const dir=resolve(root,artifactSetting,hash);assert.equal(JSON.parse(readFileSync(join(dir,'manifest.json'))).id,appId);rmSync(dir,{recursive:true});}
  const after=(await api(admin,'/api/v1/installations')).map(v=>({id:v.id,release:v.releaseId,image:v.imageId}));assert.deepEqual(after,baseline);

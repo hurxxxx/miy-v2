@@ -1,6 +1,11 @@
 //! Small-attachment storage contract. The owning app keeps references and ACLs.
 #![cfg_attr(not(feature = "server"), allow(dead_code))]
-use axum::http::Method;
+use crate::api_error::{ApiError, ApiResult};
+use axum::{
+    body::Body,
+    http::{HeaderMap, Method, header},
+    response::Response,
+};
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -124,6 +129,117 @@ pub struct StoredFile {
     /// Only incomplete uploads expire. Ready and attached bytes are retained.
     #[schemars(with = "Option<String>")]
     pub expires_at: Option<DateTime<Utc>>,
+}
+
+pub(crate) fn validate_reservation(value: &mut ReserveFile) -> ApiResult<()> {
+    value.mime.make_ascii_lowercase();
+    let limit = match value.transfer {
+        FileTransfer::Single => MAX_FILE_BYTES,
+        FileTransfer::Parts => MAX_LARGE_FILE_BYTES,
+    };
+    if value.request_id.is_nil()
+        || value.size > limit
+        || (value.transfer == FileTransfer::Parts && value.size == 0)
+        || value.name.trim().is_empty()
+        || value.name.chars().count() > 255
+        || value
+            .name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\'))
+        || value.mime.len() > 128
+        || value.mime.matches('/').count() != 1
+        || value.mime.split('/').any(str::is_empty)
+        || !value
+            .mime
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/!#$&^_.+-".contains(&b))
+    {
+        return Err(ApiError::bad("invalid_file_reservation"));
+    }
+    Ok(())
+}
+
+pub(crate) fn valid_reference(value: &str) -> bool {
+    !value.trim().is_empty() && value.chars().count() <= 512 && !value.chars().any(char::is_control)
+}
+
+/// `Content-Range: bytes START-END/TOTAL` of one `parts` request.
+pub(crate) fn content_range(headers: &HeaderMap) -> ApiResult<(u64, u64, u64)> {
+    let invalid = || ApiError::bad("file_part_range_invalid");
+    let mut values = headers.get_all(header::CONTENT_RANGE).iter();
+    let (Some(value), None) = (values.next(), values.next()) else {
+        return Err(invalid());
+    };
+    let text = value.to_str().map_err(|_| invalid())?;
+    let (range, total) = text
+        .strip_prefix("bytes ")
+        .and_then(|rest| rest.split_once('/'))
+        .ok_or_else(invalid)?;
+    let (start, end) = range.split_once('-').ok_or_else(invalid)?;
+    let number = |value: &str| -> ApiResult<u64> {
+        if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) || value.len() > 19 {
+            return Err(invalid());
+        }
+        value.parse().map_err(|_| invalid())
+    };
+    let (start, end, total) = (number(start)?, number(end)?, number(total)?);
+    if end < start || end >= total || end - start + 1 > MAX_PART_BYTES {
+        return Err(invalid());
+    }
+    Ok((start, end, total))
+}
+
+pub fn attachment(name: &str) -> String {
+    let mut encoded = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || b"!#$&+-.^_`|~".contains(&byte) {
+            encoded.push(byte as char);
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    format!("attachment; filename=\"download\"; filename*=UTF-8''{encoded}")
+}
+
+pub(crate) fn download_response(metadata: &StoredFile, body: Body) -> ApiResult<Response> {
+    let mut response = Response::new(body);
+    let headers = response.headers_mut();
+    crate::file_transfer::secure_headers(headers);
+    headers.insert(
+        header::CONTENT_TYPE,
+        metadata
+            .mime
+            .parse()
+            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
+    );
+    headers.insert(
+        header::CONTENT_LENGTH,
+        metadata.size.to_string().parse().unwrap(),
+    );
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        attachment(&metadata.name)
+            .parse()
+            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
+    );
+    headers.insert(
+        header::ETAG,
+        format!("\"{}\"", metadata.sha256.as_deref().unwrap_or_default())
+            .parse()
+            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
+    );
+    headers.insert("x-miy-file-id", metadata.id.to_string().parse().unwrap());
+    headers.insert("x-miy-file-version", "1".parse().unwrap());
+    headers.insert(
+        "x-miy-file-sha256",
+        metadata
+            .sha256
+            .as_deref()
+            .unwrap_or_default()
+            .parse()
+            .map_err(|_| ApiError::unavailable("file_metadata_invalid"))?,
+    );
+    Ok(response)
 }
 
 #[cfg(test)]

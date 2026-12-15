@@ -248,6 +248,19 @@ Check는 프로젝트 Rust 테스트와 프런트 도구를 실행하고 의존�
 
 Docker runtime의 서버 DB 연결에는 컨테이너에서 접근 가능한 서버 IP·도메인이 필요하다. 이 조합에서는 `localhost`, 루프백·미지정 IP를 빌드·DB 요청 전에 거부한다. 기본 native runtime에는 이 Docker 주소 제한을 적용하지 않는다. PostgreSQL 쿼리 취소 패킷은 지원하지 않으며 연결 종료 또는 `app dev-stop`을 사용한다. 이미 진행 중인 장시간 서버 마이그레이션은 중지 요청·CLI 대기 시간과 별개로 완료를 기다릴 수 있다. 임시 접속 권한의 만료와 마이그레이션 작업 취소는 구분한다.
 
+### 미리보기 데이터가 남는 위치
+
+| 실행 | 앱 SQL과 첨부 파일 | 중지 후 |
+| --- | --- | --- |
+| `miy app dev` 또는 `--runtime docker --database server` | 해당 앱의 서버 dev DB와 dev 설치의 Storage | dev 배포에서도 같은 데이터 사용 |
+| 개인 CLI 0.28.0의 `--runtime docker --database local` | SQL은 로컬 Docker, 첨부는 서버 dev | 로컬 DB에서 만든 첨부도 dev 파일 한도에 포함 |
+| 개발 후보 0.28.1의 `--runtime docker --database local` | SQL과 첨부는 현재 작업 폴더·서버·앱 인스턴스·개발 계정에 묶인 로컬 Docker 볼륨 | 같은 조건으로 재실행하면 다시 사용 |
+| prod 승격 | 운영 설치의 별도 DB와 Storage | dev 데이터는 함께 이동하지 않음 |
+
+로컬 파일을 시험할 때 시작 출력 또는 `.miy/preview.json`의 `fileStorage`가 `local-only`인지 확인한다. 값이 없으면 파일까지 분리된 것으로 판단하지 않는다. SQL에 접근하는 앱 계정과 파일 저장 계정은 서로의 스키마를 읽을 수 없다. 미리보기 사용자의 로그인과 권한, 디렉터리, 승인된 앱 연결은 dev 서버를 사용한다. 파일은 dev 설치의 현행 승인과 사용자 권한을 재확인해야 한다. 서버가 확인에 응답하지 못하면 파일 작업을 거부한다. 운영 승격에 앞서 설치별 출처, 서버의 저장 한도와 대용량 다운로드 링크는 배포된 dev에서도 시험한다.
+
+이전 CLI가 폴더만으로 만든 로컬 볼륨과 원격 첨부는 자동으로 이전하거나 삭제하지 않는다. 보존이 필요하면 전환 전에 이전 CLI에서 데이터를 내보낸다. `local-db` 설정이 든 `.miy` 디렉터리는 Git과 앱 빌드 대상에서 제외하고 원래 사용자만 읽도록 한다. 동명의 기존 볼륨에서 설정을 잃어버렸을 때 새 자격증명을 덮어쓰지 않는다.
+
 개발 후보 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL 볼륨과 서버의 데이터는 유지한다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
 
 로컬 preview는 앱 하나의 `AppRoot`와 AppRuntime을 같은 loopback 문서에서 실행하며 원격 자격증명을 앱 코드에 전달하지 않는다. 원격 dev/prod의 설치별 출처 iframe 브리지를 재현하는 검사가 아니다. preview의 UI·API 성공과 원격 프레임의 DOM·자격증명·메시지 경계 인수를 구분한다.

@@ -132,6 +132,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
                 .layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route(
+            "/preview/apps/{app}/platform/file-access/{action}",
+            axum::routing::get(crate::storage::preview_access),
+        )
+        .route(
             "/preview/apps/{app}/platform/files",
             axum::routing::post(crate::storage::preview_reserve),
         )
@@ -888,6 +892,7 @@ fn audited_read_route(route: &str) -> bool {
             | "/apps/{app}/releases/{release}/source"
             | "/preview/apps/{app}/browser/context"
             | "/preview/apps/{app}/platform/directory"
+            | "/preview/apps/{app}/platform/file-access/{action}"
             | "/installations/{id}/platform/files/by-request/{request}"
             | "/installations/{id}/platform/files/{file}"
             | "/installations/{id}/platform/files/{file}/content"
@@ -953,7 +958,9 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
         (&Method::DELETE, "/dev-sessions/{id}") => true,
         (
             &Method::GET,
-            "/installations/{id}/platform/directory" | "/preview/apps/{app}/platform/directory",
+            "/installations/{id}/platform/directory"
+            | "/preview/apps/{app}/platform/directory"
+            | "/preview/apps/{app}/platform/file-access/{action}",
         ) => true,
         (
             _,

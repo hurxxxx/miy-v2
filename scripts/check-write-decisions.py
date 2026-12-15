@@ -31,6 +31,7 @@ REASONS = {
     "worker": "worker bookkeeping without a request principal",
     "host-catalog": "local catalog-sync command with operator database access and publisher catalog input",
     "write-type": "the policy::Write type itself",
+    "local-files": "CLI-only private Docker storage pool, no Core writes. The live preview grant and approval are checked again before commit",
 }
 
 # (module, function): reason key
@@ -63,6 +64,7 @@ TRANSACTIONS = {
     ("runtime/activation.rs", "finish_failed_deployment"): "worker",
     ("runtime_health.rs", "record"): "worker",
     ("runtime_health.rs", "scan"): "worker",
+    ("preview/local_files.rs", "handle"): "local-files",
     ("storage.rs", "sweep"): "worker",
     ("storage.rs", "prepare_completion_digest"): "worker",
     ("storage.rs", "relocate"): "worker",

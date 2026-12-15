@@ -1,5 +1,6 @@
 //! Local preview uses a server development database by default. Platform credentials stay in this gateway.
 mod browser;
+mod local_files;
 use crate::development_client::{DatabaseMode, Remote};
 use crate::{
     api_error::{ApiError, ApiResult},
@@ -233,6 +234,7 @@ struct Preview {
     app_id: String,
     app_instance_id: Uuid,
     sessions: Arc<Sessions>,
+    local_files: Option<sqlx::PgPool>,
     installation: Uuid,
     release: Uuid,
     port: i32,
@@ -606,10 +608,16 @@ async fn serve_preview(
     }
     let backend_origin = format!("http://{}", backend_listener.local_addr()?);
     let serving = async {
-        let database_url = if let Some(ref remote) = remote {
-            remote.database_url.clone()
+        let (database_url, local_files) = if let Some(ref remote) = remote {
+            (remote.database_url.clone(), None)
         } else {
-            local_database(&project, &m).await?
+            let scope = local_scope(
+                &session.origin,
+                target.app_instance_id,
+                user["id"].as_str().context("missing_preview_subject")?,
+            )?;
+            let (database_url, local_files) = local_database(&project, &m, &scope).await?;
+            (database_url, Some(local_files))
         };
         let mut native = if let Some(ref executable) = executable {
             Some(
@@ -666,6 +674,7 @@ async fn serve_preview(
             app_id: target.app_id.clone(),
             app_instance_id: target.app_instance_id,
             sessions: Arc::default(),
+            local_files,
             installation,
             release,
             port: backend_port,
@@ -682,11 +691,11 @@ async fn serve_preview(
         let url = format!("{origin}/");
         app_cli::save(
             ".miy/preview.json",
-            &json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"port":port,"runtime":runtime,"backendPort":backend_port,"databaseId":remote.as_ref().map(|r|r.database_id)}),
+            &json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"port":port,"runtime":runtime,"backendPort":backend_port,"fileStorage":if remote.is_some() { "server-dev" } else { "local-only" },"databaseId":remote.as_ref().map(|r|r.database_id)}),
         )?;
         eprintln!(
             "{}",
-            json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"hostedSessionId":hosted_session,"runtime":runtime,"database":if remote.is_some() { "server-dev" } else { "local-only" },"platformEnvironment":"dev","databaseId":remote.as_ref().map(|r|r.database_id),"schemaFingerprint":remote.as_ref().map(|r|r.schema_fingerprint.as_str())})
+            json!({"url":url,"appId":target.app_id,"appKey":m.id,"appInstanceId":target.app_instance_id,"hostedSessionId":hosted_session,"runtime":runtime,"database":if remote.is_some() { "server-dev" } else { "local-only" },"fileStorage":if remote.is_some() { "server-dev" } else { "local-only" },"platformEnvironment":"dev","databaseId":remote.as_ref().map(|r|r.database_id),"schemaFingerprint":remote.as_ref().map(|r|r.schema_fingerprint.as_str())})
         );
         let app = browser_router(state.clone(), std::path::Path::new("dist/preview"));
         let backend_app = backend_router(state);
@@ -860,15 +869,89 @@ async fn preview_bridge_address(project: &str) -> Result<std::net::Ipv4Addr> {
     Ok(address)
 }
 
-async fn local_database(project: &str, m: &contract::Manifest) -> Result<String> {
-    let path = PathBuf::from(".miy/local-db.json");
+fn local_scope(origin: &str, instance: Uuid, user: &str) -> Result<String> {
+    ensure!(
+        !instance.is_nil() && !user.is_empty() && !origin.is_empty(),
+        "invalid_local_db_scope"
+    );
+    Ok(contract::hash(serde_json::to_vec(&(
+        origin, instance, user,
+    ))?))
+}
+
+async fn local_database(
+    project: &str,
+    m: &contract::Manifest,
+    scope: &str,
+) -> Result<(String, sqlx::PgPool)> {
+    // Legacy volumes were named only after the checkout directory. Never
+    // mount one under a different account, server or application instance.
+    let volume = format!("{project}-{}-data", &scope[..32]);
+    let path = PathBuf::from(format!(".miy/local-db-{}.json", &scope[..32]));
+    crate::platform::reject_reparse(&path)?;
+    if !path.exists() && PathBuf::from(".miy/local-db.json").exists() {
+        eprintln!(
+            "Starting an isolated local database and file store. The older, unscoped local volume is retained separately."
+        );
+    }
+    let exists = runtime::docker(&[
+        "volume",
+        "ls",
+        "--filter",
+        &format!("name=^{volume}$"),
+        "--quiet",
+    ])
+    .await?;
+    if !exists.is_empty() {
+        ensure!(
+            exists == volume && path.is_file(),
+            CliError::new(
+                Category::Conflict,
+                "local_database_credentials_missing",
+                "The isolated database volume exists but its project configuration is missing. Restore the original private local database configuration."
+            )
+        );
+    }
     let cfg: Value = if path.exists() {
         serde_json::from_slice(&std::fs::read(path)?)?
     } else {
-        let v = json!({"admin":auth::random(),"migration":auth::random(),"runtime":auth::random()});
-        app_cli::save(".miy/local-db.json", &v)?;
+        let v = json!({"admin":auth::random(),"migration":auth::random(),"runtime":auth::random(),"files":auth::random(),"scope":scope});
+        app_cli::save(path.to_str().context("invalid_path")?, &v)?;
         v
     };
+    ensure!(
+        cfg["scope"] == scope
+            && ["admin", "migration", "runtime", "files"]
+                .iter()
+                .all(|key| cfg[*key].as_str().is_some_and(|v| v.len() == 43
+                    && v.bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_'))),
+        "invalid_local_db_config"
+    );
+    if exists.is_empty() {
+        runtime::docker(&[
+            "volume",
+            "create",
+            "--driver",
+            "local",
+            "--label",
+            &format!("org.miy.preview={project}"),
+            "--label",
+            &format!("org.miy.local-scope={scope}"),
+            &volume,
+        ])
+        .await?;
+    }
+    let identity=runtime::docker(&["volume","inspect","--format",
+        r#"{{.Driver}}|{{len .Options}}|{{index .Labels "org.miy.preview"}}|{{index .Labels "org.miy.local-scope"}}"#, &volume]).await?;
+    ensure!(
+        identity == format!("local|0|{project}|{scope}"),
+        CliError::new(
+            Category::Conflict,
+            "local_database_ownership_mismatch",
+            "The database volume is not owned by this project and account."
+        )
+    );
     let env = std::env::current_dir()?.join(".miy/preview-db.env");
     private_env(
         &env,
@@ -894,7 +977,7 @@ async fn local_database(project: &str, m: &contract::Manifest) -> Result<String>
         "--env-file",
         env.to_str().unwrap(),
         "--volume",
-        &format!("{project}-data:/var/lib/postgresql"),
+        &format!("{volume}:/var/lib/postgresql"),
         "postgres:18.3@sha256:7e32e9833a6fb1c92c32552794cb6ed569d51b445a54907d35fc112ef39684db",
     ])
     .await;
@@ -921,6 +1004,7 @@ async fn local_database(project: &str, m: &contract::Manifest) -> Result<String>
         ("miy_local_owner", None),
         ("miy_local_migration", cfg["migration"].as_str()),
         ("miy_local_runtime", cfg["runtime"].as_str()),
+        ("miy_local_files", cfg["files"].as_str()),
     ] {
         let exists: bool =
             sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)")
@@ -948,6 +1032,15 @@ async fn local_database(project: &str, m: &contract::Manifest) -> Result<String>
         }
     }
     conn.execute("GRANT miy_local_owner TO miy_local_migration; REVOKE ALL ON DATABASE postgres FROM PUBLIC; GRANT CONNECT ON DATABASE postgres TO miy_local_migration,miy_local_runtime; REVOKE ALL ON SCHEMA public FROM PUBLIC; CREATE SCHEMA IF NOT EXISTS app AUTHORIZATION miy_local_owner; GRANT USAGE ON SCHEMA app TO miy_local_runtime; ALTER DEFAULT PRIVILEGES FOR ROLE miy_local_owner IN SCHEMA app GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO miy_local_runtime; ALTER DEFAULT PRIVILEGES FOR ROLE miy_local_owner IN SCHEMA app GRANT USAGE,SELECT ON SEQUENCES TO miy_local_runtime; ALTER ROLE miy_local_runtime IN DATABASE postgres SET search_path=app; ALTER ROLE miy_local_migration IN DATABASE postgres SET search_path=app;").await?;
+    conn.execute("GRANT CONNECT ON DATABASE postgres TO miy_local_files;
+        CREATE SCHEMA IF NOT EXISTS miy_files AUTHORIZATION miy_local_files;
+        REVOKE ALL ON SCHEMA miy_files FROM PUBLIC, miy_local_owner, miy_local_migration, miy_local_runtime;
+        ALTER ROLE miy_local_files IN DATABASE postgres SET search_path=pg_catalog,miy_files;").await?;
+    let files = local_files::open(&format!(
+        "postgres://miy_local_files:{}@127.0.0.1:{db_port}/postgres",
+        cfg["files"].as_str().context("invalid_local_db_config")?
+    ))
+    .await?;
     let migration_url = format!(
         "postgres://miy_local_migration:{}@127.0.0.1:{db_port}/postgres",
         cfg["migration"].as_str().unwrap()
@@ -961,9 +1054,12 @@ async fn local_database(project: &str, m: &contract::Manifest) -> Result<String>
     migrator
         .execute("REVOKE ALL ON app._sqlx_migrations FROM miy_local_runtime")
         .await?;
-    Ok(format!(
-        "postgres://miy_local_runtime:{}@postgres:5432/postgres",
-        cfg["runtime"].as_str().unwrap()
+    Ok((
+        format!(
+            "postgres://miy_local_runtime:{}@postgres:5432/postgres",
+            cfg["runtime"].as_str().unwrap()
+        ),
+        files,
     ))
 }
 
@@ -1340,6 +1436,9 @@ async fn platform_files_request(s: &Preview, path: &str, request: Request) -> Ap
     {
         return Err(ApiError::forbidden());
     }
+    if let Some(pool) = &s.local_files {
+        return local_files::handle(s, pool, path, request).await;
+    }
     let url = file_url(
         &s.session.origin,
         &[
@@ -1380,12 +1479,20 @@ async fn file_forward(
         )?
     };
     let mut target = client
-        .request(parts.method, url)
+        .request(parts.method.clone(), url)
         .body(crate::file_transfer::request_body(body));
     for name in [header::CONTENT_TYPE, header::CONTENT_LENGTH] {
         if let Some(value) = parts.headers.get(&name) {
             target = target.header(name, value);
         }
+    }
+    // Only the private SDK-to-storage hop accepts Content-Range for parts.
+    if token.is_none()
+        && parts.method == axum::http::Method::PUT
+        && parts.uri.path().ends_with("/parts")
+    {
+        crate::storage_contract::content_range(&parts.headers)?;
+        target = target.header(header::CONTENT_RANGE, &parts.headers[header::CONTENT_RANGE]);
     }
     target = if let Some(token) = token {
         target.header("x-miy-identity", token)
@@ -1650,17 +1757,121 @@ pub(crate) mod tests {
         Ok(())
     }
 
+    #[test]
+    fn local_databases_are_bound_to_site_instance_and_account() {
+        let instance = Uuid::new_v4();
+        let stable = local_scope("https://portal.test", instance, "a").unwrap();
+        assert_eq!(
+            local_scope("https://portal.test", instance, "a").unwrap(),
+            stable
+        );
+        for (origin, id, user) in [
+            ("https://second.test", instance, "a"),
+            ("https://portal.test", Uuid::new_v4(), "a"),
+            ("https://portal.test", instance, "b"),
+        ] {
+            assert_ne!(&local_scope(origin, id, user).unwrap()[..32], &stable[..32]);
+        }
+        assert!(local_scope("https://portal.test", Uuid::nil(), "a").is_err());
+        assert!(local_scope("https://portal.test", instance, "").is_err());
+    }
+
     fn test_preview() -> Preview {
         Preview {
             session: serde_json::from_value(json!({"origin":"http://127.0.0.1:1"})).unwrap(),
             app_id: "test-app".into(),
             app_instance_id: Uuid::new_v4(),
             manifest: serde_json::from_value(json!({"contractVersion":contract::VERSION,"id":"test-app","name":"test","version":"1.0.0","runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},"resources":{"database":"postgresql"},"migrations":{"directory":"migrations"}})).unwrap(),
-            sessions:Arc::default(), installation:Uuid::new_v4(), release:Uuid::new_v4(), port:1,
+            local_files:None, sessions:Arc::default(), installation:Uuid::new_v4(), release:Uuid::new_v4(), port:1,
             secret:"unused".into(),origin:"http://127.0.0.1:2".into(),cookie_name:"preview-test".into(),hosted_session:None,
             backend_origin:"http://127.0.0.1:3".into(),
         }
     }
+    #[tokio::test]
+    async fn denied_local_files_send_only_a_permission_check_to_core() {
+        let mut preview = test_preview();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        preview.session.origin = format!("http://{}", listener.local_addr().unwrap());
+        preview.local_files = Some(
+            sqlx::postgres::PgPoolOptions::new()
+                .connect_lazy("postgres://127.0.0.1:1/postgres")
+                .unwrap(),
+        );
+        preview
+            .manifest
+            .requested_permissions
+            .push("platform:files:write".into());
+        let upstream = Router::new().route(
+            "/api/v1/preview/apps/test-app/platform/file-access/write",
+            axum::routing::get(|req: Request| async move {
+                assert!(req.uri().query().is_none());
+                assert!(req.headers().contains_key(header::AUTHORIZATION));
+                assert!(to_bytes(req.into_body(), 0).await.unwrap().is_empty());
+                axum::http::StatusCode::FORBIDDEN
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, upstream).await });
+        let request = || {
+            Request::builder()
+                .extension(Browser::fixture("owner"))
+                .method("POST")
+                .uri("/platform/files")
+                .body(axum::body::Body::from("local data"))
+                .unwrap()
+        };
+        let denied = platform_files_request(&preview, "", request())
+            .await
+            .unwrap_err();
+        assert_eq!(denied.status, axum::http::StatusCode::FORBIDDEN);
+        server.abort();
+        let offline = platform_files_request(&preview, "", request())
+            .await
+            .unwrap_err();
+        assert_eq!(offline.status, axum::http::StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[tokio::test]
+    async fn server_preview_sends_exact_part_range_only_to_storage() {
+        let mut preview = test_preview();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        preview.session.origin = format!("http://{}", listener.local_addr().unwrap());
+        preview
+            .manifest
+            .requested_permissions
+            .push("platform:files:write".into());
+        let path = format!("{}/parts", Uuid::new_v4());
+        let upstream = Router::new().route(
+            &format!("/api/v1/preview/apps/test-app/platform/files/{path}"),
+            axum::routing::put(|req: Request| async move {
+                assert_eq!(req.headers()[header::CONTENT_RANGE], "bytes 3-5/6");
+                assert!(!req.headers().contains_key(header::COOKIE));
+                assert_eq!(to_bytes(req.into_body(), 3).await.unwrap(), "abc");
+                Json(json!({"received":6}))
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, upstream).await });
+        let request = |range| {
+            Request::builder()
+                .extension(Browser::fixture("owner"))
+                .method("PUT")
+                .uri(format!("/platform/files/{path}"))
+                .header(header::CONTENT_RANGE, range)
+                .header(header::CONTENT_LENGTH, 3)
+                .header(header::COOKIE, "ignored=local")
+                .body(axum::body::Body::from("abc"))
+                .unwrap()
+        };
+        let denied = platform_files_request(&preview, &path, request("bytes 3-6/6"))
+            .await
+            .unwrap_err();
+        assert_eq!(denied.code, "file_part_range_invalid");
+        let reply = platform_files_request(&preview, &path, request("bytes 3-5/6"))
+            .await
+            .unwrap();
+        assert_eq!(reply.status(), axum::http::StatusCode::OK);
+        server.abort();
+    }
+
     #[tokio::test]
     async fn directory_query_preserves_the_release_permission_refusal() {
         let mut preview = test_preview();
