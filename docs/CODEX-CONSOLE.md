@@ -67,6 +67,22 @@
 - 계획과 파일 메타데이터는 콘솔 SQLite, 원본은 같은 비공개 콘솔 상태 디렉터리 아래의 작업공간별 `references`에 보관한다. 배포 전 상태 백업에는 둘 다 포함한다. 바이너리 전송은 전용 PUT 경로를 사용한다. [기존 MIY 첨부 설계](https://github.com/hurxxxx/miy/blob/188a8cefeced849ae0ca507654eee5493a28decd/docs/apps/codex-console/README.md#L1399-L1429)
 
 
+## 관리자 시연 전 점검
+
+기본 시연은 허용 목록에 있는 관리자 한 명의 전용 브라우저에서 진행한다. 포털에 로그인할 수 있어도 웹 Codex 사용 권한이 자동으로 생기지 않는다. 아래 추가 계정 연결은 여러 브라우저를 시연할 때만 선택한다. 점검을 위해 사이트 허용 목록이나 앱의 공개 범위를 넓히지 않는다.
+
+기존에 대화를 시작한 관리자의 작업공간을 선택한다. 진행 중인 턴, 승인 대기, 설정 오류가 없는 상태에서 Linux 개발 작업본의 Playwright로 확인한다. `--room`은 웹 Codex 작업공간 UUID다. 프로젝트가 가리키는 앱 UUID는 이 값과 다르다.
+
+```sh
+node ops/codex-console/check-demo.mjs \
+  --origin https://codex.example.org --identity-origin https://console.example.org \
+  --credentials-file /private/check-demo.json --room ROOM_UUID
+```
+
+검사 전용 JSON에는 `owner`와 `outsider` 객체를 따로 두고 각각 `username`과 `password`를 지정한다. 전자는 해당 작업공간 소유자, 후자는 사이트 허용 목록 밖의 일반 MIY 사용자다. 실행자 소유의 임시 일반 파일에 모드 0600으로 공급하고 검사 후 삭제한다. 운영 상태의 자격증명 파일을 직접 지정하지 않는다.
+
+검사는 독립 브라우저에서 비허용 사용자의 세션 발급 거부, 관리자 OIDC 로그인과 쿠키 속성, 계정 연결과 호스트 상태, 선택된 작업공간과 입력창·dev 게시 버튼, 데스크톱·모바일 가로 넘침을 확인한다. 본인이 만든 콘솔 세션을 로그아웃하고 단계 이름과 결과만 출력한다. 대화 전송, 빌드, 게시와 앱 데이터 변경은 수행하지 않는다. 명령이 실패하면 실패 단계와 코드를 확인한다. 작업 중인 방은 턴이 끝난 뒤 다시 검사한다.
+
 ## 데모 계정 연결
 
 1. 기존 MIY 관리 화면에서 `testadmin1`, `testadmin2`를 생성하고 각 사용자의 ID(UUID)를 복사한다.
