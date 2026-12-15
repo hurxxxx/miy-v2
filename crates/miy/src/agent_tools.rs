@@ -16,7 +16,17 @@ use std::path::Path;
 pub fn cli_help() -> Value {
     fn walk(c: clap::Command, prefix: &str, rows: &mut Vec<Value>) {
         let mut c = c.bin_name(prefix);
-        rows.push(json!({"command":prefix,"help":c.render_long_help().to_string()}));
+        // The command reference is committed in every generated project.
+        // Clap can include indentation on otherwise empty lines.
+        let mut help = c
+            .render_long_help()
+            .to_string()
+            .lines()
+            .map(str::trim_end)
+            .collect::<Vec<_>>()
+            .join("\n");
+        help.push('\n');
+        rows.push(json!({"command":prefix,"help":help}));
         for child in c.get_subcommands() {
             if child.is_hide_set() {
                 continue;

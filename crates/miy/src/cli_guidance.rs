@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.6.6";
+pub const GUIDANCE_VERSION: &str = "1.6.7";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
@@ -394,6 +394,7 @@ mod tests {
     fn generated_command_reference_matches_clap_and_both_agent_clients() {
         let files = files();
         let reference = command_reference();
+        assert!(reference.lines().all(|line| line.trim_end() == line));
         let help = crate::agent_tools::cli_help();
         for command in help["commands"].as_array().unwrap() {
             assert!(reference.contains(command["help"].as_str().unwrap()));

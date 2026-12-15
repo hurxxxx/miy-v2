@@ -5,7 +5,6 @@ use crate::{
     identity, owned_process,
 };
 use anyhow::{Context, Result, ensure};
-use serde_json::Value;
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use uuid::Uuid;
 
@@ -20,22 +19,13 @@ pub fn build() -> Result<PathBuf> {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')),
         "invalid_rust_host"
     );
-    app_cli::run(
-        "cargo",
-        &["build", "--locked", "--bin", "miy-app", "--target", host],
-    )?;
-    let metadata: Value = serde_json::from_str(&app_cli::output(
-        "cargo",
-        &["metadata", "--no-deps", "--format-version", "1"],
-    )?)?;
-    let executable = PathBuf::from(
-        metadata["target_directory"]
-            .as_str()
-            .context("cargo_target_unavailable")?,
-    )
-    .join(host)
-    .join("debug")
-    .join(format!("miy-app{}", std::env::consts::EXE_SUFFIX));
+    let cargo = crate::app_cargo::ProjectCargo::current()?;
+    cargo.run(&["build", "--locked", "--bin", "miy-app", "--target", host])?;
+    let executable = cargo
+        .target_directory
+        .join(host)
+        .join("debug")
+        .join(format!("miy-app{}", std::env::consts::EXE_SUFFIX));
     ensure!(
         executable.is_file(),
         CliError::new(

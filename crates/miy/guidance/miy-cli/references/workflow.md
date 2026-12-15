@@ -158,6 +158,11 @@ Rust, Node or Docker. Develop additionally checks project integrity, components,
 Rust/Node/pnpm/Git versions, rustfmt, an actual tiny Rust link (MSVC/Windows
 SDK on Windows), exact Codex/Claude/Pi project MCP configuration, a bounded local stdio MCP
 initialize/tools/list probe and server architecture. `--runtime docker` additionally checks the Linux Docker engine.
+Run this check from the app directory after component sync. The optional
+`gitCommitIdentity` check reports whether Git can create a commit. If missing,
+use the developer's chosen name and email for this repository after `git init`.
+Do not invent an identity or change global Git settings. Review the files and
+commit the complete project before submitting a server build.
 The local MCP probe does not prove that a real agent loaded the project or that
 live API tool calls work. Develop requires server capability development.sessions.v1.
 A failed diagnostic returns exit 7 and its check results.
@@ -190,6 +195,11 @@ remain subject to live checks. Approval does not imply user or resource access.
 Production always has its own installation and review.
 Use `get_contract({})` for versions, manifest schema and protected hashes. For the SDK contract request `get_contract({"section":"sdk"})`. The other sections are `agent`, `cli` and `full`. Prefer `get_cli_help` for one command.
 Deployment requires an explicit CLI operation.
+
+For `app check` and native `app dev`, the CLI keeps the default local Cargo
+`target` directory. Under a shared target or build directory the CLI isolates
+artifacts by checkout. For direct Cargo commands and `pnpm api:generate`, use a
+project-specific target and build directory to avoid running another app's binary.
 
 `app fmt` rewrites application Rust formatting. `app check` runs Rust tests and
 frontend tooling and writes dependencies/artifacts; project code executes. It

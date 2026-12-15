@@ -17,6 +17,7 @@ mod api_contract;
 mod api_error;
 #[cfg(feature = "server")]
 mod app_calls;
+mod app_cargo;
 mod app_cli;
 #[cfg(feature = "server")]
 mod app_frames;

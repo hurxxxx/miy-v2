@@ -81,8 +81,12 @@ pub async fn inspect(args: DoctorArgs) -> Result<Value> {
             )
             .await,
         );
-        let (linker, mcp) = tokio::join!(rust_link_check(), mcp_start_check(Path::new(".")));
-        checks.extend([linker, mcp]);
+        let (linker, mcp, identity) = tokio::join!(
+            rust_link_check(),
+            mcp_start_check(Path::new(".")),
+            git_identity_check()
+        );
+        checks.extend([linker, mcp, identity]);
         if args.runtime == crate::preview::Runtime::Docker {
             checks.push(tool_check("docker").await);
             checks.extend(docker_checks(platform.as_deref()).await);
@@ -541,6 +545,37 @@ async fn mcp_reply(
     Err(ProbeFailure::OutputLimit)
 }
 
+// Git resolves per-repository settings, includes and environment overrides.
+// Only readiness is relevant. Never embed a name, email or Git stderr in a report.
+async fn git_identity_check() -> Check {
+    let (author, committer) = tokio::join!(
+        probe("git", &["var", "GIT_AUTHOR_IDENT"]),
+        probe("git", &["var", "GIT_COMMITTER_IDENT"])
+    );
+    git_identity_status(author.is_ok(), committer.is_ok())
+}
+
+fn git_identity_status(author: bool, committer: bool) -> Check {
+    let mut check = if author && committer {
+        Check::new(
+            "gitCommitIdentity",
+            true,
+            "git_identity_ready",
+            "Git can resolve a commit author and committer.",
+        )
+    } else {
+        Check::new(
+            "gitCommitIdentity",
+            false,
+            "git_identity_missing",
+            "Before the first commit, confirm the intended Git author and email. Set user.name and user.email with git config --local in the initialized repository if needed.",
+        )
+    };
+    // Preview and work on a clean, already committed tree require no new commit.
+    check.required = false;
+    check
+}
+
 async fn tool_check(name: &'static str) -> Check {
     let bytes = match probe(name, &["--version"]).await {
         Ok(bytes) => bytes,
@@ -726,6 +761,17 @@ mod tests {
         );
         assert_eq!(checks[1].code, "image_platform_mismatch");
         assert!(!ready(&checks));
+    }
+
+    #[test]
+    fn git_identity_is_private_and_advisory() {
+        for (a, c) in [(false, false), (true, false), (false, true), (true, true)] {
+            let check = git_identity_status(a, c);
+            assert_eq!(check.status == "pass", a && c);
+            assert_eq!(check.details, json!({}));
+            assert!(!check.required);
+            assert!(ready(&[check]));
+        }
     }
 
     #[test]

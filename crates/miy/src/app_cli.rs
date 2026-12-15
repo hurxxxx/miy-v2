@@ -161,7 +161,9 @@ pub(crate) struct Session {
     pub ca_file: Option<PathBuf>,
 }
 pub(crate) fn run(program: &str, args: &[&str]) -> Result<()> {
-    let mut command = crate::platform::command(program, args)?;
+    run_checked(crate::platform::command(program, args)?, program)
+}
+pub(crate) fn run_checked(mut command: std::process::Command, program: &str) -> Result<()> {
     command
         .env("CI", "true")
         .stdout(std::process::Stdio::from(std::io::stderr()));
@@ -172,7 +174,7 @@ pub(crate) fn run(program: &str, args: &[&str]) -> Result<()> {
         CliError::new(
             Category::Environment,
             "command_failed",
-            format!("{program} failed; inspect its diagnostic output.")
+            format!("{program} failed. Inspect its diagnostic output on stderr.")
         )
     );
     Ok(())
@@ -279,20 +281,18 @@ pub(crate) fn check() -> Result<Manifest> {
     let m = check_project()?;
     crate::app_harness::api_handlers::check(Path::new("."), &m)?;
     run("cargo", &["fmt", "--all", "--check"])?;
-    run("cargo", &["test", "--locked"])?;
+    let cargo = crate::app_cargo::ProjectCargo::current()?;
+    cargo.run(&["test", "--locked"])?;
     run("pnpm", &["install", "--frozen-lockfile"])?;
     if m.api_contract.is_some() {
-        run(
-            "cargo",
-            &[
-                "run",
-                "--locked",
-                "--bin",
-                "miy-app",
-                "--",
-                "--check-openapi",
-            ],
-        )?;
+        cargo.run(&[
+            "run",
+            "--locked",
+            "--bin",
+            "miy-app",
+            "--",
+            "--check-openapi",
+        ])?;
         run("node", &["web/api-tools/generate.mjs", "--check"])?;
     }
     run("pnpm", &["typecheck"])?;
