@@ -165,22 +165,44 @@ def runtimes(query, db):
 def storage(query, artifacts, sample, verify):
     # Bounded sample, up to eight attached files per installation. Byte
     # verification requires the caller to name the owned installations.
+    requested = set(map(str, sample))
+    if len(requested) > 512:
+        return {"verdict": "FAIL", "reason": "too_many_requested_installations"}
+    if verify:
+        require(len(requested) >= 2)
     rows = query("""
         BEGIN READ ONLY;
         SET LOCAL statement_timeout='20s';
-        SELECT installation_id, id, size, sha256 FROM (
+        WITH ranked AS (
             SELECT installation_id, id, size, sha256,
               row_number() OVER (PARTITION BY installation_id ORDER BY id) AS rn
             FROM app_files WHERE status='attached'
                 AND (:'ids'='' OR installation_id=ANY(string_to_array(:'ids',',')::uuid[]))
-        ) f WHERE rn <= 8 ORDER BY rn,installation_id LIMIT 512;
+        ), candidates AS (
+            SELECT installation_id, id::text, size, sha256, rn FROM ranked WHERE rn <= 8
+            UNION ALL
+            -- Include explicitly selected installations without attachments so
+            -- an empty fixture is distinguishable from a wrong installation ID.
+            SELECT i.id, 'empty', 0, '-', 1 FROM installations i
+            WHERE :'ids' <> '' AND i.id=ANY(string_to_array(:'ids',',')::uuid[])
+              AND NOT EXISTS (SELECT 1 FROM ranked WHERE installation_id=i.id)
+        )
+        SELECT installation_id,id,size,sha256 FROM candidates
+        ORDER BY rn,installation_id LIMIT 512;
         COMMIT;
-    """, ids=",".join(map(str, sample)))
-    if sample:
-        require({line.split("\t")[0] for line in rows.splitlines()} == set(map(str, sample)))
+    """, ids=",".join(sorted(requested)))
+    if requested:
+        fields = [line.split("\t") for line in rows.splitlines()]
+        require(all(len(row) == 4 for row in fields))
+        require({row[0] for row in fields} == requested)
+        empty = sum(row[1:] == ["empty", "0", "-"] for row in fields)
+        if empty:
+            # Never verify a different or smaller set than the one requested.
+            return {"verdict": "FAIL" if verify else "NOT_RUN",
+                    "reason": "selected_installations_without_attachments",
+                    "selected": len(requested), "withoutAttachments": empty}
     args = [sys.executable, ROOT / "check-storage-isolation.py", "--artifacts", artifacts]
     if verify:
-        require(len(set(sample)) >= 2)
         args.append("--verify-bytes")
     return json.loads(command(args, rows, codes=(0, 1, 2)))
 

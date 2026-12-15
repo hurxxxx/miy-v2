@@ -110,7 +110,7 @@ python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/
 
 - [DB 권한 검사](../scripts/check-database-isolation.sql)는 준비된 DB마다 실행·마이그레이션·소유 역할의 로그인, 연결 상한, 상속과 소속, 다른 설치·Core·그 외 DB의 CONNECT 권한, 실제 세션의 접속 DB를 확인한다. [스키마 검사](../scripts/check-installation-schema.sql)는 각 앱 DB에서 테이블 소유권, DDL, 마이그레이션 이력 접근, 검색 경로를 확인한다. 카탈로그 및 권한을 조회하며 앱의 업무 행은 읽지 않는다.
 - [실행 검사](../scripts/check-platform-isolation.py)는 실행 대상과 현재 실행 중인 설치를 대조한다. 컨테이너·릴리스·이미지와 네트워크 참여자, DB 경로, 실행 권한, 파일시스템, 장치, 자원 한도, 루프백 공개 상태를 확인한다. Docker의 필요한 필드만 요청한다. 외부 통신 차단, 물리적 호스트 분리나 앱 내부의 사용자별 행 권한을 보증하지 않는다.
-- [파일 검사](../scripts/check-storage-isolation.py)는 설치당 첨부 최대 8개, 전체 최대 512개의 위치와 inode·크기를 대조한다. 원본은 기본적으로 읽지 않는다. 직접 만든 테스트 파일만 있는 설치 두 곳 이상을 `--installation UUID`로 각각 명시한 경우 `--verify-bytes`를 추가해 SHA-256까지 검사할 수 있다. 과거 경로와 분할 경로 양쪽에서 중복을 찾는다. 앱을 통한 업로드·다운로드·ACL 회수의 동작 확인을 별도로 수행한다.
+- [파일 검사](../scripts/check-storage-isolation.py)는 설치당 첨부 최대 8개, 전체 최대 512개의 위치와 inode·크기를 대조한다. 원본은 기본적으로 읽지 않는다. 직접 만든 테스트 파일만 있는 설치 두 곳 이상을 `--installation UUID`로 각각 명시한 경우 `--verify-bytes`를 추가해 SHA-256까지 검사할 수 있다. 지정한 설치에 첨부가 하나도 없으면 `selected_installations_without_attachments`와 해당 설치 수를 반환한다. 위치 검사는 NOT_RUN이고, 명시한 전체 표본이 필요한 `--verify-bytes` 검사는 FAIL이다. 존재하지 않는 설치나 메타데이터에 있는 파일의 실제 누락도 FAIL이다. 과거 경로와 분할 경로 양쪽에서 중복을 찾는다. 앱을 통한 업로드·다운로드·ACL 회수의 동작 확인을 별도로 수행한다.
 - 출력은 합계와 위반 건수만 담는다. 종료 코드 0은 PASS, 1은 FAIL, 2는 표본 부족에 따른 NOT_RUN 또는 인자 오류다. 하나라도 실패하면 전체 FAIL이다. `python3 -B scripts/test-platform-isolation.py`와 `python3 -B scripts/test-storage-isolation.py`는 실행 환경을 바꾸지 않고 잘못된 권한·네트워크·파일 표본을 잡아내는지 검사한다.
 
 ## 루트 Playwright 설정
