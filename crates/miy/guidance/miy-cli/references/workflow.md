@@ -208,12 +208,19 @@ later dev deployment use the same DB and rows. Schema changes stop an already
 deployed dev app; applied SQL files must not be edited or deleted. The previous
 release is not automatically restarted against a changed schema.
 
-Use `app dev --runtime docker --database local` only when a separate local DB is explicitly wanted.
-Remote failures never trigger that mode automatically. Connected platform calls
-still require authorization. Stop with Ctrl-C or `app dev-stop` before building
-and deploying; an active session blocks dev deployment. Stop closes the tunnel
-and releases the session, preserving server data and any explicit local volume.
-Do not claim success while shutdown is pending. Preview is build-and-run, not HMR.
+Use `app dev --runtime docker --database local` for a separate Docker volume.
+Require `fileStorage=local-only` in the preview metadata before testing private
+local attachments. CLI 0.28.0 separates only SQL and stores attachments in dev.
+With 0.28.1 the local volume belongs to this checkout, server, app instance and
+CLI account. Earlier volumes are retained separately. The dev server still
+authenticates users, checks file approvals and handles the directory and approved
+app connections. Do not fall back to shared storage after a refusal.
+
+Stop with Ctrl-C or `app dev-stop` before building or deploying. Wait for shutdown
+to finish. Stopping preserves server data and the local volume. Restart to pick
+up code changes. A preview cannot produce a deployable receipt. The same clean
+commit can still use its verified server receipt. If it is missing, inspect
+`app dev-context` and recover the matching job with `job resume BUILD_ID --environment dev`.
 
 ## Components and immutable deployment
 
