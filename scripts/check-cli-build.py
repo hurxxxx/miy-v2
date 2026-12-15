@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('cli_output_contract', Path(__file__).with_name('check-cli-output.py'))
 output_contract = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(output_contract)
+PROJECT_CLI = Path('.miy-tools') / ('miy.exe' if os.name == 'nt' else 'miy')
 USER = 'fixture-developer'
 APP_KEY = 'remote-build-fixture'
 INSTANCE = uuid.uuid4()
@@ -124,7 +125,7 @@ def check_legacy_core(cli, session_file):
             require(bool(result.get('isError')) == fail, f'{name} returned an unexpected MCP result: {result}')
             return json.loads(result['content'][0]['text'])
         opened = mcp_tool('register_dev_app', {'appKey': app, 'name': 'Published CLI', 'devVisibility': 'shared', 'legacyCli': True})
-        guide = project_mcp_tool(project / '.miy-tools' / cli.name, project, env, 'get_api', {'id': 'runtime_request'})
+        guide = project_mcp_tool(project / PROJECT_CLI, project, env, 'get_api', {'id': 'runtime_request'})
         require('miy app deploy --environment dev' in guide['description'] and 'deploy_dev_build' in guide['description'],
                 'The installed project MCP must discover the live dev deployment procedure')
         first = call('app', 'register')
@@ -568,7 +569,7 @@ def check(cli):
             context = call(['--context', 'fixture', 'app', 'dev-context'])['data']
             require(context['target']['appInstanceId'] == str(INSTANCE) and context['actions']['dev_session']
                     and context['localBuild']['status'] == 'missing', 'Development state differs from the bound project')
-            tool_context = project_mcp_tool(project / '.miy-tools' / cli.name, project, env, 'get_development_context', {})
+            tool_context = project_mcp_tool(project / PROJECT_CLI, project, env, 'get_development_context', {})
             require(tool_context == context, 'CLI and project MCP displayed different targets or actions')
             call(['--context', 'fixture', '--app-instance', str(PEER_INSTANCE), 'app', 'bind'], expected=6)
             state['scope'] = {**TARGET, 'actions': ['read'], 'environment': 'dev', 'expiresAt': '2030-01-01T00:00:00Z',
@@ -650,9 +651,11 @@ def check(cli):
                 if file.is_file():
                     file.unlink()
             missing = call(['--context', 'fixture', 'app', 'dev-context'])['data']['localBuild']
-            require(missing['status'] == 'missing' and missing['recovery']['args'][-1] == build_id,
-                    'Missing actionable build recovery')
-            restored = call(['--context', 'fixture', 'job', 'resume', build_id])['data']
+            require(missing['status'] == 'missing' and missing['recovery'] == {
+                'executable': 'miy',
+                'args': ['--app-instance', str(INSTANCE), 'job', 'resume', build_id, '--environment', 'dev'],
+            }, 'Missing instance-bound dev build recovery')
+            restored = call(['--context', 'fixture', *missing['recovery']['args']])['data']
             require(restored['metadataWritten'] and restored['serverBuild']['appInstanceId'] == str(INSTANCE)
                     and restored['serverBuild']['appId'] == APP and restored['serverBuild']['appKey'] == APP_KEY,
                     'Remote receipt recovery lost its app identity')
@@ -681,6 +684,11 @@ def check(cli):
             source_args = ['--context', 'fixture', '--app-instance', str(INSTANCE), 'app', 'source']
             destination = root / '복구 소스.tar'
             download = source_args + ['download', '--release', release_id, '--out', str(destination)]
+            recovered = root / '복원한 새 작업본'
+            checkout = source_args + ['checkout', '--release', release_id, '--out', str(recovered)]
+            absent = call(checkout, cwd=root, expected=5)
+            require(absent['error']['code'] == 'release_source_missing' and not recovered.exists(),
+                    'Missing release source published a checkout')
             absent = call(download, expected=5)
             require(absent['error']['code'] == 'release_source_missing' and not destination.exists(),
                     'Missing release source created local output or lost the recovery code')
@@ -688,6 +696,9 @@ def check(cli):
             require(restored['archiveSha256'] == job['archiveHash'], 'Project restore differed from original build bytes')
             state['corrupt_download'] = True
             call(download, expected=8)
+            call(checkout, cwd=root, expected=8)
+            require(not recovered.exists() and not list(root.glob('.miy-checkout-*')),
+                    'Corrupt source left a public or partial checkout')
             require(not destination.exists(), 'Corrupt download published unverified bytes')
             state['corrupt_download'] = False
             downloaded = call(download)['data']
@@ -696,6 +707,27 @@ def check(cli):
             call(download, expected=6)
             call(source_args + ['upload', '--release', release_id, '--archive', str(destination)])
             ok('release source restores from project or tar and downloads atomically with digest and overwrite checks')
+
+            recovered_source = call(checkout, cwd=root)['data']
+            fingerprint = recovered_source['setup']['mcpConfiguration']['projectFingerprint']
+            require(recovered_source['archiveSha256'] == job['archiveHash']
+                    and recovered_source['appInstanceId'] == str(INSTANCE)
+                    and recovered_source['releaseId'] == release_id and not recovered_source['upgradeRequired']
+                    and fingerprint != context['projectFingerprint'], 'Checkout lost its release or directory identity')
+            require(not any((recovered / file).exists() for file in ('.git', '.env', 'src/.env', 'dist', 'target'))
+                    and all((recovered / file).is_file() for file in ('.gitignore', '.dockerignore',
+                            '.miy/context.json', '.miy/app-instance.json', '.pi/mcp.json', '.mcp.json',
+                            '.codex/config.toml', PROJECT_CLI)), 'Checkout retained private data or missed project setup')
+            require((project / 'src/main.rs').read_bytes() == (recovered / 'src/main.rs').read_bytes(),
+                    'Checkout edited application code')
+            restored_mcp = project_mcp_tool(recovered / PROJECT_CLI, recovered, env, 'get_development_context',
+                                            {'expectedProjectFingerprint': fingerprint})
+            require(restored_mcp['target'] == context['target'] and restored_mcp['projectFingerprint'] == fingerprint,
+                    'Restored MCP resolved another instance or checkout')
+            conflict = call(checkout, cwd=root, expected=6)
+            require(conflict['error']['code'] == 'release_source_output_exists'
+                    and not list(root.glob('.miy-checkout-*')), 'Checkout overwrote an existing directory')
+            ok('new verified checkout binds the release and project MCP without carrying history or local state')
 
             call(['--context', 'fixture', 'app', 'deploy', '--dry-run'])
             require(not state['runtime_posts'], 'Dry-run submitted deployment')
