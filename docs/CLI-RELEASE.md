@@ -4,15 +4,19 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
-## 개발 후보 0.28.1
+## miy.works CLI 0.28.1
 
-[Linux 후보 실증 결과](releases/miy-works-harness-2026-12-15.md)에서 OpenCode·Kilo·Cline의 실제 설치, MCP 호출과 앱 개발 절차를 확인한다. 이 후보의 배포 파일 해시와 검사 범위는 [검증 기록](releases/miy-works-harness-2026-12-15.json)에 있다.
+2026-12-15 UTC에 [개인 CLI 설치 페이지](https://portal.miy.works/cli/install#cli-setup)와 웹 Codex에 CLI 0.28.1을 반영했다. [CLI 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/49667652786)에서 Linux와 macOS의 x64·ARM64, Windows x64, Linux DB 연결용 이미지 2개를 만들었다. [Windows GUI 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/49671017009)는 같은 Windows ZIP을 포함한다. 파일별 SHA-256과 실제 게시본의 검증 범위는 [게시 기록](releases/miy-works-0.28.1-2026-12-15.json)에서 확인한다. Windows 11 사용자 인수와 정식 GitHub Release는 남아 있다.
+
+공개 설치기로 만든 새 작업본에서 [프로젝트 MCP](RUNNING.md#프로젝트-mcp-연결)를 사용한다. OpenCode와 Kilo는 프로젝트 설정을 읽는다. Cline CLI는 실행할 때 `cline.environment`를 적용하고 Hermes는 사용할 프로필에서 `hermes.connect`를 실행한다. [기존 프로젝트 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) 후 에이전트를 다시 시작한다.
+
+같은 소스의 [이전 Linux 검증본](releases/miy-works-harness-2026-12-15.md)으로 OpenCode·Kilo·Cline의 실제 앱 개발과 배포를 검사했다. [당시 실행 파일](releases/miy-works-harness-2026-12-15.json)과 게시본의 해시가 다르다. 게시본에서는 세 하네스의 `get_cli_help` 응답을 `miy describe` 결과와 대조했다.
 
 개인 앱에서 `app status`와 `app accept --dry-run`이 [같은 인스턴스와 로컬 Git 이력](RUNNING.md#릴리스에서-개발-이어가기)을 기준으로 배포 커밋을 판정한다. 같은 키인 다른 소유자의 설치나 새 세대의 설치를 현재 프로젝트로 취급하지 않는다.
 
 `app check --harness-only`의 `findings`와 전체 `app check`의 `harnessFindings`에서 Rust 파일의 직접적인 Storage 호출을 검토한다. 권한 누락, 일부 명백히 잘못된 예약 UUID·MIME, 첨부 결과를 버리는 코드에 위치와 수정 방법을 표시한다. 검토 안내이므로 컴파일 성공 여부와 별개로 확인한다. 실제 설치의 권한 승인과 저장·읽기·회수 검사는 [파일 연동 안내](../crates/miy/guidance/miy-cli/references/harness.md#file-integration)를 따른다.
 
-SDK 번들 0.18.3, Rust SDK 0.7.1, 개발 지침 1.6.10과 공용 UI 2.1.2를 사용한다. [기존 앱에 빈 프로젝트 연결](RUNNING.md#기존-앱에-빈-프로젝트-연결)은 생성 전에 dev 조회 권한과 지정한 앱 UUID, 키를 확인한다. [미리보기 데이터 범위](RUNNING.md#미리보기-데이터가-남는-위치)를 확인한다. Docker 로컬 DB와 첨부는 계정별로 분리한다. 미리보기를 실행해도 기존 서버 빌드 영수증을 유지한다. 프로젝트 MCP는 `get_contract`의 `projectComponents`에 설치된 패키지 이름과 버전, 해시를 표시한다. `get_component`의 `file`과 `miy component show --file`로 잠근 버전의 소스와 속성을 조회한다. [프로젝트 MCP](RUNNING.md#프로젝트-mcp-연결)는 Codex·Claude Code·Pi·OpenCode v2·Kilo 설정, Cline CLI 실행 전용 환경과 Hermes용 프로필 연결 명령을 준비한다. 개발 권한과 설치별 승인 상태를 확인하고 환경별 링크로 이동할 수 있다. [릴리스에서 개발 이어가기](RUNNING.md#릴리스에서-개발-이어가기)는 개발 권한을 확인하고 로컬 상태를 Git에서 제외한다. 이전 SDK 0.18.0~0.18.2의 보호 파일 검증 및 명시적 업그레이드를 지원한다. 공개 다운로드 버전은 아래 게시 기록을 따른다. [이전 지침 1.6.7의 Linux x86-64 검증 결과와 해시](releases/miy-works-platform-acceptance-2026-12-15.md)에서 설치·MCP·배포 결과를 확인할 수 있다.
+SDK 번들 0.18.3, Rust SDK 0.7.1, 개발 지침 1.6.10과 공용 UI 2.1.2를 사용한다. [기존 앱에 빈 프로젝트 연결](RUNNING.md#기존-앱에-빈-프로젝트-연결)은 생성 전에 dev 조회 권한과 지정한 앱 UUID, 키를 확인한다. [미리보기 데이터 범위](RUNNING.md#미리보기-데이터가-남는-위치)를 확인한다. Docker 로컬 DB와 첨부는 계정별로 분리한다. 미리보기를 실행해도 기존 서버 빌드 영수증을 유지한다. 프로젝트 MCP는 `get_contract`의 `projectComponents`에 설치된 패키지 이름과 버전, 해시를 표시한다. `get_component`의 `file`과 `miy component show --file`로 잠근 버전의 소스와 속성을 조회한다. [프로젝트 MCP](RUNNING.md#프로젝트-mcp-연결)는 Codex·Claude Code·Pi·OpenCode v2·Kilo 설정, Cline CLI 실행 전용 환경과 Hermes용 프로필 연결 명령을 준비한다. 개발 권한과 설치별 승인 상태를 확인하고 환경별 링크로 이동할 수 있다. [릴리스에서 개발 이어가기](RUNNING.md#릴리스에서-개발-이어가기)는 개발 권한을 확인하고 로컬 상태를 Git에서 제외한다. 이전 SDK 0.18.0~0.18.2의 보호 파일 검증 및 명시적 업그레이드를 지원한다. [이전 지침 1.6.7의 Linux x86-64 검증 결과와 해시](releases/miy-works-platform-acceptance-2026-12-15.md)에서 설치·MCP·배포 결과를 확인할 수 있다.
 
 ## miy.works 개인 CLI 0.28.0
 
@@ -30,10 +34,9 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
+miy.works는 **Core 0.28.1, schema 47**에서 **개인 CLI 0.28.1, SDK 번들 0.18.3, Rust SDK 0.7.1, 개발 지침 1.6.10**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
-miy.works는 **Core 0.28.1, schema 47**에서 **개인 CLI 0.28.0, SDK 번들 0.18.0, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
-
-게시된 0.27.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+게시된 0.28.1 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 같은 데이터가 설치 화면의 ‘업데이트와 연결 관리’, 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 

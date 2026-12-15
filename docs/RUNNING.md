@@ -78,13 +78,14 @@ miy --version
 
 설치 화면의 버전과 일치하는지 확인한다. 이전 버전이 나오면 새 터미널을 열고 `command -v miy` 또는 PowerShell의 `Get-Command miy`로 실제 실행 경로를 확인한다. 설치기가 출력한 새 실행 파일의 절대 경로도 사용할 수 있다. 오프라인 환경은 검증한 새 패키지에 동봉된 설치기를 사용한다. 사설 HTTPS는 기존 CA 신뢰를 사용하며 TLS 검증을 끄지 않는다.
 
-3. **각 앱 프로젝트 폴더에서 새 전역 CLI로** 아래 명령을 실행한다. `app setup` 자체는 새 CLI를 다운로드하지 않으며, 실행한 바이너리를 프로젝트에 복사한다. 기존 `.miy-tools/miy app setup`을 실행하면 이전 버전을 다시 복사하므로 전역 설치와 구분한다.
+3. **각 앱 프로젝트 폴더에서 새 전역 CLI로** 번들 상태를 확인한다. 이전 프로젝트에 복사된 `.miy-tools/miy`를 사용하면 그 버전으로 다시 설정된다.
 
 ```sh
-miy app setup
+miy app check --harness-only
 ```
 
-SDK 번들이 같으면 이것으로 충분하다. 번들이 다르면 변경을 검토하고 깨끗한 커밋을 만든 뒤 명시적으로 `miy app upgrade`를 사용한다. 게시 SDK 파일을 직접 고치지 않는다.
+- SDK 번들이 같으면 `miy app setup`으로 실행 파일과 지침, MCP 설정을 갱신한다.
+- 이전 SDK 번들이면 작업 내용을 검토하고 커밋한 뒤 `miy app upgrade`를 실행한다. [0.28.0에서 0.28.1로 갱신](releases/miy-works-0.28.1-2026-12-15.json)할 때는 이 명령으로 번들 0.18.0을 0.18.3으로 바꾸고 프로젝트 실행 파일과 MCP 설정도 갱신했다. 기존 앱의 UI 버전은 유지한다. UI도 갱신하려면 `miy component update ui --version 2.1.2`를 별도로 실행한다.
 
 4. **사용 중인 에이전트를 재시작**하여 프로젝트 MCP와 가이드를 다시 불러온다. 같은 OS 사용자·context로 프로젝트 실행 파일을 확인한다.
 
@@ -143,7 +144,7 @@ CLI context·API의 대표 주소는 prod 포털이며 device의 브라우저 �
 
 기존 릴리스의 소스를 이어서 개발할 때는 [릴리스에서 개발 이어가기](#릴리스에서-개발-이어가기)를 따른다. 이미 로컬 소스가 있으면 프로젝트에서 `miy --app-instance UUID app bind`를 사용한다.
 
-기본 템플릿으로 새 작업본을 만들어 기존 dev 앱에 연결하려면 먼저 `miy app list`의 소유자, 앱 키, UUID를 확인한다. CLI 0.28.1 후보의 `miy app init --help`에 개발 권한 검사가 명시돼 있으면 아래 명령을 사용한다. 지정한 UUID와 키가 다르거나 dev 조회 권한이 없으면 프로젝트를 쓰기 전에 거부한다.
+기본 템플릿으로 새 작업본을 만들어 기존 dev 앱에 연결하려면 먼저 `miy app list`의 소유자, 앱 키, UUID를 확인한다. CLI 0.28.1에서 아래 명령을 사용한다. 지정한 UUID와 키가 다르거나 dev 조회 권한이 없으면 프로젝트를 쓰기 전에 거부한다.
 
 ```sh
 miy --app-instance UUID app init ./project --id APP_KEY --name '표시 이름'
@@ -152,7 +153,7 @@ miy --project ./project app check --harness-only
 miy --project ./project app dev-context
 ```
 
-게시 CLI 0.28.0은 `app init`의 UUID를 저장하지 않는다. 이 버전에서는 UUID 없이 생성한 뒤 `miy --project ./project --app-instance UUID app bind`를 실행한다. 두 경로 모두 기존 등록과 배포, 데이터를 유지한다. 기본 템플릿에 기존 소스가 없으므로 새 앱으로 다시 등록하거나 이 템플릿을 기존 앱 위에 배포하지 않는다.
+이전 CLI 0.28.0은 `app init`의 UUID를 저장하지 않는다. 이 버전에서는 UUID 없이 생성한 뒤 `miy --project ./project --app-instance UUID app bind`를 실행한다. 두 경로 모두 기존 등록과 배포, 데이터를 유지한다. 기본 템플릿에 기존 소스가 없으므로 새 앱으로 다시 등록하거나 이 템플릿을 기존 앱 위에 배포하지 않는다.
 
 ## 새 앱 준비와 등록
 
@@ -175,16 +176,16 @@ miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다.
 
 `doctor --for develop`의 기본 runtime은 native다. manifest·번들·CLI 지침·컴포넌트 잠금, Rust/Node/pnpm/Git, 실제 Rust 링크와 프로젝트 MCP 시작을 검사한다. Docker 버전·Linux 모드·엔진/서버 아키텍처 검사는 `--runtime docker`를 명시했을 때 추가한다. 필수 검사 실패는 exit 7과 개별 결과로 반환한다. 새 앱은 로그인 후 component sync를 먼저 해야 컴포넌트 검사를 통과할 수 있다.
 
-생성기는 SDK·지침·스킬과 프로젝트 Codex/Claude MCP 설정을 제공한다. 호환 CLI로 `app setup`을 실행하면 프로젝트 실행 파일·설정·CLI 지침을 함께 갱신한다. 일반 `codex` 또는 `claude`로 앱 폴더를 열고 각 클라이언트의 프로젝트 신뢰/MCP 승인을 정상적으로 진행한다. 전역 모델·권한 설정을 우회하지 않는다. 루트 `miy mcp` stdio 서버는 선택한 CLI context/session으로 계약과 허용된 API·컴포넌트 목록을 읽는다. API 사용 지침과 실제 배포 실행을 구분한다.
+생성기는 SDK·지침·스킬과 프로젝트별 [MCP 설정](#프로젝트-mcp-연결)을 제공한다. 호환 CLI로 `app setup`을 실행하면 프로젝트 실행 파일·설정·CLI 지침을 함께 갱신한다. 일반 `codex` 또는 `claude`로 앱 폴더를 열고 각 클라이언트의 프로젝트 신뢰/MCP 승인을 정상적으로 진행한다. 전역 모델·권한 설정을 우회하지 않는다. 루트 `miy mcp` stdio 서버는 선택한 CLI context/session으로 계약과 허용된 API·컴포넌트 목록을 읽는다. API 사용 지침과 실제 배포 실행을 구분한다.
 
 ### 프로젝트 MCP 연결
 
-설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.10** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
+설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **공개 CLI 0.28.1과 지침 1.6.10** 기준이다. 0.28.0은 Codex와 Claude Code의 설정만 생성한다. 이전 Linux 검증본을 쓰고 있다면 같은 버전으로 표시돼도 [공개 설치기](#cli-업데이트와-mcp-갱신)로 갱신한다.
 
 | 클라이언트 | 앱 루트에서 연결하는 방법 |
 | --- | --- |
 | Codex · Claude Code · Pi | 각각 `.codex/config.toml` · `.mcp.json` · `.pi/mcp.json`을 읽는다. 프로젝트 신뢰와 도구 승인을 확인한다. |
-| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `.opencode/opencode.json`에서 `mcp.servers.miy_app`을 읽는다. `codemode: false`로 MIY 도구를 직접 노출한다. 대화에서 실제 도구를 호출한다. |
+| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `.opencode/opencode.json`에서 `mcp.servers.miy_app`을 읽는다. `codemode: false`로 MIY 도구를 직접 노출한다. [2.5.1 검증](releases/miy-works-0.28.1-2026-12-15.json)에서 `opencode mcp list`가 비어 있어도 `opencode run`은 연결됐다. 대화에서 `miy_app`의 `get_cli_help`에 `app source checkout`을 요청해 확인한다. |
 | [Kilo CLI](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) | `.kilo/kilo.json`의 `mcp.miy_app`을 사용한다. OpenCode v2와 JSON 구조가 다르다. |
 | [Cline CLI](https://github.com/cline/cline/blob/main/docs/mcp/mcp-overview.mdx) | 앱 디렉터리에서 `cline.environment`를 해당 프로세스에만 적용한다. 이번 실행에서는 이 앱의 MIY 서버만 사용한다. |
 | Hermes | `hermes.connect` 인수를 확인한 뒤 대상 프로필에서 실행한다. 프로젝트 전환 시 경로를 다시 확인한다. |
@@ -255,7 +256,7 @@ Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Ad
 
 ## 로컬 개발, 빌드와 dev 배포
 
-프로젝트 폴더에서 `miy component sync` 뒤 `miy doctor --for develop`을 실행한다. 개발 후보 0.28.1의 `gitCommitIdentity`는 Git이 작성자와 커미터를 결정할 수 있는지 확인한다. 미설정이어도 미리보기는 가능하다. 첫 커밋 전에 저장소에서 본인의 이름과 이메일을 지정한다. 진단은 [Git의 식별자 확인 명령](https://git-scm.com/docs/git-var)을 사용하며 이름·이메일을 결과에 넣지 않는다.
+프로젝트 폴더에서 `miy component sync` 뒤 `miy doctor --for develop`을 실행한다. CLI 0.28.1의 `gitCommitIdentity`는 Git이 작성자와 커미터를 결정할 수 있는지 확인한다. 미설정이어도 미리보기는 가능하다. 첫 커밋 전에 저장소에서 본인의 이름과 이메일을 지정한다. 진단은 [Git의 식별자 확인 명령](https://git-scm.com/docs/git-var)을 사용하며 이름·이메일을 결과에 넣지 않는다.
 
 같은 템플릿으로 만든 앱들은 Rust 패키지와 실행 파일 이름이 같다. 이 후보의 `app check`와 native `app dev`는 각 프로젝트의 기본 `target`을 유지하고 [Cargo의 외부 출력·중간 빌드 경로](https://doc.rust-lang.org/cargo/reference/config.html#buildtarget-dir)에는 작업본별 하위 폴더를 만든다. 수동으로 `cargo`나 `pnpm api:generate`를 실행할 때는 앱마다 다른 경로를 쓰거나 공유 폴더 설정을 해제한다.
 
@@ -269,7 +270,7 @@ Sync는 고정 버전을 복원하며 자동 업그레이드하지 않는다. Ad
 
 CLI 0.21.1의 로컬 미리보기는 프로젝트·SDK·지침·컴포넌트·마이그레이션을 검사하고 잠금 파일에 맞춰 의존성, 미리보기 UI, 백엔드를 준비한다. Docker와 Node 프로필은 실행에 필요한 앱 빌드도 수행한다. 전체 Rust 테스트, 타입 검사와 OpenAPI 대조는 게시 전에 `miy app check`로 실행한다. `app check --harness-only`가 `guidance.setupRequired: true`를 돌려주면 전역 `miy app setup`으로 지침을 갱신한다. 미리보기 주소는 실행 터미널과 프로젝트의 `.miy/preview.json`의 `url`에서 확인한다.
 
-서버는 **자신이 빌드한 이미지만 실행한다.** 로컬에서 배포용 이미지를 만들거나 이미지를 올리는 경로는 없다(CLI 0.11.0부터). 로컬 테스트는 `app dev`로 하고, 서버에 올릴 것은 커밋한 소스를 `app build`로 서버에서 빌드한다. 로컬 preview(native·Docker)의 결과물은 배포할 수 없다. 개발 후보 0.28.1의 미리보기는 기존 서버 빌드 영수증을 유지한다. 소스가 바뀌면 이전 영수증은 여전히 배포에 쓸 수 없다. 0.28.0에서 미리보기 실행으로 영수증이 사라진 경우 같은 커밋과 계정에서 `miy job resume BUILD_ID --environment dev`로 복구한다.
+서버는 **자신이 빌드한 이미지만 실행한다.** 로컬에서 배포용 이미지를 만들거나 이미지를 올리는 경로는 없다(CLI 0.11.0부터). 로컬 테스트는 `app dev`로 하고, 서버에 올릴 것은 커밋한 소스를 `app build`로 서버에서 빌드한다. 로컬 preview(native·Docker)의 결과물은 배포할 수 없다. CLI 0.28.1의 미리보기는 기존 서버 빌드 영수증을 유지한다. 소스가 바뀌면 이전 영수증은 여전히 배포에 쓸 수 없다. 0.28.0에서 미리보기 실행으로 영수증이 사라진 경우 같은 커밋과 계정에서 `miy job resume BUILD_ID --environment dev`로 복구한다.
 
 ```sh
 miy app fmt
@@ -296,15 +297,15 @@ Docker runtime의 서버 DB 연결에는 컨테이너에서 접근 가능한 서
 | 실행 | 앱 SQL과 첨부 파일 | 중지 후 |
 | --- | --- | --- |
 | `miy app dev` 또는 `--runtime docker --database server` | 해당 앱의 서버 dev DB와 dev 설치의 Storage | dev 배포에서도 같은 데이터 사용 |
-| 개인 CLI 0.28.0의 `--runtime docker --database local` | SQL은 로컬 Docker, 첨부는 서버 dev | 로컬 DB에서 만든 첨부도 dev 파일 한도에 포함 |
-| 개발 후보 0.28.1의 `--runtime docker --database local` | SQL과 첨부는 현재 작업 폴더·서버·앱 인스턴스·개발 계정에 묶인 로컬 Docker 볼륨 | 같은 조건으로 재실행하면 다시 사용 |
+| 이전 CLI 0.28.0의 `--runtime docker --database local` | SQL은 로컬 Docker, 첨부는 서버 dev | 로컬 DB에서 만든 첨부도 dev 파일 한도에 포함 |
+| CLI 0.28.1의 `--runtime docker --database local` | SQL과 첨부는 현재 작업 폴더·서버·앱 인스턴스·개발 계정에 묶인 로컬 Docker 볼륨 | 같은 조건으로 재실행하면 다시 사용 |
 | prod 승격 | 운영 설치의 별도 DB와 Storage | dev 데이터는 함께 이동하지 않음 |
 
 로컬 파일을 시험할 때 시작 출력 또는 `.miy/preview.json`의 `fileStorage`가 `local-only`인지 확인한다. 값이 없으면 파일까지 분리된 것으로 판단하지 않는다. SQL에 접근하는 앱 계정과 파일 저장 계정은 서로의 스키마를 읽을 수 없다. 미리보기 사용자의 로그인과 권한, 디렉터리, 승인된 앱 연결은 dev 서버를 사용한다. 파일은 dev 설치의 현행 승인과 사용자 권한을 재확인해야 한다. 서버가 확인에 응답하지 못하면 파일 작업을 거부한다. 운영 승격에 앞서 설치별 출처, 서버의 저장 한도와 대용량 다운로드 링크는 배포된 dev에서도 시험한다.
 
 이전 CLI가 폴더만으로 만든 로컬 볼륨과 원격 첨부는 자동으로 이전하거나 삭제하지 않는다. 보존이 필요하면 전환 전에 이전 CLI에서 데이터를 내보낸다. `local-db` 설정이 든 `.miy` 디렉터리는 Git과 앱 빌드 대상에서 제외하고 원래 사용자만 읽도록 한다. 동명의 기존 볼륨에서 설정을 잃어버렸을 때 새 자격증명을 덮어쓰지 않는다.
 
-개발 후보 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL은 정상 종료를 기다린 후 컨테이너를 제거한다. 로컬 볼륨과 서버 데이터는 유지한다. 종료 도중에는 DB 컨테이너를 강제로 지우지 않는다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
+CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL은 정상 종료를 기다린 후 컨테이너를 제거한다. 로컬 볼륨과 서버 데이터는 유지한다. 종료 도중에는 DB 컨테이너를 강제로 지우지 않는다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
 
 로컬 preview는 앱 하나의 `AppRoot`와 AppRuntime을 같은 loopback 문서에서 실행하며 원격 자격증명을 앱 코드에 전달하지 않는다. 원격 dev/prod의 설치별 출처 iframe 브리지를 재현하는 검사가 아니다. preview의 UI·API 성공과 원격 프레임의 DOM·자격증명·메시지 경계 인수를 구분한다.
 
@@ -324,9 +325,9 @@ Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환
 
 ### 릴리스에서 개발 이어가기
 
-개발 후보 0.28.1에서 `miy app status`의 dev 설치와 `miy app accept --dry-run`의 `target`은 같은 기준으로 `sourceInLocalHistory`를 표시한다. 개인 앱은 프로젝트에 연결된 서버, 앱 키, 내부 ID와 인스턴스 UUID가 일치해야 한다. 값이 `true`면 해당 커밋이 현재 Git HEAD의 이력에 있다. `false`면 이 체크아웃에서 조상 커밋으로 확인되지 않았다. 값이 비어 있거나 필드가 없으면 판정에 필요한 연결, 커밋 또는 로컬 Git 이력을 먼저 확인한다. 같은 앱 키로 만든 새 저장소에는 원래 커밋 이력이 없을 수 있다. 이 값은 소스 내용 검증과 dev 인수 검사를 대신하지 않는다.
+CLI 0.28.1에서 `miy app status`의 dev 설치와 `miy app accept --dry-run`의 `target`은 같은 기준으로 `sourceInLocalHistory`를 표시한다. 개인 앱은 프로젝트에 연결된 서버, 앱 키, 내부 ID와 인스턴스 UUID가 일치해야 한다. 값이 `true`면 해당 커밋이 현재 Git HEAD의 이력에 있다. `false`면 이 체크아웃에서 조상 커밋으로 확인되지 않았다. 값이 비어 있거나 필드가 없으면 판정에 필요한 연결, 커밋 또는 로컬 Git 이력을 먼저 확인한다. 같은 앱 키로 만든 새 저장소에는 원래 커밋 이력이 없을 수 있다. 이 값은 소스 내용 검증과 dev 인수 검사를 대신하지 않는다.
 
-개발 후보 CLI 0.28.1의 `miy app source --help`에 `checkout`이 표시될 때 사용한다. 먼저 개인 계정으로 로그인한다. `miy app list`에서 앱 인스턴스 UUID를, `miy --app-instance INSTANCE_UUID app status`에서 원하는 환경의 릴리스 UUID를 확인한다. 해당 앱 dev의 `develop` 권한이 필요하다.
+CLI 0.28.1의 `miy app source --help`에 `checkout`이 표시될 때 사용한다. 먼저 개인 계정으로 로그인한다. `miy app list`에서 앱 인스턴스 UUID를, `miy --app-instance INSTANCE_UUID app status`에서 원하는 환경의 릴리스 UUID를 확인한다. 해당 앱 dev의 `develop` 권한이 필요하다.
 
 ```sh
 miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source checkout --release RELEASE_ID --out NEW_DIRECTORY
@@ -337,7 +338,7 @@ miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source chec
 - 코드·에이전트 지침·변경된 CLI 안내의 원본(`.miy/release-guidance/`)을 검토한 다음 새 디렉터리에서 Git을 초기화하고 첫 커밋을 만든다. 복원 명령은 프로젝트 코드와 Git을 실행하지 않는다. `upgradeRequired`가 참이면 깨끗한 작업본에서 전역 `miy app upgrade`로 SDK를 명시적으로 갱신한다.
 - 현재 SDK라면 [프로젝트 MCP 연결](#프로젝트-mcp-연결)에 필요한 로컬 파일이 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
 
-Hermes에서 작업본을 바꿀 때는 기존 연결 교체와 도구 선택을 모두 확인하고 에이전트를 다시 시작한다. 취소해도 종료 코드가 0일 수 있다. 개발 후보의 로컬 CLI에서 `miy --output json app check --harness-only`의 `data.projectFingerprint`를 읽고, 프로젝트 MCP의 `get_contract`가 반환한 같은 필드와 대조한다. `get_development_context`에 `expectedProjectFingerprint`로 전달하면 서버 조회 전에 다른 디렉터리를 거부한다. 같은 작업본과 같은 앱 인스턴스인지는 각각 확인한다. 이 값은 경로 비교용 해시이며 권한 증명이 아니다. HTTP MCP에는 작업 디렉터리 정보가 없다.
+Hermes에서 작업본을 바꿀 때는 기존 연결 교체와 도구 선택을 모두 확인하고 에이전트를 다시 시작한다. 취소해도 종료 코드가 0일 수 있다. 로컬 CLI 0.28.1에서 `miy --output json app check --harness-only`의 `data.projectFingerprint`를 읽고, 프로젝트 MCP의 `get_contract`가 반환한 같은 필드와 대조한다. `get_development_context`에 `expectedProjectFingerprint`로 전달하면 서버 조회 전에 다른 디렉터리를 거부한다. 같은 작업본과 같은 앱 인스턴스인지는 각각 확인한다. 이 값은 경로 비교용 해시이며 권한 증명이 아니다. HTTP MCP에는 작업 디렉터리 정보가 없다.
 
 ### 릴리스 소스 다운로드와 복구
 

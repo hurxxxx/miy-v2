@@ -202,7 +202,7 @@ UI 컴포넌트와 예제는 기본 사용 경로로 제공한다. 모든 화면
 
 계약은 설명 문서와 검사 도구를 함께 제공한다. 정적으로 확인할 수 있는 오류는 CLI가 먼저 알리고, 서버는 배포 계약과 현재 권한을 독립적으로 검사한다. 단순히 지침을 읽었거나 검사 명령이 성공했다는 사실만으로 앱에 접근 권한을 부여하지 않는다.
 
-CLI 0.28.1 후보의 `miy app check --harness-only`는 기본 Rust 모듈 `src/api.rs`에서 발견한 문제를 줄 번호와 함께 반환한다. GET·HEAD 핸들러가 SQLx 리터럴로 변경을 직접 실행하면 `api_read_handler_sql_write`, 같은 HTTP 메서드를 한 `routes!` 호출에 중복 등록하면 `api_routes_method_overlap`을 보고한다. 전체 검사와 CLI를 통한 빌드 제출은 이 두 경우를 중단한다. 읽기 요청은 재시도될 수 있다. 변경 값은 쓰기 요청 본문에 넣고 새 핸들러는 각각 `.routes(routes!(handler))`로 추가한다. [생성 프로젝트 API 안내](../templates/rust-react/docs/API.md)를 참고한다.
+CLI 0.28.1의 `miy app check --harness-only`는 기본 Rust 모듈 `src/api.rs`에서 발견한 문제를 줄 번호와 함께 반환한다. GET·HEAD 핸들러가 SQLx 리터럴로 변경을 직접 실행하면 `api_read_handler_sql_write`, 같은 HTTP 메서드를 한 `routes!` 호출에 중복 등록하면 `api_routes_method_overlap`을 보고한다. 전체 검사와 CLI를 통한 빌드 제출은 이 두 경우를 중단한다. 읽기 요청은 재시도될 수 있다. 변경 값은 쓰기 요청 본문에 넣고 새 핸들러는 각각 `.routes(routes!(handler))`로 추가한다. [생성 프로젝트 API 안내](../templates/rust-react/docs/API.md)를 참고한다.
 
 이 검사는 개발자 피드백용이다. 서버가 임의의 앱 코드의 의미를 판정하거나 업무 데이터의 행 단위 권한을 대신 구현하지 않는다. 검사 범위 밖의 모듈·함수 경유·동적 SQL과 실제 DB 변경 여부는 로그인 주체를 바꿔 확인한다. 서비스는 개별 요청의 신원·앱·설치·세션·권한 경계를 독립적으로 확인한다.
 
@@ -595,7 +595,7 @@ miy --context work --app purchase --yes app promote --environment prod --release
 
 빌드는 깨끗이 커밋된 소스를 서버로 보내 서버가 검사하고 불변 Linux 이미지를 만든다(CLI 0.11.0부터 로컬 배포용 빌드와 이미지 업로드는 없다). 서버는 자신이 빌드한 이미지만 dev에 배포하고 prod로 승격하며, 그렇지 않은 이미지는 `server_build_required`로 거부한다. 로컬 테스트는 `app dev`로 하고 그 결과물은 배포하지 않는다. Dry-run은 expected-state와 변경 계획을 조회하며 runtime job을 생성하지 않는다.
 
-CLI 0.28.1 후보는 `app start|stop|restart|remove`도 배포·승격과 같은 조건부 실행을 지원한다. 명시한 대상과 동작의 `--dry-run --output json` 결과를 보관하고 검토한 뒤 같은 명령에서 `--dry-run`을 `--if-current @plan.json` 또는 표준 입력 `--if-current -`로 바꾼다. 전체 성공 응답과 data 객체를 모두 받는다. 설치 세대나 DB 상태가 달라져 `state_changed`를 받으면 계획을 다시 확인한다. 명시적 대상·권한·변경 확인 요건은 유지된다. 게시 CLI 0.28.0은 배포·승격에만 이 옵션이 있다.
+CLI 0.28.1은 `app start|stop|restart|remove`도 배포·승격과 같은 조건부 실행을 지원한다. 명시한 대상과 동작의 `--dry-run --output json` 결과를 보관하고 검토한 뒤 같은 명령에서 `--dry-run`을 `--if-current @plan.json` 또는 표준 입력 `--if-current -`로 바꾼다. 전체 성공 응답과 data 객체를 모두 받는다. 설치 세대나 DB 상태가 달라져 `state_changed`를 받으면 계획을 다시 확인한다. 명시적 대상·권한·변경 확인 요건은 유지된다. 게시 CLI 0.28.0은 배포·승격에만 이 옵션이 있다.
 
 Runtime payload, 원본 request key와 서버 빌드 영수증은 context/origin/user/app에 묶인 journal에 먼저 저장한다. 응답 유실은 `job resume REQUEST_OR_JOB_ID`로 복구한다. `job watch`는 cursor/JSONL 재연결을 제공하며 Ctrl-C는 원격 작업을 취소하지 않는다. `job retry`는 타입상 허용된 terminal failure만 새 preflight 후 재시도한다. Prod 및 모든 app remove의 실행·retry·미접수 재전송은 명시적 context/app/environment와 확인이 필요하며, 이미 접수된 job의 관찰은 새 승인 없이 가능하다.
 

@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "origin": "https://portal.miy.works",
+  "version": "0.28.1",
+  "bundleVersion": "0.18.3",
+  "rustSdkVersion": "0.7.1",
+  "guidanceVersion": "1.6.10",
+  "component": {
+    "name": "ui",
+    "version": "2.1.2",
+    "sha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+  },
+  "sourceCommit": "06eeb6ce23aee7f9847c214d71ba2b843b2b17e2",
+  "recordedAtUtc": "2026-12-15T23:13:27.073104+00:00",
+  "cliReleaseRun": 49667652786,
+  "windowsInstallerRun": 49671017009,
+  "workflowSource": "d6c9964dd53646058ac2396bbd487ef181a8f43e",
+  "serverAndPortalSource": "d6c9964dd53646058ac2396bbd487ef181a8f43e",
+  "publication": {
+    "cli": "https://portal.miy.works/cli/install#cli-setup",
+    "installer": "https://portal.miy.works/cli/installers/06eeb6ce23aee7f9847c214d71ba2b843b2b17e2/MiySetup-0.28.1-windows-x64.exe",
+    "cliWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/49667652786",
+    "windowsWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/49671017009",
+    "githubRelease": "NOT_RUN",
+    "aggregateDigest": "sha256:a77b1ee13952c693072bfa6dc3041ab1c692241784e8ab95684b83b64a17a54c",
+    "installerArtifactDigest": "sha256:17e7405c327feb38bfc44a8fe27fc1ed8b68041948eaccfe2c58239d352453a8",
+    "stagingRunsPerPackage": 2
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "85e891165ac889c9bdd15cd6e6859af8fdf00845e4eaf37882bfb9d4e3a9d2c1",
+  "archives": [
+    {
+      "file": "miy-0.28.1-aarch64-apple-darwin.tar.gz",
+      "sha256": "4349c79bde2977fa4ee90d8a4ba05358ca3fa4d74c485c1fb8abe54688ca1fed",
+      "binarySha256": "bde7c4a8d7a05675b8fc271fa08c8110acb5068b3727355ee4b343dab050c07d"
+    },
+    {
+      "file": "miy-0.28.1-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "ccb342673e97366214c6c3075feec8a38cfb3951aa432575501a4204cbb0d911",
+      "binarySha256": "9b8d869309640b17fb13c837dd3398485d217d293b62a77566f287a48251a712"
+    },
+    {
+      "file": "miy-0.28.1-x86_64-apple-darwin.tar.gz",
+      "sha256": "e091dc34c67f2522e994c8998043fa703bd332e307caa3e0870d90d0e8cc3a99",
+      "binarySha256": "792bc4d5f3ae73445263b3c5ebceae68e76cd086f7d0dc9d75228b4f82dc2080"
+    },
+    {
+      "file": "miy-0.28.1-x86_64-pc-windows-msvc.zip",
+      "sha256": "df12faf60c763959f40ebdbb61e6a9e014bf0330a4811d6757fa5b84639996ee",
+      "binarySha256": "79eaa15e8b04cd48a7252cbaac0f528800b0096f5a9606022f2c35eeee323d59"
+    },
+    {
+      "file": "miy-0.28.1-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "dfa80817894fe712287bfaed05bba15e3d943d63811417cf565e45ffdd56fd38",
+      "binarySha256": "85e891165ac889c9bdd15cd6e6859af8fdf00845e4eaf37882bfb9d4e3a9d2c1"
+    },
+    {
+      "file": "miy-db-tunnel-0.28.1-amd64.oci.tar",
+      "sha256": "b7b37d9f8e532336ae7eb8047ba6e329d1b5fb7d9d06d8fdf1879fccbefd8dc7",
+      "configSha256": "fe6503ca10b1f187a75bf6682bd5116d417a724a9755e8a82a16ba6a6920586c"
+    },
+    {
+      "file": "miy-db-tunnel-0.28.1-arm64.oci.tar",
+      "sha256": "b4d97418568a6616071bf156e7eb86078e1012be7abe093e845dbdafdb8ef859",
+      "configSha256": "11ec1764b5b166bcc6ebe1df3abe2b3b4906b2f6e1879b7b426d81023268e168"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.28.1-windows-x64.exe",
+    "bytes": 8169984,
+    "sha256": "a9f0aee50d5e123eedf0a0afd3f55b21fd61b5c869277056646f88b49e29fc7d",
+    "nativeRunner": "windows-2022",
+    "powershell": "5.1.20348.5773",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "serverBinarySha256": "f2fef1e52702bf0eafb8b4f50a67847d9b332b12f31c5056e3c882fdecc04996",
+    "portalIndexSha256": "66349ee7aa359bab9e609b173f36e0d002cb2751b9f80a39d0737c39c2f402ac",
+    "schema": 47,
+    "services": {
+      "miy-prod-serve": "active",
+      "miy-prod-worker": "active",
+      "miy-codex-runtime": "active",
+      "miy-codex-web": "active",
+      "nginx": "active"
+    },
+    "identityOfInstalledReleasesPreserved": true,
+    "installations": 34,
+    "runningDev": 11,
+    "runningProd": 5,
+    "portalChecks": {
+      "origins": 3,
+      "assetsPerOrigin": 102,
+      "indexPerOrigin": 1,
+      "verified": 309
+    },
+    "webAndPersonalConfigPreserved": true,
+    "cliCatalogEntries": 11,
+    "readinessSeconds": 1.92
+  },
+  "backup": {
+    "onlineRestoreVerified": true,
+    "schema": 47,
+    "coreTables": 68,
+    "coreRows": 39056,
+    "mismatchedTables": 0,
+    "codexSqliteIntegrity": "PASS"
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/cli-0281-20261215T225028Z",
+  "verification": {
+    "publicDownloads": {
+      "status": "PASS",
+      "cliAndHelperBytes": 272716345,
+      "windowsExeBytes": 8169984,
+      "sha256Sidecars": 8,
+      "previousLinuxArchive": true,
+      "linuxFreshInstall": true
+    },
+    "browser": {
+      "ok": true,
+      "widths": [
+        {
+          "width": 1366,
+          "locale": "ko-KR",
+          "packages": 6,
+          "checksums": 6,
+          "agentGuide": true,
+          "releaseNotes": true,
+          "commands": true
+        },
+        {
+          "width": 390,
+          "locale": "en-US",
+          "packages": 6,
+          "checksums": 6,
+          "agentGuide": true,
+          "releaseNotes": true,
+          "commands": true
+        }
+      ],
+      "pageErrors": 0
+    },
+    "upgrade": {
+      "fromVersion": "0.28.0",
+      "fromBundle": "0.18.0",
+      "toVersion": "0.28.1",
+      "toBundle": "0.18.3",
+      "appUpgrade": true,
+      "separateSetup": false,
+      "appCodeAndSqlFilesPreserved": 9,
+      "projectBinaryMatches": true,
+      "harnessOnly": true
+    },
+    "development": {
+      "status": "PASS",
+      "command": "node scripts/check-platform-connection.mjs --profile development",
+      "artifact": "published",
+      "passed": 25,
+      "cleanupFailures": [],
+      "checks": {
+        "projectReady": true,
+        "projectFingerprint": true,
+        "sourceCheckout": true,
+        "resources": true,
+        "prompts": true,
+        "codex": true,
+        "claude": true,
+        "pi": true,
+        "openCodeV2": true,
+        "kilo": true,
+        "cline": true,
+        "hermesConnect": true,
+        "compactContract": true,
+        "projectComponents": true,
+        "componentCommands": true,
+        "componentSource": true
+      },
+      "testUserDisabled": true,
+      "testSessionsRemaining": 0
+    },
+    "starter": {
+      "checks": [
+        "manifest",
+        "bundle-integrity",
+        "cli-guidance-integrity",
+        "component-integrity",
+        "migration-contract",
+        "rust-format",
+        "rust-tests",
+        "frozen-dependencies",
+        "typescript",
+        "ui-build",
+        "federation-assets",
+        "app-api-contract"
+      ],
+      "valid": true,
+      "bundleVersion": "0.18.3",
+      "findings": 0
+    },
+    "isolation": {
+      "status": "PASS",
+      "beforeAndAfter": true,
+      "databases": 34,
+      "networks": 16,
+      "storage": {
+        "installations": 7,
+        "files": 10,
+        "inodes": 10,
+        "verifiedDigests": true,
+        "crossInstallationChecks": 60,
+        "missing": 0,
+        "misplaced": 0,
+        "duplicates": 0
+      }
+    },
+    "webCodex": {
+      "unitTestsWithHostedContainer": 85,
+      "projectMcpScenarios": 7,
+      "sdkSelection": {
+        "catalogSize": 11,
+        "realVersions": {
+          "0.18.0": "0.28.0",
+          "0.18.3": "0.28.1"
+        },
+        "allBinariesVerified": true
+      },
+      "guest": 401,
+      "admin": 200,
+      "nonAdminCallback": 403,
+      "nonAdminHome": 401,
+      "crossOrigin": 403,
+      "unauthenticatedPreview": 403,
+      "existingWorkspaceDevLink": true,
+      "demo": {
+        "budget": 52400,
+        "people": 7,
+        "perPerson": 7485,
+        "remainder": 5
+      },
+      "invalidClearsResult": true,
+      "afterLogout": 401,
+      "testMode": "Hosted container tests enabled. The project MCP suite used fixture grants and the installed CLI. The browser demonstration used the existing live dev app.",
+      "runnerProfile": "admin only"
+    },
+    "realClients": {
+      "sha256": "85e891165ac889c9bdd15cd6e6859af8fdf00845e4eaf37882bfb9d4e3a9d2c1",
+      "origin": "https://portal.miy.works",
+      "freshInstallations": 3,
+      "projectScope": "new project, Korean name and space, no account or API session, read-only offline CLI help via project MCP",
+      "model": "openai/gpt-5.4-mini",
+      "provider": "OpenRouter",
+      "outputSha256": "e745a6cf821f912e953cce672d1610e5977501868829a76ba4ed14ff020a6a27",
+      "clients": [
+        {
+          "client": "opencode",
+          "version": "2.5.1",
+          "invocation": "opencode run --standalone",
+          "generated": ".opencode/opencode.json",
+          "harnessAfter": true,
+          "projectConfigIgnoredByGit": true,
+          "mcpDefinitionPreserved": true,
+          "tool": "miy_app.get_cli_help",
+          "toolInput": {
+            "command": "app source checkout"
+          },
+          "toolOutputEqualsDescribe": true,
+          "finalOutputMarkers": true,
+          "observedAt": "2026-12-15T23:17:37.619907+00:00"
+        },
+        {
+          "client": "opencode",
+          "version": "2.5.1",
+          "invocation": "opencode run",
+          "generated": ".opencode/opencode.json",
+          "harnessAfter": true,
+          "projectConfigIgnoredByGit": true,
+          "mcpDefinitionPreserved": true,
+          "tool": "miy_app.get_cli_help",
+          "toolInput": {
+            "command": "app source checkout"
+          },
+          "toolOutputEqualsDescribe": true,
+          "finalOutputMarkers": true,
+          "observedAt": "2026-12-15T23:18:33.604491+00:00"
+        },
+        {
+          "client": "kilo",
+          "version": "7.8.40",
+          "invocation": "kilo run",
+          "generated": ".kilo/kilo.json",
+          "harnessAfter": true,
+          "projectConfigIgnoredByGit": true,
+          "mcpDefinitionPreserved": true,
+          "tool": "miy_app.get_cli_help",
+          "toolInput": {
+            "command": "app source checkout"
+          },
+          "toolOutputEqualsDescribe": true,
+          "finalOutputMarkers": true,
+          "observedAt": "2026-12-15T23:17:52.729614+00:00"
+        },
+        {
+          "client": "cline",
+          "version": "3.0.76",
+          "invocation": "CLINE_MCP_SETTINGS_PATH=\"$PWD/.miy-tools/cline-mcp.json\" cline",
+          "generated": ".miy-tools/cline-mcp.json",
+          "harnessAfter": true,
+          "projectConfigIgnoredByGit": true,
+          "mcpDefinitionPreserved": true,
+          "tool": "miy_app.get_cli_help",
+          "toolInput": {
+            "command": "app source checkout"
+          },
+          "toolOutputEqualsDescribe": true,
+          "finalOutputMarkers": true,
+          "observedAt": "2026-12-15T23:17:20.103231+00:00"
+        }
+      ],
+      "opencodeListObservedEmpty": true,
+      "kiloAddedSchemaOnly": true,
+      "kiloListConnected": true,
+      "notes": "In Kilo the CLI rewrote the config file to add its schema URL. The generated server definition and owner-only permissions were preserved.",
+      "finalRunScope": "OpenRouter responses were compared with the local CLI. Project-specific actions requiring a user were tested separately via the development connection profile.",
+      "comparison": "Canonical JSON with recursively sorted keys, UTF-8 and compact separators."
+    },
+    "localRegression": {
+      "previousSdkUpgradeAndMcpGuidance": 11,
+      "mockServerBuildProtocol": 20,
+      "mockRecovery": 11,
+      "preDeploymentTests": {
+        "api-compat": 12,
+        "cli-downloads": 3,
+        "cli-release": 3,
+        "cli-version": 8,
+        "online-cli-install": 4,
+        "platform-isolation": 10,
+        "storage-isolation": 9,
+        "windows-installer-package": 19
+      },
+      "webTypecheck": "PASS",
+      "apiTypes": 69,
+      "uiSourceFiles": 57
+    }
+  },
+  "notes": [
+    "OpenCode 2.5.1 returned an empty list for mcp list. Its default run and standalone run invoked the generated project server and returned the same JSON as miy describe.",
+    "Kilo 7.8.40 added its schema URL while keeping the generated MCP definition. Cline used only the process-specific setup path.",
+    "The published Linux client and the earlier local package shared the source commit and had distinct executable hashes. The live test above exercised read-only MCP help. End-to-end agent app deployment and promotion belong to the earlier candidate report.",
+    "The server and portal build commit adds only release documentation to the client source. Existing application frame and web Codex frontend assets stayed in place."
+  ],
+  "notRun": [
+    "Interactive Windows 11, Docker Desktop and macOS desktop acceptance require their respective user machines.",
+    "GitHub Release publication requires separate acceptance and publication approval.",
+    "No new app promotion or repeat of the full seven-agent development matrix during the portal rollout."
+  ],
+  "sourceNote": "The build source d6c9964 only changes documentation from 06eeb6c. The client workflows checked out 06eeb6c."
+}

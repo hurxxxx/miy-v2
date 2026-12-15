@@ -6,6 +6,8 @@
 
 ## 현재 기준
 
+[CLI 0.28.1 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [게시 파일과 실제 연결 검사](releases/miy-works-0.28.1-2026-12-15.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
+
 [OpenCode·Kilo·Cline 추가 검증](releases/miy-works-harness-2026-12-15.md)에서 실제 앱 개발, 운영 승격, 설치별 데이터 분리와 권한 회수 결과를 확인한다. [기존 인수 기록](releases/miy-works-platform-acceptance-2026-12-15.md)은 Codex·Claude Code·Pi·Hermes와 관리자 웹 Codex 시연을 다룬다.
 
 | 질문·작업 | 담당 문서 | 이 문서가 관리하는 것 |

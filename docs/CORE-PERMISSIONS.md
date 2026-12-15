@@ -249,7 +249,7 @@ Rust SDK의 `Identity.context`로 검증된 호출자 정보를 읽는다. `Iden
 
 파일은 앱 backend가 자원 ACL을 판정한 뒤 `platform:files:read/write` 승인을 가진 후속 증표로 Storage를 사용한다. 일반 브라우저/CLI의 Storage 직접 접근은 거부한다. 프레임 `/_miy/files/...`는 **소유 앱** `/api/files/...`로만 전달한다. 별도의 preview capability는 현재 개발자와 승인된 dev 설치의 directory/files만 허용하며 브라우저에 노출하지 않는다. 프리뷰는 실제 dev installationId와 로컬 release를 구분한다.
 
-개발 후보 0.28.1의 Docker 로컬 DB 모드는 첨부의 메타데이터와 바이트를 로컬 PostgreSQL의 전용 역할·스키마에 둔다. 앱의 요청 권한과 브라우저 후속 증표를 확인하고 코어의 `GET /api/v1/preview/apps/{app}/platform/file-access/{action}`으로 현재 사용자와 dev 설치의 읽기 또는 쓰기 승인을 확인한다. 쓰기 반영 직전에 다시 확인한 사용자·설치·릴리스와 작업이 일치해야 한다. 전용 저장소에서 조회하지 못한 파일을 공유 dev에서 찾지 않는다. 서버 dev 모드, 개인 CLI 0.28.0과의 차이 및 이전 데이터의 위치는 [미리보기 데이터가 남는 위치](RUNNING.md#미리보기-데이터가-남는-위치)에 있다.
+CLI 0.28.1의 Docker 로컬 DB 모드는 첨부의 메타데이터와 바이트를 로컬 PostgreSQL의 전용 역할·스키마에 둔다. 앱의 요청 권한과 브라우저 후속 증표를 확인하고 코어의 `GET /api/v1/preview/apps/{app}/platform/file-access/{action}`으로 현재 사용자와 dev 설치의 읽기 또는 쓰기 승인을 확인한다. 쓰기 반영 직전에 다시 확인한 사용자·설치·릴리스와 작업이 일치해야 한다. 전용 저장소에서 조회하지 못한 파일을 공유 dev에서 찾지 않는다. 서버 dev 모드, 개인 CLI 0.28.0과의 차이 및 이전 데이터의 위치는 [미리보기 데이터가 남는 위치](RUNNING.md#미리보기-데이터가-남는-위치)에 있다.
 
 Core schema 23(2026-11-15 개발 서버 반영)이 파일 metadata를 소유하고 bytes는 artifacts의 `.files/<installation UUID>/` 아래(schema 34부터 파일 UUID 앞 두 자리 하위 디렉터리, 아래 대용량 전송 절)에 `<file UUID>.blob`(미완료는 `.part`)으로 보관한다. 앱 DB는 자원 연결과 ACL을 소유한다. 한 요청 전송(`single`)은 10MiB/파일, 각 전송 단계 4개 슬롯·20초 상한이며 일반 JSON 4MiB/15초 제한을 확대하지 않는다. 설치별 한도와 코어 전체 한도는 아래 대용량 전송 절의 규칙(schema 33)을 따른다. 실제 파일명은 경로로 사용하지 않는다. 파일 응답은 content/integrity 헤더 허용 목록과 sandbox/nosniff만 통과시키며 쿠키·Clear-Site-Data는 전달하지 않는다.
 

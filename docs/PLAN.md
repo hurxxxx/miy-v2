@@ -9,7 +9,7 @@
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
-공개 개인 CLI와 웹 Codex CLI는 0.28.0이다. [개발 후보 0.28.1](CLI-RELEASE.md#개발-후보-0281)의 네 가지 도구 연결과 소스 복원, Docker 로컬 첨부 분리, 작업본별 Cargo 빌드 분리는 정식 배포가 남았다. [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
+[개인 CLI와 웹 Codex CLI 0.28.1](CLI-RELEASE.md#miyworks-cli-0281)에 프로젝트 MCP 설정, 소스 복원, Docker 로컬 첨부 분리, 작업본별 Cargo 빌드 분리를 반영했다. [게시 기록](releases/miy-works-0.28.1-2026-12-15.json)에서 설치·갱신과 실제 MCP 호출 결과를 확인한다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
 
 Codex 콘솔에서 모바일과 데스크톱 모두 대화 상단에 현재 작업과 최근 진행 내용이 표시된다. 계획 패널에서 버전을 선택하면 구현 중·입력 대기·완료·중단 상태를 확인할 수 있다. [배포 및 화면 검증](releases/miy-works-codex-plan-progress-2026-12-01.json)
 
