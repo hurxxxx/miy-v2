@@ -85,6 +85,24 @@ assert.equal(currentGuidance.templateVersion, lock.templateVersion);
 assert.equal(currentGuidance.availableGuidanceVersion, lock.guidanceVersion);
 assert.equal(currentGuidance.guidanceVersion, lock.guidanceVersion);
 assert.equal(currentGuidance.setupRequired, false);
+assert.equal(currentGuidance.upgradeRequired,false);
+assert.equal(currentGuidance.nextCommand,null);
+assert.equal(currentGuidance.mcpConfigurationValid,true);
+rmSync(join(fresh,'.pi/mcp.json'));
+const missingSetup=app(['check','--harness-only'],fresh).guidance;
+assert.equal(missingSetup.cliGuidanceCurrent,true);
+assert.equal(missingSetup.mcpConfigurationValid,false);
+assert.equal(missingSetup.setupRequired,true);
+assert.equal(missingSetup.nextCommand,'miy app setup');
+app(['setup'],fresh);
+const defaultsPath=join(fresh,'miy.components.json'),defaultsBytes=readFileSync(defaultsPath);
+try{
+ writeFileSync(defaultsPath,JSON.stringify({protocol:'miy.component/v1',defaults:{ui:'99.0.0'}}));
+ for(const args of [['app','setup'],['app','check','--harness-only'],['component','check']]){
+  fails(args,fresh,CLI_EXIT.environment,/protected_bundle_modified: miy\.components\.json.*miy component update ui/);
+ }
+}finally{writeFileSync(defaultsPath,defaultsBytes);}
+ok('quick checks separate missing local tools from modified protected component defaults');
 assert.equal(apiGuide.apiGuidance, readFileSync(join(fresh, apiGuide.apiGuide), 'utf8'));
 assert.equal(apiGuide.guidanceVersion, lock.guidanceVersion);
 assert.match(apiGuide.apiGuidance, /\.routes\(routes!\(get_note\)\)/);
@@ -254,7 +272,16 @@ if(previous){
  const previousCargo=cargoPackages(readFileSync(join(old,'Cargo.lock'),'utf8'));
  const hashes=preserved.map(path=>hash(join(old,path)));
  run('git',['init'],old);run('git',['add','.'],old);run('git',['-c','user.name=MIY regression','-c','user.email=fixture@localhost','commit','-m','Preserved application fixture'],old);
- if(oldLock.bundleVersion!==bundle.bundleVersion)fails(['app','setup'],old,CLI_EXIT.environment,/bundle_version_mismatch/);
+ if(oldLock.bundleVersion!==bundle.bundleVersion){
+  fails(['app','setup'],old,CLI_EXIT.environment,/bundle_version_mismatch/);
+  const older=app(['check','--harness-only'],old);
+  assert.equal(older.guidance.upgradeRequired,true);
+  assert.equal(older.guidance.setupRequired,false);
+  assert.equal(older.guidance.nextCommand,'miy app upgrade');
+  assert.equal(older.guidance.bundleVersion,oldLock.bundleVersion);
+  assert.equal(older.guidance.availableBundleVersion,bundle.bundleVersion);
+  assert(!older.warnings.join().includes('miy app setup'));
+ }
  const oldManual=readFileSync(join(old,'docs/CLI-REFERENCE.md')),oldExecutable=hash(join(old,'.miy-tools/miy'+suffix));
  writeFileSync(join(old,'docs/CLI-REFERENCE.md'),'custom managed document');run('git',['add','.'],old);run('git',['-c','user.name=MIY regression','-c','user.email=fixture@localhost','commit','-m','Conflict fixture'],old);
  fails(['app','upgrade'],old,CLI_EXIT.environment,/cli_guidance_modified_or_conflict/);assert.equal(hash(join(old,'.miy-tools/miy'+suffix)),oldExecutable);assert.deepEqual(JSON.parse(readFileSync(join(old,'miy.bundle.json'))),oldLock);

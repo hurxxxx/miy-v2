@@ -40,7 +40,7 @@ pub enum AppCommand {
     Upgrade,
     /// Check app integration, managed files, components and both language toolchains.
     Check {
-        /// Review app source integration offline without compiling or running the app.
+        /// Verify the SDK, identify upgrade or setup needs, and review app integration offline without running project code.
         #[arg(long)]
         harness_only: bool,
     },
@@ -591,29 +591,45 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
         }
         AppCommand::Fmt => run("cargo", &["fmt", "--package", "miy-app"])?,
         AppCommand::Check { harness_only } => {
-            let m = if harness_only {
+            let (m, bundle_version) = if harness_only {
                 let manifest = manifest()?;
+                let version = crate::cli_error::validation(
+                    bundle::verify_for_build(Path::new(".")),
+                    "bundle_invalid",
+                )?;
                 crate::cli_error::validation(
                     crate::app_harness::verify_api_files(Path::new("."), &manifest),
                     "app_api_contract_invalid",
                 )?;
-                manifest
+                (manifest, version)
             } else {
-                check()?
+                (check()?, bundle::VERSION.to_owned())
             };
             let findings = crate::cli_error::validation(
                 crate::app_harness::inspect(Path::new("."), &m),
                 "app_harness_unavailable",
             )?;
             let guidance = crate::cli_error::validation(
-                crate::cli_guidance::versions(Path::new(".")),
+                crate::cli_guidance::versions(Path::new("."), &bundle_version),
                 "cli_guidance_invalid",
             )?;
             if harness_only {
-                return Ok(Outcome::Data(
-                    json!({"appId":m.id,"mode":"harness-only","projectFingerprint":crate::agent_tools::project_fingerprint()?,"guidance":guidance,"findings":findings,
-                        "warnings": if guidance["setupRequired"] == true { vec!["app dev and full app check require current CLI guidance. Run the global miy app setup and restart the project MCP."] } else { vec![] }}),
-                ));
+                let warnings = if guidance["upgradeRequired"] == true {
+                    vec![
+                        "This project uses an older SDK. Review and commit the source, then run the global miy app upgrade to install the current SDK and project MCP together. Leave miy.components.json unchanged.",
+                    ]
+                } else if guidance["setupRequired"] == true {
+                    vec![
+                        "Check CLI guidance and local MCP settings before app dev. Run the global miy app setup and restart the project MCP.",
+                    ]
+                } else {
+                    vec![]
+                };
+                return Ok(Outcome::Data(json!({
+                    "appId":m.id,"mode":"harness-only","bundleVersion":bundle_version,
+                    "projectFingerprint":crate::agent_tools::project_fingerprint()?,
+                    "guidance":guidance,"findings":findings,"warnings":warnings
+                })));
             }
             let mut checks = vec![
                 "manifest",

@@ -204,7 +204,7 @@ use std::{path::PathBuf, sync::Arc};
 #[derive(Parser)]
 #[command(
     version,
-    after_help = "CLI updates: miy describe --topic updates\nRe-run your server's installer, run the new global miy app setup in each project, then restart the coding agent."
+    after_help = "First connection: miy context init --url PORTAL_URL, then miy context show and miy auth login.\nExisting app: run the global miy app check --harness-only. Review the indicated miy app upgrade or miy app setup before restarting the agent.\nCLI updates: miy describe --topic updates"
 )]
 struct Args {
     #[command(flatten)]

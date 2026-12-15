@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.6.1";
+pub const GUIDANCE_VERSION: &str = "1.6.2";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
@@ -206,15 +206,30 @@ pub fn preflight(root: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn versions(root: &Path) -> Result<Value> {
+pub(crate) fn versions(root: &Path, bundle_version: &str) -> Result<Value> {
     let lock = load(root)?;
     let installed = lock.as_ref();
+    let upgrade = bundle_version != crate::bundle::VERSION;
+    let guidance = installed.is_some_and(|lock| verify_lock(root, lock).is_ok());
+    // A fresh Git checkout can have a current guidance lock while all
+    // machine-local MCP files and executables are intentionally absent.
+    let mcp = crate::agent_tools::verify_setup(root).is_ok();
+    let next_command = if upgrade {
+        Some("miy app upgrade")
+    } else if !guidance || !mcp {
+        Some("miy app setup")
+    } else {
+        None
+    };
     Ok(json!({
+        "bundleVersion": bundle_version, "availableBundleVersion": crate::bundle::VERSION,
+        "upgradeRequired":upgrade, "mcpConfigurationValid":mcp, "cliGuidanceCurrent":guidance,
+        "nextCommand":next_command,
         "guidanceVersion": installed.and_then(|lock| lock.guidance_version.as_deref()),
         "availableGuidanceVersion": GUIDANCE_VERSION,
         "templateVersion": installed.and_then(|lock| lock.template_version.as_deref()),
         "availableTemplateVersion": crate::bundle::template_version(),
-        "setupRequired": installed.is_none_or(|lock| verify_lock(root, lock).is_err()),
+        "setupRequired": !upgrade && (!guidance || !mcp),
     }))
 }
 #[cfg(test)]

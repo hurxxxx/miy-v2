@@ -72,10 +72,29 @@ pub fn protected_hashes() -> BTreeMap<&'static str, String> {
 pub fn verify(root: &Path) -> Result<()> {
     ensure!(
         verify_for_build(root)? == VERSION,
-        "bundle_version_mismatch: update the project with miy app upgrade"
+        crate::cli_error::CliError::new(
+            crate::cli_error::Category::Environment,
+            "bundle_version_mismatch",
+            "bundle_version_mismatch: review and commit the current source, then run the global miy app upgrade. It also prepares the project MCP. Do not edit miy.components.json to change the installed UI.",
+        ).with_recovery("miy", &["app", "upgrade"])
     );
     Ok(())
 }
+pub(crate) fn modified_file(path: &str) -> crate::cli_error::CliError {
+    let hint = if path == "miy.components.json" {
+        " This file defines protected template defaults. Use miy component update ui --version VERSION for an installed UI after any required SDK upgrade."
+    } else {
+        ""
+    };
+    crate::cli_error::CliError::new(
+        crate::cli_error::Category::Environment,
+        "protected_bundle_modified",
+        format!(
+            "protected_bundle_modified: {path}. Review the difference and restore the exact protected file from a trusted baseline. Preserve unrelated changes.{hint}"
+        ),
+    )
+}
+
 /// The previous SDK remains a build input while existing projects explicitly upgrade.
 pub fn verify_for_build(root: &Path) -> Result<String> {
     let file = root.join("miy.bundle.json");
@@ -123,7 +142,7 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
         );
         ensure!(
             Some(contract::hash(std::fs::read(actual)?).as_str()) == expected.as_str(),
-            "protected_bundle_modified: {path}"
+            modified_file(path)
         );
     }
     Ok(version.to_owned())

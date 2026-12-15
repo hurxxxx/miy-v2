@@ -78,11 +78,7 @@ pub async fn run() -> Result<Value> {
         ensure!(
             std::fs::symlink_metadata(path)?.is_file()
                 && json!(crate::contract::hash(std::fs::read(path)?)) == *hash,
-            CliError::new(
-                Category::Environment,
-                "protected_bundle_modified",
-                format!("protected_bundle_modified: {path}")
-            )
+            crate::bundle::modified_file(path)
         );
         expected_files.insert(
             path.clone(),

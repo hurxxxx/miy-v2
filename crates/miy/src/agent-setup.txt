@@ -16,6 +16,8 @@ You are setting up or developing an independent MIY app in the user's workspace.
 
 Read the installer metadata and compare its cliVersion to `miy --version`. Install or update if needed. Use the matching installer for Linux or macOS x64/arm64, or Windows x64. The platform installer verifies the published archive and executable.
 
+For a local package supplied by the operator, verify its checksum and use the included installer. On Linux or macOS, run `bash install-cli.sh --no-input --server @MIY_SHELL_ORIGIN@` from the extracted package. Verify the portal with `miy context show`. Copying the binary alone does not configure a server.
+
 Linux or macOS
 
 ```bash
@@ -63,7 +65,7 @@ miy --context CONTEXT --output json --no-input auth wait LOGIN_ID
 
 ## 3. Prepare the app and prove the MCP connection
 
-For an existing MIY app, open its root and run `miy context show --output json` there. Check that its selected origin matches this runbook. Ask before changing a context binding. Run `miy --context CONTEXT --no-input app setup` with the installed global CLI. If it reports a bundle or managed-file conflict, inspect the error and `miy describe --topic updates` before changing files.
+For an existing MIY app, open its root and run `miy context show --output json` there. Check that its selected origin matches this runbook. Ask before changing a context binding. Use the global `miy --context CONTEXT --no-input --output json app check --harness-only`. If `data.guidance.upgradeRequired` is true, review and commit the source, then run `miy app upgrade` with that CLI. Otherwise run the global `miy --context CONTEXT --no-input app setup` for a compatible SDK. If it reports a bundle or managed-file conflict, inspect the error and `miy describe --topic updates` before changing files. Never edit `miy.components.json` to update UI. Use `miy component update ui --version VERSION` after any required SDK upgrade.
 
 If the user needs to continue an existing release without a local project, first check `miy app source --help`. When checkout is available, use a personal dev developer login and `miy --app-instance INSTANCE_UUID app source checkout --release RELEASE_UUID --out NEW_DIRECTORY`. Verify the target and release. Review the source and instructions before trusting the directory. Initialize Git and commit a reviewed baseline. For `upgradeRequired`, run global `miy app upgrade` from the clean checkout. Otherwise the project MCP files are ready. This restores build inputs without Git history or application data.
 

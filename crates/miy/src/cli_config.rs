@@ -263,7 +263,7 @@ pub fn selected() -> Result<(String, Context)> {
         CliError::new(
             Category::Environment,
             "context_required",
-            "Add and select a server context before remote operations.",
+            "Select the portal before remote operations. For a new installation run miy context init --url PORTAL_URL and verify with miy context show.",
         )
         .with_recovery("miy", &["context", "init"])
     })?;

@@ -550,6 +550,8 @@ fn initialize_local(root: &Path, s: &Session, r: registry::Release) -> Result<Va
 pub async fn execute(command: ComponentCommand) -> Result<Value> {
     let root = Path::new(".");
     if matches!(command, ComponentCommand::Check) {
+        // The component lock alone cannot detect edited SDK defaults.
+        cli_error::validation(crate::bundle::verify_for_build(root), "bundle_invalid")?;
         return verify(root);
     }
     let s = app_cli::session()?;

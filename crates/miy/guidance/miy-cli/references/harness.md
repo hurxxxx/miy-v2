@@ -47,7 +47,10 @@ with `topic=api` before changing an API. Existing apps can enable
 
 ## Verify before completing the change
 
-Run `miy app check --harness-only` for a quick offline source review. The full
+Run `miy app check --harness-only` for an offline source and protected SDK review.
+Follow `guidance.nextCommand` when present. Commit a reviewed baseline before
+`miy app upgrade`. For the current SDK, `miy app setup` can repair missing
+machine-local MCP files even when the guidance lock is current. The full
 `miy app check` includes the same findings alongside build and integrity results.
 Inspect reported locations and use acceptance tests to establish behavior.
 Full check and CLI build stop for two direct patterns in `src/api.rs`.

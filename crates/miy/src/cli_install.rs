@@ -356,6 +356,7 @@ async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::respo
             "@MIY_WINDOWS_URL@",
             &powershell_quote(&format!("{origin}/api/v1/cli/install.ps1")),
         )
+        .replace("@MIY_SHELL_ORIGIN@", &shell_quote(&origin))
         .replace("@MIY_ORIGIN@", &origin);
     Ok((
         [

@@ -29,7 +29,9 @@ Windows PowerShell:
 ```
 
 Use the PC's configured CA trust for private HTTPS; do not disable TLS checks.
-An offline installation uses the verified package's included installer instead.
+For a local Linux or macOS package, verify its checksum, extract it and run
+`bash install-cli.sh --no-input --server https://PLATFORM` in that directory.
+Check `miy context show`. An executable alone has no default portal.
 Open a new terminal if PATH changed, or use the installer's printed executable
 path. Check `miy --version` against the version on the install page. If it is
 still old, inspect `command -v miy` (Unix) or `Get-Command miy` (PowerShell) and
@@ -51,7 +53,13 @@ the installed SDK bundle differs, review and commit clean project source before
 an explicit `miy app upgrade`; do not rewrite protected files manually.
 
 Use `miy app check --harness-only --output json` to read the installed and
-available guidance versions. The lock `miy.cli.json` records `guidanceVersion`
+available guidance versions. `guidance.upgradeRequired` takes priority and
+selects `miy app upgrade`. For a compatible SDK, `guidance.setupRequired`
+covers the local MCP configuration and CLI guidance. Check `guidance.nextCommand`.
+If protected files differ, inspect the diff and restore the exact reviewed
+baseline before proceeding. Never edit `miy.components.json` to install a UI.
+Use `miy component update ui --version VERSION` and `miy component check`.
+The lock `miy.cli.json` records `guidanceVersion`
 and, for projects created by an initializer that records it, `templateVersion`.
 The latter identifies the original scaffold by its SHA-256. Setup and bundle
 upgrades preserve this value. Earlier projects have an unknown scaffold
