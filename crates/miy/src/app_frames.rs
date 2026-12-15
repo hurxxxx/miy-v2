@@ -434,15 +434,7 @@ pub async fn launch_code(
         .await?;
     // Device features only as the release requested and an administrator
     // approved them (docs/APP-FRAMES.md 3.5); nothing by default.
-    let allow = crate::permissions::effective(&s.pool, input.installation_id, release)
-        .await?
-        .iter()
-        .filter_map(|permission| match permission.as_str() {
-            "frame:clipboard-write" => Some("clipboard-write".to_owned()),
-            "frame:fullscreen" => Some("fullscreen".to_owned()),
-            _ => None,
-        })
-        .collect();
+    let allow = device_features(&s, input.installation_id, release).await?;
     Ok(Json(AppFrameLaunch {
         frame_id,
         installation_id: input.installation_id,
@@ -453,6 +445,64 @@ pub async fn launch_code(
         expires_at,
         allow,
     }))
+}
+
+/// Keep the launch, the frame document and active permission checks in sync.
+/// Management details and other installation permissions never go to the frame.
+async fn device_features(s: &State, installation: Uuid, release: Uuid) -> ApiResult<Vec<String>> {
+    let effective = crate::permissions::effective(&s.pool, installation, release).await?;
+    Ok(effective
+        .iter()
+        .filter_map(|permission| match permission.as_str() {
+            "frame:clipboard-write" => Some("clipboard-write".to_owned()),
+            "frame:fullscreen" => Some("fullscreen".to_owned()),
+            _ => None,
+        })
+        .collect())
+}
+
+/// GET /api/v1/app-frames/{id}. The portal alone can discard a document whose
+/// browser privileges changed. Check the opening session, not just its user.
+/// A read never renews a token, reserves a slot, or issues a launch code.
+pub async fn active_features(
+    S(s): S<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+    origin: Option<axum::Extension<crate::app_calls::Origin>>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<impl IntoResponse> {
+    let purpose = portal_purpose(&p)?;
+    let parent = parent(origin.as_ref().map(|o| &o.0))?;
+    let frame = sqlx::query(&format!(
+        "SELECT f.installation_id,f.release_id,f.environment,i.app_id,i.release_id AS current_release
+         FROM app_frame_sessions f JOIN installations i ON i.id=f.installation_id
+         WHERE f.id=$2 AND f.user_id=$3 AND f.browser_purpose=$4
+           AND f.parent_session_hash IS NOT DISTINCT FROM $5
+           AND f.parent_development_hash IS NOT DISTINCT FROM $6
+           AND f.revoked_at IS NULL AND f.expires_at>clock_timestamp() AND {PARENT_LIVE}"
+    ))
+    .bind(s.auth.development_login)
+    .bind(id)
+    .bind(&p.id)
+    .bind(purpose.as_str())
+    .bind(&parent.session)
+    .bind(&parent.development)
+    .fetch_optional(&s.pool)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
+    let env: &str = frame.get("environment");
+    if purpose.environment() != Some(env) {
+        return Err(ApiError::forbidden());
+    }
+    policy::require(&s, &p, frame.get("app_id"), env, AppAction::Use).await?;
+    let release: Uuid = frame.get("release_id");
+    if frame.get::<Uuid, _>("current_release") != release {
+        return Err(ApiError::conflict("release_changed_reload_required"));
+    }
+    let allow = device_features(&s, frame.get("installation_id"), release).await?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(serde_json::json!({"allow": allow})),
+    ))
 }
 
 /// `POST /api/v1/app-frames/{id}/renew`: a one-time code that renews this portal
@@ -1677,7 +1727,10 @@ async fn open_frame(
         settings: form.settings.clone(),
         settings_aware: settings_aware(bundle.as_deref()),
     };
-    frame_document(s, origin, &bootstrap)
+    // A launch code may have been issued just before an administrator revoked
+    // a device approval. The document can narrow, never widen, iframe allow.
+    let allow = device_features(s, site.installation_id, release).await?;
+    frame_document(s, origin, &bootstrap, &allow)
 }
 
 // The fingerprint is of the static index, before inserting per-launch credentials.
@@ -1689,9 +1742,29 @@ fn runtime_page(index: &str, portal: &str, bootstrap: &str) -> Option<String> {
     ))
 }
 
+fn device_policy(allow: &[String]) -> String {
+    let rule = |name: &str| {
+        if allow.iter().any(|value| value == name) {
+            "(self)"
+        } else {
+            "()"
+        }
+    };
+    format!(
+        "fullscreen={}, clipboard-write={}, camera=(), microphone=()",
+        rule("fullscreen"),
+        rule("clipboard-write")
+    )
+}
+
 /// The frame document: the built runtime page with the bootstrap JSON added, or a
 /// page carrying the bootstrap and a visible notice when no runtime is installed.
-fn frame_document(s: &State, portal: &str, bootstrap: &FrameBootstrap) -> ApiResult<Response> {
+fn frame_document(
+    s: &State,
+    portal: &str,
+    bootstrap: &FrameBootstrap,
+    allow: &[String],
+) -> ApiResult<Response> {
     let script = format!(
         "<script id=\"miy-frame-bootstrap\" type=\"application/json\">{}</script>",
         script_json(bootstrap)?
@@ -1720,6 +1793,7 @@ fn frame_document(s: &State, portal: &str, bootstrap: &FrameBootstrap) -> ApiRes
         StatusCode::OK,
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8".to_owned()),
+            (header::HeaderName::from_static("permissions-policy"), device_policy(allow)),
             (header::CACHE_CONTROL, "no-store".to_owned()),
             (
                 header::CONTENT_SECURITY_POLICY,
@@ -1821,6 +1895,22 @@ async fn renew(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn frame_device_policy_only_delegates_approved_features_to_self() {
+        assert_eq!(
+            super::device_policy(&[]),
+            "fullscreen=(), clipboard-write=(), camera=(), microphone=()"
+        );
+        assert_eq!(
+            super::device_policy(&["camera".into(), "fullscreen".into()]),
+            "fullscreen=(self), clipboard-write=(), camera=(), microphone=()"
+        );
+        assert_eq!(
+            super::device_policy(&["clipboard-write".into()]),
+            "fullscreen=(), clipboard-write=(self), camera=(), microphone=()"
+        );
+    }
+
     use super::*;
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {

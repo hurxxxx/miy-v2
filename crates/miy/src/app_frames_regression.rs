@@ -1932,8 +1932,33 @@ async fn frame_permissions(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
     .await?;
     ensure!(
         before["allow"] == json!([]) && after["allow"] == json!(["clipboard-write"]),
-        "the frame launch delegated features that were not approved: {before} / {after}"
+        "the frame launch must delegate only approved browser features"
     );
+    let frame = h.open(&portal, &app).await?;
+    let features = |session: &PortalSession| {
+        h.client
+            .get(format!("{}/api/v1/app-frames/{}", session.origin, frame.id))
+            .header(
+                "cookie",
+                format!(
+                    "{}={}",
+                    h.state
+                        .auth
+                        .cookie_name(auth::BrowserPurpose::DevPortal, "development"),
+                    session.cookie
+                ),
+            )
+            .header("sec-fetch-site", "same-origin")
+            .send()
+    };
+    let recheck = status(features(&portal).await?, 200).await?;
+    ensure!(recheck.headers()["cache-control"] == "no-store");
+    ensure!(recheck.json::<Value>().await? == json!({"allow":["clipboard-write"]}));
+    let other_session = h.session(&user, auth::BrowserPurpose::DevPortal).await?;
+    status(features(&other_session).await?, 404).await?;
+    h.approve(&app, &[]).await?;
+    let revoked = status(features(&portal).await?, 200).await?;
+    ensure!(revoked.json::<Value>().await? == json!({"allow":[]}));
     Ok(())
 }
 

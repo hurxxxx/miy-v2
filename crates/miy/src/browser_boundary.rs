@@ -80,7 +80,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         }
         "/installations" if read => Access::Portal,
         // Business app UIs run in their own frame origins (app_frames). A portal
-        // session only launches and renews frames; it never reaches app code or data.
+        // session can manage its own frames; it never reaches app code or data.
         "/app-frames" | "/app-frames/{id}/renew" | "/app-frames/{id}" => Access::Portal,
         "/preview/browser/{id}/authorize"
         | "/preview/apps/{app}/platform/directory"
@@ -359,8 +359,13 @@ mod tests {
                 "{route}"
             );
         }
-        for route in ["/api/v1/app-frames", "/api/v1/app-frames/{id}/renew"] {
-            let rule = access(route, &Method::POST).unwrap();
+        for (route, method) in [
+            ("/api/v1/app-frames", Method::POST),
+            ("/api/v1/app-frames/{id}/renew", Method::POST),
+            ("/api/v1/app-frames/{id}", Method::GET),
+            ("/api/v1/app-frames/{id}", Method::DELETE),
+        ] {
+            let rule = access(route, &method).unwrap();
             assert!(allowed(rule, BrowserPurpose::Portal, false, true));
             assert!(allowed(rule, BrowserPurpose::DevPortal, false, true));
             assert!(!allowed(rule, BrowserPurpose::Console, false, true));

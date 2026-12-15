@@ -201,6 +201,82 @@ async function reopenFrame(page: Page, decision: "accept" | "dismiss", message =
   await click;
 }
 
+test("browser permissions are withdrawn from an already running document", async ({ page }) => {
+  await page.clock.install();
+  const allow = ["fullscreen", "clipboard-write"];
+  const { frames } = await appHarness(page, { allow });
+  const tag = page.locator("iframe.app-frame");
+  const original = await (await tag.elementHandle()).contentFrame();
+  expect(original).not.toBeNull();
+  await expect(tag).toHaveAttribute("allow", /fullscreen .+; clipboard-write /);
+  const input = app(page).getByLabel("문서 제목");
+  await input.fill("임시 입력");
+  // A transport error is not a denial. Recovery clears the warning in place.
+  const path = /\/api\/v1\/app-frames\/[a-f0-9-]{36}$/;
+  const offline = (route: import("@playwright/test").Route) =>
+    route.request().method() === "GET" ? route.fulfill({ status: 503 }) : route.fallback();
+  await page.route(path, offline);
+  await page.clock.fastForward(10_100);
+  await expect(page.getByRole("alert")).toContainText("브라우저 권한을 다시 확인");
+  await expect(input).toHaveValue("임시 입력");
+  await page.unroute(path, offline);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByText(/브라우저 권한을 다시 확인/)).toHaveCount(0);
+  await expect(input).toHaveValue("임시 입력");
+  await page.clock.fastForward(61_000);
+  await expect(input).toHaveValue("임시 입력");
+
+  // Any reduction requires replacing the browsing context. Hiding it or
+  // editing allow on the existing element does not revoke its privileges.
+  allow.shift();
+  const closed = page.waitForRequest(r => r.method() === "DELETE" && path.test(r.url()));
+  await page.clock.fastForward(10_100);
+  await expect(page.getByRole("alert")).toContainText("이 앱 화면을 닫았습니다");
+  await closed;
+  expect(original?.isDetached()).toBe(true);
+  await expect(tag).toHaveCount(0);
+  await page.getByRole("button", { name: "다시 열기", exact: true }).click();
+  await expect(tag).toHaveAttribute("allow", /^clipboard-write /);
+  await expect(input).toHaveValue("저장된 제목");
+  expect(frames.launches).toBe(2);
+});
+
+test("an explicit loss of frame access closes its delegated document on return", async ({ page }) => {
+  await appHarness(page, { allow: ["fullscreen"] });
+  await page.route(/\/api\/v1\/app-frames\/[a-f0-9-]{36}$/, route =>
+    route.request().method() === "GET" ? route.fulfill({ status: 403 }) : route.fallback());
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByRole("alert")).toContainText("이 앱 화면을 닫았습니다");
+  await expect(page.locator("iframe.app-frame")).toHaveCount(0);
+});
+
+test("unconfirmed device permissions expire during a persistent outage", async ({ page }) => {
+  await page.clock.install();
+  await appHarness(page, { allow: ["fullscreen"] });
+  await page.route(/\/api\/v1\/app-frames\/[a-f0-9-]{36}$/, route =>
+    route.request().method() === "GET" ? route.abort() : route.fallback());
+  await page.clock.fastForward(10_100);
+  await expect(page.getByRole("alert")).toContainText("브라우저 권한을 다시 확인");
+  await page.clock.fastForward(60_100);
+  await expect(page.getByRole("alert")).toContainText("이 앱 화면을 닫았습니다");
+  await expect(page.locator("iframe.app-frame")).toHaveCount(0);
+});
+
+test("ordinary frames neither poll device permissions nor lose input on focus", async ({ page }) => {
+  await page.clock.install();
+  let checks = 0;
+  page.on("request", request => {
+    if (request.method() === "GET" && /\/api\/v1\/app-frames\/[a-f0-9-]{36}$/.test(request.url())) checks++;
+  });
+  await appHarness(page);
+  const input = app(page).getByLabel("문서 제목");
+  await input.fill("유지할 입력");
+  await page.clock.fastForward(75_000);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(input).toHaveValue("유지할 입력");
+  expect(checks).toBe(0);
+});
+
 test("absolute frame expiry preserves dirty input until an explicitly confirmed relaunch", async ({ page }) => {
   await page.clock.install();
   const { apiCalls, frames } = await appHarness(page, { tokenLifetimeMs: 20_000, frameLifetimeMs: 20_000 });

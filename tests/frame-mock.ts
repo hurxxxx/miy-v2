@@ -99,6 +99,7 @@ export async function mockFrames(page: Page, apps: () => Installation[], api: Fr
     await route.fulfill({ json: { code: "r".repeat(43) } });
   });
   await page.route(/\/api\/v1\/app-frames\/[a-f0-9-]{36}$/, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { allow: options.allow ?? [] } });
     if (route.request().method() !== "DELETE") return route.fallback();
     await route.fulfill({ status: 204 });
   });

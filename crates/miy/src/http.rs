@@ -475,7 +475,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         )
         .route(
             "/app-frames/{id}",
-            axum::routing::delete(crate::app_frames::close),
+            axum::routing::get(crate::app_frames::active_features).delete(crate::app_frames::close),
         )
         .route_layer(middleware::from_fn_with_state(state.clone(), session_guard));
     let artifacts = Router::new()

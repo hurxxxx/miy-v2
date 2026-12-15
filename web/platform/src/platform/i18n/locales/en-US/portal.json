@@ -166,6 +166,8 @@
     "cannotOpenTitle": "The app cannot be opened",
     "reopen": "Reopen",
     "sessionEnded": "The app session has ended. Reopen it or sign in again.",
+    "deviceRetry": "Rechecking browser permissions. Save your changes. This app view will close if the check cannot finish within a minute.",
+    "deviceEnded": "This app view closed because browser permissions changed or their check expired. Reopen the app to use its current permissions.",
     "accessDenied": "Your permission to use the app could not be confirmed. Check what you were writing, then reopen the app.",
     "reloadRequired": "The app needs to be reopened. Check what you were writing, then reopen the app.",
     "failed": "Reopen the app or contact an administrator.",

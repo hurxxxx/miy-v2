@@ -14,6 +14,7 @@ import { useDisplaySettings } from "../data/settings";
 import { COMMAND_PALETTE_EVENT } from "../components/CommandPalette";
 import { i18n } from "../platform/i18n";
 import { Button, Loading, Notice, Panel } from "../ui";
+import { frameAllow, watchFrameFeatures } from "./frame-features";
 import { closeFrame, releaseClosedDocumentFrames, rememberClosedDocumentFrame } from "./frame-slots";
 
 /**
@@ -42,27 +43,6 @@ export interface FrameInput {
 
 const SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox";
-
-/**
- * Browser features delegated to the frame (iframe `allow`): only those the
- * release requested and an administrator approved, as Core lists them in the
- * launch (docs/APP-FRAMES.md 3.5). Set before the launch form navigates.
- */
-const DELEGABLE = new Set(["clipboard-write", "fullscreen"]);
-function frameAllow(launch: AppFrameLaunch | null | undefined): string | undefined {
-  if (!launch) return undefined;
-  try {
-    const origin = new URL(launch.frameOrigin);
-    if (origin.origin !== launch.frameOrigin ||
-        !["https:", "http:"].includes(origin.protocol)) return undefined;
-    const allowed = (launch.allow ?? [])
-      .filter((feature) => DELEGABLE.has(feature))
-      .map((feature) => `${feature} ${origin.origin}`);
-    return allowed.length ? allowed.join("; ") : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** The leave-check message for a frame's state, in the current language; undefined when it may close. */
 export function leaveMessage(input: FrameInput): string | undefined {
@@ -109,6 +89,8 @@ export function AppFrame({
   const [run, setRun] = useState(0);
   const [launch, setLaunch] = useState<AppFrameLaunch>();
   const [failure, setFailure] = useState<string>();
+  const [retryingFeatures, setRetryingFeatures] = useState(false);
+  const deviceEnded = failure === "device_access_ended";
   const name = `miy-app-${app.id}-${run}${panel ? "-panel" : ""}`;
   const handlers = useRef({ active, onSlot, onInput });
   handlers.current = { active, onSlot, onInput };
@@ -130,10 +112,12 @@ export function AppFrame({
   useEffect(() => {
     let active = true;
     let frameId: string | undefined;
+    let stopWatching: (() => void) | undefined;
     const close = (id: string) => {
       void closeFrame(id, csrf).catch(() => undefined);
     };
     const release = () => {
+      stopWatching?.();
       if (!frameId) return;
       close(frameId);
       frameId = undefined;
@@ -148,6 +132,7 @@ export function AppFrame({
     window.addEventListener("pagehide", pageHidden);
     ready.current = false;
     input.current = { state: "unknown" };
+    setRetryingFeatures(false);
     setLaunch(undefined);
     setFailure(undefined);
     releaseClosedDocumentFrames(csrf)
@@ -160,6 +145,18 @@ export function AppFrame({
         if (active) {
           frameId = value.frameId;
           setLaunch(value);
+          if (frame.current) {
+            stopWatching = watchFrameFeatures(value, frame.current, setRetryingFeatures, () => {
+              if (!active) return;
+              release();
+              ready.current = false;
+              input.current = { state: "clean" };
+              handlers.current.onInput?.(input.current);
+              setRetryingFeatures(false);
+              setLaunch(undefined);
+              setFailure("device_access_ended");
+            });
+          }
           handlers.current.onSlot?.("opened");
         } else close(value.frameId);
       })
@@ -308,6 +305,9 @@ export function AppFrame({
 
   return (
     <>
+      {retryingFeatures && (
+        <Notice role="alert" tone="warning">{t("appFrame.deviceRetry")}</Notice>
+      )}
       {failure && (
         <Panel title={t(launch ? "appFrame.checkConnectionTitle" : "appFrame.cannotOpenTitle")}>
           <Notice
@@ -321,7 +321,8 @@ export function AppFrame({
           >
             <p>
               {t(
-                failure.includes("frame_limit_reached") ? "appFrame.full" : failure === "frame_session_ended"
+                deviceEnded ? "appFrame.deviceEnded"
+                  : failure.includes("frame_limit_reached") ? "appFrame.full" : failure === "frame_session_ended"
                   ? "appFrame.sessionEnded"
                   : failure === "frame_access_denied"
                     ? "appFrame.accessDenied"
@@ -334,7 +335,7 @@ export function AppFrame({
         </Panel>
       )}
       {!launch && !failure && <Loading>{t("appFrame.opening")}</Loading>}
-      <iframe
+      {!deviceEnded && <iframe
         key={name}
         ref={frame}
         name={name}
@@ -344,7 +345,7 @@ export function AppFrame({
         referrerPolicy="no-referrer"
         allow={frameAllow(launch)}
         hidden={!launch || failure === "frame_access_denied"}
-      />
+      />}
       {launch && (
         <form ref={form} method="post" action={launch.launchUrl} target={name} hidden>
           {panel && <input type="hidden" name="presentation" value="panel" />}
