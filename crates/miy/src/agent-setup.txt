@@ -88,7 +88,8 @@ Open or restart the agent in this app root as the same OS user. Codex reads `.co
   `pi mcp add miy_app --local --env MIY_APP_DIRECTORY="$PWD" --exposure direct -- "$PWD/.miy-tools/miy" mcp`
 - Hermes stores MCP servers in the active profile. Use the `hermes.connect` arguments returned by `app init` or `app setup` when available. For CLI 0.28.0 on Unix, run this from the app root:
   `hermes mcp add miy_app --command "$PWD/.miy-tools/miy" --env MIY_APP_DIRECTORY="$PWD" --args mcp`
-  Review the tool list and confirm in Hermes. Reconnect when switching projects or use separate profiles. Keep both absolute paths because the gateway may start outside the checkout.
+  Confirm replacement if prompted, then review the tool list and confirm it. Hermes can exit successfully on cancellation. Restart the client. Reconnect when switching projects or use separate profiles. Keep both absolute paths because the gateway may start outside the checkout.
+  When supported, compare mcpConfiguration.projectFingerprint from setup (or projectFingerprint from the local app check --harness-only) to projectFingerprint from get_contract. Pass that local value as expectedProjectFingerprint to get_development_context. Check target.appInstanceId as well. Two directories can be bound to the same app.
 - In PowerShell on Windows use the command and directory from the generated `.mcp.json` entry. Read only `mcpServers.miy_app.command` and `mcpServers.miy_app.env.MIY_APP_DIRECTORY`. Pass these values as separate arguments to the same Pi or Hermes command. Never print the file or other entries.
 
 Call the project's `miy_app` tools over stdio in the actual agent session:

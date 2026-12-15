@@ -277,6 +277,8 @@ miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source chec
 - 코드·에이전트 지침·변경된 CLI 안내의 원본(`.miy/release-guidance/`)을 검토한 다음 새 디렉터리에서 Git을 초기화하고 첫 커밋을 만든다. 복원 명령은 프로젝트 코드와 Git을 실행하지 않는다. `upgradeRequired`가 참이면 깨끗한 작업본에서 전역 `miy app upgrade`로 SDK를 명시적으로 갱신한다.
 - 현재 SDK라면 Codex·Claude Code·Pi용 프로젝트 MCP가 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
 
+Hermes에서 작업본을 바꿀 때는 기존 연결 교체와 도구 선택을 모두 확인하고 에이전트를 다시 시작한다. 취소해도 종료 코드가 0일 수 있다. 개발 후보의 로컬 CLI에서 `miy --output json app check --harness-only`의 `data.projectFingerprint`를 읽고, 프로젝트 MCP의 `get_contract`가 반환한 같은 필드와 대조한다. `get_development_context`에 `expectedProjectFingerprint`로 전달하면 서버 조회 전에 다른 디렉터리를 거부한다. 같은 작업본과 같은 앱 인스턴스인지는 각각 확인한다. 이 값은 경로 비교용 해시이며 권한 증명이 아니다. HTTP MCP에는 작업 디렉터리 정보가 없다.
+
 ### 릴리스 소스 다운로드와 복구
 
 `app.release-source.v1`을 제공하는 서버와 해당 명령이 있는 CLI를 사용한다. 서버는 성공한 빌드의 소스 tar를 앱·SHA-256별로 보관하며, 릴리스의 빌드 영수증으로 다운로드할 바이트를 찾는다. dev와 prod에서 같은 릴리스를 사용하는 경우 소스도 같다. 소스 접근은 해당 앱의 dev `develop` 권한과 위임되지 않은 로그인으로 제한된다.

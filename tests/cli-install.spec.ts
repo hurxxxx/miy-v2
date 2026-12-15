@@ -211,6 +211,8 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await expect(chapter).toContainText('pi mcp add miy_app --local');
   await expect(chapter).toContainText('hermes mcp add miy_app --command "$PWD/.miy-tools/miy"');
   await expect(chapter).toContainText('get_development_context');
+  await expect(chapter).toContainText('projectFingerprint');
+  await expect(chapter).toContainText('취소해도 종료 코드가 0일 수 있습니다');
   await chapter.getByRole('button', { name: 'Windows PowerShell' }).click();
   await expect(chapter).toContainText('MIY_APP_DIRECTORY=$($projectMcp.env.MIY_APP_DIRECTORY)');
   await expect(chapter).toContainText('hermes mcp add miy_app --command $projectMcp.command');
@@ -234,5 +236,6 @@ test("English setup guide uses the same project and remote MCP workflow", async 
   await expect(page.getByRole("article")).toContainText("get_cli_help");
   await expect(page.getByRole("article")).toContainText("Connect the project in Pi");
   await expect(page.getByRole("article")).toContainText("Connect a Hermes profile");
+  await expect(page.getByRole("article")).toContainText("Cancelling can exit with code 0");
   await expect(page.getByRole("article")).toContainText(serverUrl + "/mcp");
 });

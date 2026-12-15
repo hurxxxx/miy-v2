@@ -611,7 +611,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
             )?;
             if harness_only {
                 return Ok(Outcome::Data(
-                    json!({"appId":m.id,"mode":"harness-only","guidance":guidance,"findings":findings,
+                    json!({"appId":m.id,"mode":"harness-only","projectFingerprint":crate::agent_tools::project_fingerprint()?,"guidance":guidance,"findings":findings,
                         "warnings": if guidance["setupRequired"] == true { vec!["app dev and full app check require current CLI guidance. Run the global miy app setup and restart the project MCP."] } else { vec![] }}),
                 ));
             }
@@ -632,7 +632,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 checks.push("app-api-contract");
             }
             return Ok(Outcome::Data(
-                json!({"valid":true,"appId":m.id,"bundleVersion":bundle::VERSION,"checks":checks,"guidance":guidance,"harnessFindings":findings,"browserIntegration":"requires platform acceptance test"}),
+                json!({"valid":true,"appId":m.id,"bundleVersion":bundle::VERSION,"checks":checks,"projectFingerprint":crate::agent_tools::project_fingerprint()?,"guidance":guidance,"harnessFindings":findings,"browserIntegration":"requires platform acceptance test"}),
             ));
         }
         AppCommand::Build { no_wait, timeout } => {

@@ -158,10 +158,17 @@ Hermes keeps servers in its active profile. Review the `hermes.connect` argument
 array in `app init` or `app setup` output and invoke it once for that project.
 It uses the absolute project executable and `MIY_APP_DIRECTORY` so the gateway
 can start elsewhere. Use a separate profile per active project or reconnect
-after switching projects. Check the `miy_app` binding before working.
+after switching projects. Confirm replacement when prompted, then review and
+confirm the tools. Hermes may exit successfully on cancellation. Restart it.
+Check the `miy_app` binding before working.
 The server uses your selected CLI session. Call `get_cli_help` with `topic=api`
 and compare `get_development_context` with `miy app dev-context` after registration.
-Confirm the same app UUID. Tool discovery alone cannot verify this binding.
+Confirm the same app UUID and `projectFingerprint`. Two directories can share
+an app UUID. The fingerprint is a local directory hash for comparison, with no
+authorization effect. Pass the local `app check --harness-only` fingerprint as
+`expectedProjectFingerprint` to the project MCP `get_development_context` to
+reject stale bindings before server access. `get_contract` also returns the
+fingerprint. HTTP MCP has no local checkout.
 
 Check `platformAccess` for local manifest requests and `permissionReview` for the
 current dev installation. `dev_deployment_required` means the request needs an

@@ -271,6 +271,26 @@ fn json_client(
     Ok(change)
 }
 
+// This is a local directory comparison, never an authorization credential
+// or a source digest. Do not send workstation paths to the platform or LLM.
+fn directory_fingerprint(project: &Path) -> String {
+    let mut bytes = b"miy.local-project.v1\0".to_vec();
+    bytes.extend_from_slice(project.as_os_str().as_encoded_bytes());
+    crate::contract::hash(bytes)
+}
+
+pub(crate) fn project_fingerprint() -> Result<String> {
+    Ok(directory_fingerprint(&Path::new(".").canonicalize()?))
+}
+
+fn project_mismatch() -> crate::cli_error::CliError {
+    crate::cli_error::CliError::new(
+        crate::cli_error::Category::Conflict,
+        "mcp_project_mismatch",
+        "This MCP connection points to another project directory. Reconnect from the intended checkout and confirm the tool list.",
+    )
+}
+
 /// Hermes persists stdio servers in the active profile. Its gateway can launch
 /// from a different directory. Pin both paths and leave the profile decision to
 /// the user, including any confirmation to replace a previous project binding.
@@ -282,7 +302,7 @@ fn hermes_connection(root: &Path) -> Value {
             "hermes", "mcp", "add", "miy_app", "--command", binary,
             "--env", format!("MIY_APP_DIRECTORY={}", root.display()), "--args", "mcp"
         ],
-        "verify": "In Hermes call get_development_context and match the appInstanceId to the project CLI. Reconnect on project change or use a separate profile."
+        "verify": "Confirm replacement if prompted, then confirm the tools. Cancellation can exit successfully. Restart Hermes and compare projectFingerprint and target.appInstanceId from get_development_context with miy app dev-context. Use a separate profile or reconnect on project change."
     })
 }
 
@@ -364,7 +384,7 @@ fn verify_setup_for(root: &Path, project: &Path) -> Result<Value> {
         );
     }
     Ok(
-        json!({"valid":true,"clients":["Codex","Claude Code","Pi"],"transport":"stdio","liveProbe":false}),
+        json!({"valid":true,"clients":["Codex","Claude Code","Pi"],"transport":"stdio","liveProbe":false,"projectFingerprint":directory_fingerprint(project)}),
     )
 }
 #[derive(Clone)]
@@ -400,6 +420,9 @@ fn result(v: Result<Value>) -> Result<CallToolResult, McpError> {
 
 fn failure_hint(code: &str) -> &'static str {
     match code {
+        "mcp_project_mismatch" => {
+            "Reconnect the intended project MCP or switch profiles. Confirm the projectFingerprint using this checkout's app check --harness-only."
+        }
         "credential_storage_unavailable" | "login_credential_not_saved" => {
             "Local credential storage failed. Do not repeat browser approval or read credential files. Inspect the safe error details; use this project's CLI report send --message <description> to submit a report without authentication."
         }
@@ -423,14 +446,33 @@ struct ApiId {
     id: String,
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DevelopmentContextInput {
+    /// Optional directory hash from the intended local CLI's app check --harness-only.
+    /// Reject a stale project binding before contacting the server.
+    expected_project_fingerprint: Option<String>,
+}
+
 #[tool_router]
 impl Tools {
     #[tool(
-        description = "Read this project’s dev instance, effective actions, permission review, database, preview ownership and local build receipt. Resolve pending platformAccess before testing external APIs.",
+        description = "Read this project’s local projectFingerprint, dev instance, effective actions, permission review, database, preview ownership and local build receipt. Check the fingerprint and target.appInstanceId before working.",
         annotations(read_only_hint = true)
     )]
-    async fn get_development_context(&self) -> Result<CallToolResult, McpError> {
-        result(crate::cli_app_instance::context().await)
+    async fn get_development_context(
+        &self,
+        Parameters(input): Parameters<DevelopmentContextInput>,
+    ) -> Result<CallToolResult, McpError> {
+        result(
+            async {
+                if let Some(expected) = input.expected_project_fingerprint {
+                    ensure!(project_fingerprint()? == expected, project_mismatch());
+                }
+                crate::cli_app_instance::context().await
+            }
+            .await,
+        )
     }
     #[tool(
         description = "Search live platform component releases, compatibility and versions. New components appear without updating this CLI.",
@@ -480,6 +522,7 @@ impl Tools {
                 crate::bundle::verify(Path::new("."))?;
                 let remote = api(&session()?, "/api/v1/contracts", None).await?;
                 let mut local = input.response();
+                local["projectFingerprint"] = json!(project_fingerprint()?);
                 local["platformBundleVersion"] = remote["bundleVersion"].clone();
                 local["guidanceSource"] = json!(
                     "installed verified bundle; query search_api for live server capabilities"
@@ -578,10 +621,46 @@ impl ServerHandler for Tools {
         c.with_instructions("Read get_development_context for this app instance, effective actions, database, platformAccess, preview and build state. Wait for job resume to finish before a deployment dry-run. Read get_contract for SDK rules. Use get_cli_help with topic=api for app contracts or topic=updates for CLI updates. Both topics work without login. After a global CLI update, run miy app setup in compatible projects and restart the coding agent. Keep credentials and protected SDK files private and intact. For dev delivery read get_api with id=request_registration and id=runtime_request, then use the project CLI to build, deploy and verify.")
     }
 }
-pub async fn serve() -> Result<()> {
-    if let Some(root) = std::env::var_os("MIY_APP_DIRECTORY") {
-        std::env::set_current_dir(root)?;
+/// Profile-scoped clients may start from the gateway's own working directory.
+fn mcp_project(
+    cwd: &Path,
+    executable: &Path,
+    configured: Option<&Path>,
+) -> Result<std::path::PathBuf> {
+    let cwd = cwd.canonicalize()?;
+    let current = cwd.ancestors().find(|path| {
+        path.join("miy.bundle.json").is_file() && path.join("manifest.json").is_file()
+    });
+    let project = match configured {
+        Some(path) => path.canonicalize()?,
+        None => current.unwrap_or(&cwd).to_path_buf(),
+    };
+    // A launcher outside MIY can use an explicit binding. Inside another
+    // project it must never silently switch to a previous checkout.
+    ensure!(
+        current.is_none_or(|path| path == project),
+        project_mismatch()
+    );
+    if let Some(tools) = executable
+        .ancestors()
+        .find(|path| path.ends_with(".miy-tools"))
+    {
+        ensure!(
+            tools.parent() == Some(project.as_path()),
+            project_mismatch()
+        );
     }
+    Ok(project)
+}
+
+pub async fn serve() -> Result<()> {
+    let binding = std::env::var_os("MIY_APP_DIRECTORY");
+    let project = mcp_project(
+        &std::env::current_dir()?,
+        &std::env::current_exe()?.canonicalize()?,
+        binding.as_deref().map(Path::new),
+    )?;
+    std::env::set_current_dir(project)?;
     let service = Tools {
         tool_router: Tools::tool_router(),
     }
@@ -594,6 +673,27 @@ pub async fn serve() -> Result<()> {
 #[cfg(test)]
 mod configuration_tests {
     use super::*;
+
+    #[test]
+    fn mcp_distinguishes_two_directories_for_the_same_app() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let a = root.join("A");
+        let b = root.join("폴더 B");
+        for project in [&a, &b] {
+            std::fs::create_dir_all(project.join("web")).unwrap();
+            std::fs::write(project.join("manifest.json"), r#"{"id":"same"}"#).unwrap();
+            std::fs::write(project.join("miy.bundle.json"), "{}").unwrap();
+        }
+        let binary = a.join(crate::platform::project_mcp_relative());
+        assert_ne!(directory_fingerprint(&a), directory_fingerprint(&b));
+        assert_eq!(mcp_project(&root, &binary, Some(&a)).unwrap(), a);
+        assert_eq!(mcp_project(&a.join("web"), &binary, None).unwrap(), a);
+        assert!(mcp_project(&b, &binary, Some(&a)).is_err());
+        assert!(mcp_project(&root, &binary, Some(&b)).is_err());
+        assert!(mcp_project(&b, &root.join("miy"), Some(&a)).is_err());
+        assert!(mcp_project(&b.join("web"), &binary, None).is_err());
+    }
 
     #[test]
     fn storage_and_network_failures_do_not_instruct_repeated_login() {

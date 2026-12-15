@@ -242,6 +242,7 @@ pub(crate) async fn context() -> Result<Value> {
     };
     let (target, mut value) = resolve(&s, manifest.as_ref().map(|m| m.id.as_str()), true).await?;
     if let Some(manifest) = manifest.as_ref() {
+        value["projectFingerprint"] = json!(crate::agent_tools::project_fingerprint()?);
         value["platformAccess"] =
             crate::cli_app_permissions::report(&manifest.requested_permissions, &value);
     }

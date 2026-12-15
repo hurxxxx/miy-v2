@@ -1,7 +1,7 @@
 // Offline guidance, MCP discovery and transactional tooling/SDK upgrade checks.
 import assert from 'node:assert/strict';
 import {CLI_EXIT,cliData,assertCliFailure} from './lib/cli-result.mjs';
-import {execFileSync,spawn} from 'node:child_process';
+import {execFileSync,spawn,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync,copyFileSync,chmodSync,statSync,rmSync,existsSync} from 'node:fs';
 import {resolve,join} from 'node:path';
@@ -32,6 +32,9 @@ async function mcp(cwd){
   const init=(await call('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'guidance-regression',version:'1'}})).result;
   for(const feature of ['tools','resources','prompts'])assert(init.capabilities[feature]);
   child.stdin.write(JSON.stringify({jsonrpc:'2.0',method:'notifications/initialized'})+'\n');
+  const mismatch = await call('tools/call',{name:'get_development_context',arguments:{expectedProjectFingerprint:'0'.repeat(64)}});
+  assert.equal(mismatch.result.isError,true);
+  assert.equal(JSON.parse(mismatch.result.content[0].text).error.code,'mcp_project_mismatch');
   const docs=(await call('resources/list')).result.resources;
   assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow']);
   const bundled=new Map();
@@ -126,6 +129,17 @@ const before=readFileSync(join(fresh,'miy.cli.json'));app(['setup'],fresh);asser
 
 const existing = join(out, 'existing app');
 app(['init', existing, '--id', 'existing-app', '--name', 'Existing app']);
+const fingerprint = cwd => app(['check','--harness-only'],cwd).projectFingerprint;
+assert.match(fingerprint(fresh),/^[0-9a-f]{64}$/);
+assert.equal(fingerprint(fresh),initialized.mcpConfiguration.projectFingerprint);
+assert.notEqual(fingerprint(existing),fingerprint(fresh));
+const staleMcp = spawnSync(binary,['--output','json','mcp'],{
+  cwd:fresh,env:{...env,MIY_APP_DIRECTORY:existing},input:'',encoding:'utf8',timeout:10000,
+});
+assert.equal(staleMcp.status,CLI_EXIT.conflict);
+assert.match(staleMcp.stderr,/mcp_project_mismatch/);
+assert.equal(staleMcp.stdout,'');
+ok('different checkouts have separate directory fingerprints and a stale MCP binding fails before server access');
 const gitIgnore=join(existing,'.gitignore'),dockerIgnore=join(existing,'.dockerignore');
 for (const path of [gitIgnore,dockerIgnore]) rmSync(path);
 app(['setup'],existing);
