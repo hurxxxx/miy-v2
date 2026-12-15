@@ -55,11 +55,20 @@ pub(crate) fn setup_changes(
     root: &Path,
     initialized_with: Option<&str>,
 ) -> Result<Vec<crate::file_transaction::Change>> {
+    setup_changes_for(root, &root.canonicalize()?, initialized_with)
+}
+
+// A checkout is prepared in an unpublished sibling before its exclusive rename.
+// Only read and write the staging tree, but configure the final absolute paths.
+fn setup_changes_for(
+    root: &Path,
+    project: &Path,
+    initialized_with: Option<&str>,
+) -> Result<Vec<crate::file_transaction::Change>> {
     use crate::file_transaction::Change;
-    let root = root.canonicalize()?;
-    let binary = root.join(crate::platform::project_mcp_relative());
-    crate::cli_guidance::preflight(&root)?;
-    crate::cli_guidance::safe_target(&root, ".codex/config.toml")?;
+    let binary = project.join(crate::platform::project_mcp_relative());
+    crate::cli_guidance::preflight(root)?;
+    crate::cli_guidance::safe_target(root, ".codex/config.toml")?;
     let path = root.join(".codex/config.toml");
     let original = if path.exists() {
         ensure!(
@@ -75,7 +84,7 @@ pub(crate) fn setup_changes(
     let block = format!(
         "{start}\n[mcp_servers.miy_app]\ncommand = {}\nargs = [\"mcp\"]\ncwd = {}\nrequired = true\n{end}",
         json!(binary),
-        json!(root)
+        json!(project)
     );
     let changed = if let Some(a) = original.find(start) {
         let b = original[a..]
@@ -94,10 +103,10 @@ pub(crate) fn setup_changes(
     // Parse before any files are committed. A malformed user file must never
     // leave a partially installed project executable or a broken MCP client.
     ensure!(changed.len() <= 1024 * 1024, "codex_config_too_large");
-    verify_codex(&changed, &root, &binary)?;
-    let claude = json_client(&root, ".mcp.json", "claude", &binary)?;
-    let pi = json_client(&root, ".pi/mcp.json", "pi", &binary)?;
-    let mut changes: Vec<_> = crate::cli_guidance::planned_files(&root, initialized_with)?
+    verify_codex(&changed, project, &binary)?;
+    let claude = json_client(root, project, ".mcp.json", "claude", &binary)?;
+    let pi = json_client(root, project, ".pi/mcp.json", "pi", &binary)?;
+    let mut changes: Vec<_> = crate::cli_guidance::planned_files(root, initialized_with)?
         .into_iter()
         .map(|(path, bytes)| Change::new(path, bytes))
         .collect();
@@ -120,22 +129,53 @@ pub(crate) fn setup_changes(
     codex.private = true;
     changes.push(codex);
     changes.extend([claude, pi]);
+    changes.extend(ignore_changes(root)?);
+    changes
+        .into_iter()
+        .map(|change| change.observe(root))
+        .collect()
+}
+
+fn ignore_changes(root: &Path) -> Result<Vec<crate::file_transaction::Change>> {
+    use crate::file_transaction::Change;
+    let mut changes = Vec::new();
     for (path, entries) in [
         (
             ".gitignore",
-            &["/.codex/config.toml", "/.mcp.json", "/.pi/mcp.json"][..],
+            &[
+                "/.miy/",
+                "/.miy-tools/",
+                "/.codex/config.toml",
+                "/.mcp.json",
+                "/.pi/mcp.json",
+            ][..],
         ),
         (
             ".dockerignore",
-            &[".codex", ".claude", ".agents", ".mcp.json", ".pi"][..],
+            &[
+                ".git",
+                ".miy",
+                ".miy-tools",
+                ".codex",
+                ".claude",
+                ".agents",
+                ".mcp.json",
+                ".pi",
+            ][..],
         ),
     ] {
-        crate::cli_guidance::safe_target(&root, path)?;
-        let mut contents = if root.join(path).exists() {
-            std::fs::read_to_string(root.join(path))?
-        } else {
-            String::new()
-        };
+        crate::cli_guidance::safe_target(root, path)?;
+        // Build archives intentionally exclude local tooling. Restore the full
+        // template, including Docker's ordered dist exceptions, on a fresh tree.
+        if !root.join(path).exists() {
+            let (_, defaults) = crate::bundle::template()
+                .iter()
+                .find(|(file, _)| *file == path)
+                .ok_or_else(|| anyhow::anyhow!("missing_ignore_template: {path}"))?;
+            changes.push(Change::new(path, defaults.as_bytes()));
+            continue;
+        }
+        let mut contents = std::fs::read_to_string(root.join(path))?;
         let before = contents.len();
         for entry in entries {
             if !contents.lines().any(|line| line == *entry) {
@@ -150,10 +190,24 @@ pub(crate) fn setup_changes(
             changes.push(Change::new(path, contents));
         }
     }
-    changes
-        .into_iter()
-        .map(|change| change.observe(&root))
-        .collect()
+    Ok(changes)
+}
+
+pub(crate) fn setup_checkout(root: &Path, project: &Path, version: &str) -> Result<Option<Value>> {
+    let transaction = crate::file_transaction::begin(root)?;
+    if version != crate::bundle::VERSION {
+        // Explicit app upgrade needs a clean Git baseline. Do not resolve
+        // packages or run any downloaded project code during checkout.
+        let mut changes = ignore_changes(root)?;
+        changes.push(crate::file_transaction::Change::new(
+            ".gitattributes",
+            crate::cli_guidance::GIT_ATTRIBUTES.as_bytes(),
+        ));
+        transaction.commit(changes)?;
+        return Ok(None);
+    }
+    transaction.commit(setup_changes_for(root, project, None)?)?;
+    setup_result_for(root, project).map(Some)
 }
 
 fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
@@ -168,6 +222,7 @@ fn json_target(binary: &Path, root: &Path, client: &str) -> Value {
 
 fn json_client(
     root: &Path,
+    project: &Path,
     relative: &str,
     client: &str,
     binary: &Path,
@@ -208,7 +263,7 @@ fn json_client(
             "existing_{client}_miy_app_config"
         );
     }
-    servers.insert("miy_app".into(), json_target(binary, root, client));
+    servers.insert("miy_app".into(), json_target(binary, project, client));
     let bytes = serde_json::to_vec_pretty(&config)?;
     ensure!(bytes.len() <= 1024 * 1024, "{client}_config_too_large");
     let mut change = crate::file_transaction::Change::new(relative, bytes);
@@ -232,8 +287,12 @@ fn hermes_connection(root: &Path) -> Value {
 }
 
 pub(crate) fn setup_result(root: &Path) -> Result<Value> {
+    setup_result_for(root, &root.canonicalize()?)
+}
+
+fn setup_result_for(root: &Path, project: &Path) -> Result<Value> {
     let guidance = crate::cli_guidance::verify(root)?;
-    let mcp = verify_setup(root)?;
+    let mcp = verify_setup_for(root, project)?;
     Ok(json!({
         "cliGuidance": guidance, "cliVersion": crate::cli_guidance::VERSION,
         "configured": mcp["clients"], "mcpConfiguration": mcp,
@@ -244,7 +303,7 @@ pub(crate) fn setup_result(root: &Path) -> Result<Value> {
             "Check the project CLI auth status. Use auth login only for login_required or reauthentication_required."
         ],
         "agentRestartRequired": true,
-        "hermes": hermes_connection(&root.canonicalize()?),
+        "hermes": hermes_connection(project),
         "authenticationChanged": false, "globalSettingsChanged": false
     }))
 }
@@ -266,19 +325,23 @@ fn verify_codex(contents: &str, root: &Path, binary: &Path) -> Result<()> {
 /// Validate the actual agent configuration, including TOML syntax/duplicate
 /// tables, without returning other MCP servers' configuration or credentials.
 pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
-    let root = root.canonicalize()?;
+    verify_setup_for(root, &root.canonicalize()?)
+}
+
+fn verify_setup_for(root: &Path, project: &Path) -> Result<Value> {
     for path in [
         ".codex/config.toml",
         ".mcp.json",
         ".pi/mcp.json",
         crate::platform::project_cli_relative(),
     ] {
-        crate::cli_guidance::safe_target(&root, path)?;
+        crate::cli_guidance::safe_target(root, path)?;
     }
-    let binary = root.join(crate::platform::project_mcp_relative());
-    crate::cli_guidance::safe_target(&root, crate::platform::project_mcp_relative())?;
+    let binary = project.join(crate::platform::project_mcp_relative());
+    crate::cli_guidance::safe_target(root, crate::platform::project_mcp_relative())?;
     ensure!(
-        binary.is_file() && crate::platform::project_cli(&root).is_file(),
+        root.join(crate::platform::project_mcp_relative()).is_file()
+            && crate::platform::project_cli(root).is_file(),
         "project_cli_unavailable"
     );
     let codex_path = root.join(".codex/config.toml");
@@ -286,7 +349,7 @@ pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
         std::fs::metadata(&codex_path)?.len() <= 1024 * 1024,
         "codex_config_too_large"
     );
-    verify_codex(&std::fs::read_to_string(codex_path)?, &root, &binary)?;
+    verify_codex(&std::fs::read_to_string(codex_path)?, project, &binary)?;
     for (client, relative) in [("claude", ".mcp.json"), ("pi", ".pi/mcp.json")] {
         let path = root.join(relative);
         ensure!(
@@ -296,7 +359,7 @@ pub(crate) fn verify_setup(root: &Path) -> Result<Value> {
         let config: Value = serde_json::from_slice(&std::fs::read(path)?)
             .map_err(|_| anyhow::anyhow!("invalid_{client}_mcp_config"))?;
         ensure!(
-            config["mcpServers"]["miy_app"] == json_target(&binary, &root, client),
+            config["mcpServers"]["miy_app"] == json_target(&binary, project, client),
             "{client}_mcp_config_mismatch"
         );
     }
@@ -546,7 +609,7 @@ mod configuration_tests {
         std::fs::create_dir_all(root.join(".pi")).unwrap();
         let binary = root.join(crate::platform::project_mcp_relative());
         let path = root.join(".pi/mcp.json");
-        let plan = || json_client(&root, ".pi/mcp.json", "pi", &binary);
+        let plan = || json_client(&root, &root, ".pi/mcp.json", "pi", &binary);
         let existing =
             json!({"mcpServers":{"other":{"key":"PRIVATE-SENTINEL"}},"settings":{"allow":false}});
         std::fs::write(&path, existing.to_string()).unwrap();
@@ -607,7 +670,7 @@ mod configuration_tests {
         std::fs::create_dir(&root).unwrap();
         std::fs::create_dir(&other).unwrap();
         std::os::unix::fs::symlink(&other, root.join(".pi")).unwrap();
-        assert!(json_client(&root, ".pi/mcp.json", "pi", Path::new("miy")).is_err());
+        assert!(json_client(&root, &root, ".pi/mcp.json", "pi", Path::new("miy")).is_err());
         assert!(!other.join("mcp.json").exists());
     }
 
@@ -630,7 +693,7 @@ mod configuration_tests {
         let codex_path = root.join(".codex/config.toml");
         let claude_path = root.join(".mcp.json");
         std::fs::create_dir(root.join(".pi")).unwrap();
-        let pi = json_client(&root, ".pi/mcp.json", "pi", &binary).unwrap();
+        let pi = json_client(&root, &root, ".pi/mcp.json", "pi", &binary).unwrap();
         std::fs::write(root.join(".pi/mcp.json"), pi.bytes).unwrap();
         std::fs::write(&codex_path, &codex).unwrap();
         std::fs::write(&claude_path, claude.to_string()).unwrap();

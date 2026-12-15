@@ -264,6 +264,19 @@ Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환
 
 빌드 큐가 가득 찬 경우처럼 서버가 접수를 거절했고 해당 요청에 서버 작업이 없다고 확인되면, 원인을 해결한 뒤 같은 커밋에서 `app build`를 다시 실행한다. 응답이 유실되거나 서버가 소스를 수신 중인 경우에는 `job resume`으로 원래 요청을 이어간다. CLI는 전송에 필요한 동안에만 소스 tar를 보관하고 서버의 수신 또는 확정 거절을 확인하면 이를 정리한다.
 
+### 릴리스에서 개발 이어가기
+
+개발 후보 CLI 0.28.1의 `miy app source --help`에 `checkout`이 표시될 때 사용한다. 먼저 개인 계정으로 로그인한다. `miy app list`에서 앱 인스턴스 UUID를, `miy --app-instance INSTANCE_UUID app status`에서 원하는 환경의 릴리스 UUID를 확인한다. 해당 앱 dev의 `develop` 권한이 필요하다.
+
+```sh
+miy --context CONTEXT --app-instance INSTANCE_UUID --output json app source checkout --release RELEASE_ID --out NEW_DIRECTORY
+```
+
+- 기존 경로에는 쓰지 않는다. 상위 디렉터리가 있어야 한다. 서버가 보관한 원본 tar의 크기와 SHA-256, 앱 키와 보호 파일을 검증한다. `archiveSha256`은 원본 tar 기준이다.
+- 새 디렉터리에는 빌드에 포함됐던 소스, 로그인 컨텍스트 이름과 앱 UUID 연결 정보를 둔다. Git 이력, 인증 정보, DB 내용과 첨부 파일은 포함하지 않는다. 개발 권한을 회수해도 이미 받은 파일은 로컬에 남는다.
+- 코드·에이전트 지침·변경된 CLI 안내의 원본(`.miy/release-guidance/`)을 검토한 다음 새 디렉터리에서 Git을 초기화하고 첫 커밋을 만든다. 복원 명령은 프로젝트 코드와 Git을 실행하지 않는다. `upgradeRequired`가 참이면 깨끗한 작업본에서 전역 `miy app upgrade`로 SDK를 명시적으로 갱신한다.
+- 현재 SDK라면 Codex·Claude Code·Pi용 프로젝트 MCP가 준비된다. Hermes는 `setup.hermes.connect` 인수를 확인하고 대상 프로필에 등록한다. `miy app check --harness-only`와 `miy app dev-context`로 앱 UUID와 환경을 확인한다. `miy app setup`은 기존 프로젝트에도 로컬 상태와 실행 파일의 Git·Docker 제외 규칙을 보강한다. 이미 Git에 기록된 파일은 자동으로 삭제하지 않는다.
+
 ### 릴리스 소스 다운로드와 복구
 
 `app.release-source.v1`을 제공하는 서버와 해당 명령이 있는 CLI를 사용한다. 서버는 성공한 빌드의 소스 tar를 앱·SHA-256별로 보관하며, 릴리스의 빌드 영수증으로 다운로드할 바이트를 찾는다. dev와 prod에서 같은 릴리스를 사용하는 경우 소스도 같다. 소스 접근은 해당 앱의 dev `develop` 권한과 위임되지 않은 로그인으로 제한된다.

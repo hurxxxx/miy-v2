@@ -79,7 +79,7 @@ pub(crate) fn local(root: &Path) -> Result<Option<Binding>> {
         Err(e) => Err(e.into()),
     }
 }
-fn store(root: &Path, target: &Binding, previous: Option<Uuid>) -> Result<()> {
+pub(crate) fn store(root: &Path, target: &Binding, previous: Option<Uuid>) -> Result<()> {
     let _lock = crate::cli_guidance::operation(root)?;
     if let Some(saved) = local(root)? {
         if saved == *target {

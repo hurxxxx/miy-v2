@@ -329,6 +329,24 @@ pub fn install_executable(source: &Path, target: &Path) -> Result<()> {
     result
 }
 
+/// Publish a fully prepared directory without replacing even an empty directory
+/// that may have appeared after the initial destination check.
+pub fn publish_directory(source: &Path, target: &Path) -> Result<()> {
+    #[cfg(any(target_os = "linux", target_vendor = "apple"))]
+    {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        renameat_with(CWD, source, CWD, target, RenameFlags::NOREPLACE)
+            .map_err(std::io::Error::from)?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    {
+        windows::move_new(source, target)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_vendor = "apple")))]
+    anyhow::bail!("exclusive_directory_rename_unavailable")
+}
+
 #[cfg(windows)]
 mod windows {
     use super::*;
@@ -365,6 +383,19 @@ mod windows {
         ensure!(!wide.contains(&0), "nul_in_windows_argument");
         wide.push(0);
         Ok(wide)
+    }
+
+    pub(super) fn move_new(source: &Path, target: &Path) -> Result<()> {
+        let source = wide(source.as_os_str())?;
+        let target = wide(target.as_os_str())?;
+        // Both buffers are NUL-terminated and live for the entire call.
+        if unsafe {
+            windows_sys::Win32::Storage::FileSystem::MoveFileW(source.as_ptr(), target.as_ptr())
+        } == 0
+        {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        Ok(())
     }
 
     struct Token(HANDLE);

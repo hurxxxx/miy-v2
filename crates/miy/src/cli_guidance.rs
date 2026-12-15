@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.5.2";
+pub const GUIDANCE_VERSION: &str = "1.6.0";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
@@ -162,6 +162,27 @@ fn load(root: &Path) -> Result<Option<Lock>> {
         Err(e) => Err(e.into()),
     }
 }
+/// Only used inside a fresh private extraction. Source archives may include
+/// older generated manuals and skills but never their local ownership lock.
+/// Preserve differing bytes for review instead of weakening normal preflight.
+pub(crate) fn preserve_release_guidance(root: &Path) -> Result<Vec<String>> {
+    let mut saved = Vec::new();
+    for (path, content) in files() {
+        safe_target(root, &path)?;
+        let original = root.join(&path);
+        if original.try_exists()? && std::fs::read(&original)? != content.as_bytes() {
+            let backup = format!(".miy/release-guidance/{path}");
+            safe_target(root, &backup)?;
+            let target = root.join(&backup);
+            ensure!(!target.try_exists()?, "release_guidance_backup_exists");
+            std::fs::create_dir_all(target.parent().context("invalid_guidance_path")?)?;
+            std::fs::rename(original, target)?;
+            saved.push(backup);
+        }
+    }
+    Ok(saved)
+}
+
 pub fn preflight(root: &Path) -> Result<()> {
     let files = files();
     let old = load(root)?;

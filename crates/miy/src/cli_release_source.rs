@@ -7,7 +7,7 @@ use crate::{
 use anyhow::{Result, ensure};
 use clap::Subcommand;
 use futures_util::StreamExt;
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tokio::io::AsyncWriteExt;
@@ -20,6 +20,15 @@ pub enum SourceCommand {
         #[arg(long)]
         release: Uuid,
         /// Path to a new tar file. The parent directory must exist.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Continue development from a release in a new, bound directory.
+    /// No project code, Git actions or SDK upgrades are run.
+    Checkout {
+        #[arg(long)]
+        release: Uuid,
+        /// New directory under an existing parent. Existing paths are refused.
         #[arg(long)]
         out: PathBuf,
     },
@@ -81,27 +90,31 @@ fn existing_output() -> CliError {
     CliError::new(
         Category::Conflict,
         "release_source_output_exists",
-        "Select a new destination file to avoid overwriting local data.",
+        "Select a new destination to avoid overwriting local data.",
     )
 }
 
-async fn download(app: &str, release: Uuid, out: &Path) -> Result<Outcome> {
+fn require_new_path(out: &Path) -> Result<&Path> {
     match std::fs::symlink_metadata(out) {
         Ok(_) => return Err(existing_output().into()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => return Err(error.into()),
     }
-    let parent = out
+    Ok(out
         .parent()
         .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
+        .unwrap_or(Path::new(".")))
+}
+
+async fn download(app: &str, release: Uuid, out: &Path) -> Result<Value> {
+    let parent = require_new_path(out)?;
     let temp = tempfile::NamedTempFile::new_in(parent)?;
     let response = request(reqwest::Method::GET, app, release)
         .await?
         .send()
         .await?;
     if !response.status().is_success() {
-        return cli_error::response(response).await.map(Outcome::Data);
+        return cli_error::response(response).await;
     }
     let size = response
         .content_length()
@@ -139,9 +152,72 @@ async fn download(app: &str, release: Uuid, out: &Path) -> Result<Outcome> {
                 error.error.into()
             }
         })?;
-    Ok(Outcome::Data(
-        json!({"appId":app,"releaseId":release,"archiveSha256":hash,"sizeBytes":size,"path":out}),
-    ))
+    Ok(json!({"appId":app,"releaseId":release,"archiveSha256":hash,"sizeBytes":size,"path":out}))
+}
+
+fn prepare_checkout(
+    archive: &Path,
+    stage: &Path,
+    project: &Path,
+    target: &crate::cli_app_instance::Binding,
+) -> Result<Value> {
+    crate::source_archive::extract(archive, stage)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(stage, std::fs::Permissions::from_mode(0o700))?;
+    }
+    let (_, version) = crate::source_archive::validate(stage, &target.app_key)?;
+    let saved = crate::cli_guidance::preserve_release_guidance(stage)?;
+    crate::cli_config::bind_project(stage)?;
+    crate::cli_app_instance::store(stage, target, None)?;
+    let setup = crate::agent_tools::setup_checkout(stage, project, &version)?;
+    let mut next = vec![
+        "Review the recovered source, agent instructions and any preserved guidance before trusting the project.",
+        "Initialize a new Git repository here and commit the reviewed baseline. A build archive has no Git history.",
+    ];
+    if setup.is_none() {
+        next.push("Run the global miy app upgrade from the clean project to update the older SDK and install project tools.");
+    }
+    next.push("Run miy app check --harness-only and miy app dev-context before development.");
+    Ok(json!({
+        "path":project, "appInstanceId":target.app_instance_id, "appKey":target.app_key,
+        "bundleVersion":version, "availableBundleVersion":crate::bundle::VERSION,
+        "upgradeRequired":setup.is_none(), "setup":setup, "preservedGuidance":saved,
+        "next": next
+    }))
+}
+
+async fn checkout(release: Uuid, out: &Path) -> Result<Outcome> {
+    let parent = require_new_path(out)?.canonicalize()?;
+    let name = out.file_name().ok_or_else(existing_output)?;
+    let project = parent.join(name);
+    require_new_path(&project)?;
+    ensure!(project.to_str().is_some(), "checkout_path_not_utf8");
+    let target = crate::cli_app_instance::selected(&app_cli::session()?).await?;
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    let temp = builder.prefix(".miy-checkout-").tempdir_in(parent)?;
+    let archive = temp.path().join("release.tar");
+    let stage = temp.path().join("project");
+    let source = download(&target.app_id, release, &archive).await?;
+    let mut result = cli_error::validation(
+        prepare_checkout(&archive, &stage, &project, &target),
+        "release_source_checkout_invalid",
+    )?;
+    result["appId"] = source["appId"].clone();
+    result["releaseId"] = source["releaseId"].clone();
+    result["archiveSha256"] = source["archiveSha256"].clone();
+    result["sizeBytes"] = source["sizeBytes"].clone();
+    if let Err(error) = crate::platform::publish_directory(&stage, &project) {
+        require_new_path(&project)?;
+        return Err(error);
+    }
+    Ok(Outcome::Data(result))
 }
 
 async fn upload(app: &str, release: Uuid, archive: &Path) -> Result<Outcome> {
@@ -179,8 +255,9 @@ pub async fn execute(command: SourceCommand) -> Result<Outcome> {
     match command {
         SourceCommand::Download { release, out } => {
             let app = app_cli::selected_app().await?;
-            download(&app, release, &out).await
+            download(&app, release, &out).await.map(Outcome::Data)
         }
+        SourceCommand::Checkout { release, out } => checkout(release, &out).await,
         SourceCommand::Upload {
             release,
             archive: Some(archive),
@@ -225,5 +302,66 @@ pub async fn execute(command: SourceCommand) -> Result<Outcome> {
                 result => result,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checkout_cannot_replace_a_late_file_or_even_an_empty_directory() {
+        let temp = tempfile::tempdir().unwrap();
+        let stage = temp.path().join("staging");
+        let project = temp.path().join("new project");
+        std::fs::create_dir(&stage).unwrap();
+        std::fs::write(stage.join("manifest.json"), "{}").unwrap();
+        assert!(require_new_path(&project).is_ok());
+        std::fs::write(&project, "existing").unwrap();
+        assert!(crate::platform::publish_directory(&stage, &project).is_err());
+        assert_eq!(std::fs::read_to_string(&project).unwrap(), "existing");
+        std::fs::remove_file(&project).unwrap();
+        std::fs::create_dir(&project).unwrap();
+        assert!(crate::platform::publish_directory(&stage, &project).is_err());
+        assert!(std::fs::read_dir(&project).unwrap().next().is_none());
+        std::fs::remove_dir(&project).unwrap();
+        crate::platform::publish_directory(&stage, &project).unwrap();
+        assert!(project.join("manifest.json").is_file());
+    }
+
+    #[test]
+    fn checkout_preserves_only_conflicting_local_guidance_for_review() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        std::fs::create_dir(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/API.md"), "old guidance").unwrap();
+        std::fs::write(root.join("docs/notes.md"), "user notes").unwrap();
+        assert!(crate::cli_guidance::preflight(root).is_err());
+        let saved = crate::cli_guidance::preserve_release_guidance(root).unwrap();
+        assert_eq!(saved, [".miy/release-guidance/docs/API.md"]);
+        assert_eq!(
+            std::fs::read_to_string(root.join(&saved[0])).unwrap(),
+            "old guidance"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("docs/notes.md")).unwrap(),
+            "user notes"
+        );
+        crate::cli_guidance::preflight(root).unwrap();
+        std::fs::write(root.join("docs/API.md"), "other").unwrap();
+        assert!(crate::cli_guidance::preserve_release_guidance(root).is_err());
+        assert_eq!(
+            std::fs::read_to_string(root.join(&saved[0])).unwrap(),
+            "old guidance"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dangling_destination_is_a_conflict() {
+        let temp = tempfile::tempdir().unwrap();
+        let destination = temp.path().join("project");
+        std::os::unix::fs::symlink(temp.path().join("missing"), &destination).unwrap();
+        assert!(require_new_path(&destination).is_err());
     }
 }

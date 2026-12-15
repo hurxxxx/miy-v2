@@ -960,6 +960,14 @@ fn policy(command: &str, group: bool) -> Policy {
                 &["Verifies and writes a release source tar to a new local file."];
             policy.remote_effects = &["Reads the source attached to an existing release."];
         }
+        "app source checkout" => {
+            policy.source = "crates/miy/src/cli_release_source.rs";
+            policy.permissions = "Login and undelegated develop permission for the app in dev.";
+            policy.local_effects = &[
+                "Verifies release source into a new directory, binds the app instance and context, and prepares project MCP for the current SDK. Older SDKs need app upgrade after a reviewed baseline commit. No Git history, application data or credentials are restored.",
+            ];
+            policy.remote_effects = &["Reads the source attached to an existing release."];
+        }
         "app source upload" => {
             policy.source = "crates/miy/src/cli_release_source.rs";
             policy.permissions = "Login and undelegated develop permission for the app in dev.";

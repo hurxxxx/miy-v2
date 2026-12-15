@@ -126,6 +126,25 @@ const before=readFileSync(join(fresh,'miy.cli.json'));app(['setup'],fresh);asser
 
 const existing = join(out, 'existing app');
 app(['init', existing, '--id', 'existing-app', '--name', 'Existing app']);
+const gitIgnore=join(existing,'.gitignore'),dockerIgnore=join(existing,'.dockerignore');
+for (const path of [gitIgnore,dockerIgnore]) rmSync(path);
+app(['setup'],existing);
+for(const path of ['.gitignore','.dockerignore']) {
+  assert.equal(hash(join(existing,path)),hash(join(fresh,path)));
+}
+const sensitive=['.miy/context.json','.miy/app-instance.json','.miy/preview/private','.miy-tools/miy'+suffix,'.codex/config.toml','.mcp.json','.pi/mcp.json'];
+run('git',['init','-q'],existing);
+for (const path of sensitive) run('git',['check-ignore','-q','--',path],existing);
+for (const path of [gitIgnore,dockerIgnore]) writeFileSync(path,'# keep\nlocal-path');
+app(['setup'],existing);
+for (const path of sensitive) run('git',['check-ignore','-q','--',path],existing);
+for (const path of [gitIgnore,dockerIgnore]) assert(readFileSync(path,'utf8').startsWith('# keep\nlocal-path\n'));
+const rules=readFileSync(dockerIgnore,'utf8').split('\n');
+for(const path of ['.miy','.miy-tools','.git','.codex','.mcp.json','.pi']) assert(rules.includes(path));
+const ignoreHashes=[gitIgnore,dockerIgnore].map(hash);
+app(['setup'],existing);
+assert.deepEqual([gitIgnore,dockerIgnore].map(hash),ignoreHashes);
+ok('release recovery recreates default ignore files and protects local state in existing projects without losing user rules');
 const existingLockPath = join(existing, 'miy.cli.json');
 const olderLock = JSON.parse(readFileSync(existingLockPath));
 delete olderLock.guidanceVersion;

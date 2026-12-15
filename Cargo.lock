@@ -1334,6 +1334,7 @@ dependencies = [
  "rand 0.8.8",
  "reqwest",
  "rmcp",
+ "rustix",
  "rustls",
  "schemars",
  "serde",

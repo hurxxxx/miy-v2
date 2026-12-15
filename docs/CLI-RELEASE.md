@@ -6,7 +6,7 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 ## 개발 후보 0.28.1
 
-SDK 번들 0.18.1과 공용 UI 2.1.1은 사이트별 문구가 없는 새 앱 템플릿을 제공한다. 이전 SDK 0.18.0은 보호 파일 해시를 별도로 보존해 검증 및 업그레이드할 수 있다. 공개 다운로드 버전은 아래 게시 기록을 따른다.
+SDK 번들 0.18.3, Rust SDK 0.7.1, 개발 지침 1.6.0과 공용 UI 2.1.2를 사용한다. 프로젝트 MCP는 Codex·Claude Code·Pi 설정과 Hermes용 프로필 연결 명령을 준비한다. 개발 권한과 설치별 승인 상태를 확인하고 환경별 링크로 이동할 수 있다. [릴리스에서 개발 이어가기](RUNNING.md#릴리스에서-개발-이어가기)는 개발 권한을 확인하고 로컬 상태를 Git에서 제외한다. 이전 SDK 0.18.0~0.18.2의 보호 파일 검증 및 명시적 업그레이드를 지원한다. 공개 다운로드 버전은 아래 게시 기록을 따른다.
 
 ## miy.works 개인 CLI 0.28.0
 
@@ -25,7 +25,7 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 ## 온라인 설치 제공
 
 
-miy.works는 **Core·개인 CLI 0.28.0, schema 47, SDK 번들 0.18.0, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+miy.works는 **Core 0.28.1, schema 47**에서 **개인 CLI 0.28.0, SDK 번들 0.18.0, Rust SDK 0.7.1, 개인 개발 지침 1.4.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [운영 배포 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
 게시된 0.27.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 

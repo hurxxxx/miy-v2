@@ -244,7 +244,17 @@ and deployment resume validate it and use that server image directly; without it
 lifecycle job list; save build/request IDs returned by the build.
 
 A server offering `app.release-source.v1` keeps the exact archive of successful
-builds. Use `app source download --release RELEASE_ID --out source.tar` to save a
+builds. With a personal login and dev develop permission, continue an existing app
+in a new directory from the selected release with
+`miy --app-instance INSTANCE_UUID app source checkout --release RELEASE_ID --out NEW_DIRECTORY`.
+The command verifies the archive and binds the context and immutable app instance.
+It never downloads application data, Git history or credentials. Review source and
+agent instructions before granting trust. Changed CLI manuals are saved under
+`.miy/release-guidance`. Initialize Git and commit a reviewed baseline. If
+`upgradeRequired` is true, run the global `miy app upgrade` on that clean tree
+before opening your agent. Otherwise project MCP is already prepared. For Hermes,
+use `setup.hermes.connect` in your intended profile. Confirm the target with
+`miy app dev-context`. Use `app source download --release RELEASE_ID --out source.tar` to save a
 release's verified archive. Restore a historical release from its clean committed
 project with `--project PATH app source upload --release RELEASE_ID`, or provide
 the exact original tar with `--archive PATH` and a global `--app`. The original

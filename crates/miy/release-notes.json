@@ -5,14 +5,14 @@
       "cliVersion": "0.28.1",
       "bundleVersion": "0.18.3",
       "rustSdkVersion": "0.7.1",
-      "date": "2026-12-14",
+      "date": "2026-12-15",
       "ko": {
-        "change": "새 앱에 공용 UI 2.1.2를 적용했습니다. Pi 설정과 Hermes 연결 명령, 설치별 권한 진단, 환경별 앱 링크와 MCP 문서·작업 안내를 제공합니다.",
-        "action": "기존 앱에서 SDK를 갱신한 뒤 에이전트를 다시 여세요. Hermes는 설치 결과의 hermes.connect 명령으로 해당 프로젝트에 연결하세요."
+        "change": "공용 UI 2.1.2, Pi 설정, Hermes 연결 명령, 설치별 권한 진단과 환경별 링크를 제공합니다. 릴리스에서 개발을 이어갈 수 있고 API 검사에서 중복 경로와 조회 함수의 직접 SQL 쓰기를 알려줍니다.",
+        "action": "기존 앱은 SDK를 갱신하거나 app setup을 실행하세요. 작업본이 없으면 app source checkout으로 복원해 먼저 검토하세요. Hermes는 hermes.connect 명령으로 연결하세요."
       },
       "en": {
-        "change": "New apps use UI 2.1.2. Setup adds Pi settings and a Hermes connection command. Check dev approvals, open links for the correct environment and browse MCP guides and prompts.",
-        "action": "Upgrade existing projects explicitly and restart the agent. For Hermes use hermes.connect in the setup result."
+        "change": "Use UI 2.1.2, Pi and Hermes setup, approval diagnostics and per-environment links. Resume work from a release and check for duplicate routes or direct SQL writes in read handlers.",
+        "action": "Run app upgrade or app setup on existing projects. Without a local copy, use app source checkout and review the source first. Use hermes.connect from setup for Hermes."
       }
     },
     {
