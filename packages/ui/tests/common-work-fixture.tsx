@@ -2,14 +2,15 @@ import { StrictMode, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import "../../tokens/tokens.css";
+import { directoryQuery, type AppRuntime, type NavigationState } from "@miy/sdk";
+// The deployed frame and its federated app load separate copies of the SDK.
+// Use the template's transport for the host so a shared ApiError constructor
+// cannot hide a broken permission or upload recovery screen.
 import {
-  directoryQuery,
   request,
   requestBlob,
   requestResponse,
-  type AppRuntime,
-  type NavigationState,
-} from "@miy/sdk";
+} from "../../../templates/rust-react/sdk/browser/transport";
 import AppRoot from "../../../examples/common-work/web/src/AppRoot";
 
 declare global {

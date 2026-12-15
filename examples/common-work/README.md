@@ -1,8 +1,32 @@
 # 프로젝트·업무 공통 기능 예제
 
-번들 **0.12.0**, SDK **0.4.0**, 공용 UI **2.0.0**(공용 UI 패키지를 옮긴 것)을 기준으로 한 업무 소스다. 0.12.0과 2.0.0은 소스에 준비돼 있고 아직 게시하지 않았다. 플랫폼 기능을 다시 구현하지 않고 앱 DB의 프로젝트·업무·ACL·첨부 관계를 공통 SDK와 UI에 연결한다. 별도 워크스페이스를 만들지 않는다. 이 예제 자체는 개발 서버에 등록·배포하거나 전체 연결을 인수한 앱이 아니다.
+이 예제는 공용 UI와 SDK로 프로젝트, 업무, 공유 권한과 첨부를 연결한다. 프로젝트와 업무의 관계, 개별 자원에 대한 권한은 앱 DB에서 관리한다. 이 저장소의 개발 후보에서 확인한 조합은 **CLI 0.28.1, 번들 0.18.3, Rust SDK 0.7.1, 공용 UI 2.1.2**다.
 
-새 독립 프로젝트를 `miy app init PATH --id common-work --name "프로젝트와 업무"`로 만든 뒤 이 디렉터리의 `src/`, `web/src/`, `manifest.json`, 새 migration 0002·0003을 복사한다. 생성 SDK·초기 SQL·lock은 유지하고 공용 UI 1.1.0을 설치한다. manifest의 directory/files read/write를 dev 설치에서 승인해야 한다. 앱 Use는 자원 공유와 별도로 부여한다. 이미 사용 중인 앱의 SQL을 덮어쓰지 않는다.
+## 새 프로젝트에 적용하기
+
+MIY에 로그인하고 저장소 밖의 **빈 상위 폴더**에서 실행한다. `EXAMPLE`은 이 문서가 있는 폴더의 절대 경로다. 아래 명령은 새로 만든 `common-work`의 샘플 코드와 manifest를 교체한다. 기존 업무 앱이나 이미 적용한 SQL을 덮어쓰지 않는다.
+
+```bash
+set -e
+: "${EXAMPLE:?examples/common-work 경로를 지정하세요}"
+miy app init common-work --id common-work --name "프로젝트와 업무"
+cp "$EXAMPLE/manifest.json" common-work/
+cp -R "$EXAMPLE/src/." common-work/src/
+cp -R "$EXAMPLE/web/src/." common-work/web/src/
+cp "$EXAMPLE/migrations/0002_work.sql" "$EXAMPLE/migrations/0003_acl.sql" common-work/migrations/
+cd common-work
+./.miy-tools/miy component sync
+./.miy-tools/miy component check
+./.miy-tools/miy app check
+```
+
+생성한 SDK, 초기 SQL, 의존성과 컴포넌트 잠금 파일은 유지한다. 이 예제는 직접 선언한 Axum 라우터를 쓰며 manifest에 `apiContract`가 없다. 전체 검사 11개에 OpenAPI 생성 결과 대조는 포함되지 않는다. 새 앱에서 OpenAPI 생성과 타입 검증이 필요하면 생성한 프로젝트의 API 구조를 유지하고 업무 핸들러만 옮긴다.
+
+등록과 배포는 [앱 개발 안내](../../docs/RUNNING.md)를 따른다. 개발 환경에서 디렉터리를 읽고 첨부를 사용하려면 관리자가 해당 설치의 `platform:directory:read`, `platform:files:read`, `platform:files:write`를 승인해야 한다. 앱 사용 권한과 자원 공유는 각각 부여한다.
+
+## 권한과 복구
+
+프레임 호스트와 앱 모듈이 동일한 SDK를 각각 로드하면 오류 클래스의 생성자가 달라질 수 있다. `runtime.api`와 `runtime.fileApi`의 예외는 `@miy/sdk`의 `isApiError(error)`로 확인한 뒤 `kind`, `status`, `code`로 구분한다. 403은 권한 안내를 표시하고 작성 중인 값을 보존한다. 모호한 쓰기 오류는 결과를 확인하기 전까지 다시 제출하지 않는다.
 
 소유자는 생성 시 정해지고 공유를 관리한다. 편집자는 업무·첨부를 변경하며 조회자는 읽기·다운로드만 한다. 앱은 모든 handler에서 현재 ACL을 확인하고, 목록은 ACL SQL로 먼저 필터링한다. 플랫폼 관리자도 앱 소유자로 취급하지 않는다. 업무 상태 규칙은 앱이 추가한다.
 

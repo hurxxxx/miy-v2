@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ApiError,
+  isApiError,
   readBlob,
   readJson,
   type AppProps,
@@ -88,9 +88,9 @@ const Loading = () => (
   <ContentState kind="loading" size="compact" title="불러오는 중…" />
 );
 const isDenied = (error: unknown) =>
-  error instanceof ApiError && (error.status === 401 || error.status === 403);
+  isApiError(error) && (error.status === 401 || error.status === 403);
 const rejected = (error: unknown) =>
-  error instanceof ApiError &&
+  isApiError(error) &&
   error.kind === "http" &&
   [400, 401, 403, 422].includes(error.status ?? 0);
 /**
@@ -99,7 +99,7 @@ const rejected = (error: unknown) =>
  * resource had it been created.
  */
 const absent = (error: unknown, ownedIfCreated = false) =>
-  error instanceof ApiError &&
+  isApiError(error) &&
   error.kind === "http" &&
   (error.status === 404 ||
     (ownedIfCreated && error.status === 403 && error.code === "acl_denied"));
@@ -141,7 +141,7 @@ function decodeSharing(value: WireSharing): ShareSnapshot {
   };
 }
 function fileError(error: unknown): never {
-  if (error instanceof ApiError) {
+  if (isApiError(error)) {
     if (isDenied(error)) throw new UiOperationError("forbidden");
     if (error.status === 409) throw new UiOperationError("conflict");
     if (error.status === 400) throw new UiOperationError("invalid_input");
