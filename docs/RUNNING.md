@@ -179,7 +179,7 @@ miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다.
 
 ### 프로젝트 MCP 연결
 
-설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.9** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
+설치한 버전의 `miy --output json app setup`에서 `data.mcpConfiguration.clients`, `data.cline`, `data.hermes`를 먼저 확인한다. 새 앱은 `app init`의 응답에도 같은 정보가 있다. 아래는 **개발 후보의 지침 1.6.10** 기준이다. 공개 0.28.0의 자동 설정은 Codex와 Claude Code까지다. 같은 0.28.1도 이전 후보와 지침 버전이 다르다.
 
 | 클라이언트 | 앱 루트에서 연결하는 방법 |
 | --- | --- |

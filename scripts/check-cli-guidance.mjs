@@ -121,6 +121,7 @@ try{
 ok('quick checks separate missing local tools from modified protected component defaults');
 assert.equal(apiGuide.apiGuidance, readFileSync(join(fresh, apiGuide.apiGuide), 'utf8'));
 assert.equal(apiGuide.guidanceVersion, lock.guidanceVersion);
+assert.match(apiGuide.guide, /delegation_unavailable/);
 assert.match(apiGuide.apiGuidance, /\.routes\(routes!\(get_note\)\)/);
 const apiSource = join(fresh, 'src/api.rs');
 const cleanSource = readFileSync(apiSource, 'utf8');
@@ -135,10 +136,26 @@ try {
   assert(violation?.line > 0 && !JSON.stringify(violation).includes('personal'));
   writeFileSync(apiSource, cleanSource + '\n' + writes.replace('path(get', 'path(put'));
   assert(!findings().some(item => item.code === 'api_read_handler_sql_write'));
+  writeFileSync(apiSource, cleanSource + `
+async fn storage_probe(identity: Identity) {
+    let request_id = format!("qa-private-{user_id}");
+    let file = identity.files_create(&FileCreate {
+        request_id: request_id.clone(), mime: "text/plain; charset=utf-8".into(),
+    }).await?;
+    let _ = identity.files_attach(&file.id, "private-note", &request_id).await;
+    identity.files_download(&file.id).await?;
+}`);
+  const storage = findings().filter(f => f.code.startsWith('storage_'));
+  assert.deepEqual(storage.map(f => f.code).sort(), [
+    'storage_attach_result_ignored', 'storage_mime_invalid', 'storage_read_permission_missing',
+    'storage_request_id_invalid', 'storage_write_permission_missing',
+  ]);
+  assert(storage.every(item => item.path === 'src/api.rs' && item.line > 0));
+  assert.doesNotMatch(JSON.stringify(storage), /qa-private|private-note|charset=utf-8/);
 } finally {
   writeFileSync(apiSource, cleanSource);
 }
-ok('API checks identify conflicting GET routes and direct SQL writes without exposing submitted data');
+ok('API and Storage checks flag overlapping routes, writes, permissions and reservation issues without exposing input');
 assert(!summary.commands.some(row=>row.command.includes(' ')),'default discovery must remain compact');
 for(const [path,expected]of Object.entries(lock.files))assert.equal(hash(join(fresh,path)),expected,path);
 assert.equal(readFileSync(join(fresh,'.agents/skills/miy-cli/SKILL.md'),'utf8'),readFileSync(join(fresh,'.claude/skills/miy-cli/SKILL.md'),'utf8'));

@@ -1,5 +1,6 @@
 //! Local checks for common SDK and UI integration mistakes.
 pub(crate) mod api_handlers;
+mod storage;
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use serde_json::Value;
@@ -158,7 +159,7 @@ fn tokens(source: &str) -> Vec<(Token<'_>, usize)> {
 const UUID: &str = "Browser crypto.randomUUID() needs a secure context. Use requestId() from @miy/components/ui for app and request IDs on internal HTTP as well as HTTPS.";
 const FILE_PATH: &str = "fileApi adds /api/files itself. Check this /files prefix against the app backend route to avoid a duplicated segment.";
 const UI: &str = "The synced UI package is not imported by the app's web sources. Review DirectoryPicker, ShareEditor and FileTransferPanel for the flows this app uses.";
-const STORAGE: &str = "For write flows, persist reservation intent before calling Storage; recover a lost reply using the same request ID, and record detach work until confirmed. Test current ACLs on downloads. See describe --topic harness.";
+const STORAGE: &str = "Persist reservation intent before calling Storage. Reuse the request UUID after uncertain writes and retain cleanup work until confirmed. Test resource ACLs, zero approvals and revocation. For delegation_unavailable without a status, check Identity.context.effective_permissions for the required permission. See describe --topic harness.";
 
 fn examine(source: &str, path: &str, findings: &mut Vec<Finding>) -> (bool, bool) {
     use Token::{Punct, Text, Word};
@@ -249,6 +250,7 @@ pub(crate) fn inspect(root: &Path, manifest: &crate::contract::Manifest) -> Resu
     }
     let mut uses_ui = false;
     let mut uses_directory_or_files = false;
+    storage::inspect(root, &manifest.requested_permissions, &mut findings)?;
     crate::platform::reject_reparse(&root.join("web"))?;
     let mut directories = vec![root.join("web/src")];
     while let Some(directory) = directories.pop() {

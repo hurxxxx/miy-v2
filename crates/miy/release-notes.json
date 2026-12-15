@@ -7,11 +7,11 @@
       "rustSdkVersion": "0.7.1",
       "date": "2026-12-15",
       "ko": {
-        "change": "공용 UI 2.1.2, Pi·OpenCode v2·Kilo 설정, Cline CLI·Hermes 연결 안내, 설치별 권한 진단과 환경별 링크를 제공합니다. 릴리스에서 개발을 이어갈 수 있고 API 검사에서 중복 경로와 조회 함수의 직접 SQL 쓰기를 알려줍니다.",
+        "change": "공용 UI 2.1.2, Pi·OpenCode v2·Kilo 설정, Cline CLI·Hermes 연결 안내, 설치별 권한 진단과 환경별 링크를 제공합니다. 릴리스에서 개발을 이어갈 수 있고 앱 검사에서 중복 경로, 조회의 SQL 쓰기, 파일 권한과 예약 형식 문제를 알려줍니다.",
         "action": "기존 앱은 SDK를 갱신하거나 app setup을 실행하세요. 작업본이 없으면 app source checkout으로 복원해 먼저 검토하세요. Cline CLI는 cline.environment를 실행할 때만 적용하고 Hermes는 hermes.connect로 연결하세요."
       },
       "en": {
-        "change": "Use UI 2.1.2, Pi, OpenCode v2, Kilo, Cline CLI and Hermes setup, approval diagnostics and per-environment links. Resume work from a release and check for duplicate routes or direct SQL writes in read handlers.",
+        "change": "Use UI 2.1.2, Pi, OpenCode v2, Kilo, Cline CLI and Hermes setup, approval diagnostics and per-environment links. Resume work from a release and check duplicate routes, SQL writes in reads, Storage permissions and reservation parameters.",
         "action": "Run app upgrade or app setup on existing projects. Without a local copy, use app source checkout and review the source first. Use cline.environment only for the Cline CLI process and hermes.connect for Hermes."
       }
     },

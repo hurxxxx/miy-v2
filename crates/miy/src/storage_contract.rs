@@ -131,6 +131,15 @@ pub struct StoredFile {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
+pub(crate) fn valid_mime(mime: &str) -> bool {
+    mime.len() <= 128
+        && mime.matches('/').count() == 1
+        && !mime.split('/').any(str::is_empty)
+        && mime
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"/!#$&^_.+-".contains(&b))
+}
+
 pub(crate) fn validate_reservation(value: &mut ReserveFile) -> ApiResult<()> {
     value.mime.make_ascii_lowercase();
     let limit = match value.transfer {
@@ -146,13 +155,7 @@ pub(crate) fn validate_reservation(value: &mut ReserveFile) -> ApiResult<()> {
             .name
             .chars()
             .any(|c| c.is_control() || matches!(c, '/' | '\\'))
-        || value.mime.len() > 128
-        || value.mime.matches('/').count() != 1
-        || value.mime.split('/').any(str::is_empty)
-        || !value
-            .mime
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"/!#$&^_.+-".contains(&b))
+        || !valid_mime(&value.mime)
     {
         return Err(ApiError::bad("invalid_file_reservation"));
     }
