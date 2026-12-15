@@ -222,8 +222,9 @@ pub fn read_source(root: &FsPath) -> Result<Package> {
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ComponentId {
+    /// Registry package id. Use ui for Button, Panel and AppShell.
     pub name: String,
-    /// Omit to select the highest compatible semantic version.
+    /// Use the installed package version to check props. Omit for latest compatible.
     pub version: Option<String>,
     /// Exact entry from the returned files list, for example lib/primitives/button.tsx.
     pub file: Option<String>,

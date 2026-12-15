@@ -457,6 +457,12 @@ try {
     const verified = await cli(["component", "check"], { cwd: project });
     const registry = components.find(c => c.name === "ui" && c.version === defaults.ui);
     const installed = verified.components?.find(c => c.name === "ui" && c.version === defaults.ui);
+    const afterSync = await mcp.tool("get_contract", {});
+    const inventory = afterSync.projectComponents;
+    result.development.projectComponents = contract.projectComponents?.status === "not_installed"
+      && contract.projectComponents.nextCommand === "miy component sync"
+      && inventory?.status === "verified" && inventory.lock === "platform-components/miy.components.lock.json"
+      && inventory.count === verified.components?.length && digest(inventory.packages) === digest(verified.components);
     const guidance = await mcp.tool("get_component", { name: "ui", version: defaults.ui });
     requireThat(verified.valid === true && /^[a-f0-9]{64}$/.test(registry?.sha256)
       && installed?.sha256 === registry.sha256 && guidance.sha256 === registry.sha256, "ui_registry_hash_mismatch");

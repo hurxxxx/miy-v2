@@ -97,7 +97,7 @@ node scripts/check-platform-connection.mjs \
 
 - 기본 검사는 공개 설치 안내의 CLI 바이너리 해시와 Core 버전을 대조한다. Core만 앞서 있는 경우 설치의 실제 버전을 `--expected-server-version VERSION`으로 명시한다. 기존 공개 CLI의 해시 검증은 유지한다.
 - 미게시 바이너리는 같은 빌드의 `--candidate-provenance /private/provenance-TARGET.json`을 제공한다. 버전·바이너리 해시·대상과 출처 커밋 형식을 확인한다. 이 검사는 후보의 서명이나 게시를 증명하지 않는다.
-- `--profile development`는 새 앱을 생성한 뒤 프로젝트 실행 파일과 Codex·Claude Code·Pi 설정, Hermes 등록 인수, 디렉터리 해시, SDK·MCP 지침·명령, 리소스·프롬프트, UI 동기화·해시와 CLI·MCP·설치 파일의 Button 원본 바이트까지 대조한다. 에이전트 모델을 실행하거나 서버에 앱을 등록하지 않는다. 실제 모델의 도구 호출·앱 변경과 dev/prod 인수는 별도 기록한다.
+- `--profile development`는 새 앱을 생성한 뒤 프로젝트 실행 파일과 Codex·Claude Code·Pi 설정, Hermes 등록 인수, 디렉터리 해시, SDK·MCP 지침·명령, 리소스·프롬프트, UI 동기화 전후 MCP의 설치 상태와 버전·해시, CLI·MCP·설치 파일의 Button 원본 바이트까지 대조한다. 에이전트 모델을 실행하거나 서버에 앱을 등록하지 않는다. 실제 모델의 도구 호출·앱 변경과 dev/prod 인수는 별도 기록한다.
 - `result.json`만 결과로 보존한다. 검사에서 생성한 임시 앱과 설정 디렉터리는 종료 후 정리한다. 관리자용 웹 Codex는 [시연 전 점검](CODEX-CONSOLE.md#관리자-시연-전-점검)을 따른다.
 
 ### 설치별 DB·실행 환경·파일

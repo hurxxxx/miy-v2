@@ -402,7 +402,7 @@ impl Mcp {
         )
     }
     #[tool(
-        description = "Read a component's usage and files, or pass file to read exact source and props. Pin the project's locked version or omit for latest compatible. Does not install or run code.",
+        description = "Read a package's usage and files, or pass file to read exact source and props. For Button, name is ui. Pin the project's locked version or omit for latest compatible. Does not install or run code.",
         annotations(read_only_hint = true)
     )]
     async fn get_component(

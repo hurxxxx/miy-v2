@@ -424,6 +424,9 @@ fn failure_hint(code: &str) -> &'static str {
         "mcp_project_mismatch" => {
             "Reconnect the intended project MCP or switch profiles. Confirm the projectFingerprint using this checkout's app check --harness-only."
         }
+        "invalid_component_name" | "no_compatible_component_release" => {
+            "Use the registry package name from get_contract().projectComponents.packages, such as ui for Button. Copy the package version too. For other packages use list_components."
+        }
         "component_file_not_found" | "component_file_required" | "invalid_component_offset" => {
             "Read get_component with the locked name and version. Choose an exact path from files. Start without offset, then use the returned nextOffset until null."
         }
@@ -479,7 +482,7 @@ impl Tools {
         )
     }
     #[tool(
-        description = "Search live platform component releases, compatibility and versions. New components appear without updating this CLI.",
+        description = "Search all live component releases. For versions installed in this workspace, read get_contract's projectComponents instead.",
         annotations(read_only_hint = true)
     )]
     async fn list_components(
@@ -498,7 +501,7 @@ impl Tools {
         )
     }
     #[tool(
-        description = "Read a component's usage and files, or pass file to read exact source and props. Pin the project's locked version or omit for latest compatible. Does not install or run code.",
+        description = "Read a package's usage and files, or pass file for source and props. Copy name and version from get_contract's projectComponents.packages. For Button, name is ui. Omitting version selects latest compatible. Read only.",
         annotations(read_only_hint = true)
     )]
     async fn get_component(
@@ -514,7 +517,7 @@ impl Tools {
         )
     }
     #[tool(
-        description = "Verify the installed bundle and live platform. Omit section for the overview. Choose sdk, agent, cli or full to read detailed guidance.",
+        description = "Verify the installed bundle and live platform. The overview includes projectComponents with verified names, versions and hashes. Omit section for the overview. Choose sdk, agent, cli or full to read detailed guidance.",
         annotations(read_only_hint = true)
     )]
     async fn get_contract(
@@ -527,6 +530,8 @@ impl Tools {
                 let remote = api(&session()?, "/api/v1/contracts", None).await?;
                 let mut local = input.response();
                 local["projectFingerprint"] = json!(project_fingerprint()?);
+                local["projectComponents"] =
+                    crate::component_cli::project_components(Path::new("."));
                 local["platformBundleVersion"] = remote["bundleVersion"].clone();
                 local["guidanceSource"] = json!(
                     "installed verified bundle; query search_api for live server capabilities"

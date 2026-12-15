@@ -234,10 +234,42 @@ fn materialize(root: &Path, lock: &Lock) -> Result<BTreeMap<String, registry::Re
     }
     Ok(releases)
 }
-pub fn verify(root: &Path) -> Result<Value> {
-    cli_error::validation(verify_local(root), "component_validation_failed")
+fn packages(lock: &Lock) -> Vec<Value> {
+    lock.components
+        .iter()
+        .map(|(name, e)| json!({"name":name,"version":e.version,"sha256":e.sha256}))
+        .collect()
 }
-fn verify_local(root: &Path) -> Result<Value> {
+
+pub fn verify(root: &Path) -> Result<Value> {
+    let lock = cli_error::validation(verify_local(root), "component_validation_failed")?;
+    Ok(json!({"valid":true,"registry":lock.registry,"components":packages(&lock)}))
+}
+
+/// Report only validated package references. A new project can query MCP before
+/// its first sync, and a broken component tree must never be treated as a lock.
+pub(crate) fn project_components(root: &Path) -> Value {
+    let path = format!("{DIRECTORY}/{LOCK}");
+    match verify_local(root) {
+        Ok(lock) => {
+            let mut rows = packages(&lock);
+            let count = rows.len();
+            // Keep the overview small even with a large registry installation.
+            rows.sort_by_key(|item| item["name"] != "ui");
+            rows.truncate(16);
+            json!({
+                "status":"verified","lock":path,"packages":rows,"count":count,
+                "usage":"Use each package name and version from this list with get_component. For Button request package ui, then pass its defining file from files. Compare sha256. Run miy component check for the complete list."
+            })
+        }
+        Err(_) if matches!(root.join(DIRECTORY).try_exists(), Ok(false)) => {
+            json!({"status":"not_installed","lock":path, "nextCommand":"miy component sync"})
+        }
+        Err(_) => json!({"status":"unverified","lock":path, "nextCommand":"miy component check"}),
+    }
+}
+
+fn verify_local(root: &Path) -> Result<Lock> {
     ensure!(
         !root.join(".miy/components-backup").exists(),
         "component_update_interrupted: run miy component sync"
@@ -261,9 +293,7 @@ fn verify_local(root: &Path) -> Result<Value> {
             .collect::<Vec<_>>()
             .join(" ")
     );
-    Ok(
-        json!({"valid":true,"registry":lock.registry,"components":lock.components.iter().map(|(name,e)|json!({"name":name,"version":e.version,"sha256":e.sha256})).collect::<Vec<_>>()}),
-    )
+    Ok(lock)
 }
 /// npm packages an installed component needs that the app's package.json does
 /// not list. Presence is checked, not the range: the lockfile and the build
@@ -928,6 +958,32 @@ mod tests {
         };
         (root, session, registry::release(package).unwrap())
     }
+    #[test]
+    fn project_component_guidance_never_guesses_an_installed_version() {
+        let (root, s, r) = fixture();
+        let root = root.path();
+        let before = project_components(root);
+        assert_eq!(before["status"], "not_installed");
+        assert_eq!(before["nextCommand"], "miy component sync");
+        initialize(root, &s, r.clone()).unwrap();
+        let after = project_components(root);
+        assert_eq!(after["status"], "verified");
+        assert_eq!(
+            after["lock"],
+            "platform-components/miy.components.lock.json"
+        );
+        assert_eq!(
+            after["packages"],
+            json!([{"name":"ui","version":"1.0.1","sha256":r.sha256}])
+        );
+        assert!(!after.to_string().contains(&s.origin));
+        std::fs::write(root.join(DIRECTORY).join("ui/README.md"), "changed").unwrap();
+        let broken = project_components(root);
+        assert_eq!(broken["status"], "unverified");
+        assert_eq!(broken["nextCommand"], "miy component check");
+        assert!(broken.get("packages").is_none());
+    }
+
     #[test]
     fn declared_npm_dependencies_must_be_listed_by_the_app() {
         let (root, s, mut r) = fixture();
