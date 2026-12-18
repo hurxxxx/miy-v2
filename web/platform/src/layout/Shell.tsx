@@ -64,12 +64,12 @@ export function Shell() {
   if (location.pathname === "/cli/install" && state.status !== "ready")
     return (
       <div className="cli-install-public">
-        <div className="public-bar">
+        <header className="public-bar">
           <Link to="/" className="brand">
             {siteName}
           </Link>
           <Link to="/">{t("shell.backToPlatform")}</Link>
-        </div>
+        </header>
         <main>
           <CliInstall />
         </main>
@@ -389,16 +389,18 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   }, [activeAppId, opened, display.desktop, display.full, railHidden, isConsole, user.preferences?.pinnedApps]);
   const desktopPortal = !isConsole && display.desktop;
   const overview = desktopPortal && !display.enabled;
-  const canSwitch = desktopPortal && !display.full && opened.length > 1;
+  const canSwitch = desktopPortal && !display.full && opened.length >= (overview ? 1 : 2);
   const tabMenuOpen = canSwitch && popup === "tabs";
   useLayoutEffect(() => {
     // History navigation and a removed tab can dismiss the menu without selection.
     setPopup(current => current === "tabs" ? null : current);
   }, [pathname, canSwitch]);
-  const tabMenu = desktopPortal ? {
+  const switcherHost = desktopPortal && <div className="app-header-tabs" ref={setTabHost} />;
+  const tabMenu = canSwitch ? {
     open: tabMenuOpen,
     onOpenChange: (open: boolean) => setPopup(current => open ? "tabs" : current === "tabs" ? null : current),
   } : undefined;
+  const switcher = desktopPortal ? { host: tabHost, showTabs: !overview, menu: tabMenu } : undefined;
   const quickLauncher = <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
     open={launcher.state.launcherOpen} t={launcher.t} />;
   const environmentBadge = <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
@@ -531,11 +533,12 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       )}
       <div className="workspace">
         <header className="shell-header">
-          {overview ? (
+          {overview ? <>
             <DesktopNavigation environment={environment} count={appItems.length} home={homeActive}
               badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
               openPalette={openPalette} />
-          ) : <>
+            {switcherHost}
+          </> : <>
           <button
             ref={toggle}
             type="button"
@@ -557,7 +560,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
             {desktopPortal && <LibraryLink environment={environment} count={appItems.length} inApp />}
             {environmentBadge}
-            {display.wide && <div className="app-header-tabs" ref={setTabHost} />}
+            {switcherHost}
             <span className="header-title-group">
               <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
               {activeApp && !isConsole && <ShortcutButton appId={activeApp.appId} title={activeApp.name} />}
@@ -621,7 +624,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         </header>
         <main id="platform-main" tabIndex={-1}>
           <TabPaths.Provider value={paths}>
-            {!isConsole && <Suspense fallback={null}><AppView tabMenu={tabMenu} onOpened={setOpened} environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
+            {!isConsole && <Suspense fallback={null}><AppView switcher={switcher} onOpened={setOpened} environment={environment} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
             <Outlet />
           </TabPaths.Provider>
         </main>

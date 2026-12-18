@@ -32,10 +32,9 @@ function matchesRegisteredId(app: Installation, id: string) {
 
 type TabMenu = { open: boolean; onOpenChange: (open: boolean) => void };
 
-export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, onOpened }: {
-  tabMenu?: TabMenu;
+export function AppView({ environment, paths, onPanelOpened, switcher, onOpened }: {
+  switcher?: { host: HTMLElement | null; showTabs: boolean; menu?: TabMenu };
   onOpened: (ids: readonly string[]) => void;
-  tabHost: HTMLElement | null;
   environment: string; paths: Map<string, string>; onPanelOpened: (promotion: string) => void;
 }) {
   const { t } = useTranslation("portal");
@@ -114,6 +113,7 @@ export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, o
     setTabs(remaining);
     setLimit(undefined);
   };
+  const tabHost = switcher?.host;
   const strip = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const list = strip.current;
@@ -126,7 +126,7 @@ export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, o
     return () => observer.disconnect();
   }, [active, tabHost]);
 
-  // Only the tab strip moves. The frames below retain their browsing contexts.
+  // The header can switch between tabs and a single menu. Keep the frames mounted here.
   const opened = tabs.filter(tab => tab.admitted);
   const knownOpened = useRef<readonly string[]>([]);
   useLayoutEffect(() => {
@@ -145,19 +145,19 @@ export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, o
   const icon = ({ app }: Tab) => <AppMark iconKey={appIconKey(app)} mark={marks.get(app.id) ?? "?"}
     colorKey={app.appId} size="sm" />;
   const tabStrip = opened.length > 0 && <div className="open-app-switcher">
-    <nav ref={strip} className="open-app-tabs" aria-label={t("appFrame.tabs")}>
+    {(!switcher || switcher.showTabs) && <nav ref={strip} className="open-app-tabs" aria-label={t("appFrame.tabs")}>
       {opened.map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
         <button type="button" title={label(tab)} aria-current={tab.app.id === active ? "page" : undefined}
           onClick={() => activate(tab)}>
-          {tabMenu && icon(tab)}
+          {switcher && icon(tab)}
           <span className="open-app-name">{label(tab)}</span>
           {tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}
         </button>
         <button type="button" aria-label={t("appFrame.closeTab", { name: label(tab) })} onClick={() => close(tab)}>×</button>
       </div>)}
-    </nav>
-    {tabMenu && opened.length > 1 && (
-      <OpenAppsMenu {...tabMenu} items={opened.map(tab => ({
+    </nav>}
+    {switcher?.menu && (
+      <OpenAppsMenu {...switcher.menu} items={opened.map(tab => ({
         id: tab.app.id,
         onSelect: () => activate(tab),
         label: (
@@ -172,7 +172,7 @@ export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, o
     )}
   </div>;
   return <>
-    {tabHost ? createPortal(tabStrip, tabHost) : tabStrip}
+    {switcher ? tabHost && createPortal(tabStrip, tabHost) : appId && tabStrip}
     {limit && limit.from === href && refused && <FrameCapacity name={refused.name}
       choices={opened.map(tab => ({
         id: tab.app.id, name: label(tab), iconKey: appIconKey(tab.app), unsaved: tab.input.current.state !== "clean",

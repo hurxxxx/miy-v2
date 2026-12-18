@@ -507,15 +507,20 @@
 
 /* CLI install (public and signed in) */
 .cli-install-public {
+  --shell-header-height: 68px;
   min-height: 100vh;
   background: var(--ui-color-surface-subtle);
 }
 .public-bar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  min-height: var(--shell-header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--ui-space-3);
-  padding: var(--ui-space-4) clamp(16px, 5vw, 56px);
+  padding: var(--ui-space-3) clamp(16px, 5vw, 56px);
   border-bottom: 1px solid var(--ui-color-border);
   background: var(--ui-color-bg);
 }
@@ -556,8 +561,10 @@
   cursor: pointer;
   font-weight: 700;
 }
-.cli-install code {
-  font-family: var(--ui-font-mono);
+/* Commands mix shell syntax with Korean instructions on systems without CJK monospace fonts. */
+.cli-install code,
+.cli-install-command pre {
+  font-family: var(--ui-font-mono), var(--ui-font-sans);
   font-size: 13px;
 }
 .cli-install-download {
@@ -592,8 +599,6 @@
   border-radius: var(--ui-radius-md);
   background: var(--ui-color-bg-strong);
   color: color-mix(in srgb, var(--ui-color-static-white) 83%, var(--ui-color-ink-subtle));
-  font-family: var(--ui-font-mono);
-  font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -842,6 +847,7 @@
 
 /* Setup guide */
 .setup-layout {
+  --setup-inset: calc(var(--shell-header-height) + var(--ui-space-4));
   display: grid;
   grid-template-columns: minmax(160px, 210px) minmax(0, 1fr);
   align-items: start;
@@ -852,7 +858,9 @@
   display: grid;
   gap: var(--ui-space-1);
   position: sticky;
-  top: var(--ui-space-4);
+  top: var(--setup-inset);
+  max-height: calc(100dvh - var(--setup-inset) - var(--ui-space-4));
+  overflow-y: auto;
 }
 .setup-sections a {
   padding: var(--ui-space-3);
@@ -860,6 +868,7 @@
   color: var(--ui-color-ink-muted);
   text-decoration: none;
 }
+.setup-sections a:focus-visible { outline-offset: -2px; }
 .setup-sections a:hover { background: var(--ui-color-surface-hover); }
 .setup-sections a[aria-current="page"] {
   background: var(--ui-color-accent);
@@ -872,8 +881,13 @@
   background: var(--ui-color-surface);
   border: 1px solid var(--ui-color-border);
   border-radius: var(--ui-radius-lg);
-  scroll-margin-top: var(--ui-space-4);
+  scroll-margin-top: var(--setup-inset);
 }
+.setup-article a:not(.cli-install-download) {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.setup-article :is(a, button, summary) { scroll-margin-top: var(--setup-inset); }
 .setup-article > h2 { margin: 0; font-size: 22px; }
 .setup-article h3 { margin: var(--ui-space-6) 0 var(--ui-space-2); font-size: 17px; }
 .setup-article p { margin: var(--ui-space-2) 0 var(--ui-space-3); }
@@ -895,6 +909,6 @@
 .setup-article > .setup-step + a { display: inline-block; margin-top: var(--ui-space-4); }
 @media (max-width: 760px) {
   .setup-layout { grid-template-columns: minmax(0, 1fr); gap: var(--ui-space-4); }
-  .setup-sections { position: static; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .setup-sections { position: static; max-height: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-sections a { padding: var(--ui-space-2) var(--ui-space-3); overflow-wrap: anywhere; }
 }

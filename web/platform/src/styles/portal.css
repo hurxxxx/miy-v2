@@ -51,6 +51,7 @@
     padding: 28px 36px 48px;
     margin-inline: auto;
   }
+  .app-header-tabs { flex: none; }
   .panel-shortcuts { max-width: min(12vw, 180px); }
   &.has-side-panel .panel-shortcuts { max-width: 90px; }
 }
@@ -96,6 +97,7 @@
   color: var(--portal-muted);
   font-size: 13px;
   cursor: pointer;
+  svg, kbd { flex: none; }
   span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   &:hover { border-color: var(--ui-color-border-strong); }
 }
@@ -180,26 +182,15 @@
   .portal-desktop .header-account { gap: 5px; }
 }
 
-.portal-overview.has-side-panel {
-  .shell-header { padding-inline: 18px; gap: 6px; }
-  .account-name, .workspace-switcher .portal-menu-button span { display: none; }
-  .workspace > main { padding-inline: 24px; }
-  .portal-page-nav { gap: 18px; margin-left: 6px; }
-  .portal-search-trigger { flex-basis: 265px; margin-inline: 0; min-width: 44px; }
-}
-@media (max-width: 1350px) {
-  .portal-overview.has-side-panel {
-    .portal-search-trigger { flex: none; width: 40px; justify-content: center; }
-    .portal-search-trigger kbd, .panel-shortcuts { display: none; }
-    .portal-search-trigger span { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
-  }
-}
-@media (max-width: 1180px) {
-  .portal-overview.has-side-panel {
+/* Keep the whole header above the panel whenever the 400px panel would
+   leave at most 1300px for the navigation, app tabs and account controls. */
+@media (max-width: 1700px) {
+  .portal-desktop.has-side-panel:not([data-app-layout="full"]) {
     .workspace { margin-right: 0; }
     .workspace > main { width: calc(100% - var(--side-panel-width)); margin-left: 0; }
     .side-panel { top: var(--shell-header-height); z-index: 25; }
   }
+  .portal-overview.has-side-panel .workspace > main { padding-inline: 24px; }
 }
 
 /* Only the app links scroll. Home and the launcher stay in place. */
@@ -292,7 +283,7 @@
     width: 100%;
     min-width: 0;
   }
-  main > .open-app-switcher { margin-bottom: 16px; }
+  .app-header-tabs:empty { display: none; }
   .open-app-tabs {
     flex: 1;
     gap: 5px;
@@ -324,10 +315,6 @@
       border-color: color-mix(in srgb, var(--portal-green) 54%, var(--ui-color-border));
       font-weight: 700;
     }
-  }
-  main > .open-app-switcher :is(.open-app-tab:not([data-active=true]), .open-app-select:not(:hover, [aria-expanded=true])) {
-    background: var(--ui-color-surface);
-    border-color: var(--portal-line);
   }
   .open-app-select {
     display: inline-flex;
@@ -364,6 +351,7 @@
     border-radius: 6px;
   }
 }
+.portal-overview .open-app-select { height: 38px; padding-inline: 11px; }
 /* The shared dropdown renders outside the shell and handles keyboard focus,
    typeahead, dismissal and collision with the edges of the viewport. */
 .open-app-menu {

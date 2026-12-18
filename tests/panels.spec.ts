@@ -575,6 +575,8 @@ test("desktop app display keeps each tab's width, route and live draft", async (
   await button("기본 화면으로").click();
   await expect(button("화면 넓게 쓰기")).toBeVisible();
   const before = await rect();
+  await expect(page.locator(".shell-header .open-app-tabs")).toBeVisible();
+  await expect(page.locator("main .open-app-switcher")).toHaveCount(0);
   await input.fill("저장하지 않은 초안");
   await button("화면 넓게 쓰기").click();
   await expect.poll(rect).toEqual({ x: 48, y: 48, width: 1872, height: 1032 });
@@ -666,6 +668,12 @@ test("window fullscreen keeps both main and panel drafts when browser fullscreen
   await expect(page.locator(".side-panel")).toHaveCSS("top", "48px");
   await button("왼쪽 아이콘 바 표시").click();
   await page.setViewportSize({ width: 1366, height: 768 });
+  await expect(page.locator(".side-panel")).toHaveCSS("top", "48px");
+  await expect(page.locator(".shell-header .open-app-name")).toBeInViewport({ ratio: 1 });
+  await button("기본 화면으로").click();
+  await expect(page.locator(".side-panel")).toHaveCSS("top", "64px");
+  await expect(page.locator(".shell-header .open-app-name")).toBeInViewport({ ratio: 1 });
+  await button("화면 넓게 쓰기").click();
   await button("전체 화면").click();
   await expect(page.locator(".side-panel")).toBeHidden();
   await expect.poll(() => page.locator('iframe[title="장부"]').boundingBox())
@@ -705,7 +713,12 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   const original = await positions();
   expect(original.map(item => item.name)).toEqual(["메신저", "문서", "화이트보드"]);
   const nodes = await links.elementHandles();
+  const header = page.locator(".shell-header");
+  const headerNode = await header.elementHandle();
   const unchanged = async () => {
+    expect(await headerNode!.evaluate(el => el.isConnected)).toBe(true);
+    await expect(page.locator("main .open-app-switcher")).toHaveCount(0);
+    await expect(header.locator(".open-app-select")).toBeVisible();
     await expect(rail).toHaveCSS("width", "48px");
     await expect(launcher).toBeVisible();
     await expect(rail.locator(".rail-links .app-mark")).toHaveCount(3);
@@ -732,6 +745,8 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
 
   await rail.getByRole("link", { name: "홈", exact: true }).click();
   await expect(page.locator("#my-shortcuts")).toBeVisible();
+  await expect(tabs).toHaveCount(0);
+  await expect(header.locator(".portal-search-trigger")).toBeVisible();
   await unchanged();
   await launcher.click();
   await expect(page.getByRole("dialog", { name: "앱 런처" })).toBeVisible();
@@ -739,6 +754,7 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   await expect(launcher).toBeFocused();
   await page.locator(".portal-library-link").click();
   await expect(page.locator(".directory-filters")).toBeVisible();
+  await expect(tabs).toHaveCount(0);
   await unchanged();
   await trigger.click();
   await menu.getByRole("menuitem", { name: /문서/ }).click();
@@ -758,8 +774,64 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   await expect(page.locator("#my-shortcuts")).toBeVisible();
   await expect(links).toHaveCount(1);
   await expect(links).toHaveAttribute("aria-label", "메신저");
+  await expect(header.locator(".open-app-switcher")).toHaveCount(0);
   await expect(rail).toHaveCSS("width", "48px");
   await expect(launcher).toBeVisible();
+});
+
+test("portal pages keep only the header menu and return from the install guide to an unsaved app", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 720 });
+  const { launches } = await open(page);
+  await page.route("**/api/v1/cli/install", route => route.fulfill({
+    json: { schemaVersion: 1, serverUrl: "https://portal.example.test", cliVersion: "1.0.0" },
+  }));
+  const path = "/environments/prod/apps/ledger/reports?filter=open#summary";
+  await page.goto(path);
+  const draft = page.frameLocator('iframe[title="장부"]').getByLabel("문서 제목");
+  await draft.fill("처리 중인 초안");
+  const header = page.locator(".shell-header");
+  const rail = page.locator("#platform-navigation");
+  await rail.getByRole("link", { name: "플래너", exact: true }).click();
+  await expect(header.locator(".open-app-tab")).toHaveCount(2);
+  const trigger = header.getByRole("button", { name: "열린 앱 2 앱 전환" });
+  const checkPage = async () => {
+    await expect(header.locator(".portal-search-trigger")).toBeVisible();
+    await expect(trigger).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".open-app-tabs, main .open-app-switcher")).toHaveCount(0);
+    await expect(page.locator("iframe.app-frame:visible")).toHaveCount(0);
+    await expect(rail).toHaveCSS("width", "48px");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  };
+  await rail.getByRole("link", { name: "통합 설치", exact: true }).click();
+  await expect(page.getByRole("article")).toBeVisible();
+  await checkPage();
+  await header.locator(".portal-account .portal-menu-button").click();
+  await header.getByRole("link", { name: "내 설정", exact: true }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await checkPage();
+  await header.locator(".portal-search-trigger").click();
+  await page.getByRole("combobox", { name: "명령 검색" }).fill("회의");
+  await page.getByRole("option", { name: "통합 검색: 회의" }).click();
+  await expect(page.getByRole("searchbox", { name: "검색어" })).toHaveValue("회의");
+  await checkPage();
+  await header.locator(".portal-account .portal-menu-button").click();
+  await header.getByRole("link", { name: "통합 설치", exact: true }).click();
+  await page.locator(".setup-sections").getByRole("link", { name: "CLI 명령 문서" }).click();
+  await expect(page.locator(".setup-article")).toHaveAttribute("id", "cli-reference");
+  await page.evaluate(() => window.scrollBy(0, 500));
+  await checkPage();
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "열린 앱" });
+  await expect(menu.locator('[aria-current="page"]')).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: /장부.*저장 미확인/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: /장부/ }).click();
+  await expect(page).toHaveURL(path);
+  await expect(header.locator(".open-app-tab")).toHaveCount(2);
+  await expect(draft).toHaveValue("처리 중인 초안");
+  expect(launches).toHaveLength(2);
 });
 
 test("the open app menu yields focus to search and releases it on history and viewport changes", async ({ page }) => {

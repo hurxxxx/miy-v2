@@ -41,7 +41,16 @@
 }
 .app-header-nav .rail-icon { width: auto; height: auto; }
 .app-header-nav .rail-label { display: none; }
-.shell[data-app-layout] .header-account { flex: none; }
+.shell[data-app-layout] {
+  .header-account, .header-title-group { flex: none; }
+  .header-title { display: none; }
+  .app-header-tabs {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+}
 .shell[data-app-layout] .account-name {
   max-width: 10em;
   overflow: hidden;
@@ -61,17 +70,9 @@
     padding-inline: var(--ui-space-3);
     flex-shrink: 0;
   }
-  .header-title,
   .panel-shortcuts { display: none; }
   .header-context,
   .header-account { gap: var(--ui-space-2); }
-  .header-title-group { flex: none; }
-  .app-header-tabs {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-  }
   .workspace > main {
     display: flex;
     flex-direction: column;
@@ -118,12 +119,6 @@
 .shell[data-app-layout].has-side-panel .panel-shortcuts { display: none; }
 @media (max-width: 1300px) {
   .shell[data-app-layout] .panel-shortcuts { display: none; }
-  /* Keep the active tab readable even when a 400px panel is open. */
-  .shell[data-app-layout].has-side-panel:not([data-app-layout="full"]) {
-    .workspace { margin-right: 0; }
-    .workspace > main { width: calc(100% - var(--side-panel-width)); }
-    .side-panel { top: var(--shell-header-height); z-index: 25; }
-  }
 }
 @media (max-width: 1160px) {
   .shell[data-app-layout] .app-display-actions button:last-child span { display: none; }

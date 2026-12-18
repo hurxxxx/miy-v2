@@ -328,7 +328,9 @@ test("unsaved app input guards app switching and logout through the shell", asyn
   await page.getByRole("button", { name: "로그아웃" }).click();
   expect(logouts).toEqual([]);
   const tabs = page.getByRole("navigation", { name: "열린 앱" });
-  await tabs.getByRole("button", { name: /셸 검증 앱/, exact: false }).first().click();
+  await expect(tabs).toHaveCount(0);
+  await page.locator(".shell-header").getByRole("button", { name: "열린 앱 1 앱 전환" }).click();
+  await page.getByRole("menuitem", { name: /셸 검증 앱.*저장 미확인/ }).click();
   await expect(input).toHaveValue("미저장 제목");
   page.once("dialog", async dialog => {
     expect(dialog.message()).toContain("저장하지 않은 제목");
@@ -401,7 +403,7 @@ test("internal app navigation keeps the session read and unsaved input", async (
   await expect.poll(() => dialogs.length).toBe(1);
   await page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/dev$/);
-  await page.getByRole("navigation", { name: "열린 앱" }).getByRole("button").first().click();
+  await page.locator("#platform-navigation").getByRole("link", { name: "셸 검증 앱", exact: true }).click();
   await expect(page).toHaveURL(/\/shell-app\/next$/);
   expect(dialogs).toHaveLength(1);
   await expect(input).toHaveValue("미저장 제목");

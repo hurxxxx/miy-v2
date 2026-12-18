@@ -98,6 +98,30 @@ test("signed-in users can open installation guidance from the platform menu", as
   await expect(page.getByRole("article")).toContainText("docs/CLI-REFERENCE.md");
 });
 
+for (const signedIn of [false, true]) {
+  test("the " + (signedIn ? "signed-in" : "public") + " install header leaves the chapter and contents visible on scroll", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 680 });
+    await setup(page, signedIn);
+    await page.goto("/cli/install#cli-reference");
+    const header = page.locator(signedIn ? ".shell-header" : ".public-bar");
+    const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
+    await expect(header).toBeVisible();
+    await expect(page.locator(".open-app-switcher")).toHaveCount(0);
+    await expect(page.getByRole("article")).toHaveAccessibleName("CLI 명령 문서");
+    await page.evaluate(() => window.scrollTo(0, 650));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+    await expect(header).toBeInViewport({ ratio: 1 });
+    const bottom = await header.evaluate(el => el.getBoundingClientRect().bottom);
+    expect(await contents.evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom);
+    await contents.getByRole("link", { name: "CLI 설치와 로그인" }).click();
+    await expect(page.getByRole("article")).toHaveAccessibleName("CLI 설치와 로그인");
+    await expect.poll(() => page.locator(".setup-article").evaluate(el => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(bottom);
+    await expect(page.locator("#setup-chapter-title")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".setup-article a").first()).toHaveCSS("text-decoration-line", "underline");
+    if (!signedIn) await expect(page.locator(".shell, .portal-account")).toHaveCount(0);
+  });
+}
+
 test("unavailable server guidance never falls back to a browser-derived installation command", async ({ page }) => {
   await setup(page, false, true);
   await page.goto("/cli/install");
