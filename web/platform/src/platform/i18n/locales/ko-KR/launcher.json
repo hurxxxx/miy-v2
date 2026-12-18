@@ -1,5 +1,9 @@
 {
   "menu": {
+    "category": "앱 분류",
+    "allCategories": "전체 분류",
+    "otherCategories": "다른 분류에 일치하는 앱이 있습니다.",
+    "searchAll": "전체 앱에서 찾기",
     "categoriesLoadFailed": "카테고리를 불러오지 못했습니다."
   },
   "admin": {

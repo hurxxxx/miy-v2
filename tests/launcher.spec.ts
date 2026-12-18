@@ -107,24 +107,25 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
   const { categoryReads } = await openPortal(page, { pinnedApps: ["wiki"] });
   const launcher = page.getByRole("button", { name: "앱 런처" });
   await launcher.click();
-  const menu = page.getByRole("menu", { name: "앱 런처" });
+  const menu = page.getByRole("dialog", { name: "앱 런처" });
   await expect(menu).toBeVisible();
   await expect(launcher).toHaveAttribute("aria-expanded", "true");
+  await expect(launcher).toHaveAttribute("aria-haspopup", "dialog");
   await expect(menu).toContainText("테스트 영역");
   const names = (group: string) =>
     menu
       .getByRole("group", { name: group, exact: true })
-      .getByRole("menuitem")
+      .getByRole("link")
       .evaluateAll((items) => items.map((item) => item.getAttribute("aria-label")));
-  await expect.poll(() => names("업무")).toEqual(["장부 열기", "문서 관리 열기"]);
-  await expect.poll(() => names("소통")).toEqual(["사내 메신저 열기"]);
-  await expect.poll(() => names("기타 앱")).toEqual(["위키 열기"]);
-  await expect(menu.getByRole("menuitem")).toHaveCount(4);
+  await expect.poll(() => names("업무")).toEqual(["장부 조직 제작 앱 열기", "문서 관리 조직 제작 앱 열기"]);
+  await expect.poll(() => names("소통")).toEqual(["사내 메신저 조직 제작 앱 열기"]);
+  await expect.poll(() => names("기타 앱")).toEqual(["위키 조직 제작 앱 열기"]);
+  await expect(menu.getByRole("link")).toHaveCount(4);
   expect(categoryReads()).toBe(1);
 
   // Search narrows across categories.
   await menu.getByRole("searchbox", { name: "앱 검색" }).fill("메신저");
-  await expect(menu.getByRole("menuitem")).toHaveCount(1);
+  await expect(menu.getByRole("link")).toHaveCount(1);
   await menu.getByRole("searchbox", { name: "앱 검색" }).fill("없는 앱");
   await expect(menu.getByText("검색 결과가 없습니다.")).toBeVisible();
 
@@ -140,7 +141,7 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
   await page.keyboard.press("ArrowDown");
   await expect(menu.getByRole("searchbox", { name: "앱 검색" })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  await expect(menu.getByRole("menuitem", { name: "장부 열기" })).toBeFocused();
+  await expect(menu.getByRole("link", { name: "장부 조직 제작 앱 열기" })).toBeFocused();
 
   // A press outside closes it.
   await page.mouse.click(1200, 700);
@@ -148,7 +149,7 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
 
   // Choosing an app opens it in this tab and closes the menu.
   await launcher.click();
-  await menu.getByRole("menuitem", { name: "사내 메신저 열기" }).click();
+  await menu.getByRole("link", { name: "사내 메신저 조직 제작 앱 열기" }).click();
   await expect(page).toHaveURL(/\/environments\/dev\/apps\/chat$/);
   await expect(menu).toHaveCount(0);
 });
@@ -158,7 +159,8 @@ test("shortcuts cannot be overwritten while the installation list is unavailable
   await page.getByRole("button", { name: "앱 런처" }).click();
   await expect(page.getByRole("button", { name: "내 바로가기 편집" })).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event("miy:edit-shortcuts")));
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "내 바로가기 편집" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "앱 런처" })).toBeVisible();
   expect(patches).toHaveLength(0);
 });
 
@@ -180,7 +182,7 @@ test("the editor pins, reorders and unpins, then saves the exact list with the C
   const { patches } = await openPortal(page, { pinnedApps: ["ledger", "docs"] });
   await expect.poll(() => railApps(page)).toEqual(["홈", "장부", "문서 관리"]);
   await page.getByRole("button", { name: "앱 런처" }).click();
-  await page.getByRole("menu", { name: "앱 런처" }).getByRole("button", { name: "내 바로가기 편집" }).click();
+  await page.getByRole("dialog", { name: "앱 런처" }).getByRole("button", { name: "내 바로가기 편집" }).click();
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await expect(editor).toBeVisible();
   await expect(editor).toContainText("내 바로가기 2개");
@@ -228,7 +230,7 @@ test("find and pin an app among 50, return after reload, and keep six rail short
   }));
   await openPortal(page, { apps, pinnedApps: apps.slice(0, 6).map((app) => app.appId) });
   await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
-  const menu = page.getByRole("menu");
+  const menu = page.getByRole("dialog", { name: "앱 런처" });
   await menu.getByRole("searchbox").fill("Catalog 49");
   await menu.getByRole("button", { name: "Catalog 49 바로가기 추가", exact: true }).click();
   await expect(menu.getByRole("button", { name: "Catalog 49 바로가기 해제" })).toBeVisible();
@@ -336,11 +338,11 @@ test("an owner can open settings from all dev apps before pinning", async ({ pag
   const other = { ...installations[1]!, appInstanceId: installations[1]!.id };
   await openPortal(page, { apps: [owned, other], developerSettingsApps: [owned.appInstanceId] });
   await page.getByRole("button", { name: "앱 런처" }).click();
-  const menu = page.getByRole("menu");
-  const settings = menu.getByRole("menuitem", { name: /장부 앱 설정/ });
+  const menu = page.getByRole("dialog", { name: "앱 런처" });
+  const settings = menu.getByRole("link", { name: /장부 앱 설정/ });
   await expect(settings).toHaveAttribute("href", "https://console.example.test/developer/apps/" + owned.appInstanceId + "/settings");
   await expect(settings).toHaveAttribute("target", "_blank");
-  await expect(menu.getByRole("menuitem", { name: /문서 관리 앱 설정/ })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: /문서 관리 앱 설정/ })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: "장부 바로가기 추가" })).toHaveAttribute("aria-pressed", "false");
 });
 
@@ -374,9 +376,9 @@ test("the phone drawer shows the same rail and Escape closes the launcher before
   const launcher = drawer.getByRole("button", { name: "앱 런처" });
   await expect(launcher).toContainText("앱 런처");
   await launcher.click();
-  const menu = page.getByRole("menu", { name: "앱 런처" });
+  const menu = page.getByRole("dialog", { name: "앱 런처" });
   await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem")).toHaveCount(4);
+  await expect(menu.getByRole("link")).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
@@ -556,9 +558,9 @@ test("the launcher and the category editor speak English when the saved language
   const launcher = page.getByRole("button", { name: "App launcher" });
   await expect(launcher).toContainText("All apps");
   await launcher.click();
-  const menu = page.getByRole("menu", { name: "App launcher" });
+  const menu = page.getByRole("dialog", { name: "App launcher" });
   await expect(menu.getByRole("group", { name: "Other apps", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Open 위키" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Open 위키" })).toBeVisible();
   await menu.getByRole("button", { name: "Edit shortcuts" }).click();
   const editor = page.getByRole("dialog", { name: "Edit shortcuts" });
   await expect(editor).toContainText("1 shortcuts");
@@ -572,4 +574,68 @@ test("the launcher and the category editor speak English when the saved language
   await expect(section.getByRole("button", { name: "Save layout" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Add category" })).toBeVisible();
   await expect(section.getByText("1 apps")).toBeVisible();
+});
+
+test("a 100-app launcher keeps search and category controls available at the end", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const apps = Array.from({ length: 100 }, (_, i) => ({
+    ...base, id: String(i), appId: "catalog-" + i, name: i === 99 ? "해외 출장비 정산" : "Catalog " + i,
+  }));
+  await openPortal(page, { apps });
+  const groups = Array.from({ length: 10 }, (_, i) => ({
+    ...categories[0], id: "work-" + i, title: "Group " + i, position: i,
+    appIds: apps.slice(i * 10, (i + 1) * 10).map(app => app.appId),
+  }));
+  let releaseCategories!: () => void;
+  const pending = new Promise<void>(resolve => { releaseCategories = resolve; });
+  await page.route("**/api/v1/launcher/categories", async route => {
+    await pending;
+    await route.fulfill({ json: { categories: groups } });
+  });
+  await page.getByRole("button", { name: "앱 런처" }).click();
+  const menu = page.getByRole("dialog", { name: "앱 런처" });
+  const items = menu.getByRole("link");
+  const field = menu.getByRole("searchbox");
+  const select = menu.getByRole("combobox", { name: "앱 분류" });
+  await expect(menu).toBeVisible();
+  try {
+    await expect(items).toHaveCount(0);
+  } finally {
+    releaseCategories();
+  }
+  await expect(items).toHaveCount(100);
+  await items.last().scrollIntoViewIfNeeded();
+  await expect(items.last()).toBeInViewport();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(select).toBeInViewport({ ratio: 1 });
+  await select.selectOption("work-9");
+  await expect(items).toHaveCount(10);
+  await field.fill("해외출장비");
+  await expect(items).toHaveCount(1);
+  await expect(items.first()).toHaveAccessibleName("해외 출장비 정산 조직 제작 앱 열기");
+  await select.selectOption("work-2");
+  await expect(items).toHaveCount(0);
+  await menu.getByRole("button", { name: "전체 앱에서 찾기" }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("해외출장비");
+  await expect(items).toHaveCount(1);
+  await expect(select).toHaveValue("");
+  await field.clear();
+  await expect(items).toHaveCount(100);
+  await expect(items.first()).toBeInViewport({ ratio: 1 });
+  await field.fill("ㅎㅇㅊㅈ");
+  await expect(items).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+k");
+  const palette = page.getByRole("combobox");
+  await palette.press("ArrowUp");
+  await expect(page.getByRole("option", { selected: true })).toBeInViewport({ ratio: 1 });
+  await palette.fill("ㅎㅇㅊㅈ");
+  await expect(page.getByRole("option", { name: /해외 출장비 정산/ })).toHaveCount(1);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/apps\/catalog-99$/);
+  await page.getByRole("button", { name: "앱 런처" }).click();
+  await field.fill("Catalog 98");
+  await field.press("Enter");
+  await expect(page).toHaveURL(/apps\/catalog-98$/);
 });

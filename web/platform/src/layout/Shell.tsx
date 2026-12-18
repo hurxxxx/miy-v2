@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { Link, Outlet, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { distributionLabelKeys, InstallationsProvider, installationsIn, useInstallations } from "../data/installations";
+import { distributionLabelKeys, InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
 import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
@@ -14,7 +14,7 @@ import { NotificationBell } from "../components/notifications/NotificationBell";
 import { PanelMenu } from "../components/panels/PanelMenu";
 import { PANEL_MEDIA, SidePanel, panelKey, type OpenPanel } from "../components/panels/SidePanel";
 import { leaveMessage, type FrameInput } from "../app/AppFrame";
-import { request } from "@miy/sdk";
+import { request, UI_CONTRACT } from "@miy/sdk";
 import { PreviewLogin } from "../pages/PreviewLogin";
 import { Login } from "../pages/Login";
 import { Signup } from "../pages/Signup";
@@ -23,6 +23,8 @@ import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
 import { appIconKey, AppMark, Badge, Button, Loading, Panel, monograms } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
+import { Expand, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
+import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
 import type { AppBarAppItem } from "./app-bar-model";
@@ -352,6 +354,18 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     return () => document.removeEventListener("keydown", onKey);
   }, [menuOpen]);
   const activeApp = activeAppId ? apps.find((a) => a.appId === activeAppId) : undefined;
+  const display = useAppDisplay(user.id, environment,
+    !isConsole && activeApp && runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT ? activeApp.id : undefined);
+  const fullButton = useRef<HTMLButtonElement>(null);
+  const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
+  const railHidden = display.layout === "hidden";
+  const wasFull = useRef(false);
+  useLayoutEffect(() => {
+    if (wasFull.current && !display.full && !paletteOpen) fullButton.current?.focus({ preventScroll: true });
+    wasFull.current = display.full;
+  }, [display.full, paletteOpen]);
+  const wideLabel = t(display.wide ? "appDisplay.standard" : "appDisplay.wide");
+  const railLabel = t(railHidden ? "appDisplay.showRail" : "appDisplay.hideRail");
   // The rail shows the first shortcuts; an open app outside them appears after
   // them until another page opens, like a pinned app's place (Teams' rail).
   const railItems = launcher.pinnedItems.slice(0, RAIL_SHORTCUTS);
@@ -370,7 +384,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   }
   const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
-    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}`}>
+    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}`}
+      data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
         {t("shell.skipToContent")}
       </a>
@@ -395,7 +410,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             icon={<HomeIcon />}
             active={homeActive}
           />
-          {!isConsole && (
+          {!isConsole && !railHidden && (
             <AppLauncherButton
               buttonRef={launcher.launcherButtonRef}
               onToggle={launcher.onToggleLauncher}
@@ -422,7 +437,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             />
           )}
           {launcher.pinnedItems.length > RAIL_SHORTCUTS && (
-            <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts">
+            <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts" aria-label={t("shortcuts.more")}>
               <span className="rail-icon" aria-hidden>
                 …
               </span>
@@ -508,16 +523,46 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             {menuOpen ? <CloseIcon /> : <MenuIcon />}
             <span className="visually-hidden">{t(menuOpen ? "shell.closeMenu" : "shell.openMenu")}</span>
           </button>
+          {railHidden && (
+            <div className="app-header-nav">
+              <Link to={environmentPath(environment) as "/"} aria-label={t("shell.home")} title={t("shell.home")}><HomeIcon /></Link>
+              <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
+                open={launcher.state.launcherOpen} t={launcher.t} />
+            </div>
+          )}
           <div className="header-context">
             {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
             <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
               <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
             </span>
+            {display.wide && <div className="app-header-tabs" ref={setTabHost} />}
             <span className="header-title-group">
               <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
               {activeApp && !isConsole && <ShortcutButton appId={activeApp.appId} title={activeApp.name} />}
             </span>
           </div>
+          {!isConsole && display.desktop && (
+            <div className="app-display-actions">
+              <button type="button" aria-label={t("appDisplay.search")} title={t("appDisplay.search") + " (Ctrl / ⌘ K)"} onClick={openPalette}>
+                <Search size={17} aria-hidden />
+              </button>
+              {display.enabled && <>
+                {display.wide && (
+                  <button type="button" title={railLabel} aria-label={railLabel} aria-controls="platform-navigation" onClick={display.toggleRail}>
+                    {railHidden ? <PanelLeftOpen size={17} aria-hidden /> : <PanelLeftClose size={17} aria-hidden />}
+                  </button>
+                )}
+                <button type="button" title={wideLabel} aria-label={wideLabel} onClick={display.toggleWide}>
+                  {display.wide ? <Shrink size={17} aria-hidden /> : <Expand size={17} aria-hidden />}
+                  <span>{wideLabel}</span>
+                </button>
+                <button type="button" ref={fullButton} aria-label={t("appDisplay.full")} title={t("appDisplay.full")} onClick={display.enter}>
+                  <Maximize2 size={17} aria-hidden />
+                  <span>{t("appDisplay.full")}</span>
+                </button>
+              </>}
+            </div>
+          )}
           <div className="header-account">
             {!isConsole && (
               <PanelMenu
@@ -550,10 +595,16 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         </header>
         <main id="platform-main" tabIndex={-1}>
           <TabPaths.Provider value={paths}>
-            {!isConsole && <Suspense fallback={null}><AppView environment={environment} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
+            {!isConsole && <Suspense fallback={null}><AppView environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
             <Outlet />
           </TabPaths.Provider>
         </main>
+        {display.full && (
+          <button type="button" className="app-exit-full" autoFocus onClick={display.exit}
+            aria-label={t("appDisplay.exit")} title={t("appDisplay.exit")}>
+            <Minimize2 size={16} aria-hidden /><span>{t("appDisplay.exit")}</span>
+          </button>
+        )}
         <CommandPalette
           open={paletteOpen}
           onOpenChange={setPaletteOpen}

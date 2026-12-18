@@ -155,6 +155,15 @@
     "changedTitle": "The app has changed",
     "changed": "Check what you were writing, then reopen the app in its latest state. API calls from this screen are stopped."
   },
+  "appDisplay": {
+    "wide": "Wide view",
+    "standard": "Standard view",
+    "hideRail": "Hide sidebar",
+    "showRail": "Show icon bar",
+    "full": "Full screen",
+    "exit": "Exit full screen",
+    "search": "Switch apps and search"
+  },
   "appFrame": {
     "tabs": "Open apps",
     "closeTab": "Close {{name}}",

@@ -1,5 +1,5 @@
 import { Check, LayoutGrid, Search, Settings2, SlidersHorizontal } from "lucide-react";
-import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@miy/ui";
 
@@ -51,8 +51,9 @@ export function AppLauncherButton({
     <button
       aria-controls={open ? APP_LAUNCHER_MENU_ID : undefined}
       aria-expanded={open}
-      aria-haspopup="menu"
-      aria-label={label}
+      aria-haspopup="dialog"
+      aria-label={short + " · " + label}
+      title={short}
       className="rail-item rail-launcher"
       onClick={onToggle}
       ref={buttonRef}
@@ -96,10 +97,19 @@ export function AppBarLauncherMenu({
     () => buildCategoryGroups({ categories: categories.categories ?? [], items, t }),
     [categories.categories, items, t],
   );
-  const filteredGroups = useMemo(() => filterCategoryGroups(groups, query), [groups, query]);
+  const [category, setCategory] = useState("");
+  const selectedGroup = groups.find(group => group.id === category);
+  const matches = useMemo(() => filterCategoryGroups(groups, query), [groups, query]);
+  const filteredGroups = selectedGroup ? matches.filter(group => group.id === selectedGroup.id) : matches;
+  const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    results.current?.scrollTo(0, 0);
+  }, [query, category]);
   const columnCount = launcherGridColumnCount(items.length);
   // The first read of the arrangement: wait for it rather than regroup the menu.
-  const waiting = appsStatus === "loading" || (categories.categories === null && categories.status === "loading");
+  const waiting = appsStatus === "loading" ||
+    (categories.categories === null && (categories.status === "idle" || categories.status === "loading"));
 
   return (
     <LauncherPopover
@@ -107,7 +117,42 @@ export function AppBarLauncherMenu({
       contextLabel={contextLabel}
       iconKey="layout"
       menuRef={menuRef}
+      resultsRef={results}
       title={t("shell:appBar.launcher")}
+      filters={!waiting && appsStatus === "ready" && items.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2">
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-app-border bg-app-bg px-2.5 text-app-ink/55 focus-within:border-app-accent focus-within:text-app-ink">
+            <Search size={16} className="shrink-0" />
+            <input
+              ref={input}
+              aria-label={t("shell:appBar.searchApps")}
+              className="app-text-body-sm min-w-0 flex-1 bg-transparent text-app-ink outline-none placeholder:text-app-ink/45"
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={event => {
+                if (event.key !== "Enter" || event.nativeEvent.isComposing || !query.trim()) return;
+                if (filteredGroups.length === 1 && filteredGroups[0].items.length === 1) {
+                  event.preventDefault();
+                  results.current?.querySelector<HTMLAnchorElement>(".shortcut-choice a")?.click();
+                }
+              }}
+              placeholder={t("shell:appBar.searchApps")}
+              type="search"
+              value={query}
+            />
+          </label>
+          {groups.length > 1 && (
+            <select
+              className="app-text-body-sm h-9 max-w-[40%] rounded-lg border border-app-border bg-app-bg px-2 text-app-ink"
+              aria-label={t("launcher:menu.category")}
+              value={selectedGroup?.id ?? ""}
+              onChange={event => setCategory(event.currentTarget.value)}
+            >
+              <option value="">{t("launcher:menu.allCategories")} ({items.length})</option>
+              {groups.map(group => <option value={group.id} key={group.id}>{group.title} ({group.items.length})</option>)}
+            </select>
+          )}
+        </div>
+      )}
     >
       {waiting ? (
         <EmptyLauncherMessage>{t("shell:appLauncher.loading")}</EmptyLauncherMessage>
@@ -117,17 +162,6 @@ export function AppBarLauncherMenu({
         <EmptyLauncherMessage>{t("shell:appLauncher.empty")}</EmptyLauncherMessage>
       ) : (
         <>
-          <label className="flex h-9 shrink-0 items-center gap-2 rounded-lg border border-app-border bg-app-bg px-2.5 text-app-ink/55 focus-within:border-app-accent focus-within:text-app-ink">
-            <Search size={16} className="shrink-0" />
-            <input
-              aria-label={t("shell:appBar.searchApps")}
-              className="app-text-body-sm min-w-0 flex-1 bg-transparent text-app-ink outline-none placeholder:text-app-ink/45"
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={t("shell:appBar.searchApps")}
-              type="search"
-              value={query}
-            />
-          </label>
           {categories.status === "error" ? (
             <p className="app-text-caption px-1 text-app-ink/55" role="status">
               {t("launcher:menu.categoriesLoadFailed")}
@@ -162,7 +196,6 @@ export function AppBarLauncherMenu({
                             <NewTabLink
                               className="shortcut-icon-link"
                               href={item.settingsUrl}
-                              role="menuitem"
                               aria-label={t("portal:shortcuts.settingsFor", { name: item.title })}
                               title={t("portal:shortcuts.settingsFor", { name: item.title })}
                             >
@@ -177,6 +210,20 @@ export function AppBarLauncherMenu({
                 </section>
               );
             })
+          ) : selectedGroup && matches.length > 0 ? (
+            <EmptyLauncherMessage>
+              <p role="status">{t("launcher:menu.otherCategories")}</p>
+              <button
+                type="button"
+                className="mt-2 rounded-md px-3 py-2 font-semibold text-app-accent hover:bg-app-surface-hover"
+                onClick={() => {
+                  setCategory("");
+                  input.current?.focus();
+                }}
+              >
+                {t("launcher:menu.searchAll")}
+              </button>
+            </EmptyLauncherMessage>
           ) : (
             <EmptyLauncherMessage>{t("shell:appBar.emptySearch")}</EmptyLauncherMessage>
           )}
@@ -189,11 +236,12 @@ export function AppBarLauncherMenu({
 
 // Arrow keys move between the menu's controls; Tab keeps working as usual.
 function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.target instanceof HTMLSelectElement) return;
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   // Home and End keep moving the caret in the search field.
   if ((event.key === "Home" || event.key === "End") && event.target instanceof HTMLInputElement) return;
   const controls = Array.from(
-    event.currentTarget.querySelectorAll<HTMLElement>('input, [role="menuitem"], button:not([disabled])'),
+    event.currentTarget.querySelectorAll<HTMLElement>('input, a[href], button:not([disabled])'),
   );
   if (controls.length === 0) return;
   event.preventDefault();
@@ -211,21 +259,26 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
 
 function LauncherPopover({
   children,
+  filters,
   columnCount = 3,
   contextLabel,
   iconKey,
   menuRef,
+  resultsRef,
   title,
 }: {
   children: ReactNode;
+  filters: ReactNode;
   columnCount?: LauncherGridColumnCount;
   contextLabel: string | null;
   iconKey: string;
   menuRef: RefObject<HTMLDivElement | null>;
+  resultsRef: RefObject<HTMLDivElement | null>;
   title: string;
 }) {
   const Icon = launcherIconForKey(iconKey);
-  // Keyboard users land in the menu they opened, without raising a phone keyboard.
+  // A non-modal dialog can contain search, a category filter, app links and
+  // buttons. Give it initial focus without raising an on-screen keyboard.
   useEffect(() => {
     menuRef.current?.focus();
   }, [menuRef]);
@@ -240,7 +293,7 @@ function LauncherPopover({
       id={APP_LAUNCHER_MENU_ID}
       onKeyDown={moveFocus}
       ref={menuRef}
-      role="menu"
+      role="dialog"
       tabIndex={-1}
     >
       <div className="flex shrink-0 items-center gap-3 border-b border-app-border pb-3">
@@ -252,7 +305,8 @@ function LauncherPopover({
           {contextLabel ? <div className="app-text-caption truncate text-app-ink/55">{contextLabel}</div> : null}
         </div>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">{children}</div>
+      {filters}
+      <div ref={resultsRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">{children}</div>
     </div>
   );
 }
@@ -279,19 +333,18 @@ function LauncherLink({
   return (
     <Link
       aria-current={active ? "page" : undefined}
-      aria-label={t("shell:appLauncher.openApp", { title: item.title })}
+      aria-label={t("shell:appLauncher.openApp", { title: [item.title, item.distributionLabel].filter(Boolean).join(" ") })}
       className={cn(
         "group/app relative flex min-h-24 min-w-0 flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-app-ink transition-colors hover:border-app-border hover:bg-app-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-app-accent/40",
         active ? "border-app-accent/35 bg-app-bg text-app-accent" : "border-transparent",
       )}
       onClick={onClose}
-      role="menuitem"
       to={to as "/"}
     >
       <AppMark mark={item.mark} iconKey={item.iconKey} colorKey={item.id} />
       <span className="app-text-caption line-clamp-2 max-w-full shrink-0 font-medium leading-snug">{item.title}</span>
       {item.distributionLabel && (
-        <small className="app-text-micro max-w-full shrink-0 truncate text-app-ink/55">{item.distributionLabel}</small>
+        <small className="app-text-micro max-w-full shrink-0 truncate text-app-ink/55"> {item.distributionLabel}</small>
       )}
       {active ? <Check size={15} className="absolute right-1.5 top-1.5 shrink-0" /> : null}
     </Link>

@@ -1,3 +1,4 @@
+import { appMatcher } from "../lib/app-search";
 import type { LauncherCategory } from "../data/launcher";
 
 export type AppBarTranslator = (key: string, options?: Record<string, unknown>) => string;
@@ -190,15 +191,15 @@ export function buildCategoryGroups({
 }
 
 export function filterCategoryGroups(groups: AppBarCategoryGroup[], query: string): AppBarCategoryGroup[] {
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) {
+  const matches = appMatcher(query);
+  if (!query.trim()) {
     return groups;
   }
   return groups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        `${group.title} ${item.title} ${item.id}`.toLowerCase().includes(normalizedQuery),
+        matches(`${group.title} ${item.title} ${item.id}`),
       ),
     }))
     .filter((group) => group.items.length > 0);

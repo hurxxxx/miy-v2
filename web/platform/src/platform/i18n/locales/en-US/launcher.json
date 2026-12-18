@@ -1,5 +1,9 @@
 {
   "menu": {
+    "category": "App category",
+    "allCategories": "All categories",
+    "otherCategories": "Matching apps are available in other categories.",
+    "searchAll": "Search all apps",
     "categoriesLoadFailed": "Could not load the categories."
   },
   "admin": {

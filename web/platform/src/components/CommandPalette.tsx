@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { appMatcher } from "../lib/app-search";
 import { ShortcutButton } from "./ShortcutButton";
 import { Dialog, cn } from "@miy/ui";
 import { platformShortcut } from "@miy/frame-protocol";
@@ -13,11 +14,6 @@ export type Command = {
   appId?: string;
   run: () => void;
 };
-
-function matches(command: Command, query: string) {
-  const needle = query.trim().toLowerCase();
-  return !needle || `${command.label} ${command.hint ?? ""}`.toLowerCase().includes(needle);
-}
 
 /** Raised when an app frame forwards the shortcut (app/AppFrame.tsx). */
 export const COMMAND_PALETTE_EVENT = "miy:command-palette";
@@ -55,8 +51,10 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const selectedByKeyboard = useRef(false);
   const shown = useMemo<Command[]>(() => {
-    const found = commands.filter((command) => matches(command, query));
+    const matches = appMatcher(query);
+    const found = commands.filter(command => matches(command.label) || matches(command.hint ?? ""));
     const text = query.trim();
     return onSearch && text
       ? [...found, { id: "search-apps", label: t("commandPalette.searchApps", { query: text }), run: () => onSearch(text) }]
@@ -68,6 +66,10 @@ export function CommandPalette({
     setActive(0);
   }, [open]);
   useEffect(() => setActive(0), [query]);
+  useEffect(() => {
+    if (open && (selectedByKeyboard.current || active === 0))
+      document.getElementById(`command-${shown[active]?.id}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, open, shown]);
 
   function choose(command: Command | undefined) {
     if (!command) return;
@@ -79,6 +81,7 @@ export function CommandPalette({
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (shown.length === 0) return;
+      selectedByKeyboard.current = true;
       const step = event.key === "ArrowDown" ? 1 : -1;
       setActive((current) => (current + step + shown.length) % shown.length);
     } else if (event.key === "Enter") {
@@ -122,7 +125,7 @@ export function CommandPalette({
               "app-menu-item cursor-pointer rounded-md",
               index === active && "bg-app-surface-hover",
             )}
-            onMouseEnter={() => setActive(index)}
+            onMouseMove={() => { selectedByKeyboard.current = false; setActive(index); }}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => choose(command)}
           >

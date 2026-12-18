@@ -145,8 +145,9 @@ export function appIconKey(app: { appId: string; distribution?: string; iconKey?
 export function AppMark({ mark, colorKey, iconKey, size = "md" }: { iconKey?: string | null; mark: string; colorKey: string; size?: "sm" | "md" | "lg" }) {
   const Icon = iconKey ? launcherIconForKey(iconKey) : null;
   return (
-    <span className={`app-mark app-mark-${size}`} style={{ background: monogramColor(colorKey) }} aria-hidden="true">
-      {Icon ? <Icon size={size === "sm" ? 16 : 20} /> : mark}
+    <span className={`app-mark app-mark-${size}`} style={{ background: monogramColor(colorKey) }}
+      aria-hidden="true" data-monogram={Icon ? undefined : mark}>
+      {Icon && <Icon size={size === "sm" ? 16 : 20} />}
     </span>
   );
 }

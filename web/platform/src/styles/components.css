@@ -240,6 +240,8 @@
   line-height: 1;
   user-select: none;
 }
+/* A decorative initial is not part of the adjacent app name. */
+.app-mark[data-monogram]::before { content: attr(data-monogram); }
 .app-mark-sm {
   width: 28px;
   height: 28px;

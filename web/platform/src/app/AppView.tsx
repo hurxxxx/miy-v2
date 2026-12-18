@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { ChevronDown, PanelsTopLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { UI_CONTRACT, createNavigationGuards, type Installation } from "@miy/sdk";
@@ -25,7 +27,8 @@ function matchesRegisteredId(app: Installation, id: string) {
   return !!app.appInstanceId && id === "i-" + app.appInstanceId.replaceAll("-", "");
 }
 
-export function AppView({ environment, paths, onPanelOpened }: {
+export function AppView({ environment, paths, onPanelOpened, tabHost }: {
+  tabHost: HTMLElement | null;
   environment: string; paths: Map<string, string>; onPanelOpened: (promotion: string) => void;
 }) {
   const { t } = useTranslation("portal");
@@ -99,16 +102,54 @@ export function AppView({ environment, paths, onPanelOpened }: {
     setTabs(remaining);
     setLimit(false);
   };
-  return <>
-    {tabs.some(t => t.admitted) && <nav className="open-app-tabs" aria-label={t("appFrame.tabs")}>
-      {tabs.filter(t => t.admitted).map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
-        <button type="button" aria-current={tab.app.id === active ? "page" : undefined} onClick={() => {
-          const key = environmentPath(environment, tab.app);
-          router.history.push(paths.get(key) ?? key);
-        }}>{tab.app.name}{tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}</button>
-        <button type="button" aria-label={t("appFrame.closeTab", { name: tab.app.name })} onClick={() => close(tab)}>×</button>
+  const strip = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const list = strip.current;
+    const current = list?.querySelector<HTMLElement>('[data-active="true"]');
+    if (!list || !current || !tabHost) return;
+    const reveal = () => current.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    reveal();
+    return () => observer.disconnect();
+  }, [active, tabHost]);
+
+  // Only the tab strip moves. The frames below retain their browsing contexts.
+  const opened = tabs.filter(tab => tab.admitted);
+  const label = ({ app }: Tab) => opened.some(tab => tab.app.id !== app.id && tab.app.name === app.name)
+    ? [app.name, app.appKey ?? app.appId, app.ownerSubject].filter(Boolean).join(" · ")
+    : app.name;
+  const activate = ({ app }: Tab) => {
+    const key = environmentPath(environment, app);
+    router.history.push(paths.get(key) ?? key);
+  };
+  const tabStrip = opened.length > 0 && <>
+    <nav ref={strip} className="open-app-tabs" aria-label={t("appFrame.tabs")}>
+      {opened.map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
+        <button type="button" title={label(tab)} aria-current={tab.app.id === active ? "page" : undefined}
+          onClick={() => activate(tab)}>
+          <span className="open-app-name">{label(tab)}</span>
+          {tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}
+        </button>
+        <button type="button" aria-label={t("appFrame.closeTab", { name: label(tab) })} onClick={() => close(tab)}>×</button>
       </div>)}
-    </nav>}
+    </nav>
+    {tabHost && opened.length > 1 && (
+      <label className="open-app-select" title={t("appFrame.tabs")}>
+        <PanelsTopLeft size={16} aria-hidden />{opened.length}<ChevronDown size={13} aria-hidden />
+        <select aria-label={t("appFrame.tabs")} value={active} onChange={event => {
+          const target = opened.find(tab => tab.app.id === event.currentTarget.value);
+          if (target) activate(target);
+        }}>
+          {opened.map(tab => <option key={tab.app.id} value={tab.app.id}>
+            {label(tab)}{tab.input.current.state === "dirty" ? " · " + t("appFrame.unsaved") : ""}
+          </option>)}
+        </select>
+      </label>
+    )}
+  </>;
+  return <>
+    {tabHost ? createPortal(tabStrip, tabHost) : tabStrip}
     {limit && <Notice tone="warning" role="alert" actions={
       <Link to="/settings/$section" params={{ section: "security" }}>{t("appFrame.manageSessions")}</Link>
     }>{t("appFrame.full")}</Notice>}
@@ -123,7 +164,7 @@ export function AppView({ environment, paths, onPanelOpened }: {
       const saved = paths.get(canonical) ?? tab.basePath;
       const url = new URL(selected === tab ? href : saved, window.location.origin);
       const frameBase = url.pathname.startsWith("/apps/") ? "/apps/" + tab.app.appId : canonical;
-      return <section key={tab.app.id} hidden={!shown} inert={!shown} aria-label={tab.app.name}>
+      return <section className="app-tab-content" key={tab.app.id} hidden={!shown} inert={!shown} aria-label={tab.app.name}>
         <TabFrame tab={tab} current={current} active={shown} basePath={frameBase}
           relative={{ pathname: url.pathname.slice(frameBase.length) || "/", search: url.search, hash: url.hash }}
           onInput={() => setTabs(old => [...old])}
