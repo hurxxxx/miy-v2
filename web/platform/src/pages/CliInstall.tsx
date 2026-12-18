@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Trans, useTranslation } from "react-i18next";
 import { request } from "@miy/sdk";
+import { NewTabLink } from "../components/NewTabLink";
 import { Button } from "../ui";
 import releaseNotes from "../../../../crates/miy/release-notes.json";
 
@@ -22,6 +23,7 @@ const chapters = [
   ["cli-reference", "referenceTitle"],
   ["mcp-setup", "mcpTitle"],
   ["maintenance", "maintenanceTitle"],
+  ["release-notes", "releaseNotes"],
 ] as const;
 type ChapterId = typeof chapters[number][0];
 
@@ -229,28 +231,107 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
 }
 
 function Maintenance({ guide }: { guide: InstallGuide }) {
+  const { t } = useTranslation("portal");
+  return <div className="setup-maintenance">
+    <section>
+      <div className="setup-section-heading">
+        <h3>{t("cliInstall.updateTitle")}</h3>
+        <GuideLink chapter="release-notes" />
+      </div>
+      <p>{t("cliInstall.updateTarget", { version: guide.cliVersion })}</p>
+      <Command label={t("cliInstall.versionCommand")} command={"miy context show\nmiy --version"} />
+      <p><Trans t={t} i18nKey="cliInstall.updateStop" components={{ ...markup, install: <GuideLink chapter="cli-setup" /> }} /></p>
+    </section>
+    <section>
+      <h3>{t("cliInstall.updateProjectTitle")}</h3>
+      <p>{t("cliInstall.updateProjects")}</p>
+      <Command label={t("cliInstall.projectCheck")} command="miy --output json app check --harness-only" />
+      <p><Trans t={t} i18nKey="cliInstall.pickAction" components={markup} /></p>
+      <div className="setup-project-actions">
+        <section>
+          <h4>{t("cliInstall.upgradeCommand")}</h4>
+          <p>{t("cliInstall.upgradeProject")}</p>
+          <Command label={t("cliInstall.upgradeCommand")} command="miy app upgrade" />
+        </section>
+        <section>
+          <h4>{t("cliInstall.setupCommand")}</h4>
+          <p>{t("cliInstall.setupProject")}</p>
+          <Command label={t("cliInstall.setupCommand")} command="miy app setup" />
+        </section>
+      </div>
+      <p><Trans t={t} i18nKey="cliInstall.reopenAgents" components={markup} /></p>
+    </section>
+    <section>
+      <div className="setup-section-heading">
+        <h3>{t("cliInstall.manageSessions")}</h3>
+        <NewTabLink href={new URL("/cli/sessions", guide.serverUrl).href}>{t("cliInstall.manageSessionsLink")}</NewTabLink>
+      </div>
+      <Command label={t("cliInstall.manageSessions")} command="miy auth sessions list" />
+      <p><Trans t={t} i18nKey="cliInstall.manageSessionsBody" components={markup} /></p>
+    </section>
+    <section>
+      <h3>{t("cliInstall.troubleshooting")}</h3>
+      <details className="setup-disclosure">
+        <summary>{t("cliInstall.projectCheckFailed")}</summary>
+        <p><Trans t={t} i18nKey="cliInstall.projectCheckFailedBody" components={markup} /></p>
+      </details>
+      <details className="setup-disclosure">
+        <summary>{t("cliInstall.manageLogin")}</summary>
+        <p><Trans t={t} i18nKey="cliInstall.manageLoginBody" components={markup} /></p>
+        <Command label={t("cliInstall.manageLogin")} command={"miy context show\nmiy auth status\nmiy doctor --for operate"} />
+        <p><Trans t={t} i18nKey="cliInstall.authStoreHelp" components={markup} /></p>
+      </details>
+      <details className="setup-disclosure">
+        <summary>{t("cliInstall.manageTools")}</summary>
+        <p><Trans t={t} i18nKey="cliInstall.manageToolsBody" components={{ ...markup, mcp: <GuideLink chapter="mcp-setup" /> }} /></p>
+        <Command label={t("cliInstall.manageTools")} command="miy doctor --for develop" />
+      </details>
+    </section>
+  </div>;
+}
+
+type Release = (typeof releaseNotes.releases)[number];
+
+function ReleaseVersion({ release }: { release: Release }) {
+  return <span className="setup-release-version">
+    <strong>CLI {release.cliVersion}</strong>
+    <span>SDK {release.bundleVersion}</span>
+    <time dateTime={release.date}>{release.date}</time>
+  </span>;
+}
+
+function ReleaseChanges({ release }: { release: Release }) {
   const { t, i18n } = useTranslation("portal");
-  const language = i18n.language.startsWith("ko") ? "ko" : "en";
-  const publishedIndex = releaseNotes.releases.findIndex((release) => release.cliVersion === guide.cliVersion);
-  const publishedNotes = publishedIndex === -1 ? [] : releaseNotes.releases.slice(publishedIndex);
+  const note = i18n.language.startsWith("ko") ? release.ko : release.en;
+  return <dl className="setup-release-changes">
+    <dt>{t("cliInstall.releaseChanges")}</dt><dd>{note.change}</dd>
+    <dt>{t("cliInstall.releaseAction")}</dt><dd>{note.action}</dd>
+  </dl>;
+}
+
+function ReleaseNotes({ guide }: { guide: InstallGuide }) {
+  const { t } = useTranslation("portal");
+  // An installation can publish an older CLI than the portal source contains.
+  const index = releaseNotes.releases.findIndex(release => release.cliVersion === guide.cliVersion);
+  const [current, ...history] = index < 0 ? [] : releaseNotes.releases.slice(index);
   return <>
-    <h3>{t("cliInstall.releaseNotes")}</h3>
-    {publishedNotes.map((release) => <section key={release.cliVersion}>
-      <h4>CLI {release.cliVersion} · SDK {release.bundleVersion} · <time>{release.date}</time></h4>
-      <p>{release[language].change}</p><p>{release[language].action}</p>
-    </section>)}
-    <p><a href={new URL("/api/v1/cli/release-notes", guide.serverUrl).href}>{t("cliInstall.releaseNotesJson")}</a></p>
-    <h3>{t("cliInstall.updateTitle")}</h3>
-    <p>{t("cliInstall.updateStop")} <GuideLink chapter="cli-setup" /></p>
-    <Command label={t("cliInstall.versionCommand")} command="miy --version" />
-    <p>{t("cliInstall.updateProjects")}</p>
-    <Command label={t("cliInstall.setupCommand")} command="miy app setup" />
-    <p><Trans t={t} i18nKey="cliInstall.reopenAgents" components={markup} /></p>
-    <p><Trans t={t} i18nKey="cliInstall.projectBinary" components={markup} /></p>
-    <Step title="manageSessions" body="manageSessionsBody" command="miy auth sessions list" />
-    <p><a href={new URL("/cli/sessions", guide.serverUrl).href}>{t("cliInstall.manageSessionsLink")}</a></p>
-    <Step title="manageLogin" body="manageLoginBody" command={"miy context show\nmiy auth status\nmiy doctor --for operate"} />
-    <Step title="manageTools" body="manageToolsBody" command="miy doctor --for develop" />
+    {current ? <section className="setup-current-release">
+      <h3>{t("cliInstall.publishedRelease")}</h3>
+      <ReleaseVersion release={current} />
+      <ReleaseChanges release={current} />
+    </section> : <p>{t("cliInstall.releaseUnknown", { version: guide.cliVersion })}</p>}
+    {history.length > 0 && <section>
+      <h3>{t("cliInstall.earlierReleases")}</h3>
+      <p>{t("cliInstall.earlierReleaseHelp")}</p>
+      {history.map(release => <details key={release.cliVersion} className="setup-disclosure">
+        <summary><ReleaseVersion release={release} /></summary>
+        <ReleaseChanges release={release} />
+      </details>)}
+    </section>}
+    <div className="setup-release-links">
+      <GuideLink chapter="maintenance" />
+      <NewTabLink href={new URL("/api/v1/cli/release-notes", guide.serverUrl).href}>{t("cliInstall.releaseNotesJson")}</NewTabLink>
+    </div>
   </>;
 }
 
@@ -286,6 +367,7 @@ export function CliInstall() {
         {chapter === "cli-reference" && <Reference />}
         {chapter === "mcp-setup" && <McpSetup guide={guide} />}
         {chapter === "maintenance" && <Maintenance guide={guide} />}
+        {chapter === "release-notes" && <ReleaseNotes guide={guide} />}
       </article>
     </div>}
   </section>;

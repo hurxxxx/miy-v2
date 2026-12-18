@@ -1,5 +1,7 @@
 import { browserOptions, browserUser, mockSurface } from "./browser-surface";
 import { test, expect, type Page } from "@playwright/test";
+import releaseNotes from "../crates/miy/release-notes.json";
+import { openNewTab } from "./new-tab";
 
 const serverUrl = "https://configured-platform.example:8443";
 const guide = {
@@ -36,8 +38,7 @@ async function setup(page: Page, signedIn = false, unavailable = false) {
   }));
 }
 
-test("public installation guide uses server configuration and copies exact commands", async ({ page }, testInfo) => {
-  await setup(page);
+async function mockClipboard(page: Page) {
   await page.addInitScript(() => {
     const state = window as typeof window & { copiedCommand?: string };
     Object.defineProperty(navigator, "clipboard", {
@@ -45,6 +46,11 @@ test("public installation guide uses server configuration and copies exact comma
       value: { writeText: async (text: string) => { state.copiedCommand = text; } },
     });
   });
+}
+
+test("public installation guide uses server configuration and copies exact commands", async ({ page }, testInfo) => {
+  await setup(page);
+  await mockClipboard(page);
   await page.goto("/");
   await page.getByRole("link", { name: "통합 설치" }).click();
   await expect(page).toHaveURL(/\/cli\/install$/);
@@ -152,14 +158,7 @@ test("published candidate exposes immutable archive and checksum links with its 
 
 test("one-line commands stay primary when a Windows GUI installer is also published", async ({ page }, testInfo) => {
   await setup(page);
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: async (text: string) => {
-        (window as typeof window & { copiedCommand?: string }).copiedCommand = text;
-      } },
-    });
-  });
+  await mockClipboard(page);
   const installerCommit = "d".repeat(40);
   const file = "MiySetup-0.6.0-windows-x64.exe";
   const url = `/cli/installers/${installerCommit}/${file}`;
@@ -255,7 +254,7 @@ test("English setup guide uses the same project and remote MCP workflow", async 
   await page.addInitScript(() => localStorage.setItem("miy:display-settings", JSON.stringify({ locale: "en-US" })));
   await page.goto("/cli/install#agent-setup");
   const contents = page.getByRole("navigation", { name: "Setup guide contents" });
-  await expect(contents.getByRole("link")).toHaveCount(6);
+  await expect(contents.getByRole("link")).toHaveCount(7);
   await expect(page.getByRole("article")).toContainText("platformBundleVersion");
   await contents.getByRole("link", { name: "MCP setup" }).click();
   await expect(page.getByRole("article")).toContainText("get_cli_help");
@@ -263,4 +262,109 @@ test("English setup guide uses the same project and remote MCP workflow", async 
   await expect(page.getByRole("article")).toContainText("Connect a Hermes profile");
   await expect(page.getByRole("article")).toContainText("Cancelling can exit with code 0");
   await expect(page.getByRole("article")).toContainText(serverUrl + "/mcp");
+});
+
+async function publishVersion(page: Page, cliVersion: string) {
+  await page.route("**/api/v1/cli/install", (route) => route.fulfill({ json: { ...guide, cliVersion } }));
+}
+
+test("maintenance offers the current workflow without historical release instructions", async ({ page }) => {
+  await setup(page);
+  await mockClipboard(page);
+  const [current] = releaseNotes.releases;
+  await publishVersion(page, current.cliVersion);
+  await page.context().route(serverUrl + "/cli/sessions", (route) => route.fulfill({ contentType: "text/html", body: "Sessions" }));
+  await page.goto("/cli/install#maintenance");
+  const chapter = page.getByRole("article", { name: "업데이트와 연결 관리" });
+  await expect(chapter.getByRole("heading", { level: 3 })).toHaveText([
+    "전역 CLI 업데이트", "기존 앱의 CLI와 MCP 갱신", "CLI 연결 조회와 회수", "문제 해결",
+  ]);
+  await expect(chapter).toContainText(current.cliVersion);
+  await expect(chapter).toContainText("data.guidance.nextCommand");
+  await expect(chapter).toContainText("null");
+  await expect(chapter).not.toContainText(current.ko.action);
+  await expect(chapter.locator("time, dl, a[href$='/release-notes']")).toHaveCount(0);
+  await expect(chapter.getByRole("link", { name: "CLI 설치와 로그인" })).toHaveAttribute("href", "/cli/install#cli-setup");
+  const commands = [
+    "miy context show\nmiy --version", "miy --output json app check --harness-only",
+    "miy app upgrade", "miy app setup", "miy auth sessions list",
+  ];
+  await expect(chapter.locator("pre:visible")).toHaveText(commands);
+  for (const [index, command] of commands.entries()) {
+    await chapter.getByRole("button").nth(index).click();
+    await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCommand?: string }).copiedCommand)).toBe(command);
+  }
+  for (const [problem, expected] of [
+    ["프로젝트 검사에 실패할 때", "protected_bundle_modified"],
+    ["설치는 됐는데 인증에 실패할 때", "miy doctor --for operate"],
+    ["CLI는 되는데 에이전트에 도구가 없을 때", "miy doctor --for develop"],
+  ]) {
+    const summary = chapter.getByText(problem, { exact: true });
+    await expect(chapter.getByText(expected, { exact: false }).first()).toBeHidden();
+    await summary.press("Enter");
+    await expect(chapter.getByText(expected, { exact: false }).first()).toBeVisible();
+  }
+  const sessions = chapter.getByRole("link", { name: "콘솔에서 내 CLI 연결 열기" });
+  await expect(sessions).toHaveAttribute("href", serverUrl + "/cli/sessions");
+  await (await openNewTab(page, sessions)).close();
+});
+
+test("the release chapter keeps the published version visible and older instructions collapsed", async ({ page }) => {
+  await setup(page, true);
+  const [current, previous] = releaseNotes.releases;
+  await publishVersion(page, current.cliVersion);
+  const jsonUrl = serverUrl + "/api/v1/cli/release-notes";
+  await page.context().route(jsonUrl, (route) => route.fulfill({ json: releaseNotes }));
+  await page.goto("/cli/install#maintenance");
+  await page.getByRole("article").getByRole("link", { name: "릴리스 노트" }).click();
+  await expect(page).toHaveURL(/\/cli\/install#release-notes$/);
+  const chapter = page.getByRole("article", { name: "릴리스 노트" });
+  const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
+  await expect(contents.locator('a[aria-current="page"]')).toHaveText("릴리스 노트");
+  await expect(chapter.getByText(current.ko.change, { exact: true })).toBeVisible();
+  await expect(chapter.getByText(current.ko.action, { exact: true })).toBeVisible();
+  await expect(chapter.getByText("SDK " + current.bundleVersion, { exact: true }).first()).toBeVisible();
+  await expect(chapter.locator("time").first()).toHaveAttribute("datetime", current.date);
+  await expect(chapter.locator("pre, details[open]")).toHaveCount(0);
+  await expect(chapter.locator("details")).toHaveCount(releaseNotes.releases.length - 1);
+  const earlier = chapter.locator("details").first();
+  await expect(earlier.locator("summary")).toContainText(previous.cliVersion);
+  await expect(earlier.locator("dl")).toBeHidden();
+  await earlier.locator("summary").press("Space");
+  await expect(earlier.locator("dl")).toBeVisible();
+  await expect(earlier.locator("dl")).toContainText(previous.ko.action);
+  const json = chapter.getByRole("link", { name: /JSON/ });
+  await expect(json).toHaveAttribute("href", jsonUrl);
+  await (await openNewTab(page, json)).close();
+  await chapter.getByRole("link", { name: "업데이트와 연결 관리" }).click();
+  await expect(contents.locator('a[aria-current="page"]')).toHaveText("업데이트와 연결 관리");
+  await page.goBack();
+  await expect(chapter).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("article")).toHaveAccessibleName("업데이트와 연결 관리");
+});
+
+test("an older published CLI selects its own English notes and hides newer versions", async ({ page }) => {
+  await setup(page);
+  const [newer, current] = releaseNotes.releases;
+  await publishVersion(page, current.cliVersion);
+  await page.addInitScript(() => localStorage.setItem("miy:display-settings", JSON.stringify({ locale: "en-US" })));
+  await page.goto("/cli/install#release-notes");
+  const chapter = page.getByRole("article", { name: "Release notes" });
+  await expect(chapter).toContainText("Published on this server");
+  await expect(chapter.getByText(current.en.change, { exact: true })).toBeVisible();
+  await expect(chapter).toContainText(current.en.action);
+  await expect(chapter).not.toContainText(newer.cliVersion);
+  await expect(chapter).not.toContainText(current.ko.change);
+  await expect(chapter.locator("details")).toHaveCount(releaseNotes.releases.length - 2);
+});
+
+test("missing release notes never substitute another version's instructions", async ({ page }) => {
+  await setup(page);
+  await publishVersion(page, "0.0.0-unknown");
+  await page.goto("/cli/install#release-notes");
+  const chapter = page.getByRole("article", { name: "릴리스 노트" });
+  await expect(chapter).toContainText("CLI 0.0.0-unknown의 릴리스 노트가 이 문서에 없습니다.");
+  await expect(chapter.locator("time, details, dl")).toHaveCount(0);
+  await expect(chapter.getByRole("link", { name: /JSON/ })).toHaveAttribute("href", serverUrl + "/api/v1/cli/release-notes");
 });

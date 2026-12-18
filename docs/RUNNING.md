@@ -60,7 +60,7 @@ CLI 0.25.0부터 `miy --version`, `miy report list`, 인증·앱 조회 등 일�
 
 전역 CLI 설치, 프로젝트에 복사된 CLI, 실행 중인 MCP는 각각 갱신해야 한다. CLI 0.12.1부터 `miy describe --topic updates`와 프로젝트 MCP의 `get_cli_help({"topic":"updates"})`로 로그인·네트워크 없이 이 절차를 읽을 수 있다. 원격 HTTP MCP에는 `get_cli_update_guide`가 있으며 해당 HTTP 연결의 인증은 필요하다.
 
-1. `miy context show`의 업무 포털 origin을 확인하고 그 서버의 `/cli/install`을 연다. 도메인 또는 IP·포트를 그대로 사용한다. 설정을 읽지 못하면 관리자에게 공개 포털 주소를 확인한다.
+1. `miy context show`의 업무 포털 origin을 확인하고 그 서버의 `/cli/install#maintenance`를 연다. 게시 버전과 이전 버전의 변경 사항은 `/cli/install#release-notes`에서 확인한다. 도메인 또는 IP·포트를 그대로 사용한다. 설정을 읽지 못하면 관리자에게 공개 포털 주소를 확인한다.
 2. 로컬 미리보기를 종료한다. Windows에서 0.21.0 이하 프로젝트를 처음 갱신할 때는 기존 프로젝트 CLI를 실행 중인 MCP도 닫는다. 0.21.1로 구성된 Windows 프로젝트의 MCP는 버전별 실행 파일을 사용하므로 에이전트 세션에서 전역 `miy app setup`을 실행한 뒤 MCP를 다시 연결할 수 있다. 같은 OS 사용자의 일반 터미널에서 **기존 설치 명령을 다시 실행**한다. 기존 context·자격증명은 보존된다. 사용자 지정 설치 경로를 사용했다면 같은 경로를 지정한다.
 
 ```sh
@@ -81,11 +81,13 @@ miy --version
 3. **각 앱 프로젝트 폴더에서 새 전역 CLI로** 번들 상태를 확인한다. 이전 프로젝트에 복사된 `.miy-tools/miy`를 사용하면 그 버전으로 다시 설정된다.
 
 ```sh
-miy app check --harness-only
+miy --output json app check --harness-only
 ```
 
-- SDK 번들이 같으면 `miy app setup`으로 실행 파일과 지침, MCP 설정을 갱신한다.
-- 이전 SDK 번들이면 작업 내용을 검토하고 커밋한 뒤 `miy app upgrade`를 실행한다. [0.28.0에서 0.28.1로 갱신](releases/miy-works-0.28.1-2026-12-15.json)할 때는 이 명령으로 번들 0.18.0을 0.18.3으로 바꾸고 프로젝트 실행 파일과 MCP 설정도 갱신했다. 기존 앱의 UI 버전은 유지한다. UI도 갱신하려면 `miy component update ui --version 2.1.2`를 별도로 실행한다.
+검사에 성공하면 `data.guidance.nextCommand`에 표시된 명령만 실행한다. 값이 `null`이면 추가 갱신이 필요 없다. 검사에 실패한 경우에는 갱신을 멈추고 오류부터 확인한다. `protected_bundle_modified`는 보호 파일이 원본과 다를 때 발생한다. 작업 내용을 따로 보관하고 해당 SDK 버전의 원본과 대조한 뒤 문제를 해결하고 다시 검사한다. 잠금 파일의 해시를 임의로 바꾸지 않는다.
+
+- `miy app setup`은 SDK 번들이 같고 프로젝트 설정을 갱신해야 할 때 실행 파일과 지침, MCP 설정을 갱신한다.
+- `miy app upgrade`는 SDK 번들이 다를 때 작업 내용을 검토하고 커밋한 뒤 실행한다. [0.28.0에서 0.28.1로 갱신](releases/miy-works-0.28.1-2026-12-15.json)할 때는 이 명령으로 번들 0.18.0을 0.18.3으로 바꾸고 프로젝트 실행 파일과 MCP 설정도 갱신했다. 기존 앱의 UI 버전은 유지한다. UI도 갱신하려면 `miy component update ui --version 2.1.2`를 별도로 실행한다.
 
 4. **사용 중인 에이전트를 재시작**하여 프로젝트 MCP와 가이드를 다시 불러온다. 같은 OS 사용자·context로 프로젝트 실행 파일을 확인한다.
 
