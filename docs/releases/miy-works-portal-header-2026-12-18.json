@@ -1,0 +1,260 @@
+{
+  "sourceCommit": "6346bc242f99dc13f95448693dd60a9afc91ab31",
+  "activatedUtc": "2026-12-18T07:51:32Z",
+  "verifiedUtc": "2026-12-18T07:52:14Z",
+  "host": "miy.works",
+  "scope": "업무·개발 포털의 헤더와 앱 전환, 통합 설치 문서의 고정 헤더와 목차, 보조 패널 배치",
+  "platformOnly": true,
+  "unchanged": [
+    "Core and worker",
+    "schema",
+    "app frame runtime",
+    "business apps",
+    "landing",
+    "Codex console"
+  ],
+  "evidence": "/srv/miy-prod/evidence/portal-header-6346bc2-20261218T074858Z",
+  "previousIndexSha256": "885db55717d7d9a51b7f703f51976f7f683afed057fd69375deca678e598f15f",
+  "indexSha256": "d4321e5beb2dbe9bd348b35030083862ea7a829d19818232df3d6063fa411e2c",
+  "portalBuild": "566b3b80bfafbf067025b0b2509abf7b0f4e58c1718b6abbc09a9f12f0f9907b",
+  "sourceDigest": "eccebef9be82ea96700e96a7fd882a1f77d8ab87f2c9f71773d4f1fdc12a96a9",
+  "verifiedBackupFiles": 121,
+  "commands": [
+    {
+      "name": "scripts/check-static.sh web",
+      "status": "PASS",
+      "note": "HTTP IP 미리보기는 웹 Codex가 사용하는 18149를 피해 내부 주소의 18549에 한정했다.",
+      "suites": {
+        "commonUi": 80,
+        "portal": 176,
+        "cli": 19,
+        "boundaries": 33,
+        "httpIp": 1
+      },
+      "total": 309,
+      "skippedBeforeOptIn": 3,
+      "httpTestBind": "internal, port 18549",
+      "switches": {
+        "switches": 60,
+        "launches": 2,
+        "p95Ms": 83
+      }
+    },
+    {
+      "name": "MIY_MEASURE_TAB_COST=1 pnpm exec playwright test --grep 'idle cost'",
+      "status": "PASS",
+      "note": "기본 검사에서 건너뛴 세 경우를 같은 빌드로 각각 5분간 확인했다.",
+      "passed": 3,
+      "samples": [
+        {
+          "resident": 1,
+          "seconds": 300,
+          "rssMiB": 152,
+          "cpuSeconds": 0.49000000000000005,
+          "requests": 107,
+          "polls": 100,
+          "sockets": 0
+        },
+        {
+          "resident": 5,
+          "seconds": 300,
+          "rssMiB": 187,
+          "cpuSeconds": 0.6699999999999999,
+          "requests": 111,
+          "polls": 100,
+          "sockets": 0
+        },
+        {
+          "resident": 10,
+          "seconds": 300,
+          "rssMiB": 219,
+          "cpuSeconds": 0.8700000000000001,
+          "requests": 116,
+          "polls": 100,
+          "sockets": 0
+        }
+      ]
+    },
+    {
+      "name": "node scripts/check-i18n.mjs, node scripts/check-hardcoded-colors.mjs, python3 -B scripts/check-doc-links.py, git diff --check",
+      "status": "PASS"
+    },
+    {
+      "name": "Playwright desktop and axe-core 4.14.1",
+      "status": "PASS",
+      "mockCatalog": 100,
+      "engines": [
+        "chromium 156.0.8078.4",
+        "firefox 157.0",
+        "webkit 27.2"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "widths": [
+        1024,
+        1100,
+        1152,
+        1180,
+        1181,
+        1260,
+        1261,
+        1280,
+        1300,
+        1301,
+        1350,
+        1351,
+        1366,
+        1440,
+        1536,
+        1600,
+        1699,
+        1700,
+        1701,
+        1920
+      ],
+      "passes": 21,
+      "axeChecks": 54,
+      "violations": 0
+    },
+    {
+      "name": "Chromium English desktop with 100 apps, long names, pinned panels and an open side panel",
+      "status": "PASS",
+      "combinations": 224,
+      "widths": [
+        1024,
+        1050,
+        1100,
+        1150,
+        1151,
+        1160,
+        1161,
+        1180,
+        1181,
+        1200,
+        1260,
+        1261,
+        1280,
+        1300,
+        1301,
+        1350,
+        1351,
+        1365,
+        1366,
+        1440,
+        1536,
+        1600,
+        1699,
+        1700,
+        1701,
+        1720,
+        1800,
+        1920
+      ],
+      "modes": [
+        "hidden",
+        "icons",
+        "overview",
+        "standard"
+      ],
+      "minAppTabsWidth": 233.25
+    },
+    {
+      "name": "ui-rollout.py build, inspect, apply, rollback (copy)",
+      "status": "PASS",
+      "matchedFiles": 103,
+      "newAssets": 4
+    },
+    {
+      "name": "HTTPS index, static assets, health, unauthenticated me, conditional GET",
+      "status": "PASS",
+      "documents": 19,
+      "origins": [
+        "portal.miy.works",
+        "dev.miy.works",
+        "console.miy.works"
+      ],
+      "assetsPerOrigin": 102,
+      "retainedPerOrigin": 22
+    },
+    {
+      "name": "Authenticated HTTPS Playwright",
+      "status": "PASS",
+      "engine": "Chromium 156.0.8078.4",
+      "productionApps": 3,
+      "productionSwitches": 40,
+      "appIconSamples": {
+        "paints": 171,
+        "disappeared": 0,
+        "moved": 0,
+        "replacements": 0
+      },
+      "headerSamples": {
+        "paints": 94,
+        "bodyTabs": 0,
+        "headerGone": 0,
+        "framesGone": 0,
+        "frames": 3
+      },
+      "headerStates": 24,
+      "promptFonts": [
+        {
+          "family": "Pretendard Variable",
+          "glyphs": 145
+        },
+        {
+          "family": "Liberation Mono",
+          "glyphs": 161
+        }
+      ],
+      "developmentApps": 2,
+      "console": "app controls absent",
+      "errors": 0,
+      "failedAssets": 0,
+      "signedOut": true
+    }
+  ],
+  "liveChecks": [
+    "변경 전 업무 포털에서 문서·화이트보드·메신저를 연 뒤 통합 설치로 이동하면 본문 위에 앱 탭이 나타났다. 공개 설치 안내는 스크롤하면 헤더가 사라졌고 로그인 뒤에는 목차가 헤더와 겹쳤다.",
+    "변경 후 포털 헤더에서 열린 앱 목록을 사용할 수 있다. 홈·전체 앱·설정·검색·통합 설치에 개별 탭이 없고, 앱으로 돌아오면 탭과 기존 프레임이 보인다. 업무 포털에서 세 앱을 40회 전환하고 개발 포털에서 두 앱을 열어 설치 화면을 오갔다.",
+    "통합 설치 주소 직접 열기와 로그인 전후 스크롤, 장 전환과 뒤로 가기를 확인했다. 데스크톱의 헤더 높이는 68px이고 왼쪽 목차는 스크롤 시 위쪽에서 84px 떨어져 있다.",
+    "기본 화면과 넓은 화면에서 탭은 헤더에 있다. 왼쪽 메뉴 숨김과 전체 화면, 앱 런처와 단축키, Escape와 재진입, 앱이 한 개만 남을 때와 마지막 앱을 닫았을 때를 확인했다.",
+    "이전 설치 화면에 업데이트 안내가 표시될 때 앱 세 개가 유지됐다. 새로고침을 직접 선택하면 같은 설치 주소에 새 버전이 열렸고 열린 탭 수는 0으로 초기화됐다. 새 앱을 하나 연 다음 설치로 돌아와 헤더 메뉴를 확인했다."
+  ],
+  "earlierAttempts": [
+    {
+      "status": "PASS",
+      "scope": "Focused Playwright checks, 11 shell and frame cases and 3 installation guide cases."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Concurrent browser fixture rebuild briefly removed frame-runtime/index.html. Repeated after the runtime build."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Initial axe checks identified inline links distinguishable only by color. Underlined guide links."
+    },
+    {
+      "status": "FAIL",
+      "scope": "Chromium without Korean system fonts showed missing glyphs in the CLI prompt. Added the portal font fallback and verified rendered glyphs."
+    },
+    {
+      "status": "FAIL",
+      "scope": "The first web and idle runs ended with exit code 143. Their isolated preview servers were stopped and both suites repeated."
+    },
+    {
+      "status": "FAIL",
+      "scope": "At 14 of 132 English layout checks, tabs were too narrow with the side panel. Changed panel placement and verified 224 combinations."
+    },
+    {
+      "status": "PASS",
+      "scope": "Final candidate verification across 6 browser/theme combinations and authenticated portal preview."
+    }
+  ],
+  "notRun": [
+    "NOT_RUN — macOS 실기와 Safari. Linux WebKit에서 데스크톱 동작을 확인했다.",
+    "NOT_RUN — Rust·DB·Docker 격리 스택과 개별 업무 앱의 자체 기능 검사. 정적 포털만 변경했다."
+  ],
+  "rollback": "변경 전 정적 파일 전체를 검증하고 복사본에 rollback을 실행했다. 비공개 배포 기록 디렉터리의 RESTORE.md를 따른다."
+}

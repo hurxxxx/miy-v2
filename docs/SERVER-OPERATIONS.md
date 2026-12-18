@@ -9,7 +9,7 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.28.1 `d6c9964`, schema 47. 플랫폼 웹 `c73cf95`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `ddea5e7`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.28.1-2026-12-15.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴 배포·복구](releases/miy-works-portal-appbar-2026-12-18.json) |
+| 배포 소스 | 서울 Core·worker 0.28.1 `d6c9964`, schema 47. 플랫폼 웹 `6346bc2`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `ddea5e7`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.28.1-2026-12-15.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) |
 | 개발 도구 | [공개 개인 CLI와 웹 Codex CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c`, 번들 0.18.3, Rust SDK 0.7.1, 지침 1.6.10, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
@@ -35,7 +35,7 @@
 
 2026-12-03 20:52 KST에 계정 비밀번호 최소 길이를 8자로 변경했다. 운영 코어의 초대·재설정 경로와 Keycloak `miy` realm에 적용했고, 운영 초대 API의 7자 거절과 새 일반 사용자의 포털 로그인을 확인했다. 복원 검증한 코어·로그인 DB 백업, 이전 실행 파일, 운영 확인 결과의 위치는 `/srv/miy-prod/evidence/account-password-minimum-f24xsi3q`에 기록했다.
 
-업무 포털과 dev 포털은 로그인 직후 각각 업무 홈과 개발 홈을 보여 준다. 데스크톱 홈과 전체 앱에서 왼쪽 48px 아이콘 바를 유지한다. 바에는 앱 런처와 고정 바로가기, 이 창에서 연 앱이 있다. 상단의 전체 앱에서 업무별 분류와 검색을 사용한다. 관리자가 분류를 설정하지 않았으면 기본 분류를 표시한다. 업무 포털의 업무공간 메뉴에는 서버가 허용한 개발·관리·웹 Codex 링크만 보인다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
+업무 포털과 dev 포털은 로그인 직후 각각 업무 홈과 개발 홈을 보여 준다. 데스크톱 홈과 전체 앱에서 왼쪽 48px 아이콘 바를 유지한다. 바에는 앱 런처와 고정 바로가기, 이 창에서 연 앱이 있다. 개별 앱 탭은 앱 화면의 헤더에 표시한다. 홈·전체 앱·검색·내 설정·통합 설치에서는 검색 옆의 열린 앱 메뉴로 돌아갈 수 있다. 통합 설치 문서는 로그인 전후 모두 상단에 헤더를 고정한다. 상단의 전체 앱에서 업무별 분류와 검색을 사용한다. 관리자가 분류를 설정하지 않았으면 기본 분류를 표시한다. 업무 포털의 업무공간 메뉴에는 서버가 허용한 개발·관리·웹 Codex 링크만 보인다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
 
 사내 개인 CLI 0.27은 앱 첫 등록에서 개인용·공용을 묻는다. 콘솔의 dev 관리 화면이나 `miy job cancel JOB_ID`에서 내가 요청한 대기 중 dev 작업을 취소할 수 있다. HTTP MCP의 `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment`도 현재 사용자 개발 권한을 확인한다. 배포를 내리면 dev DB를 유지한다.
 
