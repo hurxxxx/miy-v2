@@ -39,10 +39,11 @@ async function open(page: Page, options: {
   frameApi?: FrameApi;
   installations?: () => Installation[];
   pins?: string[];
+  pinnedApps?: string[];
   userId?: () => string;
 } = {}) {
   await mockSurface(page, "portal");
-  let preferences = { ...defaultPreferences, pinnedApps:(options.installations?.() ?? [planner,ledger]).map(app => app.appId), pinnedPanels: options.pins ?? [] };
+  let preferences = { ...defaultPreferences, pinnedApps: options.pinnedApps ?? (options.installations?.() ?? [planner,ledger]).map(app => app.appId), pinnedPanels: options.pins ?? [] };
   const patches: unknown[] = [];
   const launches: URLSearchParams[] = [];
   page.on("request", (request) => {
@@ -635,7 +636,9 @@ test("the app layout persists locally but fullscreen ends on a portal navigation
   await expect(page.locator("#my-shortcuts")).toBeVisible();
   await expect(button("화면 넓게 쓰기")).toHaveCount(0);
   await expect(button("앱·문서·업무 검색")).toBeVisible();
-  await expect(page.locator(".rail")).toHaveCount(0);
+  await expect(page.locator(".rail")).toHaveCSS("width", "48px");
+  await expect(page.locator(".rail .rail-launcher")).toBeVisible();
+  await expect(page.locator(".rail-links .app-mark")).toHaveCount(2);
   await expect(page.locator(".portal-page-nav")).toBeVisible();
 });
 
@@ -675,6 +678,125 @@ test("window fullscreen keeps both main and panel drafts when browser fullscreen
   expect(launches).toHaveLength(2);
 });
 
+test("three open apps keep the same rail links and frames across tabs, the menu, Home and All apps", async ({ page }) => {
+  const docs = { ...ledger, appId: "docs", name: "문서" };
+  const board = { ...planner, appId: "whiteboard", name: "화이트보드", panels: [] };
+  const chat = { ...ledger, id: "40000000-0000-4000-8000-000000000073", appId: "messenger", name: "메신저" };
+  const { launches } = await open(page, { installations: () => [docs, board, chat], pinnedApps: [chat.appId] });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/environments/prod/apps/docs/reports?filter=recent#summary");
+  const draft = page.frameLocator('iframe[title="문서"]').getByLabel("문서 제목");
+  await draft.fill("초안 유지");
+  const rail = page.locator("#platform-navigation");
+  const links = rail.locator(".rail-links a");
+  const launcher = rail.getByRole("button", { name: "앱 런처" });
+  const tabs = page.getByRole("navigation", { name: "열린 앱" });
+  const trigger = page.getByRole("button", { name: /^열린 앱 [0-9]+ 앱 전환$/ });
+  const menu = page.getByRole("menu", { name: "열린 앱" });
+  await launcher.click();
+  await page.getByRole("dialog", { name: "앱 런처" }).getByRole("link", { name: /화이트보드/ }).click();
+  await expect(page.frameLocator('iframe[title="화이트보드"]').getByLabel("문서 제목")).toBeVisible();
+  await rail.getByRole("link", { name: "메신저" }).click();
+  await expect(page.frameLocator('iframe[title="메신저"]').getByLabel("문서 제목")).toBeVisible();
+
+  const positions = () => links.evaluateAll(items => items.map(item => ({
+    name: item.getAttribute("aria-label"), top: item.getBoundingClientRect().top,
+  })));
+  const original = await positions();
+  expect(original.map(item => item.name)).toEqual(["메신저", "문서", "화이트보드"]);
+  const nodes = await links.elementHandles();
+  const unchanged = async () => {
+    await expect(rail).toHaveCSS("width", "48px");
+    await expect(launcher).toBeVisible();
+    await expect(rail.locator(".rail-links .app-mark")).toHaveCount(3);
+    expect(await positions()).toEqual(original);
+    for (const node of nodes) expect(await node.evaluate(el => el.isConnected)).toBe(true);
+  };
+  for (const name of ["문서", "화이트보드", "메신저"]) {
+    await tabs.locator(".open-app-tab > button:first-child").filter({ hasText: name }).click();
+    await expect(rail.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
+    await unchanged();
+  }
+  await trigger.click();
+  await expect(menu.getByRole("menuitem", { name: /문서.*저장 미확인/ })).toBeVisible();
+  await expect(page.locator(".shell")).toHaveJSProperty("inert", true);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(page.locator(".shell")).toHaveJSProperty("inert", false);
+  await trigger.click();
+  await expect(menu).toBeVisible();
+  await page.mouse.move(15, 600, { steps: 4 });
+  await page.mouse.click(15, 600);
+  await expect(menu).toHaveCount(0);
+  await expect(rail.getByRole("link", { name: "메신저" })).toHaveAttribute("aria-current", "page");
+
+  await rail.getByRole("link", { name: "홈", exact: true }).click();
+  await expect(page.locator("#my-shortcuts")).toBeVisible();
+  await unchanged();
+  await launcher.click();
+  await expect(page.getByRole("dialog", { name: "앱 런처" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(launcher).toBeFocused();
+  await page.locator(".portal-library-link").click();
+  await expect(page.locator(".directory-filters")).toBeVisible();
+  await unchanged();
+  await trigger.click();
+  await menu.getByRole("menuitem", { name: /문서/ }).click();
+  await expect(page).toHaveURL(/docs\/reports\?filter=recent#summary$/);
+  await expect(draft).toHaveValue("초안 유지");
+  await unchanged();
+  expect(launches).toHaveLength(3);
+
+  await tabs.getByRole("button", { name: "화이트보드 닫기" }).click();
+  await expect(links).toHaveCount(2);
+  await expect(rail.getByRole("link", { name: "화이트보드" })).toHaveCount(0);
+  await tabs.getByRole("button", { name: "메신저 닫기" }).click();
+  await expect(rail.getByRole("link", { name: "메신저" })).not.toHaveAccessibleDescription("열림");
+  await expect(trigger).toHaveCount(0);
+  page.once("dialog", dialog => dialog.accept());
+  await tabs.getByRole("button", { name: "문서 닫기" }).click();
+  await expect(page.locator("#my-shortcuts")).toBeVisible();
+  await expect(links).toHaveCount(1);
+  await expect(links).toHaveAttribute("aria-label", "메신저");
+  await expect(rail).toHaveCSS("width", "48px");
+  await expect(launcher).toBeVisible();
+});
+
+test("the open app menu yields focus to search and releases it on history and viewport changes", async ({ page }) => {
+  const { launches } = await open(page);
+  await page.goto("/environments/prod/apps/ledger/reports");
+  const draft = page.frameLocator('iframe[title="장부"]').getByLabel("문서 제목");
+  await draft.fill("작성 중");
+  await page.locator(".rail-links").getByRole("link", { name: "플래너" }).click();
+  await expect(page.frameLocator('iframe[title="플래너"]').getByLabel("문서 제목")).toBeVisible();
+  const shell = page.locator(".shell");
+  const menu = page.getByRole("menu", { name: "열린 앱" });
+  const openMenu = async () => {
+    await page.getByRole("button", { name: "열린 앱 2 앱 전환" }).click();
+    await expect(menu).toBeVisible();
+  };
+  await openMenu();
+  await page.keyboard.press("Control+k");
+  const field = page.getByRole("combobox", { name: "명령 검색" });
+  await expect(field).toBeFocused();
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.type("plan");
+  await expect(field).toHaveValue("plan");
+  await page.keyboard.press("Escape");
+  await expect(shell).toHaveJSProperty("inert", false);
+  await openMenu();
+  await page.goBack();
+  await expect(page).toHaveURL(/ledger\/reports$/);
+  await expect(menu).toHaveCount(0);
+  await expect(shell).toHaveJSProperty("inert", false);
+  await openMenu();
+  await page.setViewportSize({ width: 990, height: 720 });
+  await expect(menu).toHaveCount(0);
+  await expect(shell).toHaveJSProperty("inert", false);
+  await expect(draft).toHaveValue("작성 중");
+  expect(launches).toHaveLength(2);
+});
+
 test("a crowded desktop header can switch ten open apps without losing a long tab's unsaved indicator", async ({ page }) => {
   const apps = Array.from({ length: 10 }, (_, index) => ({
     ...ledger, id: "40000000-0000-4000-8000-00000000100" + index, appId: "wide-" + index,
@@ -693,14 +815,33 @@ test("a crowded desktop header can switch ten open apps without losing a long ta
     await expect(page.frameLocator('iframe[title="' + app.name + '"]').getByLabel("문서 제목")).toBeVisible();
   }
   await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.setViewportSize({ width: 1024, height: 500 });
+  const rail = page.locator(".rail-apps");
+  await expect(rail.getByRole("link", { name: apps[9].name })).toBeInViewport({ ratio: 0.99 });
+  await expect(rail.getByRole("link", { name: "홈", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(rail.locator(".rail-launcher")).toBeInViewport({ ratio: 1 });
   const active = page.locator(".open-app-tab[data-active=true]");
-  const select = page.getByRole("combobox", { name: "열린 앱" });
-  await expect(select.locator("option")).toHaveCount(10);
+  const trigger = button("열린 앱 10 앱 전환");
   await expect(active).toContainText(apps[9].name);
   await expect(active).toBeInViewport({ ratio: 0.99 });
-  await select.selectOption(apps[0].id);
+  await expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+  await trigger.click();
+  const menu = page.getByRole("menu", { name: "열린 앱" });
+  const choices = menu.getByRole("menuitem");
+  await expect(choices).toHaveCount(10);
+  await expect(menu.locator(".app-mark")).toHaveCount(10);
+  await expect(choices.first()).toContainText("저장 미확인");
+  await expect(choices.last().getByRole("img", { name: "현재 앱" })).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(choices.last()).toBeFocused();
+  await expect(choices.last()).toBeInViewport({ ratio: 0.99 });
+  await expect(menu).toBeInViewport({ ratio: 0.99 });
+  await page.keyboard.press("Home");
+  await expect(choices.first()).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveCount(0);
   await expect(draft).toHaveValue("업무 초안");
+  await expect(rail.getByRole("link", { name: apps[0].name })).toBeInViewport({ ratio: 0.99 });
   await expect(active.locator('[aria-label="저장 미확인"]')).toBeInViewport({ ratio: 1 });
   await expect(button("전체 화면")).toBeInViewport({ ratio: 1 });
   await expect(page.locator(".shell")).toHaveJSProperty("scrollWidth", 1024);

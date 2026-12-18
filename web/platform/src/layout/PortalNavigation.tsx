@@ -4,7 +4,6 @@ import { ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Settings, Sq
 import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
-import { useSiteName } from "../data/site-brand";
 import { environmentPath, libraryPath, surfaceUrl } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { WorkspaceLauncher, useWorkspaces } from "../pages/WorkspaceLauncher";
@@ -88,21 +87,18 @@ export function LibraryLink({ environment, count, inApp = false }: { environment
   </Link>;
 }
 
-export function DesktopNavigation({ environment, count, home, badge, launcher, openPalette }: {
-  environment: string; count: number; home: boolean; badge: ReactNode; launcher: ReactNode; openPalette: () => void;
+export function DesktopNavigation({ environment, count, home, badge, openPalette }: {
+  environment: string; count: number; home: boolean; badge: ReactNode; openPalette: () => void;
 }) {
   const { t } = useTranslation("portal");
-  const site = useSiteName();
   const shortcut = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
   return <>
-    <Link className="portal-brand" to="/" aria-label={t("shell.homeLabel")} title={site}>{site}</Link>
     {badge}
-    <nav aria-label={t("shell.apps")} className="portal-page-nav">
+    <nav aria-label={t(environment === "prod" ? "surfaces.portal" : "surfaces.dev_portal")} className="portal-page-nav">
       <Link to={environmentPath(environment) as "/"} activeOptions={{ exact: true }} aria-current={home ? "page" : undefined}>
         {t("shell.home")}
       </Link>
       <LibraryLink environment={environment} count={count} />
-      {launcher}
     </nav>
     <button type="button" className="portal-search-trigger" title={t("desktop.search") + " " + shortcut} aria-keyshortcuts="Control+k Meta+k" onClick={openPalette}>
       <Search size={18} aria-hidden /><span>{t("desktop.search")}</span>

@@ -507,11 +507,7 @@ button.rail-item {
   font-size: 13px;
 }
 
-/* An open app that is not among the rail's shortcuts. */
-.rail-item-transient {
-  outline: 1px dashed color-mix(in srgb, var(--ui-color-static-white) 35%, transparent);
-  outline-offset: -1px;
-}
+.rail-links { display: contents; }
 .header-title-group {
   display: inline-flex;
   align-items: center;

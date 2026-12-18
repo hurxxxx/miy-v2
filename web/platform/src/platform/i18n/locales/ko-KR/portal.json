@@ -186,6 +186,8 @@
     "search": "앱 전환 및 검색"
   },
   "appFrame": {
+    "switchApp": "앱 전환",
+    "current": "현재 앱",
     "tabs": "열린 앱",
     "closeTab": "{{name}} 닫기",
     "unsaved": "저장 미확인",

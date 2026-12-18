@@ -186,6 +186,8 @@
     "search": "Switch apps and search"
   },
   "appFrame": {
+    "switchApp": "Switch app",
+    "current": "Current app",
     "tabs": "Open apps",
     "closeTab": "Close {{name}}",
     "unsaved": "Save unconfirmed",

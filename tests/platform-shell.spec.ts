@@ -99,7 +99,7 @@ test("installation read failure is distinct from an empty list and can be retrie
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
   installations = { status: 200, json: [app] };
-  await page.getByRole("link", { name: "홈", exact: true }).click();
+  await page.locator(".portal-page-nav").getByRole("link", { name: "홈", exact: true }).click();
   await expect(page.getByRole("link", { name: "셸 검증 앱 열기", exact: true })).toBeVisible();
   installations = { status: 500, json: { error: { code: "internal_error" } } };
   await expect(page.getByRole("alert")).toContainText("최신 앱 상태를 확인하지 못했습니다");
@@ -179,7 +179,7 @@ test("one shared poll observes permission revocation across navigation", async (
     ).toBeVisible();
     await olderStarted;
     await page.locator(".portal-account .portal-menu-button").click();
-    await page.getByRole("link", { name: "통합 설치", exact: true }).click();
+    await page.locator(".portal-account").getByRole("link", { name: "통합 설치", exact: true }).click();
     await page.locator(".portal-page-nav").getByRole("link", { name: "홈", exact: true }).click();
     expect(reads).toBe(2);
     releaseOlder();
@@ -272,8 +272,10 @@ test("rail opens apps in the same tab with accessible names and marks the curren
   const rail = page.locator("#platform-navigation");
   await expect(rail.getByRole("link", { name: "문서 관리", exact: true })).toContainText("문서");
   await expect(rail.getByRole("link", { name: "문의 게시판", exact: true })).toContainText("문의");
-  await rail.getByRole("link", { name: "문의 게시판", exact: true }).hover();
-  await expect(page.locator(".rail-tooltip")).toHaveText("문의 게시판");
+  const current = rail.getByRole("link", { name: "문의 게시판", exact: true });
+  await expect(current).toHaveAccessibleDescription("열림");
+  await current.hover();
+  await expect(page.locator(".rail-tooltip")).toHaveText("문의 게시판 · 열림");
   await expect(rail.getByRole("link", { name: "문서 관리", exact: true })).not.toHaveAttribute("target");
   const pages = page.context().pages().length;
   await rail.getByRole("link", { name: "문서 관리", exact: true }).click();

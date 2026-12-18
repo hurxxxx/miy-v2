@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, PanelsTopLeft } from "lucide-react";
+import { Check, ChevronDown, PanelsTopLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { UI_CONTRACT, createNavigationGuards, type Installation } from "@miy/sdk";
+import { DropdownMenu, type DropdownItem } from "@miy/ui";
+import { usePortalDirectory } from "../layout/portal-directory";
 import { AppMark, appIconKey, Button, Loading, Notice, Panel } from "../ui";
 import { runtimeAvailable, useInstallations } from "../data/installations";
 import { useUser } from "../data/session";
@@ -28,7 +30,10 @@ function matchesRegisteredId(app: Installation, id: string) {
   return !!app.appInstanceId && id === "i-" + app.appInstanceId.replaceAll("-", "");
 }
 
-export function AppView({ environment, paths, onPanelOpened, tabHost, onOpened }: {
+type TabMenu = { open: boolean; onOpenChange: (open: boolean) => void };
+
+export function AppView({ environment, paths, onPanelOpened, tabMenu, tabHost, onOpened }: {
+  tabMenu?: TabMenu;
   onOpened: (ids: readonly string[]) => void;
   tabHost: HTMLElement | null;
   environment: string; paths: Map<string, string>; onPanelOpened: (promotion: string) => void;
@@ -37,6 +42,7 @@ export function AppView({ environment, paths, onPanelOpened, tabHost, onOpened }
   const router = useRouter();
   const location = useLocation();
   const installs = useInstallations();
+  const { marks } = usePortalDirectory();
   const parts = location.pathname.split("/");
   const appId = isAppPath(location.pathname) ? (parts[1] === "environments" ? parts[4] : parts[2]) : undefined;
   const instanceRoute = parts[1] === "a";
@@ -136,32 +142,35 @@ export function AppView({ environment, paths, onPanelOpened, tabHost, onOpened }
     const key = environmentPath(environment, app);
     router.history.push(paths.get(key) ?? key);
   };
-  const tabStrip = opened.length > 0 && <>
+  const icon = ({ app }: Tab) => <AppMark iconKey={appIconKey(app)} mark={marks.get(app.id) ?? "?"}
+    colorKey={app.appId} size="sm" />;
+  const tabStrip = opened.length > 0 && <div className="open-app-switcher">
     <nav ref={strip} className="open-app-tabs" aria-label={t("appFrame.tabs")}>
       {opened.map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
         <button type="button" title={label(tab)} aria-current={tab.app.id === active ? "page" : undefined}
           onClick={() => activate(tab)}>
-          {tabHost && <AppMark iconKey={appIconKey(tab.app)} mark={Array.from(tab.app.name)[0] ?? "?"} colorKey={tab.app.appId} size="sm" />}
+          {tabMenu && icon(tab)}
           <span className="open-app-name">{label(tab)}</span>
           {tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}
         </button>
         <button type="button" aria-label={t("appFrame.closeTab", { name: label(tab) })} onClick={() => close(tab)}>×</button>
       </div>)}
     </nav>
-    {tabHost && opened.length > 1 && (
-      <label className="open-app-select" title={t("appFrame.tabs")}>
-        <PanelsTopLeft size={16} aria-hidden /><span className="open-count-label">{t("appFrame.tabs")}</span>{opened.length}<ChevronDown size={13} aria-hidden />
-        <select aria-label={t("appFrame.tabs")} value={active} onChange={event => {
-          const target = opened.find(tab => tab.app.id === event.currentTarget.value);
-          if (target) activate(target);
-        }}>
-          {opened.map(tab => <option key={tab.app.id} value={tab.app.id}>
-            {label(tab)}{tab.input.current.state === "dirty" ? " · " + t("appFrame.unsaved") : ""}
-          </option>)}
-        </select>
-      </label>
+    {tabMenu && opened.length > 1 && (
+      <OpenAppsMenu {...tabMenu} items={opened.map(tab => ({
+        id: tab.app.id,
+        onSelect: () => activate(tab),
+        label: (
+          <span className="open-app-choice" aria-current={tab.app.id === active ? "page" : undefined}>
+            {icon(tab)}
+            <span className="open-app-label">{label(tab)}</span>
+            {tab.input.current.state === "dirty" && <span className="open-app-unsaved">{t("appFrame.unsaved")}</span>}
+            {tab.app.id === active && <Check size={17} role="img" aria-label={t("appFrame.current")} />}
+          </span>
+        ),
+      }))} />
     )}
-  </>;
+  </div>;
   return <>
     {tabHost ? createPortal(tabStrip, tabHost) : tabStrip}
     {limit && limit.from === href && refused && <FrameCapacity name={refused.name}
@@ -209,6 +218,22 @@ export function AppView({ environment, paths, onPanelOpened, tabHost, onOpened }
       </section>;
     })}
   </>;
+}
+
+function OpenAppsMenu({ items, open, onOpenChange }: TabMenu & { items: DropdownItem[] }) {
+  const { t } = useTranslation("portal");
+  return <DropdownMenu items={items} open={open} onOpenChange={onOpenChange}
+    side="bottom" align="end" sideOffset={8} contentClassName="open-app-menu"
+    trigger={
+      <button type="button" className="open-app-select" title={t("appFrame.switchApp")}>
+        <PanelsTopLeft size={16} aria-hidden />
+        <span className="open-count-label">{t("appFrame.tabs")}</span>
+        <span className="open-count">{items.length}</span>
+        <span className="visually-hidden">{t("appFrame.switchApp")}</span>
+        <ChevronDown size={14} aria-hidden />
+      </button>
+    }
+  />;
 }
 
 function TabFrame({ tab, current, active, basePath, relative, onInput, onSlot }: {

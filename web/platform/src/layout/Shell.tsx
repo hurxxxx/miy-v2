@@ -31,7 +31,7 @@ import { buildCategoryGroups } from "./app-bar-model";
 import { AccountMenu, DesktopNavigation, LibraryLink } from "./PortalNavigation";
 import { portalCatalog } from "./portal-catalog";
 import { portalCommands } from "./portal-commands";
-import { Directory, type LibraryPlace, type PortalDirectory } from "./portal-directory";
+import { byInstallation, Directory, type LibraryPlace, type PortalDirectory } from "./portal-directory";
 import { useRecentWork } from "../components/home/RecentWork";
 import { useAppBarController } from "./useAppBarController";
 import { ShortcutButton } from "../components/ShortcutButton";
@@ -178,14 +178,14 @@ function RailLink({
   short,
   icon,
   active,
-  className,
+  opened,
 }: {
   to: string;
   label: string;
   short?: string;
   icon: ReactNode;
   active: boolean;
-  className?: string;
+  opened?: string;
 }) {
   // Same-origin navigation stays in this tab (integrated routing). Links to another
   // origin (portal <-> console) use NewTabLink instead.
@@ -193,7 +193,8 @@ function RailLink({
     <Link
       to={to as "/"}
       activeOptions={{ exact: true }}
-      className={className ? `rail-item ${className}` : "rail-item"}
+      className="rail-item"
+      aria-description={opened}
       aria-label={label}
       aria-current={active ? "page" : undefined}
     >
@@ -254,7 +255,10 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const library = useRef<LibraryPlace | null>(null);
   const homeActive = pathname === "/" || pathname === environmentPath(environment);
   const libraryActive = pathname === libraryPath(environment);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // A palette shortcut can arrive while the tab menu has keyboard focus.
+  // Only one modal may own focus and hide the rest of the portal at a time.
+  const [popup, setPopup] = useState<"palette" | "tabs" | null>(null);
+  const paletteOpen = popup === "palette";
   const [opened, setOpened] = useState<readonly string[]>([]);
   const recent = useRecentWork(!isConsole && (homeActive || libraryActive || paletteOpen));
   const launcher = useAppBarController({
@@ -270,7 +274,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   };
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
-  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  const paletteKey = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
+  const openPalette = useCallback(() => setPopup("palette"), []);
   useCommandPaletteShortcut(openPalette);
   const routerHistory = useRouter().history;
   const commands = paletteOpen ? portalCommands({
@@ -359,15 +364,41 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   }, [display.full, paletteOpen]);
   const wideLabel = t(display.wide ? "appDisplay.standard" : "appDisplay.wide");
   const railLabel = t(railHidden ? "appDisplay.showRail" : "appDisplay.hideRail");
-  // The rail shows the first shortcuts; an open app outside them appears after
-  // them until another page opens, like a pinned app's place (Teams' rail).
-  const railItems = launcher.pinnedItems.slice(0, RAIL_SHORTCUTS);
-  const transientItem =
-    activeAppId && !railItems.some((item) => item.id === activeAppId)
-      ? appItems.find((item) => item.id === activeAppId)
-      : undefined;
+  // Keep the same keyed links when the selection changes. Pins are registration
+  // IDs, while each admitted tab is identified by its installation.
+  const shortcuts = launcher.pinnedItems.slice(0, RAIL_SHORTCUTS);
+  const running = byInstallation(directory, opened);
+  const openIds = new Set(running.map(item => item.id));
+  const railItems = [...shortcuts, ...running.filter(item => !shortcuts.some(pin => pin.id === item.id))];
+  const railList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = railList.current;
+    if (!list || !display.desktop || display.full || railHidden || isConsole) return;
+    const reveal = () => {
+      const selected = list.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!selected) return;
+      const bounds = list.getBoundingClientRect();
+      const row = selected.getBoundingClientRect();
+      if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+      else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [activeAppId, opened, display.desktop, display.full, railHidden, isConsole, user.preferences?.pinnedApps]);
   const desktopPortal = !isConsole && display.desktop;
   const overview = desktopPortal && !display.enabled;
+  const canSwitch = desktopPortal && !display.full && opened.length > 1;
+  const tabMenuOpen = canSwitch && popup === "tabs";
+  useLayoutEffect(() => {
+    // History navigation and a removed tab can dismiss the menu without selection.
+    setPopup(current => current === "tabs" ? null : current);
+  }, [pathname, canSwitch]);
+  const tabMenu = desktopPortal ? {
+    open: tabMenuOpen,
+    onOpenChange: (open: boolean) => setPopup(current => open ? "tabs" : current === "tabs" ? null : current),
+  } : undefined;
   const quickLauncher = <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
     open={launcher.state.launcherOpen} t={launcher.t} />;
   const environmentBadge = <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
@@ -385,11 +416,12 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   return (
     <Directory.Provider value={directory}>
     <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${desktopPortal ? " portal-desktop" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
+      inert={tabMenuOpen || (desktopPortal && paletteOpen)}
       data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
         {t("shell.skipToContent")}
       </a>
-      {!overview && <aside
+      <aside
         id="platform-navigation"
         ref={navigation}
         className={`rail ${menuOpen ? "navigation-open" : ""}`}
@@ -410,40 +442,32 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             icon={<HomeIcon />}
             active={homeActive}
           />
-          {!isConsole && !railHidden && (
-            quickLauncher
-          )}
-          {railItems.map((item) => (
-            <RailLink
-              key={item.id}
-              to={appHref(item.id)}
-              label={item.title}
-              icon={<AppMark iconKey={item.iconKey} mark={item.mark} colorKey={item.id} />}
-              active={item.id === activeAppId}
-            />
-          ))}
-          {transientItem && (
-            <RailLink
-              to={appHref(transientItem.id)}
-              label={transientItem.title}
-              icon={<AppMark iconKey={transientItem.iconKey} mark={transientItem.mark} colorKey={transientItem.id} />}
-              active
-              className="rail-item-transient"
-            />
-          )}
-          {launcher.pinnedItems.length > RAIL_SHORTCUTS && (
-            <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts" aria-label={t("shortcuts.more")}>
-              <span className="rail-icon" aria-hidden>
-                …
-              </span>
-              <span className="rail-label">{t("shortcuts.more")}</span>
-            </Link>
-          )}
-          {!isConsole && installations.items === null && (
-            <p className="rail-note">
-              {t(installations.status === "error" ? "shell.appsLoadFailed" : "shell.appsLoading")}
-            </p>
-          )}
+          {!isConsole && !railHidden && quickLauncher}
+          <div className="rail-links" ref={railList} onScroll={() => setTooltip(null)}>
+            {railItems.map(item => (
+              <RailLink
+                key={item.id}
+                to={appHref(item.id)}
+                label={item.title}
+                icon={<AppMark iconKey={item.iconKey} mark={item.mark} colorKey={item.id} />}
+                opened={openIds.has(item.id) ? t("desktop.open") : undefined}
+                active={item.id === activeAppId}
+              />
+            ))}
+            {launcher.pinnedItems.length > RAIL_SHORTCUTS && (
+              <Link className="rail-item" to={environmentPath(environment) as "/"} hash="my-shortcuts" aria-label={t("shortcuts.more")}>
+                <span className="rail-icon" aria-hidden>
+                  …
+                </span>
+                <span className="rail-label">{t("shortcuts.more")}</span>
+              </Link>
+            )}
+            {!isConsole && installations.items === null && (
+              <p className="rail-note">
+                {t(installations.status === "error" ? "shell.appsLoadFailed" : "shell.appsLoading")}
+              </p>
+            )}
+          </div>
         </nav>
         <nav aria-label={t("shell.platform")} className="rail-section rail-platform">
           {isConsole && user.admin && (
@@ -465,9 +489,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             active={pathname === "/cli/install"}
           />
         </nav>
-      </aside>}
+      </aside>
       {!overview && menuOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      {!overview && !railHidden && tooltip && !launcherOpen && (
+      {!railHidden && tooltip && !launcherOpen && (
         <div className="rail-tooltip" aria-hidden="true" style={{ top: tooltip.top }}>
           {tooltip.text}
         </div>
@@ -510,7 +534,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           {overview ? (
             <DesktopNavigation environment={environment} count={appItems.length} home={homeActive}
               badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
-              launcher={quickLauncher} openPalette={openPalette} />
+              openPalette={openPalette} />
           ) : <>
           <button
             ref={toggle}
@@ -541,8 +565,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           </div>
           {!isConsole && display.desktop && (
             <div className="app-display-actions">
-              <button type="button" aria-label={t("appDisplay.search")} title={t("appDisplay.search") + " (Ctrl / ⌘ K)"} onClick={openPalette}>
-                <Search size={17} aria-hidden /><kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
+              <button type="button" aria-label={t("appDisplay.search") + " " + paletteKey} aria-keyshortcuts="Control+k Meta+k"
+                title={t("appDisplay.search") + " (" + paletteKey + ")"} onClick={openPalette}>
+                <Search size={17} aria-hidden /><kbd aria-hidden>{paletteKey}</kbd>
               </button>
               {display.enabled && <>
                 {display.wide && (
@@ -596,7 +621,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         </header>
         <main id="platform-main" tabIndex={-1}>
           <TabPaths.Provider value={paths}>
-            {!isConsole && <Suspense fallback={null}><AppView onOpened={setOpened} environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
+            {!isConsole && <Suspense fallback={null}><AppView tabMenu={tabMenu} onOpened={setOpened} environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
             <Outlet />
           </TabPaths.Provider>
         </main>
@@ -608,7 +633,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         )}
         <CommandPalette
           open={paletteOpen}
-          onOpenChange={setPaletteOpen}
+          onOpenChange={open => setPopup(open ? "palette" : null)}
           commands={commands}
           library={isConsole ? undefined : { count: appItems.length, open: () => void navigate({ to: libraryPath(environment) as "/" }) }}
           onSearch={isConsole ? undefined : (query) => void navigate({ to: "/search", search: { q: query } as never })}

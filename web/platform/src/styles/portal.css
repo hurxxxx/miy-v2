@@ -1,5 +1,5 @@
 /* Desktop portal navigation. The console has a separate rail and does not open apps. */
-.shell {
+.shell, .open-app-menu {
   --portal-green: color-mix(in srgb, var(--ui-color-chart-2) 88%, var(--ui-color-ink));
   --portal-pale: color-mix(in srgb, var(--portal-green) 9%, var(--ui-color-surface));
   --portal-muted: color-mix(in srgb, var(--ui-color-ink-subtle) 74%, var(--ui-color-ink));
@@ -34,6 +34,7 @@
     outline-offset: 2px;
   }
   .app-launcher {
+    left: calc(var(--shell-rail-width) + 8px);
     top: calc(var(--shell-header-height) + 8px);
     max-height: calc(100dvh - var(--shell-header-height) - 20px);
   }
@@ -50,22 +51,8 @@
     padding: 28px 36px 48px;
     margin-inline: auto;
   }
-  .app-launcher { left: max(24px, (100vw - 1208px) / 2 + 100px); }
   .panel-shortcuts { max-width: min(12vw, 180px); }
   &.has-side-panel .panel-shortcuts { max-width: 90px; }
-}
-.portal-brand {
-  color: var(--portal-ink);
-  font-size: 30px;
-  letter-spacing: -.065em;
-  line-height: 1;
-  font-weight: 900;
-  max-width: 8em;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  flex-shrink: 1;
-  min-width: 48px;
 }
 .portal-page-nav {
   display: flex;
@@ -93,21 +80,6 @@
   inset: auto 0 -1px;
   height: 3px;
   background: currentColor;
-}
-.portal-page-nav > .rail-launcher {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  justify-content: center;
-  color: var(--portal-muted);
-  margin-left: -17px;
-  .rail-icon { width: 34px; height: 34px; }
-  svg { width: 16px; }
-  .rail-label { display: none; }
-}
-.portal-page-nav > .rail-launcher:is(:hover, [aria-expanded="true"]) {
-  color: var(--portal-green);
-  background: var(--portal-pale);
 }
 .portal-search-trigger {
   display: flex;
@@ -230,8 +202,8 @@
   }
 }
 
-/* Only the toolbar moves between views. The app's frame stays mounted. */
-.portal-desktop[data-app-layout] {
+/* Only the app links scroll. Home and the launcher stay in place. */
+.portal-desktop {
   .rail { background: var(--portal-navy); }
   .rail-brand {
     background: none;
@@ -240,6 +212,31 @@
     font-weight: 900;
     letter-spacing: -.055em;
   }
+  .rail-apps { overflow: hidden; }
+  .rail-links {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: inherit;
+    width: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding-block: 2px;
+  }
+  .rail-item { flex: none; }
+  .rail-links .rail-item[aria-description]:not([aria-current="page"])::before {
+    content: "";
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    left: -3px;
+    top: calc(50% - 2px);
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+.portal-desktop[data-app-layout] {
   .header-context { gap: 12px; }
   .header-account { gap: 4px; }
   .portal-library-link { font-size: 13px; height: 32px; flex: none; gap: 6px; }
@@ -267,11 +264,14 @@
     stroke: var(--ui-color-warning-text);
   }
 }
-.portal-desktop[data-app-layout]:not([data-app-layout="standard"]) {
-  .rail { gap: 0; }
-  .rail-apps { gap: 6px; }
-  .rail-brand { width: 48px; }
-  .rail-item { height: 40px; border-radius: 8px; flex: none; }
+.portal-desktop:not([data-app-layout="standard"]) {
+  --shell-rail-width: 48px;
+  .rail { height: 100dvh; gap: 0; padding: 4px 0; }
+  .rail-apps { gap: 6px; padding-top: 4px; }
+  .rail-brand { width: 48px; height: 40px; font-size: 15px; }
+  .rail-item { width: 40px; height: 40px; padding: 0; border-radius: 8px; }
+  .rail-item > .new-tab-indicator { top: 0; right: 0; }
+  .rail-label { display: none; }
   .rail-icon { width: 40px; height: 40px; }
   .rail-apps .rail-launcher { margin-bottom: 10px; }
   .rail-apps .rail-launcher::before {
@@ -282,10 +282,28 @@
     background: color-mix(in srgb, currentColor 20%, transparent);
   }
   .rail-icon .app-mark { width: 29px; height: 29px; border-radius: 8px; font-size: 12px; }
-  .app-mark svg { width: 16px; height: 16px; }
-  .app-header-tabs { gap: 10px; }
-  .open-app-tabs { gap: 5px; }
+  .rail-icon .app-mark svg { width: 16px; height: 16px; }
+}
+.portal-desktop {
+  .open-app-switcher {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+  main > .open-app-switcher { margin-bottom: 16px; }
+  .open-app-tabs {
+    flex: 1;
+    gap: 5px;
+    margin: 0;
+    scroll-padding-inline: 4px;
+    scrollbar-width: thin;
+  }
+  .open-app-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .open-app-tab {
+    min-width: 0;
+    max-width: 100%;
     height: 34px;
     align-items: center;
     border: 1px solid transparent;
@@ -296,7 +314,7 @@
     font-size: 13px;
     button { padding: 4px 6px; height: 100%; border-radius: 7px; }
     button:hover { background: var(--ui-color-surface-hover); }
-    button:first-child { gap: 6px; }
+    button:first-child { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 14em; }
     button:last-child { font-size: 17px; line-height: 1; min-width: 26px; }
     .app-mark { width: 22px; height: 22px; border-radius: 6px; font-size: 11px; }
     .app-mark svg { width: 14px; height: 14px; }
@@ -307,18 +325,103 @@
       font-weight: 700;
     }
   }
-  .open-app-select { white-space: nowrap; border: none; background: transparent; padding-inline: 4px; }
-  .open-app-select:hover { background: var(--ui-color-surface-hover); }
+  main > .open-app-switcher :is(.open-app-tab:not([data-active=true]), .open-app-select:not(:hover, [aria-expanded=true])) {
+    background: var(--ui-color-surface);
+    border-color: var(--portal-line);
+  }
+  .open-app-select {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding-inline: 8px;
+    background: transparent;
+    border: 1px solid var(--portal-line);
+    border-radius: 9px;
+    color: var(--portal-muted);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+    &:is(:hover, [aria-expanded=true]) {
+      color: var(--portal-green);
+      background: var(--portal-pale);
+      border-color: color-mix(in srgb, currentColor 30%, transparent);
+    }
+    &:focus-visible { outline: 2px solid var(--ui-color-info); outline-offset: 2px; }
+    &[aria-expanded=true] > svg:last-child { transform: rotate(180deg); }
+  }
+  .open-count {
+    min-width: 19px;
+    line-height: 19px;
+    padding-inline: 4px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--portal-green);
+    background: var(--portal-pale);
+    border-radius: 6px;
+  }
+}
+/* The shared dropdown renders outside the shell and handles keyboard focus,
+   typeahead, dismissal and collision with the edges of the viewport. */
+.open-app-menu {
+  width: 328px;
+  max-width: calc(100vw - 24px);
+  max-height: min(520px, var(--radix-dropdown-menu-content-available-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 14px;
+  background: var(--ui-color-surface-raised);
+  box-shadow: var(--ui-shadow-lg);
+  .ui-primitive-menu-item {
+    padding: 8px 10px;
+    min-height: 48px;
+    color: var(--portal-ink);
+    border-radius: 9px;
+    &:has([aria-current="page"]) { color: var(--portal-green); background: var(--portal-pale); }
+    &[data-highlighted] { background: var(--ui-color-surface-hover); }
+    &:focus-visible { outline: 2px solid var(--ui-color-info); outline-offset: -2px; }
+  }
+  .open-app-choice {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 560;
+    letter-spacing: -.015em;
+    &[aria-current="page"] { font-weight: 700; }
+    > svg { flex: none; }
+  }
+  .app-mark { flex: none; width: 30px; height: 30px; font-size: 12px; border-radius: 8px; }
+  .open-app-label { flex: 1; overflow-wrap: anywhere; }
+  .open-app-unsaved {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 6px;
+    color: var(--ui-color-warning-text);
+    background: var(--ui-color-warning-bg);
+    font-size: 11px;
+    font-weight: 650;
+  }
 }
 @media (max-width: 1365px) {
   .portal-desktop[data-app-layout] {
-    .open-count-label, .app-display-actions kbd { display: none; }
+    .open-count-label { position: absolute; width: 1px; overflow: hidden; clip-path: inset(50%); }
+    .app-display-actions kbd { display: none; }
     .header-context { gap: 6px; }
     .app-display-actions { gap: 2px; }
   }
 }
 @media (max-width: 1150px) {
-  .portal-desktop[data-app-layout] .portal-library-link .portal-count { display: none; }
+  .portal-desktop[data-app-layout] {
+    .portal-library-link .portal-count, .app-display-actions button span { display: none; }
+    .app-display-actions .enter-full { padding-inline: 8px; }
+  }
 }
 
 /* Dialog is portalled to the document body, outside the navigation bar. */

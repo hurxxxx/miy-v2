@@ -98,7 +98,7 @@ test("portal shows business apps without management controls or operational meta
   await page.keyboard.press("Escape");
   await page.locator(".portal-account .portal-menu-button").click();
   await expect(
-    page.getByRole("link", { name: "관리 콘솔", exact: true }),
+    page.locator(".portal-account").getByRole("link", { name: "관리 콘솔", exact: true }),
   ).toHaveAttribute("href", "https://console.example.test/environments/prod");
   await expect(
     page.getByRole("link", { name: "플랫폼 관리", exact: true }),
@@ -108,7 +108,7 @@ test("portal shows business apps without management controls or operational meta
   await page.context().route("https://console.example.test/**", (route) =>
     route.fulfill({ contentType: "text/html", body: "<p>관리 콘솔</p>" }),
   );
-  await (await openNewTab(page, page.getByRole("link", { name: "관리 콘솔", exact: true }))).close();
+  await (await openNewTab(page, page.locator(".portal-account").getByRole("link", { name: "관리 콘솔", exact: true }))).close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "메뉴 열기" }).click();
   await expect(page.locator("#platform-navigation")).toBeVisible();

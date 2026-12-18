@@ -91,7 +91,7 @@ test("signed-in users can open installation guidance from the platform menu", as
   await setup(page, true);
   await page.goto("/environments/dev");
   await page.locator(".portal-account .portal-menu-button").click();
-  await page.getByRole("link", { name: "통합 설치", exact: true }).click();
+  await page.locator(".portal-account").getByRole("link", { name: "통합 설치", exact: true }).click();
   await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
   await expect(page.locator("header")).toContainText("설치 사용자");
   await page.getByRole("navigation", { name: "통합 설치 문서 목차" }).getByRole("link", { name: "CLI 명령 문서" }).click();
