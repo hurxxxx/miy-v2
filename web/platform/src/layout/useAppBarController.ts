@@ -23,11 +23,13 @@ export function useAppBarController({
   user,
   visibleItems,
   catalogReady,
+  directoryOpen,
 }: {
   currentPathname: string;
   user: User;
   visibleItems: AppBarAppItem[];
   catalogReady: boolean;
+  directoryOpen: boolean;
 }) {
   const { t, i18n } = useTranslation(["shell", "launcher", "common", "portal"]);
   const translate = t as unknown as AppBarTranslator;
@@ -37,6 +39,12 @@ export function useAppBarController({
   const launcherButtonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLDialogElement>(null);
+  const editorTrigger = useRef<HTMLElement | null>(null);
+  const returnFocus = useCallback(() => {
+    const trigger = editorTrigger.current;
+    editorTrigger.current = null;
+    (trigger?.isConnected ? trigger : launcherButtonRef.current)?.focus();
+  }, []);
   const previousPathnameRef = useRef(currentPathname);
   const savedPinnedApps = user.preferences?.pinnedApps;
   const anyOpen = state.launcherOpen || state.appBarEditorOpen;
@@ -53,6 +61,7 @@ export function useAppBarController({
 
   useEffect(() => {
     if (!anyOpen) {
+      editorTrigger.current = null;
       return;
     }
 
@@ -71,7 +80,7 @@ export function useAppBarController({
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       dispatch({ type: "closeLauncherMenus" });
-      launcherButtonRef.current?.focus();
+      returnFocus();
     }
 
     document.addEventListener("mousedown", handlePointerDown);
@@ -80,12 +89,15 @@ export function useAppBarController({
       document.removeEventListener("mousedown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [anyOpen]);
+  }, [anyOpen, returnFocus]);
+
+  const [revision, setRevision] = useState(0);
+  const needsCategories = directoryOpen || anyOpen;
 
   // Each opening reads the current arrangement; the last good one stays shown
   // while it loads.
   useEffect(() => {
-    if (!state.launcherOpen) return;
+    if (!needsCategories) return;
     const controller = new AbortController();
     setCategories((current) => ({ ...current, status: "loading" }));
     listLauncherCategories(controller.signal)
@@ -96,7 +108,7 @@ export function useAppBarController({
         if (!controller.signal.aborted) setCategories((current) => ({ ...current, status: "error" }));
       });
     return () => controller.abort();
-  }, [state.launcherOpen]);
+  }, [needsCategories, revision]);
 
   const pinnedAppIds = useMemo(
     () => resolvePinnedAppIds(savedPinnedApps, visibleItems),
@@ -116,6 +128,9 @@ export function useAppBarController({
   const editorSnapshot = useRef<string[]>([]);
   const openAppBarEditor = useCallback(() => {
     if (!catalogReady) return;
+    const active = document.activeElement;
+    editorTrigger.current = active instanceof HTMLElement && active !== document.body && !menuRef.current?.contains(active)
+      ? active : launcherButtonRef.current;
     editorSnapshot.current = [...(savedPinnedApps ?? [])];
     dispatch({
       type: "patch",
@@ -129,11 +144,6 @@ export function useAppBarController({
   }, [savedPinnedApps, catalogReady]);
   const resetDraftPinnedApps = () =>
     dispatch({ type: "patch", patch: { draftPinnedAppIds: [], appBarLayoutError: null } });
-  useEffect(() => {
-    const open = () => dispatch({ type: "patch", patch: { launcherOpen: true, appBarEditorOpen: false } });
-    window.addEventListener("miy:open-app-library", open);
-    return () => window.removeEventListener("miy:open-app-library", open);
-  }, []);
   // The home's "edit" opens the same editor as the launcher.
   useEffect(() => {
     window.addEventListener("miy:edit-shortcuts", openAppBarEditor);
@@ -154,7 +164,7 @@ export function useAppBarController({
         type: "patch",
         patch: { appBarEditorOpen: false },
       });
-      launcherButtonRef.current?.focus();
+      returnFocus();
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.code === "app_shortcuts_changed") {
         try {
@@ -184,6 +194,7 @@ export function useAppBarController({
     i18n,
     catalogReady,
     state.draftPinnedAppIds,
+    returnFocus,
     translate,
     updateUser,
     user.csrf,
@@ -191,13 +202,14 @@ export function useAppBarController({
 
   return {
     categories,
+    refreshCategories: () => setRevision(n => n + 1),
     draftItems,
     editorRef,
     launcherButtonRef,
     menuRef,
     onCloseEditor: () => {
       dispatch({ type: "patch", patch: { appBarEditorOpen: false } });
-      launcherButtonRef.current?.focus();
+      returnFocus();
     },
     onCloseLauncherMenus: () => dispatch({ type: "closeLauncherMenus" }),
     onMovePinnedApp: (appId: string, direction: -1 | 1) => dispatch({ type: "moveDraftPinned", appId, direction, eligible: pinnedEligibleAppIds }),
@@ -209,6 +221,7 @@ export function useAppBarController({
     onSaveLayout: () => {
       void saveAppBarLayout(false);
     },
+    onOpenLauncher: () => dispatch({ type: "patch", patch: { launcherOpen: true, appBarEditorOpen: false } }),
     onToggleLauncher: () => dispatch({ type: "toggleLauncher" }),
     onTogglePinnedApp: (appId: string, checked: boolean) => {
       dispatch({ type: "toggleDraftPinned", appId, checked });

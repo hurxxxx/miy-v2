@@ -105,7 +105,8 @@ test("security lists own sessions with this one first and ends another with the 
 
 test("the shell links the account name to the settings page", async ({ page }) => {
   await open(page, "/");
-  await page.locator(".account-name").click();
+  await page.locator(".portal-account .portal-menu-button").click();
+  await page.getByRole("link", { name: "내 설정", exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await expect(page.getByRole("heading", { name: "프로필" })).toBeVisible();
 });

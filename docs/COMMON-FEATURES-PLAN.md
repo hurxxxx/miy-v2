@@ -287,7 +287,7 @@ miy.works 포털은 사용자·환경별 바로가기를 저장한다. 목록을
 
 | 화면 | 제안 | 참고한 사용 방식 |
 | --- | --- | --- |
-| 포털 홈 | 앱 이름과 아이콘으로 내 바로가기를 표시한다. 첫 방문에는 앱 추가를 제공하고, 최근 사용한 앱이나 문서·프로젝트로 돌아가는 ‘이어서 작업’을 검토한다. | [Synology DSM의 바탕화면 바로가기](https://kb.synology.com/en-global/DSM/help/DSM/MainMenu/get_started?version=7) · [Atlassian Home의 최근 업무](https://support.atlassian.com/navigation/docs/what-is-the-new-navigation-in-atlassian-home/) |
+| 포털 홈 | 앱 이름과 아이콘으로 내 바로가기를 표시한다. 첫 방문에는 앱 추가를 제공하고, 최근 앱과 ‘이어서 작업’에서 문서·업무로 돌아갈 수 있다. | [Synology DSM의 바탕화면 바로가기](https://kb.synology.com/en-global/DSM/help/DSM/MainMenu/get_started?version=7) · [Atlassian Home의 최근 업무](https://support.atlassian.com/navigation/docs/what-is-the-new-navigation-in-atlassian-home/) |
 | 사이드바·전체 앱 | 홈과 사이드바는 같은 개인 고정 목록을 사용한다. 전체 앱과 검색 결과에서 즉시 고정·해제하고, 고정 0개도 저장한다. 기존 고정 순서를 보존하고 dev와 업무 포털에서는 각자 목록을 편집할 수 있게 한다. | [Teams의 고정·순서 변경](https://support.microsoft.com/en-us/teams/apps-service/pin-an-app-in-microsoft-teams) |
 | 앱이 많아진 경우 | 회사 카테고리를 유지하면서 개인이 여러 앱을 업무별로 묶을 필요가 있는지 확인한다. | [Microsoft My Apps의 개인 컬렉션](https://support.microsoft.com/en-us/accounts-billing/work-school/customize-app-collections-in-the-my-apps-portal) |
 
@@ -295,16 +295,16 @@ miy.works 포털은 사용자·환경별 바로가기를 저장한다. 목록을
 
 첫 비교에서는 테스트 앱 30~50개를 놓고 일반 직원이 처음 보는 앱을 찾아 고정한 뒤 다음 로그인에서 다시 열기까지의 성공 여부와 소요 시간을 관찰한다.
 
-### 포털 시작 화면 (2026-12-05)
+### 데스크톱 포털 홈과 전체 앱 (2026-12-18)
 
-업무 포털, dev 포털, 관리 콘솔과 웹 Codex는 주소가 서로 다르다. 테스트 앱 사용, 앱 관리 또는 Codex 권한이 있는 사용자는 업무 포털 첫 화면에서 갈 곳을 고른다. 시작 화면은 다음 순서로 보여 준다. [시작 화면](../web/platform/src/pages/WorkspaceLauncher.tsx)
+업무 포털과 dev 포털의 첫 화면은 각각 **업무 홈**과 **개발 홈**이다. 폭 1024px 이상에서는 상단에 홈, 전체 앱, 앱 런처, 검색, 보조 패널, 알림과 계정 메뉴를 둔다. 앱을 열면 [좁은 아이콘 바와 상단 탭](APP-FRAMES.md#72-데스크톱에서-앱-화면-넓게-쓰기)으로 전환한다. 포털이 이 배치를 담당하며 개별 앱의 UI 계약은 그대로다.
 
-- 인사말과 소개: Codex 권한이 있으면 AI로 만든 앱을 테스트를 거쳐 업무에 쓰는 흐름을 소개한다.
-- 내 업무 앱: 가장 넓은 카드다. 실행 가능한 최근 앱을 최대 6개까지 바로 열 수 있고, 해당 앱이 없으면 실행 가능한 내 바로가기를 보여 준다.
-- AI로 앱 만들기: Codex 권한이 있을 때 강조 카드로 보여 준다. 설명하기, dev 포털 테스트, 업무에 반영의 3단계와 시작 버튼이 있다.
-- 개발 중인 앱 테스트와 관리 콘솔: 용도와 이동할 주소를 표시하고 새 탭에서 연다.
-
-권한 판정과 이동 대상은 바꾸지 않았다. `GET /api/v1/me/workspaces`가 판정하며, 업무 앱만 쓰는 직원은 시작 화면 없이 운영 앱으로 이동한다.
+- [홈](../web/platform/src/pages/Home.tsx)은 내 바로가기 앞 6개를 우선 보여 준다. 운영에서 바로가기가 없으면 사용할 수 있는 앱과 선택 안내가 나온다. 운영 앱이 6개 이하이고 고정한 앱이 1~4개일 때 나머지 실행 가능한 앱은 ‘다른 앱’으로 구분한다. 이 표시는 개인 설정을 바꾸지 않는다. 공용 dev 테스트 앱은 고르기 전에 바로가기에 추가하지 않는다.
+- 업무 요약은 앱의 홈 카드 응답, 이어서 작업과 최근 앱은 이 환경의 최근 기록을 사용한다. 현재 접근할 수 있는 설치와 정상적인 앱 내부 경로만 연결한다. 특정 업무 앱이나 예시 데이터를 전제하지 않는다.
+- [전체 앱](../web/platform/src/pages/AppLibrary.tsx)은 각 포털의 `/environments/{환경}/library`에서 연다. 왼쪽의 전체 앱·내 바로가기·열린 앱·최근 앱과 업무별 분류, 상단의 검색·정렬·보기 전환은 앱 목록과 따로 스크롤한다. 앱으로 갔다 돌아오면 같은 창과 로그인 환경 안에서 검색어, 분류, 보기와 스크롤 위치를 복원한다.
+- 분류는 관리자가 정한 순서와 배정을 우선한다. 분류 구성이 비어 있을 때만 [앱 이름·키·아이콘과 테스트 대상 정보](../web/platform/src/layout/portal-catalog.ts)로 기본 분류를 제시한다. 일치하지 않는 앱은 미분류에 둔다. 자동 분류는 서버에 저장되지 않으며 사용 권한이나 배포 등급을 바꾸지 않는다.
+- Ctrl/⌘+K로 열린 앱, 최근 앱과 작업, 바로가기와 나머지 앱을 찾는다. 전체 앱과 런처에서도 한글 초성, 공백 차이, 앱 키·manifest 이름·패널 제목, 등록된 용도와 별칭을 검색한다. 앱 내부 자료 검색은 사용자가 통합 검색을 선택할 때 실행한다.
+- [업무공간 메뉴](../web/platform/src/pages/WorkspaceLauncher.tsx)는 업무 포털의 `GET /api/v1/me/workspaces` 응답에 따라 개발 포털, 관리 콘솔, 웹 Codex 주소를 표시한다. 다른 출처는 새 탭에서 연다. 대상이 없으면 메뉴를 숨기고 권한을 조회할 수 없으면 메뉴에서 다시 시도한다. 홈과 업무 앱은 따로 사용할 수 있다.
 
 ### 공식 앱 구현과 인수 (M1·M3·M7~M11 공통)
 

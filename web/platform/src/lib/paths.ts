@@ -18,6 +18,10 @@ export function environmentPath(environment: string, app?: string | { appId: str
   return `/environments/${environment}` + (legacy ? `/apps/${encodeURIComponent(legacy)}` : "");
 }
 
+export function libraryPath(environment: string) {
+  return environmentPath(environment) + "/library";
+}
+
 export function appLink(base: string, relative: string | null | undefined) {
   if (!relative) return undefined;
   try {
@@ -104,7 +108,7 @@ export function loginReturnPath(target: string | null, origin: string, surface: 
     const environment = surface === "portal" ? "prod" : "dev";
     const requested = pathEnvironment(url.pathname);
     if (requested && requested !== environment) return null;
-    if (!isAppPath(url.pathname) && url.pathname !== environmentPath(environment)) return null;
+    if (!isAppPath(url.pathname) && url.pathname !== environmentPath(environment) && url.pathname !== libraryPath(environment)) return null;
     return url.pathname + url.search + url.hash;
   } catch {
     return null;

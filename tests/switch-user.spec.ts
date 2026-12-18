@@ -36,7 +36,7 @@ async function open(
 test("a switch link signs this portal in as the person and opens the portal", async ({ page }) => {
   const { exchanges } = await open(page, { status: 204 });
   await page.goto("/switch-user#one-time-code");
-  await expect(page.getByRole("link", { name: "앨리스" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "앨리스 계정 메뉴", exact: true })).toBeVisible();
   expect(exchanges).toHaveLength(1);
   expect(exchanges[0]!.body).toEqual({ code: "one-time-code" });
   expect(exchanges[0]!.origin).toBe(new URL(page.url()).origin);
@@ -54,12 +54,12 @@ test("a switch reloads the signed-in identity in another portal tab", async ({ p
   const shared = { switched: false, signedIn: true };
   await open(page, { status: 204 }, shared);
   await page.goto("/");
-  await expect(page.getByRole("link", { name: "이전 사용자" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "이전 사용자 계정 메뉴", exact: true })).toBeVisible();
 
   const switching = await context.newPage();
   await open(switching, { status: 204 }, shared);
   await switching.goto("/switch-user#one-time-code");
-  await expect(switching.getByRole("link", { name: "앨리스" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "앨리스" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "이전 사용자" })).toHaveCount(0);
+  await expect(switching.getByRole("button", { name: "앨리스 계정 메뉴", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "앨리스 계정 메뉴", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "이전 사용자 계정 메뉴", exact: true })).toHaveCount(0);
 });

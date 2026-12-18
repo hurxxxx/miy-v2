@@ -187,56 +187,6 @@
   box-shadow: var(--ui-shadow-focus-ring);
 }
 
-/* Home summary cards (components/home). */
-.home-cards {
-  margin-bottom: var(--ui-space-6);
-}
-.home-cards-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-3);
-}
-.home-card-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-2);
-}
-.home-card-app,
-.home-card-note {
-  margin: 0;
-  color: var(--ui-color-ink-subtle);
-  font-size: 13px;
-}
-.home-card-items {
-  display: grid;
-  gap: var(--ui-space-1);
-  margin: var(--ui-space-2) 0;
-  padding: 0;
-  list-style: none;
-}
-.home-card-item {
-  display: grid;
-  padding: var(--ui-space-1) 0;
-  color: var(--ui-color-ink);
-  text-decoration: none;
-}
-a.home-card-item:hover .home-card-item-title {
-  text-decoration: underline;
-}
-.home-card-item-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-card-item-meta {
-  color: var(--ui-color-ink-subtle);
-  font-size: 12px;
-}
-.home-card-open {
-  font-size: 13px;
-}
-
 /* Integrated search (pages/Search). */
 .search-form {
   display: flex;

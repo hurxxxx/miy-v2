@@ -185,3 +185,30 @@
   .shell[data-app-layout] .app-display-actions button:last-child span { display: none; }
   .shell[data-app-layout] .account-name { max-width: 6em; }
 }
+
+.frame-limit {
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  .ui-notice-actions { flex-wrap: wrap; align-items: center; }
+}
+.frame-choices {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  legend { padding: 0 0 10px; font-weight: 600; }
+  label {
+    padding: 9px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 9px;
+    border: 1px solid var(--ui-color-border);
+    cursor: pointer;
+  }
+  label:is(:hover, :has(:checked)) { background: var(--ui-color-surface-hover); }
+  input { accent-color: var(--ui-color-info); }
+  span { overflow-wrap: anywhere; }
+  strong { color: var(--ui-color-warning-text); margin-left: auto; font-size: 12px; flex: none; }
+}

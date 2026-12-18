@@ -4,8 +4,10 @@ import { Link } from "@tanstack/react-router";
 import type { HomeCard, Installation } from "@miy/sdk";
 import { useHomeCards } from "../../data/home";
 import { appLink, environmentPath } from "../../lib/paths";
-import { formatDateTime } from "../../platform/time/time-utils";
-import { Badge, Button, Panel } from "../../ui";
+import { currentSettings } from "../../data/display-settings-store";
+import { formatDateTime, isSameDateInTimeZone, parseApiDateTime } from "../../platform/time/time-utils";
+import { ChevronRight, RefreshCw } from "lucide-react";
+import { runtimeAvailable } from "../../data/installations";
 
 /**
  * The home's summary cards (docs/COMMON-FEATURES-PLAN.md M5): read-only lines
@@ -16,7 +18,7 @@ export function HomeCards({ apps, exclude = [] }: { apps: Installation[]; exclud
   const { t, i18n } = useTranslation("portal");
   const [attempt, setAttempt] = useState(0);
   const state = useHomeCards(true, attempt);
-  const installations = new Map(apps.map((app) => [app.id, app]));
+  const installations = new Map(apps.filter(runtimeAvailable).map((app) => [app.id, app]));
   const hidden = new Set(exclude);
   const cards = state.cards.flatMap((card) => {
     const app = hidden.has(card.installationId) ? undefined : installations.get(card.installationId);
@@ -24,37 +26,33 @@ export function HomeCards({ apps, exclude = [] }: { apps: Installation[]; exclud
   });
   if (state.status !== "error" && cards.length === 0) return null;
   return (
-    <section aria-labelledby="home-cards" className="home-cards home-section">
-      <div className="home-section-header">
-        <h2 id="home-cards">{t("homeCards.title")}</h2>
-        <Button size="sm" variant="ghost" disabled={state.status === "loading"} onClick={() => setAttempt((value) => value + 1)}>
-          {t("homeCards.refresh")}
-        </Button>
-      </div>
+    <section aria-label={t("homeCards.title")} className="home-cards">
       {state.status === "error" && <p role="status" className="home-card-note">{t("homeCards.loadFailed")}</p>}
-      <div className="card-grid">
-        {cards.map(({ card, base }) => (
-          <SummaryCard key={card.installationId} card={card} base={base} locale={i18n.language} />
-        ))}
-      </div>
+      {cards.map(({ card, base }) => (
+        <SummaryCard key={card.installationId} card={card} base={base} locale={i18n.language} />
+      ))}
+      <button type="button" className="refresh-summaries" disabled={state.status === "loading"}
+        onClick={() => setAttempt(value => value + 1)}>
+        <RefreshCw size={14} aria-hidden />{t("homeCards.refresh")}
+      </button>
     </section>
   );
 }
 
 function SummaryCard({ card, base, locale }: { card: HomeCard; base: string; locale: string }) {
   const { t } = useTranslation("portal");
-  const heading = card.title ?? card.appName;
+  const heading = card.title || card.appName;
   return (
-    <Panel
-      className="home-card"
-      title={
-        <span className="home-card-title">
-          <span>{heading}</span>
-          {card.status === "ok" && typeof card.count === "number" && <Badge tone="info">{card.count}</Badge>}
-        </span>
-      }
-    >
-      {card.title && <p className="home-card-app">{card.appName}</p>}
+    <section className="work-panel home-card">
+      <div className="work-panel-heading">
+        <h2>{heading}
+          {card.status === "ok" && typeof card.count === "number" && <span className="work-count">{card.count}</span>}
+        </h2>
+        <Link to={base as "/"} className="home-card-open" aria-label={t("home.openApp", { name: card.appName })}>
+          {card.title && card.title !== card.appName ? card.appName : t("workspaceLauncher.open")}
+          <ChevronRight size={16} aria-hidden />
+        </Link>
+      </div>
       {card.status !== "ok" ? (
         <p className="home-card-note">{t("homeCards.unavailable")}</p>
       ) : card.items.length === 0 ? (
@@ -65,20 +63,18 @@ function SummaryCard({ card, base, locale }: { card: HomeCard; base: string; loc
             const destination = appLink(base, item.path);
             const body = (
               <>
-                <span className="home-card-item-title">{item.title}</span>
-                {(item.subtitle || item.at) && (
-                  <span className="home-card-item-meta">
-                    {[item.subtitle, item.at ? formatDateTime(item.at, { locale }) : null].filter(Boolean).join(" · ")}
-                  </span>
-                )}
+                <span className="home-card-item-text">
+                  <span className="home-card-item-title">{item.title}</span>
+                  {item.subtitle && <span className="home-card-item-meta">{item.subtitle}</span>}
+                </span>
+                {item.at && <CardTime value={item.at} locale={locale} />}
+                {destination && <ChevronRight size={15} aria-hidden />}
               </>
             );
             return (
               <li key={index}>
                 {destination ? (
-                  <Link to={destination as "/"} className="home-card-item">
-                    {body}
-                  </Link>
+                  <Link to={destination as "/"} className="home-card-item">{body}</Link>
                 ) : (
                   <span className="home-card-item">{body}</span>
                 )}
@@ -87,9 +83,19 @@ function SummaryCard({ card, base, locale }: { card: HomeCard; base: string; loc
           })}
         </ul>
       )}
-      <Link to={base as "/"} className="home-card-open">
-        {t("home.open")}
-      </Link>
-    </Panel>
+    </section>
   );
+}
+
+function CardTime({ value, locale }: { value: string; locale: string }) {
+  const time = parseApiDateTime(value);
+  const { timeZone } = currentSettings();
+  const { t } = useTranslation("portal");
+  if (!time) return null;
+  const today = isSameDateInTimeZone(time, new Date(), timeZone);
+  const stamp = formatDateTime(time, { locale, hour: "2-digit", minute: "2-digit", hour12: false });
+  const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(time);
+  return <time dateTime={value} title={stamp} className={today ? "work-time-today" : undefined}>
+    {today ? t("desktop.today", { time: clock }) : stamp}
+  </time>;
 }

@@ -2,14 +2,14 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Link, Outlet, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { distributionLabelKeys, InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
+import { InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useSiteName } from "../data/site-brand";
-import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, developerSettingsUrl, environmentOrigin, environmentPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
-import { CommandPalette, useCommandPaletteShortcut, type Command } from "../components/CommandPalette";
+import { CommandPalette, useCommandPaletteShortcut } from "../components/CommandPalette";
 import { NotificationBell } from "../components/notifications/NotificationBell";
 import { PanelMenu } from "../components/panels/PanelMenu";
 import { PANEL_MEDIA, SidePanel, panelKey, type OpenPanel } from "../components/panels/SidePanel";
@@ -21,13 +21,18 @@ import { Signup } from "../pages/Signup";
 import { CliInstall } from "../pages/CliInstall";
 import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
-import { appIconKey, AppMark, Badge, Button, Loading, Panel, monograms } from "../ui";
+import { AppMark, Badge, Button, Loading, Panel } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
 import { Expand, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
 import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
-import type { AppBarAppItem } from "./app-bar-model";
+import { buildCategoryGroups } from "./app-bar-model";
+import { AccountMenu, DesktopNavigation, LibraryLink } from "./PortalNavigation";
+import { portalCatalog } from "./portal-catalog";
+import { portalCommands } from "./portal-commands";
+import { Directory, type LibraryPlace, type PortalDirectory } from "./portal-directory";
+import { useRecentWork } from "../components/home/RecentWork";
 import { useAppBarController } from "./useAppBarController";
 import { ShortcutButton } from "../components/ShortcutButton";
 
@@ -244,46 +249,34 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     : parts[1] === "apps" ? parts[2] : parts[1] === "a" ? installations.items?.find(a => "appInstanceId" in a && a.appInstanceId === parts[2] && a.environment === environment)?.appId : undefined;
   useEffect(() => setMenuOpen(false), [pathname]);
   const apps = useMemo(() => installationsIn(installations.items, environment), [installations.items, environment]);
-  const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
-  const appItems = useMemo<AppBarAppItem[]>(() => {
-    if (isConsole) return [];
-    const counts = new Map<string, number>();
-    for (const app of apps) counts.set(app.name, (counts.get(app.name) ?? 0) + 1);
-    return apps.map((app) => ({
-      id: app.appId,
-      title:
-        counts.get(app.name)! > 1
-          ? [app.name, app.appKey ?? app.appId, app.ownerSubject].filter(Boolean).join(" · ")
-          : app.name,
-      mark: marks.get(app.id) ?? "?",
-      iconKey: appIconKey(app),
-      distributionLabel: t(distributionLabelKeys[app.distribution ?? "organization"]),
-      settingsUrl: environment === "dev" ? developerSettingsUrl(user, app.appInstanceId) : undefined,
-    }));
-  }, [apps, environment, isConsole, marks, t, user]);
-  const launcher = useAppBarController({ currentPathname: pathname, user, visibleItems: appItems, catalogReady: installations.status === "ready" });
+  const catalog = useMemo(() => portalCatalog(isConsole ? [] : apps, user, t), [apps, isConsole, user, t]);
+  const appItems = catalog.items;
+  const library = useRef<LibraryPlace | null>(null);
+  const homeActive = pathname === "/" || pathname === environmentPath(environment);
+  const libraryActive = pathname === libraryPath(environment);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  const recent = useRecentWork(!isConsole && (homeActive || libraryActive || paletteOpen));
+  const launcher = useAppBarController({
+    currentPathname: pathname, user, visibleItems: appItems, catalogReady: installations.status === "ready",
+    directoryOpen: !isConsole && (libraryActive || paletteOpen),
+  });
+  const groups = useMemo(() => buildCategoryGroups({
+    categories: launcher.categories.categories ?? [], items: appItems, t: launcher.t,
+  }), [launcher.categories.categories, launcher.t, appItems]);
+  const directory: PortalDirectory = {
+    ...catalog, library, pinned: launcher.pinnedItems, groups, categories: launcher.categories, opened, recent,
+    edit: launcher.onOpenEditor, browse: launcher.onOpenLauncher, refreshCategories: launcher.refreshCategories,
+  };
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
-  const [paletteOpen, setPaletteOpen] = useState(false);
   const openPalette = useCallback(() => setPaletteOpen(true), []);
   useCommandPaletteShortcut(openPalette);
   const routerHistory = useRouter().history;
-  const commands = useMemo<Command[]>(() => {
-    const go = (to: string) => () => void navigate({ to: to as "/" });
-    return [
-      { id: "home", label: t("commandPalette.home"), run: go(environmentPath(environment)) },
-      ...appItems.map((item) => ({
-        id: `app-${item.id}`,
-        label: item.title,
-        hint: t("commandPalette.appHint"),
-        appId: item.id,
-        run: () => routerHistory.push(appHref(item.id)),
-      })),
-      { id: "settings", label: t("commandPalette.settings"), run: go("/settings") },
-      ...(isConsole && user.admin ? [{ id: "admin", label: t("commandPalette.admin"), run: go("/admin") }] : []),
-      ...(isConsole ? [{ id: "cli-sessions", label: t("commandPalette.cliSessions"), run: go("/cli/sessions") }] : []),
-    ];
-  }, [appItems, appHref, routerHistory, environment, isConsole, navigate, t, user.admin]);
+  const commands = paletteOpen ? portalCommands({
+    directory, t, environment, isConsole, admin: user.admin, appHref,
+    go: href => routerHistory.push(href),
+  }) : [];
   // Side panels (M5): one secondary frame beside the main one; the address
   // follows the main frame only. Narrow screens open the app instead.
   const { updateUser } = useSession();
@@ -373,7 +366,13 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     activeAppId && !railItems.some((item) => item.id === activeAppId)
       ? appItems.find((item) => item.id === activeAppId)
       : undefined;
-  const homeActive = pathname === "/" || pathname === environmentPath(environment);
+  const desktopPortal = !isConsole && display.desktop;
+  const overview = desktopPortal && !display.enabled;
+  const quickLauncher = <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
+    open={launcher.state.launcherOpen} t={launcher.t} />;
+  const environmentBadge = <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
+    <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
+  </span>;
 
   function showTooltip(event: SyntheticEvent<HTMLElement>) {
     const item = (event.target as HTMLElement).closest<HTMLElement>(".rail-item");
@@ -384,12 +383,13 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   }
   const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
-    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}`}
+    <Directory.Provider value={directory}>
+    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${desktopPortal ? " portal-desktop" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
       data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
         {t("shell.skipToContent")}
       </a>
-      <aside
+      {!overview && <aside
         id="platform-navigation"
         ref={navigation}
         className={`rail ${menuOpen ? "navigation-open" : ""}`}
@@ -411,12 +411,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             active={homeActive}
           />
           {!isConsole && !railHidden && (
-            <AppLauncherButton
-              buttonRef={launcher.launcherButtonRef}
-              onToggle={launcher.onToggleLauncher}
-              open={launcher.state.launcherOpen}
-              t={launcher.t}
-            />
+            quickLauncher
           )}
           {railItems.map((item) => (
             <RailLink
@@ -470,9 +465,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             active={pathname === "/cli/install"}
           />
         </nav>
-      </aside>
-      {menuOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      {tooltip && !launcherOpen && (
+      </aside>}
+      {!overview && menuOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+      {!overview && !railHidden && tooltip && !launcherOpen && (
         <div className="rail-tooltip" aria-hidden="true" style={{ top: tooltip.top }}>
           {tooltip.text}
         </div>
@@ -512,6 +507,11 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       )}
       <div className="workspace">
         <header className="shell-header">
+          {overview ? (
+            <DesktopNavigation environment={environment} count={appItems.length} home={homeActive}
+              badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
+              launcher={quickLauncher} openPalette={openPalette} />
+          ) : <>
           <button
             ref={toggle}
             type="button"
@@ -526,15 +526,13 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           {railHidden && (
             <div className="app-header-nav">
               <Link to={environmentPath(environment) as "/"} aria-label={t("shell.home")} title={t("shell.home")}><HomeIcon /></Link>
-              <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
-                open={launcher.state.launcherOpen} t={launcher.t} />
+              {quickLauncher}
             </div>
           )}
           <div className="header-context">
             {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
-            <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
-              <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
-            </span>
+            {desktopPortal && <LibraryLink environment={environment} count={appItems.length} inApp />}
+            {environmentBadge}
             {display.wide && <div className="app-header-tabs" ref={setTabHost} />}
             <span className="header-title-group">
               <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
@@ -544,7 +542,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           {!isConsole && display.desktop && (
             <div className="app-display-actions">
               <button type="button" aria-label={t("appDisplay.search")} title={t("appDisplay.search") + " (Ctrl / ⌘ K)"} onClick={openPalette}>
-                <Search size={17} aria-hidden />
+                <Search size={17} aria-hidden /><kbd aria-hidden>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
               </button>
               {display.enabled && <>
                 {display.wide && (
@@ -556,13 +554,14 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
                   {display.wide ? <Shrink size={17} aria-hidden /> : <Expand size={17} aria-hidden />}
                   <span>{wideLabel}</span>
                 </button>
-                <button type="button" ref={fullButton} aria-label={t("appDisplay.full")} title={t("appDisplay.full")} onClick={display.enter}>
+                <button type="button" className="enter-full" ref={fullButton} aria-label={t("appDisplay.full")} title={t("appDisplay.full")} onClick={display.enter}>
                   <Maximize2 size={17} aria-hidden />
                   <span>{t("appDisplay.full")}</span>
                 </button>
               </>}
             </div>
           )}
+          </>}
           <div className="header-account">
             {!isConsole && (
               <PanelMenu
@@ -580,6 +579,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               enabled={!isConsole}
               environmentPath={(appId) => environmentPath(environment, apps.find(a => a.appId === appId) ?? appId)}
             />
+            {desktopPortal ? <AccountMenu environment={environment} compact={!overview} /> : <>
             <Link
               to="/settings"
               className="account-name"
@@ -591,11 +591,12 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             <Button size="sm" onClick={() => void signOut(user.csrf)}>
               {t("shell.signOut")}
             </Button>
+            </>}
           </div>
         </header>
         <main id="platform-main" tabIndex={-1}>
           <TabPaths.Provider value={paths}>
-            {!isConsole && <Suspense fallback={null}><AppView environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
+            {!isConsole && <Suspense fallback={null}><AppView onOpened={setOpened} environment={environment} tabHost={display.wide ? tabHost : null} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
             <Outlet />
           </TabPaths.Provider>
         </main>
@@ -609,6 +610,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           open={paletteOpen}
           onOpenChange={setPaletteOpen}
           commands={commands}
+          library={isConsole ? undefined : { count: appItems.length, open: () => void navigate({ to: libraryPath(environment) as "/" }) }}
           onSearch={isConsole ? undefined : (query) => void navigate({ to: "/search", search: { q: query } as never })}
         />
       </div>
@@ -624,5 +626,6 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         />
       )}
     </div>
+    </Directory.Provider>
   );
 }

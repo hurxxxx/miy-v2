@@ -1,165 +1,114 @@
-import { ShortcutButton } from "../components/ShortcutButton";
-import { RecentWork, useRecentWork } from "../components/home/RecentWork";
-import { NewTabLink } from "../components/NewTabLink";
-import { useTabPath } from "../app/tab-paths";
-import { useMemo } from "react";
-import { useTranslation } from "react-i18next";
+import { useState, type CSSProperties } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { Plus, Settings2 } from "lucide-react";
-import type { Installation } from "@miy/sdk";
-import { installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
-import { currentEnvironment, developerSettingsUrl, portalEnvironment } from "../lib/paths";
-import { useSurface, useUser } from "../data/session";
+import { ChevronDown, ChevronRight, Pencil, Plus, Star } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { HomeCards } from "../components/home/HomeCards";
-import { appIconKey, AppMark, Button, EmptyState, Loading, monograms } from "../ui";
+import { RecentWork } from "../components/home/RecentWork";
+import { AppTile } from "../components/home/AppTile";
+import { runtimeAvailable, useInstallations } from "../data/installations";
+import { currentSettings } from "../data/display-settings-store";
+import { useSurface } from "../data/session";
+import { usePortalDirectory } from "../layout/portal-directory";
+import { currentEnvironment, libraryPath, portalEnvironment } from "../lib/paths";
+import { EmptyState, Loading } from "../ui";
 
-/** Opens the all-apps launcher (layout/useAppBarController). */
-export const OPEN_APP_LIBRARY_EVENT = "miy:open-app-library";
-/** Opens the shortcut editor (layout/useAppBarController). */
-export const EDIT_SHORTCUTS_EVENT = "miy:edit-shortcuts";
+export function EditShortcuts() {
+  const { t } = useTranslation("portal");
+  const { edit } = usePortalDirectory();
+  const installs = useInstallations();
+  return <button type="button" className="desktop-edit" onClick={edit} disabled={installs.status !== "ready"}>
+    <Pencil size={15} aria-hidden />{t("desktop.edit")}
+  </button>;
+}
 
 export function Home() {
-  const { t } = useTranslation("portal");
+  const { t, i18n } = useTranslation("portal");
   const installations = useInstallations();
   const location = useLocation();
   const surface = useSurface();
-  const environment = currentEnvironment(
-    location.pathname,
-    portalEnvironment(surface.surface, surface.legacyPortal) ?? "dev",
-  );
+  const environment = currentEnvironment(location.pathname, portalEnvironment(surface.surface, surface.legacyPortal) ?? "dev");
+  const { pinned, items, recent, edit, browse, apps, marks, installations: byApp } = usePortalDirectory();
+  const [expanded, setExpanded] = useState(location.hash === "my-shortcuts");
   const refresh = () => void installations.refresh();
-  const apps = installationsIn(installations.items, environment);
-  const user = useUser();
-  const recent = useRecentWork();
-  const byId = new Map(apps.map((app) => [app.appId, app]));
-  const pinned = (user.preferences?.pinnedApps ?? []).flatMap((id) => byId.get(id) ?? []);
-  const marks = useMemo(() => monograms(apps.map((a) => ({ key: a.id, name: a.name }))), [apps]);
-  const names = new Set<string>(),
-    duplicates = new Set<string>();
-  for (const app of apps) {
-    if (names.has(app.name)) duplicates.add(app.name);
-    names.add(app.name);
-  }
-  const openLibrary = () => window.dispatchEvent(new Event(OPEN_APP_LIBRARY_EVENT));
-  return (
-    <>
-      <div className="page-header">
-        <div>
-          <h1>{t(environment === "prod" ? "home.prodApps" : "home.devApps")}</h1>
-        </div>
-      </div>
-      {installations.items === null ? (
-        installations.status === "error" ? (
-          <LoadError message={t("home.loadFailed")} onRetry={refresh} />
-        ) : (
-          <Loading>{t("home.loading")}</Loading>
-        )
-      ) : apps.length === 0 ? (
-        <>
-          {installations.status === "error" && (
-            <StaleNotice updatedAt={installations.updatedAt} onRetry={refresh} />
-          )}
-          <EmptyState title={t("home.emptyTitle")}>{t("home.emptyHint")}</EmptyState>
-        </>
-      ) : (
-        <>
-          {installations.status === "error" && (
-            <StaleNotice updatedAt={installations.updatedAt} onRetry={refresh} />
-          )}
-          <section id="my-shortcuts" className="home-section" aria-labelledby="my-shortcuts-title">
-            <div className="home-section-header">
-              <div>
-                <h2 id="my-shortcuts-title">{t("shortcuts.title")}</h2>
-                <p>{t("shortcuts.lead")}</p>
-              </div>
-              <div className="home-section-actions">
-                {pinned.length > 1 && (
-                  <Button size="sm" variant="ghost" disabled={installations.status !== "ready"} onClick={() => window.dispatchEvent(new Event(EDIT_SHORTCUTS_EVENT))}>
-                    {t("shortcuts.edit")}
-                  </Button>
-                )}
-                <Button size="sm" variant="secondary" onClick={openLibrary}>
-                  {t("shortcuts.allApps", { count: apps.length })}
-                </Button>
-              </div>
-            </div>
-            {pinned.length === 0 && <p className="home-empty-hint">{t("shortcuts.empty")}</p>}
-            <ul className="shortcut-grid">
-              {pinned.map((app) => (
-                <ShortcutTile
-                  key={app.id}
-                  app={app}
-                  showIdentity={duplicates.has(app.name)}
-                  mark={marks.get(app.id) ?? "?"}
-                  environment={environment}
-                />
-              ))}
-              <li className="shortcut-tile">
-                <button type="button" className="shortcut-tile-link shortcut-tile-add" onClick={openLibrary}>
-                  <span className="shortcut-add-mark" aria-hidden="true">
-                    <Plus size={20} />
-                  </span>
-                  <span className="shortcut-tile-name">{t("shortcuts.browse")}</span>
-                </button>
-              </li>
-            </ul>
-          </section>
-          <RecentWork apps={apps} page={recent} marks={marks} />
-          <HomeCards key={environment} apps={apps} exclude={recent?.coveredHomeCards} />
-        </>
-      )}
-    </>
-  );
-}
+  // Never promote a shared test installation into a user's shortcuts. On the
+  // first visit to production, offer the visible apps without saving any pins.
+  const suggestions = !pinned.length && environment === "prod";
+  const entries = suggestions ? items : pinned;
+  const visible = expanded ? entries : entries.slice(0, 6);
+  const noPins = pinned.length === 0;
+  // A small production catalog fits in one row. Keep the app choices
+  // separate from the user's saved order, even if only one app is pinned.
+  const others = environment === "prod" && !noPins && items.length <= 6 && pinned.length < 5
+    ? items.filter(item => !pinned.includes(item) && runtimeAvailable(byApp.get(item.id)!))
+    : [];
+  const library = libraryPath(environment);
+  const today = new Intl.DateTimeFormat(i18n.language, { month: "long", day: "numeric", weekday: "long", timeZone: currentSettings().timeZone }).format(new Date());
 
-function ShortcutTile({
-  app: a,
-  mark,
-  showIdentity,
-  environment,
-}: {
-  app: Installation;
-  mark: string;
-  showIdentity: boolean;
-  environment: string;
-}) {
-  const { t } = useTranslation("portal");
-  const user = useUser();
-  const settingsUrl = environment === "dev" ? developerSettingsUrl(user, a.appInstanceId) : undefined;
-  const href = useTabPath(environment, a);
-  const openable = runtimeAvailable(a);
-  const meta = !openable
-    ? t("home.unavailable")
-    : showIdentity
-      ? [a.appKey ?? a.appId, a.ownerSubject].filter(Boolean).join(" · ")
-      : environment === "dev" && a.devVisibility
-        ? t(a.devVisibility === "shared" ? "home.sharedDevApp" : "home.privateDevApp")
-        : null;
-  const body = (
-    <>
-      <AppMark size="lg" mark={mark} iconKey={appIconKey(a)} colorKey={a.appId} />
-      <span className="shortcut-tile-name">{a.name}</span>
-      {meta && <span className="shortcut-tile-meta">{meta}</span>}
-    </>
+  const actions = (
+    <div className="home-section-actions">
+      {entries.length > 6 && <button type="button" aria-expanded={expanded} aria-controls="shortcuts-list"
+        onClick={() => setExpanded(!expanded)}>
+        {expanded ? t("desktop.collapse") : t("desktop.more", { count: entries.length - 6 })}
+        <ChevronDown size={15} aria-hidden />
+      </button>}
+      <Link to={library as "/"}>{t("shortcuts.allApps", { count: apps.length })}<ChevronRight size={16} aria-hidden /></Link>
+      <button type="button" aria-label={t("shortcuts.browse")} title={t("shortcuts.browse")}
+        onClick={browse}><Plus size={17} aria-hidden /></button>
+    </div>
   );
+
   return (
-    <li className={openable ? "shortcut-tile" : "shortcut-tile shortcut-tile-unavailable"}>
-      {openable ? (
-        <Link className="shortcut-tile-link" to={href as "/"} aria-label={t("home.openApp", { name: a.name })}>
-          {body}
-        </Link>
-      ) : (
-        <div className="shortcut-tile-link">{body}</div>
-      )}
-      <div className="shortcut-tile-actions">
-        {settingsUrl && (
-          <NewTabLink className="shortcut-icon-link" href={settingsUrl} aria-label={t("shortcuts.settingsFor", { name: a.name })}>
-            <Settings2 size={15} aria-hidden="true" />
-          </NewTabLink>
-        )}
-        <ShortcutButton appId={a.appId} title={a.name} />
+    <div className="work-home">
+      <div className="desktop-title">
+        <h1>{t(environment === "prod" ? "desktop.home" : "desktop.devHome")}</h1>
+        <time>{today}</time>
+        {!!apps.length && <EditShortcuts />}
       </div>
-    </li>
+      {installations.items === null ? installations.status === "error"
+        ? <LoadError message={t("home.loadFailed")} onRetry={refresh} />
+        : <Loading>{t("home.loading")}</Loading>
+        : <>
+          {installations.status === "error" && <StaleNotice updatedAt={installations.updatedAt} onRetry={refresh} />}
+          {apps.length === 0 ? <EmptyState title={t("home.emptyTitle")}>{t("home.emptyHint")}</EmptyState> : <>
+            <section id="my-shortcuts" className="home-section" aria-labelledby="my-shortcuts-title">
+              <div className={others.length ? "home-split" : undefined}
+                style={others.length ? { "--pinned": pinned.length, "--slots": Math.max(5, visible.length + others.length) } as CSSProperties : undefined}>
+                <div>
+                  <div className="home-section-header">
+                    <h2 id="my-shortcuts-title">
+                      {t(suggestions ? "desktop.available" : "shortcuts.title")}
+                      <span className="portal-count">{entries.length}</span>
+                    </h2>
+                    {others.length === 0 && actions}
+                  </div>
+                  {visible.length > 0 && <ul id="shortcuts-list" aria-labelledby="my-shortcuts-title" className="shortcut-grid">
+                    {visible.map(item => <AppTile key={item.id} item={item} />)}
+                  </ul>}
+                </div>
+                {others.length > 0 && <div>
+                  <div className="home-section-header">
+                    <h2 id="other-apps-title">{t("desktop.moreApps")}</h2>
+                    {actions}
+                  </div>
+                  <ul className="shortcut-grid" aria-labelledby="other-apps-title">
+                    {others.map(item => <AppTile key={item.id} item={item} />)}
+                  </ul>
+                </div>}
+              </div>
+              {noPins && <div className="home-welcome">
+                <div><h3>{t("desktop.welcome")}</h3><p>{t("desktop.welcomeHint")}</p></div>
+                <button type="button" onClick={edit} disabled={installations.status !== "ready"}>
+                  <Star size={16} aria-hidden />{t("desktop.choose")}
+                </button>
+              </div>}
+            </section>
+            <div className="home-overview">
+              <HomeCards key={environment} apps={apps} exclude={recent?.coveredHomeCards} />
+              <RecentWork apps={apps} page={recent} marks={marks} />
+            </div>
+          </>}
+        </>}
+    </div>
   );
 }

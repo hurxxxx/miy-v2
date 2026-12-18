@@ -6,9 +6,9 @@ type Layout = "standard" | "icons" | "hidden";
 function readLayout(key: string): Layout {
   try {
     const stored = window.localStorage.getItem(key);
-    if (stored === "icons" || stored === "hidden") return stored;
+    if (stored === "icons" || stored === "hidden" || stored === "standard") return stored;
   } catch { /* Storage may be disabled. */ }
-  return "standard";
+  return "icons";
 }
 
 /** Local display preferences only. Never save app locations, content or frame sessions. */
@@ -31,7 +31,7 @@ export function useAppDisplay(userId: string, environment: string, installationI
     if (!key) return;
     setChoices(previous => ({ ...previous, [key]: value }));
     try {
-      if (value === "standard") window.localStorage.removeItem(key);
+      if (value === "icons") window.localStorage.removeItem(key);
       else window.localStorage.setItem(key, value);
     } catch { /* The in-memory choice remains in effect. */ }
   };

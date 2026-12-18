@@ -30,12 +30,12 @@ export function NotificationBell({
       <button
         type="button"
         className="notification-bell"
-        aria-label={unread > 0 ? t("notifications.bellUnread", { count: unread }) : t("notifications.bell")}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         <Bell size={18} aria-hidden="true" />
-        {unread > 0 && <span className="notification-badge">{unread > 99 ? "99+" : unread}</span>}
+        <span className="visually-hidden">{unread > 0 ? t("notifications.bellUnread", { count: unread }) : t("notifications.bell")}</span>
+        {unread > 0 && <span className="notification-badge" aria-hidden>{unread > 99 ? "99+" : unread}</span>}
       </button>
       {open && <NotificationPanel csrf={csrf} environmentPath={environmentPath} onClose={close} onCountChange={setUnread} onRefreshUnread={refresh} refreshKey={revision} />}
     </>

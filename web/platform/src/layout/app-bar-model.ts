@@ -14,6 +14,10 @@ export type AppBarAppItem = {
   /** Supply class (default official, official or organization), shown under the name. */
   distributionLabel?: string;
   settingsUrl?: string;
+  subtitle?: string;
+  qualifier?: string;
+  suggestedGroup?: Omit<AppBarCategoryGroup, "items"> & { order: number };
+  keywords?: string[];
 };
 
 export type AppBarState = {
@@ -177,6 +181,19 @@ export function buildCategoryGroups({
     }
   }
 
+  if (categories.length === 0) {
+    const defaults = new Map<number, AppBarCategoryGroup>();
+    for (const item of items) {
+      if (!item.suggestedGroup) continue;
+      const { order, ...group } = item.suggestedGroup;
+      const entry = defaults.get(order) ?? { ...group, items: [] };
+      entry.items.push(item);
+      defaults.set(order, entry);
+      groupedAppIds.add(item.id);
+    }
+    for (const [, group] of [...defaults].sort(([a], [b]) => a - b)) groups.push(group);
+  }
+
   const uncategorizedItems = items.filter((item) => !groupedAppIds.has(item.id));
   if (uncategorizedItems.length > 0) {
     groups.push({
@@ -199,7 +216,7 @@ export function filterCategoryGroups(groups: AppBarCategoryGroup[], query: strin
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
-        matches(`${group.title} ${item.title} ${item.id}`),
+        matches([group.title, item.title, item.id, item.subtitle, ...(item.keywords ?? [])].join(" ")),
       ),
     }))
     .filter((group) => group.items.length > 0);

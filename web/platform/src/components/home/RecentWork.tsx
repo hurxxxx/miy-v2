@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { request, type Installation, type RecentWorkPage } from "@miy/sdk";
+import { useTabPath } from "../../app/tab-paths";
+import { runtimeAvailable } from "../../data/installations";
 import { useTranslation } from "react-i18next";
 import { appLink, environmentPath } from "../../lib/paths";
 import { formatRelativeTime } from "../../platform/time/time-utils";
@@ -10,9 +12,10 @@ import { appIconKey, AppMark } from "../../ui";
 const REFRESH_INTERVAL_MS = 30_000;
 
 /** This portal's recent apps and visits; `undefined` until read or after a failure. */
-export function useRecentWork() {
+export function useRecentWork(enabled = true) {
   const [page, setPage] = useState<RecentWorkPage>();
   useEffect(() => {
+    if (!enabled) return;
     let controller = new AbortController();
     let readAt = 0;
     const refresh = () => {
@@ -35,7 +38,7 @@ export function useRecentWork() {
       controller.abort();
       window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [enabled]);
   return page;
 }
 
@@ -49,60 +52,56 @@ export function RecentWork({
   marks: Map<string, string>;
 }) {
   const { t, i18n } = useTranslation("portal");
-  const byId = new Map(apps.map((app) => [app.id, app]));
+  const byId = new Map(apps.filter(runtimeAvailable).map((app) => [app.id, app]));
   const opened = (page?.apps ?? []).flatMap((id) => byId.get(id) ?? []);
   const items = (page?.items ?? []).flatMap((item) => {
     const app = byId.get(item.installationId);
     const href = app && appLink(environmentPath(app.environment, app), item.path);
     return href && app ? [{ ...item, href, app }] : [];
   });
-  if (items.length === 0 && opened.length === 0) return null;
   return (
     <div className="home-recent">
-      {items.length > 0 && (
-        <section aria-labelledby="home-resume">
-          <div className="home-section-header">
-            <h2 id="home-resume">{t("shortcuts.resume")}</h2>
-          </div>
+      <section className="work-panel" aria-labelledby="home-resume">
+        <h2 id="home-resume">{t("shortcuts.resume")}
+          {items.length > 0 && <span className="work-count">{items.length}</span>}
+        </h2>
+        {items.length === 0 ? <p className="home-card-note">{t("desktop.noRecent")}</p> :
           <ul className="recent-list">
-            {items.map((item) => (
+            {items.map(item => (
               <li key={item.href}>
                 <Link className="recent-row" to={item.href as "/"}>
-                  <AppMark
-                    size="sm"
-                    mark={marks.get(item.app.id) ?? "?"}
-                    iconKey={appIconKey(item.app)}
-                    colorKey={item.app.appId}
-                  />
+                  <AppMark size="sm" mark={marks.get(item.app.id) ?? "?"}
+                    iconKey={appIconKey(item.app)} colorKey={item.app.appId} />
                   <span className="recent-row-text">
                     <span className="recent-row-title">{item.title}</span>
-                    <span className="recent-row-meta">
-                      {item.app.name} · {formatRelativeTime(item.at, { locale: i18n.language })}
-                    </span>
+                    <span className="recent-row-meta">{item.app.name}</span>
                   </span>
+                  <time dateTime={item.at}>{formatRelativeTime(item.at, { locale: i18n.language })}</time>
                 </Link>
               </li>
             ))}
-          </ul>
-        </section>
-      )}
+          </ul>}
+      </section>
       {opened.length > 0 && (
-        <section aria-labelledby="home-recent-apps">
-          <div className="home-section-header">
-            <h2 id="home-recent-apps">{t("shortcuts.recentApps")}</h2>
-          </div>
-          <ul className="recent-list">
-            {opened.map((app) => (
-              <li key={app.id}>
-                <Link className="recent-row" to={environmentPath(app.environment, app) as "/"}>
-                  <AppMark size="sm" mark={marks.get(app.id) ?? "?"} iconKey={appIconKey(app)} colorKey={app.appId} />
-                  <span className="recent-row-title">{app.name}</span>
-                </Link>
-              </li>
-            ))}
+        <section className="work-panel" aria-labelledby="home-recent-apps">
+          <h2 id="home-recent-apps">{t("shortcuts.recentApps")}<span className="work-count">{opened.length}</span></h2>
+          <ul className="recent-apps">
+            {opened.map(app => <RecentApp key={app.id} app={app} mark={marks.get(app.id) ?? "?"} />)}
           </ul>
         </section>
       )}
     </div>
+  );
+}
+
+function RecentApp({ app, mark }: { app: Installation; mark: string }) {
+  const href = useTabPath(app.environment, app);
+  return (
+    <li>
+      <Link className="recent-row" to={href as "/"} title={app.name}>
+        <AppMark size="sm" mark={mark} iconKey={appIconKey(app)} colorKey={app.appId} />
+        <span className="recent-row-title">{app.name}</span>
+      </Link>
+    </li>
   );
 }

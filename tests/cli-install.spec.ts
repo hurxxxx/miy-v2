@@ -90,6 +90,7 @@ test("public installation guide uses server configuration and copies exact comma
 test("signed-in users can open installation guidance from the platform menu", async ({ page }) => {
   await setup(page, true);
   await page.goto("/environments/dev");
+  await page.locator(".portal-account .portal-menu-button").click();
   await page.getByRole("link", { name: "통합 설치", exact: true }).click();
   await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
   await expect(page.locator("header")).toContainText("설치 사용자");

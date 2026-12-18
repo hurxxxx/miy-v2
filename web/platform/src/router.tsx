@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { createRootRoute, createRoute, createRouter, defaultParseSearch, defaultStringifySearch } from "@tanstack/react-router";
 import { Shell } from "./layout/Shell";
 import { Home } from "./pages/Home";
-import { WorkspaceLauncher } from "./pages/WorkspaceLauncher";
+import { AppLibrary } from "./pages/AppLibrary";
 import { CliAppRegistration } from "./pages/CliAppRegistration";
 import { CliInstall } from "./pages/CliInstall";
 import { CliAuthorize, CliDeviceApprove } from "./pages/CliAuthorize";
@@ -58,10 +58,9 @@ export const router = createRouter({
     return `?${params}`;
   },
   routeTree: root.addChildren([
-    page("/", () => {
-      const options = useSurface();
-      return options.surface === "portal" && options.workspaceLauncher ? <WorkspaceLauncher /> : <HomeRoute />;
-    }),
+    page("/", HomeRoute),
+    page("/environments/$environment/library", () =>
+      useSurface().surface === "console" ? <ManagedApps /> : <AppLibrary />),
     page("/apps/$appId/$", AppRoute),
     page("/apps/$appId", AppRoute),
     page("/a/$appInstanceId/$", AppRoute),

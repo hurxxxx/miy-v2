@@ -2,12 +2,13 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, PanelsTopLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useRouter } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 import { UI_CONTRACT, createNavigationGuards, type Installation } from "@miy/sdk";
-import { Button, Loading, Notice, Panel } from "../ui";
+import { AppMark, appIconKey, Button, Loading, Notice, Panel } from "../ui";
 import { runtimeAvailable, useInstallations } from "../data/installations";
 import { useUser } from "../data/session";
 import { environmentPath, isAppPath } from "../lib/paths";
+import { FrameCapacity } from "./FrameCapacity";
 import { activeGuards } from "../lib/navigation-guards";
 import { AppFrame, appNavigation, leaveMessage, type FrameInput } from "./AppFrame";
 
@@ -27,7 +28,8 @@ function matchesRegisteredId(app: Installation, id: string) {
   return !!app.appInstanceId && id === "i-" + app.appInstanceId.replaceAll("-", "");
 }
 
-export function AppView({ environment, paths, onPanelOpened, tabHost }: {
+export function AppView({ environment, paths, onPanelOpened, tabHost, onOpened }: {
+  onOpened: (ids: readonly string[]) => void;
   tabHost: HTMLElement | null;
   environment: string; paths: Map<string, string>; onPanelOpened: (promotion: string) => void;
 }) {
@@ -46,7 +48,8 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
   const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
   const available = requested && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
   const [tabs, setTabs] = useState<Tab[]>([]);
-  const [limit, setLimit] = useState(false);
+  const [limit, setLimit] = useState<{ id: string; href: string; from: string }>();
+  const refused = limit && installs.items?.find(app => app.id === limit.id && runtimeAvailable(app));
   const [previous, setPrevious] = useState<string>();
   const lastPage = useRef(environmentPath(environment));
   const selected = available ? tabs.find(tab => tab.app.id === requested.id) : undefined;
@@ -88,19 +91,22 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
     });
   }, [installs.items, requested, available, canonicalize, base, location.pathname, environment, paths]);
 
-  const close = (tab: Tab) => {
+  const close = (tab: Tab, retry?: string) => {
     const message = leaveMessage(tab.input.current);
     if (message && !window.confirm(message)) return;
     const remaining = tabs.filter(t => t !== tab);
     const fallback = remaining.filter(t => t.admitted).at(-1);
     if (selected === tab || previous === tab.app.id) {
       const next = fallback && paths.get(environmentPath(environment, fallback.app));
-      router.history.replace(next ?? environmentPath(environment));
+      lastPage.current = next ?? environmentPath(environment);
+      router.history.replace(retry ?? lastPage.current);
       setPrevious(fallback?.app.id);
+    } else if (retry) {
+      router.history.push(retry);
     }
     paths.delete(environmentPath(environment, tab.app));
     setTabs(remaining);
-    setLimit(false);
+    setLimit(undefined);
   };
   const strip = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -116,6 +122,13 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
 
   // Only the tab strip moves. The frames below retain their browsing contexts.
   const opened = tabs.filter(tab => tab.admitted);
+  const knownOpened = useRef<readonly string[]>([]);
+  useLayoutEffect(() => {
+    const ids = opened.map(tab => tab.app.id);
+    if (ids.length === knownOpened.current.length && ids.every((id, i) => id === knownOpened.current[i])) return;
+    knownOpened.current = ids;
+    onOpened(ids);
+  }, [opened, onOpened]);
   const label = ({ app }: Tab) => opened.some(tab => tab.app.id !== app.id && tab.app.name === app.name)
     ? [app.name, app.appKey ?? app.appId, app.ownerSubject].filter(Boolean).join(" · ")
     : app.name;
@@ -128,6 +141,7 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
       {opened.map(tab => <div key={tab.app.id} className="open-app-tab" data-active={tab.app.id === active}>
         <button type="button" title={label(tab)} aria-current={tab.app.id === active ? "page" : undefined}
           onClick={() => activate(tab)}>
+          {tabHost && <AppMark iconKey={appIconKey(tab.app)} mark={Array.from(tab.app.name)[0] ?? "?"} colorKey={tab.app.appId} size="sm" />}
           <span className="open-app-name">{label(tab)}</span>
           {tab.input.current.state === "dirty" && <span aria-label={t("appFrame.unsaved")}> ●</span>}
         </button>
@@ -136,7 +150,7 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
     </nav>
     {tabHost && opened.length > 1 && (
       <label className="open-app-select" title={t("appFrame.tabs")}>
-        <PanelsTopLeft size={16} aria-hidden />{opened.length}<ChevronDown size={13} aria-hidden />
+        <PanelsTopLeft size={16} aria-hidden /><span className="open-count-label">{t("appFrame.tabs")}</span>{opened.length}<ChevronDown size={13} aria-hidden />
         <select aria-label={t("appFrame.tabs")} value={active} onChange={event => {
           const target = opened.find(tab => tab.app.id === event.currentTarget.value);
           if (target) activate(target);
@@ -150,9 +164,20 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
   </>;
   return <>
     {tabHost ? createPortal(tabStrip, tabHost) : tabStrip}
-    {limit && <Notice tone="warning" role="alert" actions={
-      <Link to="/settings/$section" params={{ section: "security" }}>{t("appFrame.manageSessions")}</Link>
-    }>{t("appFrame.full")}</Notice>}
+    {limit && limit.from === href && refused && <FrameCapacity name={refused.name}
+      choices={opened.map(tab => ({
+        id: tab.app.id, name: label(tab), iconKey: appIconKey(tab.app), unsaved: tab.input.current.state !== "clean",
+      }))}
+      onDismiss={() => setLimit(undefined)}
+      retry={id => {
+        if (!id) {
+          setLimit(undefined);
+          router.history.push(limit.href);
+          return;
+        }
+        const tab = opened.find(entry => entry.app.id === id);
+        if (tab) close(tab, limit.href);
+      }} />}
     {appId && !available && (installs.items === null
       ? installs.status === "error" ? <Panel title={t("appView.loadFailedTitle")}><Button onClick={() => void installs.refresh()}>{t("common:actions.retry")}</Button></Panel> : <Loading />
       : <Panel title={t(!requested ? "appView.noAccessTitle" : requested.ui.contractVersion !== UI_CONTRACT ? "appView.unsupportedTitle" : "appView.notRunningTitle")} />)}
@@ -171,12 +196,13 @@ export function AppView({ environment, paths, onPanelOpened, tabHost }: {
           onSlot={result => {
             if (result === "full") {
               if (locationRef.current === href && selected === tab) {
-                router.history.replace(lastPage.current === href ? environmentPath(environment) : lastPage.current, undefined, { ignoreBlocker: true });
-                setLimit(true);
+                const from = lastPage.current === href ? environmentPath(environment) : lastPage.current;
+                router.history.replace(from, undefined, { ignoreBlocker: true });
+                setLimit({ id: tab.app.id, href, from });
               }
               setTabs(old => old.filter(t => t.app.id !== tab.app.id));
             } else {
-              if (result === "opened") setLimit(false);
+              if (result === "opened") setLimit(undefined);
               setTabs(old => old.map(t => t.app.id === tab.app.id && !t.admitted ? { ...t, admitted: result === "opened", failed: result === "failed" } : t));
             }
           }} />

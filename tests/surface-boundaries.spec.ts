@@ -80,7 +80,7 @@ test("portal shows business apps without management controls or operational meta
   const reads = await setup(page, "portal");
   await page.goto("/environments/prod?surface=console");
   await expect(
-    page.getByRole("heading", { name: "운영 앱", exact: true }),
+    page.getByRole("heading", { name: "업무 홈", exact: true }),
   ).toBeVisible();
   await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
@@ -95,6 +95,8 @@ test("portal shows business apps without management controls or operational meta
   ).toHaveCount(0);
   await expect(page.getByText("DB ready", { exact: true })).toHaveCount(0);
   await expect(page.getByText("v9.8.7", { exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.locator(".portal-account .portal-menu-button").click();
   await expect(
     page.getByRole("link", { name: "관리 콘솔", exact: true }),
   ).toHaveAttribute("href", "https://console.example.test/environments/prod");
@@ -377,7 +379,9 @@ test("a server from before the dev portal split keeps both environments on its p
   });
   await page.goto("/environments/dev");
   await expect(page).toHaveURL(/\/environments\/dev$/);
+  await page.locator(".portal-account .portal-menu-button").click();
   await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await page.keyboard.press("Escape");
   const prod = page
     .getByRole("navigation", { name: "실행 환경" })
     .filter({ visible: true })
@@ -477,27 +481,70 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   let access = { dev: true, console: "prod" as string | null, codexOrigin: null as string | null };
   await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: access }));
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("안녕하세요");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("업무 홈");
+  const toggle = page.getByRole("button", { name: "업무공간", exact: true });
+  await toggle.click();
   const choices = page.getByRole("navigation", { name: "업무공간", exact: true });
-  const destinations = choices.getByRole("heading", { level: 2 });
+  const destinations = choices.getByRole("link");
   await expect(destinations).toHaveText(["내 업무 앱", /개발 중인 앱 테스트/, /담당 앱 관리/]);
   await expect(choices.getByRole("link", { name: /담당 앱 관리/ })).toHaveAttribute("href", "https://console.example.test/environments/prod");
   await expect(choices.getByRole("link", { name: /개발 중인 앱 테스트/ })).toHaveAttribute("href", "https://dev-portal.example.test");
-  // Each place opens on its own address, so the card names it.
+  // Each external destination shows the address that it opens.
   await expect(choices.getByText("dev-portal.example.test", { exact: true })).toBeVisible();
   await expect(choices.getByText("console.example.test", { exact: true })).toBeVisible();
   access = { dev: true, console: "admin", codexOrigin: "https://codex.example.test" };
   await page.reload();
+  await toggle.click();
   await expect(destinations).toHaveText(["내 업무 앱", /AI로 앱 만들기/, /개발 중인 앱 테스트/, /사용자·권한 관리/]);
   await expect(choices.getByRole("link", { name: /사용자·권한 관리/ })).toHaveAttribute("href", "https://console.example.test/admin/users");
   await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("href", "https://codex.example.test");
-  await expect(choices.getByRole("list").filter({ hasText: "설명하기" }).getByRole("listitem")).toHaveCount(3);
+  await expect(choices.getByText("codex.example.test", { exact: true })).toBeVisible();
+  await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("target", "_blank");
   await choices.getByRole("link", { name: "내 업무 앱", exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod$/);
   access = { dev: false, console: null, codexOrigin: null };
   await page.goto("/");
-  await expect(page).toHaveURL(/\/environments\/prod$/);
-  await expect(page.getByRole("heading", { name: "운영 앱", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "업무 홈", exact: true })).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+});
+
+test("an empty category layout still groups the visible catalog, without changing personal pins", async ({ page }) => {
+  await setup(page, "portal");
+  const apps = ["messenger", "whiteboard", "docs", "pms", "plm"].map((key, index) => ({
+    ...app, id: "visible-" + index, appId: key, name: key.toUpperCase(), manifestName: key,
+  }));
+  const hidden = { ...apps[2], id: "hidden", appId: "private", name: "Hidden" };
+  await page.route("**/api/v1/installations", r => r.fulfill({ json: apps }));
+  await page.route("**/api/v1/me", r => r.fulfill({ json: browserUser(r, {
+    ...user, preferences: { ...defaultPreferences, pinnedApps: ["private", "messenger"] },
+  }) }));
+  await page.route("**/api/v1/me/recent-work", r => r.fulfill({
+    json: { apps: [hidden.id, apps[1].id], items: [], coveredHomeCards: [] },
+  }));
+  let categories: unknown[] = [];
+  await page.route("**/api/v1/launcher/categories", r => r.fulfill({ json: { categories } }));
+  await page.goto("/");
+  await expect(page.locator("#shortcuts-list .shortcut-tile-name")).toHaveText(["MESSENGER"]);
+  await expect(page.locator(".home-split .shortcut-tile")).toHaveCount(5);
+  const edit = page.locator(".desktop-edit");
+  await edit.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(edit).toBeFocused();
+  await page.locator(".portal-library-link").click();
+  await expect(page.locator(".directory-group h2")).toHaveText([/소통·협업.*2/, /문서·자료.*1/, /기획·운영.*2/]);
+  const side = page.locator(".directory-filters");
+  await side.getByRole("button", { name: /기획·운영/ }).click();
+  await expect(page.locator(".library-results .shortcut-tile-name")).toHaveText(["PMS", "PLM"]);
+  await side.getByRole("button", { name: /최근 앱/ }).click();
+  await expect(page.locator(".library-results .shortcut-tile-name")).toHaveText(["WHITEBOARD"]);
+  await expect(page.getByText("Hidden")).toHaveCount(0);
+  categories = [{ id: "team", title: "팀 업무", iconKey: "folder", appIds: ["private", "docs", "pms"] }];
+  await page.reload();
+  await expect(page.locator(".directory-group h2").first()).toContainText("팀 업무");
+  await expect(side).not.toContainText("기획·운영");
+  await expect(page.locator(".directory-group").first().locator(".shortcut-tile-name")).toHaveText(["DOCS", "PMS"]);
+  await expect(page.locator(".app-directory .shortcut-tile")).toHaveCount(5);
 });
 
 test("the start page opens recently used apps directly and falls back to shortcuts", async ({ page }) => {
@@ -511,9 +558,10 @@ test("the start page opens recently used apps directly and falls back to shortcu
   await page.route("**/api/v1/me", r => r.fulfill({ json: browserUser(r, { ...user, preferences: { ...defaultPreferences, pinnedApps } }) }));
   await page.route("**/api/v1/me/recent-work", r => r.fulfill({ json: { apps: recent, items: [], coveredHomeCards: [] } }));
   await page.goto("/");
-  const myApps = page.locator(".start-primary");
-  await expect(myApps.getByRole("link", { name: "내 업무 앱", exact: true })).toBeVisible();
-  await expect(myApps.getByRole("list")).toHaveCount(0);
+  const myApps = page.locator(".work-home");
+  await expect(myApps.getByRole("heading", { name: "사용할 수 있는 앱" })).toBeVisible();
+  await expect(myApps.locator(".recent-apps")).toHaveCount(0);
+  await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
   pinnedApps = ["stopped", "ledger"];
   recent = [stopped.id];
   await page.reload();
@@ -521,9 +569,9 @@ test("the start page opens recently used apps directly and falls back to shortcu
   await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
   recent = [stopped.id, app.id];
   await page.reload();
-  await expect(myApps.getByRole("heading", { name: "최근 사용한 앱" })).toBeVisible();
+  await expect(myApps.getByRole("heading", { name: "최근 앱" })).toBeVisible();
   await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
-  await myApps.getByRole("link", { name: `${app.name} 열기`, exact: true }).click();
+  await myApps.locator(".recent-apps").getByRole("link", { name: app.name, exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod\/apps\/ledger$/);
 });
 
@@ -545,10 +593,11 @@ test("a signed-out portal app link resumes with its query and fragment after sig
 
 for (const [surface, target] of [
   ["portal", "/environments/prod/apps/ledger/overview?view=open#today"],
+  ["portal", "/environments/prod/library?q=ledger"],
   ["dev_portal", "/settings/profile"],
   ["console", "/admin/users?view=list#team"],
 ] as const) {
-  test(`an existing SSO session opens a ${surface} bookmark without a login click`, async ({ page }) => {
+  test(`an existing SSO session opens a ${surface} bookmark without a login click (${target})`, async ({ page }) => {
     await setup(page, surface);
     await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r, surface), checkSso: true } }));
     let checks = 0;

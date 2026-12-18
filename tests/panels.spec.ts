@@ -387,6 +387,74 @@ test("a full account keeps the previous tab, draft, and URL", async ({ page }) =
   await expect(page.locator("iframe.app-frame")).toHaveCount(1);
 });
 
+test("choosing a replacement waits for release and respects both ways to cancel a dirty tab", async ({ page }) => {
+  const { launches } = await open(page);
+  await page.goto("/environments/prod/apps/ledger/reports?draft=1#summary");
+  const input = page.frameLocator("iframe.app-frame:visible").getByLabel("문서 제목");
+  await expect(input).toHaveValue("저장된 제목");
+  await input.fill("보존할 입력");
+  const order: string[] = [];
+  await page.route(/\/api\/v1\/app-frames\/[a-f0-9-]{36}$/, async route => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    order.push("close");
+    await new Promise(resolve => setTimeout(resolve, 200));
+    order.push("released");
+    await route.fulfill({ status: 204 });
+  });
+  await page.route("**/api/v1/app-frames", route => {
+    order.push("open");
+    if (order.includes("released")) return route.fallback();
+    return route.fulfill({ status: 409, json: { error: { code: "frame_limit_reached" } } });
+  });
+  await page.locator("#platform-navigation").getByRole("link", { name: "플래너", exact: true }).click();
+  const manage = page.getByRole("button", { name: "열린 앱 정리" });
+  await manage.click();
+  const dialog = page.getByRole("dialog", { name: "열린 앱 정리" });
+  const replace = dialog.getByRole("button", { name: "선택한 앱 닫고 열기" });
+  await expect(replace).toBeDisabled();
+  await expect(dialog).toContainText("플래너");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(input).toHaveValue("보존할 입력");
+  await expect(page).toHaveURL(/ledger\/reports\?draft=1#summary$/);
+  await manage.click();
+  await dialog.getByRole("radio", { name: /장부.*저장 미확인/ }).check();
+  page.once("dialog", async d => {
+    expect(d.message()).toContain("저장하지 않은 제목");
+    await d.dismiss();
+  });
+  await replace.click();
+  await expect(dialog).toBeVisible();
+  expect(order).toEqual(["open"]);
+  page.once("dialog", d => d.accept());
+  await replace.click();
+  await expect(page).toHaveURL(/\/apps\/planner$/);
+  await expect(page.locator("iframe.app-frame")).toHaveCount(1);
+  await expect(input).toHaveValue("저장된 제목");
+  await expect(manage).toHaveCount(0);
+  expect(launches).toHaveLength(2);
+  expect(order).toEqual(["open", "close", "released", "open"]);
+});
+
+test("opened-app filter returns to the existing editor and preserves the library query", async ({ page }) => {
+  const { launches } = await open(page);
+  await page.goto("/environments/prod/apps/ledger/reports?mode=edit#document");
+  const input = page.frameLocator("iframe.app-frame:visible").getByLabel("문서 제목");
+  await expect(input).toHaveValue("저장된 제목");
+  await input.fill("이어서 작성");
+  await page.locator(".portal-library-link").click();
+  await page.locator(".directory-filters").getByRole("button", { name: /열린 앱.*1/ }).click();
+  const search = page.locator(".directory-field input");
+  await search.fill("ㅈㅂ");
+  await expect(page.locator(".library-results .shortcut-tile")).toHaveCount(1);
+  await page.locator(".library-results").getByRole("link", { name: "장부 열기" }).click();
+  await expect(input).toHaveValue("이어서 작성");
+  await expect(page).toHaveURL(/ledger\/reports\?mode=edit#document$/);
+  await page.locator(".portal-library-link").click();
+  await expect(search).toHaveValue("ㅈㅂ");
+  await expect(page.locator("h1")).toContainText("열린 앱");
+  expect(launches).toHaveLength(1);
+});
+
 test("a portal build change keeps the address and asks once before discarding edited portal input", async ({ page }) => {
   await open(page, { installations: () => [] });
   await page.route("**/index.html", route => route.fulfill({
@@ -502,6 +570,9 @@ test("desktop app display keeps each tab's width, route and live draft", async (
   const input = page.frameLocator('iframe[title="장부"]').getByLabel("문서 제목");
   const rect = () => frame.boundingBox();
   await expect(input).toHaveValue("저장된 제목");
+  await expect.poll(rect).toEqual({ x: 48, y: 48, width: 1872, height: 1032 });
+  await button("기본 화면으로").click();
+  await expect(button("화면 넓게 쓰기")).toBeVisible();
   const before = await rect();
   await input.fill("저장하지 않은 초안");
   await button("화면 넓게 쓰기").click();
@@ -509,7 +580,7 @@ test("desktop app display keeps each tab's width, route and live draft", async (
   await expect(page.locator(".shell-header .open-app-tabs")).toBeVisible();
   await page.locator(".rail-apps").getByRole("link", { name: "플래너", exact: true }).click();
   await expect(page.frameLocator('iframe[title="플래너"]').getByLabel("문서 제목")).toBeVisible();
-  await expect(button("화면 넓게 쓰기")).toBeVisible();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   await page.getByRole("button", { name: /^장부\s*저장 미확인$/ }).click();
   await expect(page).toHaveURL(new RegExp(route + "$"));
   await button("왼쪽 메뉴 숨기기").click();
@@ -537,7 +608,7 @@ test("the app layout persists locally but fullscreen ends on a portal navigation
   await open(page, { userId: () => user });
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await page.goto("/environments/prod/apps/ledger");
-  await button("화면 넓게 쓰기").click();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   await button("왼쪽 메뉴 숨기기").click();
   const activeInput = page.frameLocator("iframe.app-frame:visible").getByLabel("문서 제목");
   // Finish the frame launch for each account before loading the next session.
@@ -545,7 +616,7 @@ test("the app layout persists locally but fullscreen ends on a portal navigation
   user = "second";
   await page.reload();
   await expect(activeInput).toHaveValue("저장된 제목");
-  await expect(button("화면 넓게 쓰기")).toBeVisible();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   user = "first";
   await page.reload();
   await expect(activeInput).toHaveValue("저장된 제목");
@@ -556,15 +627,16 @@ test("the app layout persists locally but fullscreen ends on a portal navigation
   await page.getByRole("combobox").fill("플래너");
   await page.keyboard.press("Enter");
   await expect(page.frameLocator('iframe[title="플래너"]').getByLabel("문서 제목")).toBeVisible();
-  await expect(button("화면 넓게 쓰기")).toBeVisible();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
   await button("장부").click();
   await expect(button("왼쪽 아이콘 바 표시")).toBeVisible();
   await page.locator(".app-header-nav").getByRole("link", { name: "홈" }).click();
   await expect(page.locator("#my-shortcuts")).toBeVisible();
   await expect(button("화면 넓게 쓰기")).toHaveCount(0);
-  await expect(button("앱 전환 및 검색")).toBeVisible();
-  await expect(page.locator(".rail")).toBeVisible();
+  await expect(button("앱·문서·업무 검색")).toBeVisible();
+  await expect(page.locator(".rail")).toHaveCount(0);
+  await expect(page.locator(".portal-page-nav")).toBeVisible();
 });
 
 test("window fullscreen keeps both main and panel drafts when browser fullscreen is unavailable", async ({ page }) => {
@@ -582,7 +654,7 @@ test("window fullscreen keeps both main and panel drafts when browser fullscreen
   await button("메모 플래너").click();
   const panel = page.frameLocator("iframe.app-frame-panel").getByLabel("문서 제목");
   await panel.fill("패널 작성 중");
-  await button("화면 넓게 쓰기").click();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 768 });
   await button("왼쪽 메뉴 숨기기").click();
   await expect(page.locator(".open-app-name")).toBeInViewport({ ratio: 1 });
@@ -614,13 +686,13 @@ test("a crowded desktop header can switch ten open apps without losing a long ta
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const draft = page.frameLocator("iframe.app-frame:visible").getByLabel("문서 제목");
   await draft.fill("업무 초안");
-  await button("화면 넓게 쓰기").click();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   for (const app of apps.slice(1)) {
     await button("전체 앱 · 앱 런처").click();
     await page.getByRole("dialog", { name: "앱 런처" }).getByRole("link", { name: app.name + " 조직 제작 앱 열기", exact: true }).click();
     await expect(page.frameLocator('iframe[title="' + app.name + '"]').getByLabel("문서 제목")).toBeVisible();
   }
-  await button("화면 넓게 쓰기").click();
+  await expect(button("왼쪽 메뉴 숨기기")).toBeVisible();
   await page.setViewportSize({ width: 1024, height: 768 });
   const active = page.locator(".open-app-tab[data-active=true]");
   const select = page.getByRole("combobox", { name: "열린 앱" });

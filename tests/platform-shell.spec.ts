@@ -100,10 +100,10 @@ test("installation read failure is distinct from an empty list and can be retrie
   await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
   installations = { status: 200, json: [app] };
   await page.getByRole("link", { name: "홈", exact: true }).click();
-  await expect(page.getByRole("link", { name: "셸 검증 앱", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "셸 검증 앱 열기", exact: true })).toBeVisible();
   installations = { status: 500, json: { error: { code: "internal_error" } } };
   await expect(page.getByRole("alert")).toContainText("최신 앱 상태를 확인하지 못했습니다");
-  await expect(page.getByRole("link", { name: "셸 검증 앱", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "셸 검증 앱 열기", exact: true })).toBeVisible();
 });
 
 test("installation polling settles when every response is slower than the polling interval", async ({
@@ -128,7 +128,7 @@ test("installation polling settles when every response is slower than the pollin
   });
   await page.goto("/environments/dev");
   await expect(
-    page.getByRole("link", { name: app.name, exact: true }),
+    page.getByRole("link", { name: app.name + " 열기", exact: true }),
   ).toBeVisible({ timeout: 12000 });
   expect(completed).toBeGreaterThan(0);
   await expect(
@@ -175,12 +175,12 @@ test("one shared poll observes permission revocation across navigation", async (
   try {
     await page.goto("/environments/dev");
     await expect(
-      page.getByRole("link", { name: app.name, exact: true }),
+      page.getByRole("link", { name: app.name + " 열기", exact: true }),
     ).toBeVisible();
     await olderStarted;
-    const rail = page.locator("#platform-navigation");
-    await rail.getByRole("link", { name: "통합 설치", exact: true }).click();
-    await rail.getByRole("link", { name: "홈", exact: true }).click();
+    await page.locator(".portal-account .portal-menu-button").click();
+    await page.getByRole("link", { name: "통합 설치", exact: true }).click();
+    await page.locator(".portal-page-nav").getByRole("link", { name: "홈", exact: true }).click();
     expect(reads).toBe(2);
     releaseOlder();
     await olderFinished;
@@ -192,7 +192,7 @@ test("one shared poll observes permission revocation across navigation", async (
         ),
     );
     await expect(
-      page.getByRole("link", { name: app.name, exact: true }),
+      page.getByRole("link", { name: app.name + " 열기", exact: true }),
     ).toHaveCount(0);
     await expect(
       page.getByText("이 실행 환경에서 사용할 수 있는 앱이 없습니다."),
@@ -268,6 +268,7 @@ test("rail opens apps in the same tab with accessible names and marks the curren
   await mockFrames(page, () => apps, () => ({ json: { title: "저장된 제목" } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/environments/dev");
+  await page.getByRole("link", { name: "문의 게시판 열기", exact: true }).click();
   const rail = page.locator("#platform-navigation");
   await expect(rail.getByRole("link", { name: "문서 관리", exact: true })).toContainText("문서");
   await expect(rail.getByRole("link", { name: "문의 게시판", exact: true })).toContainText("문의");
@@ -321,6 +322,7 @@ test("unsaved app input guards app switching and logout through the shell", asyn
   await expect(page).toHaveURL(/\/environments\/dev$/);
   await expect(page.locator("iframe.app-frame")).toBeHidden();
   page.once("dialog", (dialog) => dialog.dismiss());
+  await page.locator(".portal-account .portal-menu-button").click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   expect(logouts).toEqual([]);
   const tabs = page.getByRole("navigation", { name: "열린 앱" });
