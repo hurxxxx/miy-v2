@@ -1,0 +1,160 @@
+{
+  "sourceCommit": "c73cf957993ff8aa80c5977783b5f27612e97804",
+  "activatedUtc": "2026-12-18T06:51:53Z",
+  "verifiedUtc": "2026-12-18T06:52:25Z",
+  "host": "miy.works",
+  "scope": "데스크톱 업무·개발 포털의 왼쪽 아이콘 바, 열린 앱 전환 메뉴, 앱 런처와 단축키 초점 처리",
+  "platformOnly": true,
+  "unchanged": [
+    "Core and worker",
+    "schema",
+    "app frame runtime",
+    "business apps",
+    "landing",
+    "Codex console"
+  ],
+  "evidence": "/srv/miy-prod/evidence/portal-rail-c73cf95-20261218T064731Z",
+  "previousIndexSha256": "151c3c5b76b18c330461c01f1ba9c62a89411c1d1c7310b48ae2b5cbe28ec120",
+  "indexSha256": "885db55717d7d9a51b7f703f51976f7f683afed057fd69375deca678e598f15f",
+  "portalBuild": "8f1046c86a42cae88bd137e19db636c3e578890081c018a6632a2d5ffc22a20d",
+  "sourceDigest": "9c96f5683a7de0bf35dc2ebead63b6f9304e0e7b5753fa58dbfa520fd19016c5",
+  "verifiedBackupFiles": 116,
+  "commands": [
+    {
+      "name": "scripts/check-static.sh web",
+      "status": "PASS",
+      "note": "HTTP IP 미리보기는 웹 Codex가 사용하는 18149를 피해 내부 주소의 18549에 한정했다.",
+      "suites": {
+        "commonUi": 80,
+        "portal": 175,
+        "cli": 17,
+        "boundaries": 33,
+        "httpIp": 1
+      },
+      "total": 306,
+      "skippedBeforeOptIn": 3,
+      "httpTestBind": "internal, port 18549",
+      "switches": {
+        "switches": 60,
+        "launches": 2,
+        "p95Ms": 57
+      }
+    },
+    {
+      "name": "MIY_MEASURE_TAB_COST=1 pnpm exec playwright test --grep 'idle cost'",
+      "status": "PASS",
+      "note": "기본 검사에서 건너뛴 세 경우를 같은 빌드로 각각 5분간 확인했다.",
+      "passed": 3,
+      "samples": [
+        {
+          "resident": 1,
+          "seconds": 300,
+          "rssMiB": 152,
+          "cpuSeconds": 0.46,
+          "requests": 107,
+          "polls": 100,
+          "sockets": 0
+        },
+        {
+          "resident": 5,
+          "seconds": 300,
+          "rssMiB": 187,
+          "cpuSeconds": 0.6799999999999999,
+          "requests": 111,
+          "polls": 100,
+          "sockets": 0
+        },
+        {
+          "resident": 10,
+          "seconds": 300,
+          "rssMiB": 220,
+          "cpuSeconds": 0.8599999999999999,
+          "requests": 115,
+          "polls": 99,
+          "sockets": 0
+        }
+      ]
+    },
+    {
+      "name": "node scripts/check-i18n.mjs, node scripts/check-hardcoded-colors.mjs, python3 -B scripts/check-doc-links.py, git diff --check",
+      "status": "PASS"
+    },
+    {
+      "name": "Playwright desktop and axe-core 4.14.1",
+      "status": "PASS",
+      "mockCatalog": 100,
+      "engines": [
+        "chromium 156.0.8078.4",
+        "firefox 157.0",
+        "webkit 27.2"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "widths": [
+        1024,
+        1152,
+        1280,
+        1366,
+        1440,
+        1920
+      ],
+      "passes": 15,
+      "axeChecks": 30,
+      "violations": 0
+    },
+    {
+      "name": "ui-rollout.py build, inspect, apply, rollback (copy)",
+      "status": "PASS",
+      "matchedFiles": 103,
+      "newAssets": 5
+    },
+    {
+      "name": "HTTPS index, static assets, health, unauthenticated me, conditional GET",
+      "status": "PASS",
+      "documents": 11,
+      "origins": [
+        "portal.miy.works",
+        "dev.miy.works",
+        "console.miy.works"
+      ],
+      "assetsPerOrigin": 102,
+      "retainedPerOrigin": 18
+    },
+    {
+      "name": "Authenticated HTTPS Playwright",
+      "status": "PASS",
+      "engine": "Chromium 156.0.8078.4",
+      "productionApps": 3,
+      "productionSwitches": 40,
+      "sampling": {
+        "paints": 169,
+        "disappeared": 0,
+        "moved": 0,
+        "replacements": 0
+      },
+      "developmentApps": 2,
+      "console": "app controls absent",
+      "errors": 0,
+      "failedAssets": 0,
+      "signedOut": true
+    }
+  ],
+  "liveChecks": [
+    "직전 빌드에서 메신저만 고정한 뒤 문서·화이트보드·메신저가 열린 상태로 전환할 때 아이콘이 한두 개만 남는 현상을 재현했다.",
+    "배포 뒤 같은 세 앱을 탭과 아이콘으로 전환하고 홈·전체 앱·기본 화면·넓게 쓰기·숨김·전체 화면을 거쳤다. 앱마다 프레임을 한 번만 실행했다.",
+    "열린 앱 메뉴에서 방향키, Enter, Esc, 바깥 클릭, Ctrl+K와 Meta+K 검색을 확인했다. 검증용 탭을 모두 닫아도 48px 아이콘 바와 고정 바로가기는 남았다.",
+    "이전 창에 업데이트 안내가 나타날 때 세 탭은 유지됐다. 홈에서 직접 새로고침해 새 화면을 확인했다. 탭 목록은 새로고침을 넘겨 저장하지 않는다."
+  ],
+  "earlierAttempts": [
+    "FAIL — 첫 바깥 클릭 검사는 메뉴가 뜨기 전에 클릭했다. 표시를 기다린 뒤 포인터를 이동하도록 고쳐 반복 검사했다.",
+    "FAIL — 초기 접근성 검사에서 버튼 이름 불일치와 배경 초점 문제가 나타났다. 전환 버튼과 목록 필터의 이름도 구분했다.",
+    "FAIL — 열린 앱 메뉴와 검색창의 초점이 충돌했다. 한 번에 하나만 열고 뒤쪽 포털 조작을 막은 뒤 세 브라우저에서 키 입력을 확인했다."
+  ],
+  "notRun": [
+    "NOT_RUN — macOS 실기와 Safari. Linux WebKit에서 데스크톱 동작을 확인했다.",
+    "NOT_RUN — Rust·DB·Docker 격리 스택과 개별 업무 앱의 자체 기능 검사. 정적 포털만 변경했다."
+  ],
+  "rollback": "변경 전 정적 파일 전체를 검증하고 복사본에 rollback을 실행했다. 비공개 배포 기록 디렉터리의 RESTORE.md를 따른다."
+}
