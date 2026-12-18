@@ -1,0 +1,137 @@
+{
+  "sourceCommit": "dfcf5a7ddcf75177ea3d30fe944f00e3b6c775a4",
+  "activatedUtc": "2026-12-18T08:26:01Z",
+  "verifiedUtc": "2026-12-18T08:27:41Z",
+  "host": "miy.works",
+  "scope": "설치 문서에서 현재 업데이트·연결 절차와 버전별 릴리스 노트를 분리했다.",
+  "platformOnly": true,
+  "unchanged": [
+    "Core·worker",
+    "애플리케이션과 앱 데이터",
+    "DB와 스키마",
+    "CLI·SDK 패키지와 릴리스 노트 원본",
+    "랜딩",
+    "웹 Codex 콘솔"
+  ],
+  "evidence": "/srv/miy-prod/evidence/portal-guide-dfcf5a7-20261218T082531Z",
+  "previousIndexSha256": "d4321e5beb2dbe9bd348b35030083862ea7a829d19818232df3d6063fa411e2c",
+  "indexSha256": "17b8c4ad34a7fe9a34c3da4c9fc1f7bbf2507b70071031b85fa22cdc1d4e2a3f",
+  "portalBuild": "43a469c89d201ceef228e624223858455764f501bbd60fc50f474b31830ed228",
+  "sourceDigest": "3e8007c479557856d2bc8582dadf20aa774f3b2cf5fabfd5f59aa418f639f423",
+  "verifiedBackupFiles": 125,
+  "commands": [
+    {
+      "command": "pnpm exec playwright test --config tests/cli-experience.config.ts cli-install.spec.ts",
+      "result": "PASS",
+      "passed": 15,
+      "scope": "전체 웹 검사의 부분집합"
+    },
+    {
+      "command": "scripts/check-static.sh web",
+      "result": "PASS",
+      "passed": 313,
+      "counts": {
+        "ui": 80,
+        "portal": 176,
+        "cli": 23,
+        "boundaries": 33,
+        "httpIP": 1
+      },
+      "scope": "pnpm typecheck와 웹 테스트. 웹 Codex가 사용하는 포트와 겹치는 HTTP IP 검사만 임시 설정으로 172.17.0.1의 18549 포트에 연결했다."
+    },
+    {
+      "command": "MIY_MEASURE_TAB_COST=1 pnpm exec playwright test --grep \"idle cost\"",
+      "result": "PASS",
+      "passed": 3,
+      "scope": "기본 웹 검사에서 건너뛴 1·5·10개 프레임 유휴 검사를 같은 빌드의 별도 미리보기에서 각 300초 이상 실행했다."
+    },
+    {
+      "command": "node scripts/check-i18n.mjs, node scripts/check-hardcoded-colors.mjs, python3 -B scripts/check-doc-links.py, git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "miy --output json describe --topic updates",
+      "result": "PASS",
+      "scope": "설치된 CLI 0.28.1, 공개 API와 저장소의 릴리스 노트 9건이 일치했다."
+    },
+    {
+      "command": "miy --output json app check --harness-only, miy app setup, miy app upgrade",
+      "result": "PASS",
+      "scope": "격리된 임시 프로젝트에서 MCP 구성 누락과 복구, 이전 SDK 갱신, 최신 상태의 nextCommand가 null인 경우를 검증했다.",
+      "upgrade": {
+        "templateUiDefault": "2.0.1 -> 2.1.2",
+        "componentLockUnchanged": true,
+        "upgradedFrom": "0.17.2",
+        "result": "0.18.3",
+        "nextCommand": null,
+        "preservedFiles": 130,
+        "mcp": true,
+        "localCli": "0.28.1",
+        "status": "PASS"
+      }
+    },
+    {
+      "command": "Playwright + axe-core 4.14.1",
+      "result": "PASS",
+      "scope": "두 목차를 펼치고 접은 상태에서 각 엔진으로 1024·1280·1440·1920px, 한국어·영어, 밝은 테마와 어두운 테마를 조합했다. 자동 검사 범위는 포털 문서다.",
+      "engines": {
+        "chromium": "156.0.8078.4",
+        "firefox": "157.0",
+        "webkit": "27.2"
+      },
+      "views": 48,
+      "violations": 0
+    },
+    {
+      "command": "ui-rollout.py build, inspect, apply, rollback (복사본)",
+      "result": "PASS",
+      "scope": "변경 직전 백업부터 복사본 복원까지 파일별 SHA-256을 확인했다."
+    }
+  ],
+  "liveChecks": {
+    "result": "PASS",
+    "maintenance": "/cli/install#maintenance",
+    "releaseNotes": "/cli/install#release-notes",
+    "current": "CLI 0.28.1 / SDK 0.18.3",
+    "collapsedHistory": 8,
+    "browser": "공개 HTTPS, Chromium 156.0.8078.4에서 익명 및 실로그인, 직접 진입과 목차 이동, 새 탭, 뒤로·앞으로, 키보드 조작, 포털·콘솔·개발 포털을 확인했다.",
+    "navigation": "문서·화이트보드·메신저를 열고 두 목차를 오가며 헤더의 열린 앱 메뉴, 프레임 유지 및 복귀를 확인했다. CLI 연결 콘솔과 원본 JSON은 새 탭에서 열렸다.",
+    "previousWindow": "이전 화면에서 수동 새로고침 안내를 확인했다. 같은 탭에서 #maintenance 주소와 새 목차가 확인됐다.",
+    "https": "세 출처의 상태 200과 익명 사용자 정보 401, 출처별 현재 자산 102개와 보존 자산 27개, 직전 ETag로 재검증한 문서 19개의 새 인덱스가 일치했다.",
+    "cleanup": "실제 주소 검증에 사용한 포털·개발 포털·콘솔 세션과 IdP 로그아웃을 확인했다."
+  },
+  "separateFinding": {
+    "result": "FAIL",
+    "scope": "변경 전 저장소의 앱 프로젝트 7개를 임시 사본으로 각각 검사했다. SDK 0.17.2 보호 파일 중 docs/CONTRACT.md의 해시가 기록과 달라 protected_bundle_modified로 중단됐다. 해당 앱과 잠금 파일은 변경하지 않았다. 실제 배포된 앱의 상태는 이 결과로 판정하지 않는다.",
+    "command": "miy --output json --no-input app check --harness-only"
+  },
+  "earlierAttempts": [
+    {
+      "result": "FAIL",
+      "scope": "브라우저 검사용 응답에 선택적 사이트 이름 설정이 빠졌다. 응답을 추가하고 세 엔진에서 재실행했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "첫 사전 검사에서 콘솔 새 탭 전환 확인에 실패했고 IdP 로그아웃을 확인하지 못했다. 최종 주소와 로그아웃 완료를 기다려 재검사했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "임시 SDK 갱신 검사에서 템플릿 UI 기본 버전까지 고정된다고 가정했다. 기본 버전은 갱신되며 설치한 구성 요소의 잠금 기록과 파일은 보존됨을 확인했다."
+    },
+    {
+      "result": "PASS",
+      "scope": "수정한 검사로 사전 검증과 공개 화면 검증을 완료했다."
+    }
+  ],
+  "notRun": [
+    {
+      "result": "NOT_RUN",
+      "scope": "Windows·macOS 실기기 검사. Linux에서 데스크톱 브라우저 세 엔진과 설치된 CLI를 사용했다."
+    },
+    {
+      "result": "NOT_RUN",
+      "scope": "코어·worker·Docker·DB 관련 회귀 검사 및 앱 배포. 변경 범위는 포털 정적 웹과 문서다."
+    }
+  ],
+  "rollback": "직전 파일 전체를 사본에 복원해 비교했다. 복구 명령과 대상 경로는 비공개 증거 디렉터리의 RESTORE.md에 있다."
+}

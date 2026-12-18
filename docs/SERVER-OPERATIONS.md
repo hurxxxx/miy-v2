@@ -9,7 +9,7 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.28.1 `d6c9964`, schema 47. 플랫폼 웹 `6346bc2`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `ddea5e7`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.28.1-2026-12-15.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) |
+| 배포 소스 | 서울 Core·worker 0.28.1 `d6c9964`, schema 47. 플랫폼 웹 `dfcf5a7`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `ddea5e7`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.28.1-2026-12-15.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) |
 | 개발 도구 | [공개 개인 CLI와 웹 Codex CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c`, 번들 0.18.3, Rust SDK 0.7.1, 지침 1.6.10, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
