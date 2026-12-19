@@ -141,7 +141,9 @@ impl Harness<'_> {
             .bearer_auth(token)
     }
     async fn actor(&self, admin: bool) -> Result<Actor> {
-        let id = format!("permission-audit-{}", Uuid::new_v4());
+        // Re-enabling an account revokes its IdP sessions. The synthetic
+        // subject must obey the same canonical UUID contract as registration.
+        let id = Uuid::new_v4().to_string();
         let token = format!("miy_access_{}", auth::random());
         let session = Uuid::new_v4();
         sqlx::query("INSERT INTO users(id,name,admin) VALUES($1,$1,$2)")
