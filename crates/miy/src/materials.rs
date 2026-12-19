@@ -17,6 +17,8 @@ use sha2::{Digest, Sha256};
 use std::path::{Path as FsPath, PathBuf};
 use tokio::io::AsyncReadExt;
 
+mod guide;
+
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_INDEX: u64 = 2 * 1024 * 1024;
 
@@ -169,13 +171,15 @@ pub async fn list(
     Extension(p): Extension<Principal>,
 ) -> ApiResult<Json<Value>> {
     authorize(&state, &p).await?;
-    let index = match root() {
-        Some(dir) => catalog(&dir).await?,
-        None => Catalog::default(),
+    let Some(dir) = root() else {
+        return Ok(Json(json!({"items": []})));
     };
-    Ok(Json(
-        json!({"items": index.items.iter().map(Item::summary).collect::<Vec<_>>() }),
-    ))
+    let index = catalog(&dir).await?;
+    let mut result = json!({"items": index.items.iter().map(Item::summary).collect::<Vec<_>>() });
+    if let Some(guide) = guide::load(&dir, &index).await {
+        result["guide"] = json!(guide);
+    }
+    Ok(Json(result))
 }
 
 pub async fn content(
