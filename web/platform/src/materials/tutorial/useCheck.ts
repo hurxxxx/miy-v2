@@ -7,7 +7,7 @@ export type Denied = (status: number) => void;
 
 // A personal CLI session is sufficient. A declared client label never gates progress.
 // Do not poll a hidden tab or let an earlier request overwrite a newer check.
-export function useCheck({ key, step, instance }: Progress, onDenied: Denied) {
+export function useCheck({ key, step, instance }: Pick<Progress, "key" | "step" | "instance">, onDenied: Denied) {
   const [attempt, setAttempt] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const stage = checkedStage(step);

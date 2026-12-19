@@ -307,6 +307,105 @@
         "who": "If Git has no author identity, replace the name and email below with your own details and run in the app folder. These settings apply only to this repository.",
         "name": "Your name"
       }
+    },
+    "prompts": {
+      "method": "Tutorial method",
+      "agentMode": "Coding agent",
+      "manualMode": "Manual setup",
+      "select": "Choose your coding agent",
+      "install": "Install {{agent}}",
+      "installPage": "Connection guide on the install page",
+      "step": "Prompt {{n}}",
+      "example": "Preview",
+      "devOnly": "Real dev deployment",
+      "readOnly": "Example prompt · Your app details will be filled in at this step.",
+      "return": "Back to my exercise",
+      "readNext": "Next example",
+      "pendingValue": "[filled in after verification]",
+      "steps": {
+        "register": {
+          "short": "Set up MIY",
+          "title": "Ask {{agent}} to set up MIY",
+          "lead": "Open the parent folder on your computer, sign in to {{agent}} and send this prompt in a new chat.",
+          "tip": "Use your portal account. We’ll check both sign-in and app registration.",
+          "next": "Create the app"
+        },
+        "create": {
+          "short": "Create the app",
+          "title": "Describe your supply request app",
+          "lead": "Open the new {{key}} folder in {{agent}}. Check that it's the one you just created, review and approve its miy_app connection, then send this prompt.",
+          "tip": "If something fails, reply in the same chat with “Fix the cause and run the checks again.”",
+          "next": "Run locally"
+        },
+        "preview": {
+          "short": "Run locally",
+          "title": "Try the app on your computer",
+          "lead": "Send this in the same chat. Sign in at the address {{agent}} returns. Submit one request for 2 wireless mice, then refresh the page.",
+          "tip": "You’ll look for the same request after deployment. You can leave the preview open.",
+          "next": "Prepare deployment"
+        },
+        "deploy": {
+          "short": "Deploy to dev",
+          "title": "Deploy the app you tested to dev",
+          "lead": "Sending this prompt asks {{agent}} to stop the preview, run checks, commit, build and deploy to private dev. Check the target and changes first.",
+          "tip": "Once it’s ready, open your dev app here. Check that the request you saved locally is still there.",
+          "next": "Prepare review"
+        },
+        "handoff": {
+          "short": "Production request",
+          "title": "Draft a production deployment request",
+          "lead": "Send this to {{agent}} to draft a message for the release manager about the dev version you just checked.",
+          "tip": "The tutorial ends with reviewing the draft. For real apps, check the content and permissions, then use your organization’s channel to contact the release manager."
+        }
+      },
+      "withName": "Show {{agent}} on the approval screen.",
+      "noName": "Omit the tool name from the sign-in request.",
+      "approve": "Approve in your browser. If the chat pauses, reply “Approved. Please finish the same request.” Never put passwords or codes in chat.",
+      "openFolder": "Registration confirmed. Once {{agent}} has finished setup, open the {{key}} folder on your computer for the next request.",
+      "target": "Work in the current MIY project {{key}} (registration ID {{instance}}). Stop and tell me if a different app is connected.",
+      "text": {
+        "register": "Follow sections 1–3 to install or update MIY and connect to the server. Reuse my valid sign-in, or start authentication yourself per section 2. {{label}} Continue after browser approval.\n\nCreate “{{name}}” in a new {{key}} subfolder with the same app key. Register it as private. Set up Git, dev tools, shared UI and project MCP. Tell me which folder to open. Don’t overwrite files, implement features or deploy yet.",
+        "create": "Call get_contract and get_development_context on miy_app to verify the project and server. If unavailable, tell me which folder to reopen and wait.\n\nBuild a {{name}} app with the shared UI. Save an item and a positive integer quantity, then show only my own requests, newest first. Verify the signed-in user on the server and persist requests in the app database across refreshes. Include a migration, API and tests. Run all checks and report the results. Hold off on commits and deployment.",
+        "preview": "Start the app on my computer with the default preview backed by this app’s server-side dev database and dev file storage. Leave other previews alone.\n\nWhen ready, give me the actual local address and steps to test it. Keep the process running while I try it. Don’t deploy.",
+        "deploy": "I saved one request for 2 wireless mice locally and verified it after refresh. Stop only this project’s preview. Run all checks and commit only the verified changes to local Git. Exclude secrets and unrelated work.\n\nBuild the current commit on the server and review the deployment plan. Resume a matching job or reuse the same build if available. Deploy only to private dev, only if the target and commit match and the database is preserved. Stop on a state change. Report health, version and the dev link. Don’t push Git, request a production release or deploy to production.",
+        "handoff": "Dev app {{url}}\nVersion {{version}} · Release {{release}}\nCommit {{commit}}\n\nUse read-only checks to verify that this dev release is still running. If it matches, draft a [Practice] production deployment request for the release manager. I saw the same request for 2 wireless mice in dev that I saved locally. List purpose, audience, permissions, verified results, untested areas, production data preparation and recovery plans. Mark unknowns for review.\n\nReply only in chat. Do not send or file a request, accept, promote, deploy or modify data."
+      },
+      "reconnect": "Keep the current {{key}} folder and registration. Use section 2 to check the connection to this portal and start sign-in if needed. After I approve in the browser, finish the same request and verify the account. Don’t register or deploy anything.",
+      "ready": {
+        "register": "Account and private registration confirmed.",
+        "create": "Registration matches. Check the implementation and test results in your chat.",
+        "preview": "Dev preview connected. Try submitting a request.",
+        "deploy": "Dev deployment confirmed. The matching build is running and healthy.",
+        "handoff": "The dev release you checked is still running."
+      },
+      "status": {
+        "reading": "Checking your account and app…",
+        "failed": "Could not check the current status. Try again shortly.",
+        "instanceMismatch": "The registration changed. Check your app key and account.",
+        "signedOut": "Sign-in expired. Use this prompt to reconnect the same account.",
+        "unregistered": "We can’t find this practice app. Check your account and private registration.",
+        "waitingForLogin": "Waiting for a MIY sign-in on your account.",
+        "waitingForApp": "Signed in · Waiting for this private app’s registration.",
+        "waitingForPreview": "Waiting for this app’s preview.",
+        "waitingForDeploy": "Waiting for a build and dev deployment.",
+        "building": "The server is building your app.",
+        "built": "Build complete. Waiting for dev deployment.",
+        "deploying": "Deploying to dev.",
+        "buildFailed": "Build failed. Ask your agent to fix the cause and retry.",
+        "deployFailed": "Deployment failed. Ask your agent to investigate and retry.",
+        "changed": "The dev release changed. Check the new version before drafting.",
+        "unavailable": "This release could not be verified. Check the dev deployment."
+      },
+      "waitForJob": "The status will refresh when the job finishes. Avoid sending the same request twice.",
+      "confirm": {
+        "create": "I checked the implementation and test results in the agent’s reply.",
+        "preview": "I requested 2 wireless mice and saw one request after refreshing.",
+        "deploy": "I opened the dev app and saw the same request with quantity 2."
+      },
+      "copiedDraftPrompt": "Prompt copied. Read the draft in the agent’s reply. No request has been sent.",
+      "reviewList": "What should I look for in the draft?",
+      "reviewIdentity": "Check that it lists version {{version}} and commit {{commit}}.",
+      "promptCopy": "Copy prompt"
     }
   },
   "desktop": {
@@ -639,7 +738,8 @@
     "hermesSteps": "Run <code>hermes</code> from the app folder. Follow MCP setup to register this project in the active profile and review its tools.",
     "agentShell": "Shell for Pi and Hermes setup",
     "agentRequest": "Request for {{agent}}",
-    "agentPrompt": "Read the MIY guide below and connect {{agent}} to this platform.\n{{url}}\nCheck the CLI version and selected server, and install the CLI if needed. Ask me to approve any sign-in in my browser. For an existing MIY project use miy app setup. For a new app, confirm its location and name with me. Tell me if I need to reopen the agent in the same folder, then verify the connection by calling get_contract on miy_app.",
+    "agentConnection": "Read the MIY guide below and connect {{agent}} to this platform.\n{{url}}",
+    "agentPrompt": "Check the CLI version and selected server, and install the CLI if needed. Ask me to approve any sign-in in my browser. For an existing MIY project use miy app setup. For a new app, confirm its location and name with me. Tell me if I need to reopen the agent in the same folder, then verify the connection by calling get_contract on miy_app.",
     "verifyAgent": "If sign-in is needed, check the account and code in your browser and approve the connection yourself. After setup, reopen the agent in the app folder and ask it to call <code>miy_app</code>’s <code>get_contract</code> and show the SDK contract and platform bundle version. The returned <code>platformBundleVersion</code> confirms it reached the server.",
     "signupLead": "New to this platform? Request an account, then use the link from your administrator to set your password before signing in with the CLI.",
     "usageTitle": "Using the CLI",

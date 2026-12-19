@@ -1,0 +1,87 @@
+.prompt-guide .walk-main { padding: clamp(22px, 2.7cqw, 34px); }
+.prompt-guide .walk-nav li button { min-height: 47px; }
+.prompt-guide .walk-nav-head progress { height: 5px; }
+.prompt-guide .walk-nav [data-state="next"] button { font-weight: 560; }
+.prompt-guide .walk-coach { margin-bottom: 14px; }
+.prompt-guide .walk-coach h2 { scroll-margin-top: 110px; margin-block: 9px; }
+.prompt-tools, .prompt-tools > div, .prompt-options, .prompt-tools a, .prompt-options label, .prompt-deployed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.prompt-tools, .prompt-options { justify-content: space-between; flex-wrap: wrap; }
+.prompt-tools { margin: 14px 0; }
+.prompt-tools button {
+  gap: 9px;
+  min-height: 43px;
+  font-weight: 680;
+  padding: 8px 14px;
+  border: var(--mat-line);
+  border-radius: 10px;
+  min-width: 132px;
+}
+.prompt-tools button[aria-pressed="true"] {
+  background: var(--portal-pale);
+  border-color: var(--portal-green);
+  color: var(--mat-accent);
+}
+.prompt-tools a, .prompt-options a { gap: 5px; color: var(--mat-accent); font-weight: 620; font-size: 13px; }
+.prompt-tools a:hover, .prompt-options a:hover { text-decoration: underline; }
+.prompt-options { margin-top: 12px; color: var(--portal-muted); font-size: 13px; }
+.prompt-options label { gap: 7px; cursor: pointer; }
+.prompt-options input { width: 16px; height: 16px; margin: 0; accent-color: var(--portal-green); }
+.prompt-guide .walk-instruction[data-kind="agent"] {
+  border-color: color-mix(in srgb, var(--portal-green) 36%, var(--portal-line));
+}
+.prompt-guide .walk-bar { padding-block: 7px; color: var(--mat-accent); }
+.prompt-guide .walk-bar strong { font-weight: 700; }
+.prompt-guide .walk-bar button {
+  padding: 7px 14px;
+  color: var(--mat-canvas);
+  background: var(--mat-accent);
+  font-weight: 680;
+  border-color: transparent;
+}
+.prompt-guide .walk-bar button:hover { background: color-mix(in srgb, var(--mat-accent) 84%, var(--portal-ink)); }
+.prompt-guide .walk-instruction pre, .prompt-example p {
+  line-height: 1.72;
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.prompt-guide .walk-footer { gap: 16px; margin-top: 16px; padding-top: 14px; }
+.prompt-guide .walk-footer small { max-width: 54ch; font-size: 13px; color: var(--portal-muted); text-wrap: pretty; }
+.prompt-guide .walk-primary { flex-shrink: 0; }
+.prompt-example { padding: 16px 20px; border-radius: 12px; border: var(--mat-line); background: var(--ui-color-surface-subtle); }
+.prompt-example strong { font-size: 13px; color: var(--portal-muted); display: block; margin-bottom: 10px; }
+.prompt-deployed { flex-wrap: wrap; gap: 14px; padding-top: 6px; }
+.prompt-deployed .walk-open { margin: 0; }
+.prompt-deployed span { color: var(--portal-muted); font-variant-numeric: tabular-nums; }
+@media (max-height: 910px) {
+  .prompt-guide .walk-main { padding: 20px 26px; }
+  .prompt-guide .walk-nav li button { min-height: 39px; }
+  .prompt-tools { margin: 10px 0; }
+  .prompt-tools button { min-height: 38px; padding-block: 5px; }
+  .prompt-guide .walk-coach p { font-size: 14px; }
+  .prompt-guide .walk-bar { padding-block: 5px; }
+  .prompt-guide .walk-instruction pre { line-height: 1.55; }
+  .prompt-options { margin-top: 10px; }
+  .prompt-guide .walk-footer { padding-top: 10px; margin-top: 12px; }
+}
+@media (max-height: 850px) {
+  .prompt-guide { padding-top: 0; }
+  .prompt-guide .walk-title { margin-bottom: 12px; }
+  .prompt-guide .walk-coach { margin-bottom: 10px; }
+  .prompt-guide .walk-main { padding-block: 14px; }
+  .prompt-guide .walk-tip, .prompt-guide .walk-status { margin-top: 10px; }
+  .prompt-guide .walk-instruction pre { padding-block: 9px; }
+  .prompt-guide .walk-footer { margin-top: 10px; }
+}
+@container (max-width: 870px) {
+  .prompt-guide .walk-main { padding-inline: 20px; }
+  .prompt-tools button { min-width: auto; }
+  .prompt-guide .walk-footer { flex-wrap: wrap; }
+  .prompt-guide .walk-footer small { max-width: 100%; }
+  .prompt-guide .walk-primary { margin-left: auto; }
+}

@@ -46,9 +46,15 @@ export const labels = {
 export type Evidence = { authenticatedAt: string; agent: keyof typeof labels | null; project: Receipt | null };
 
 export const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function newKey() {
+  return "supply-" + requestId().replaceAll("-", "").slice(0, 12);
+}
+export const validKey = (s: unknown): s is string =>
+  typeof s === "string" && /^supply-[a-f0-9]{12}$/.test(s);
+
 export function fresh(): Progress {
   return {
-    key: "supply-" + requestId().replaceAll("-", "").slice(0, 12),
+    key: newKey(),
     step: "choose", agent: "codex",
     computer: /Windows/i.test(navigator.userAgent) ? "windows" : "unix",
   };
@@ -59,7 +65,7 @@ export function fresh(): Progress {
 export function restore(storage: string): Progress {
   try {
     const s: Progress = JSON.parse(localStorage.getItem(storage) || "null");
-    if (s && typeof s.key === "string" && /^supply-[a-f0-9]{12}$/.test(s.key) &&
+    if (s && validKey(s.key) &&
       sequence.includes(s.step) && (s.agent === "codex" || s.agent === "claude-code") &&
       (s.computer === "unix" || s.computer === "windows") &&
       (s.resume === undefined || sequence.indexOf(s.resume) > sequence.indexOf(s.step)) &&

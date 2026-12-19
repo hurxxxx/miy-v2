@@ -9,6 +9,7 @@ import { Browse } from "./Browse";
 import { Viewer } from "./Viewer";
 import { endpoint, filterMaterials, readFilters, type Catalog } from "./model";
 import { Tutorial } from "./tutorial/Tutorial";
+import { PromptTutorial } from "./tutorial/PromptTutorial";
 import "./materials.css";
 
 
@@ -78,7 +79,9 @@ function CatalogPage({ catalog, denied }: { catalog: Catalog; denied: (status: n
   const id = pathname.split("/")[2];
   const filters = readFilters(searchStr, catalog, id);
   if (!id && filters.mode !== "all") {
-    return <Tutorial count={items.length} onDenied={denied} />;
+    return new URLSearchParams(searchStr).get("mode") === "manual"
+      ? <Tutorial count={items.length} onDenied={denied} />
+      : <PromptTutorial count={items.length} onDenied={denied} />;
   }
   const { filtered, counts } = filterMaterials(catalog, filters, t);
   if (!id) return <Browse items={items} guide={catalog.guide}

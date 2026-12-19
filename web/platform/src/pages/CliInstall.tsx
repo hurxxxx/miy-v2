@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { request } from "@miy/sdk";
 import { NewTabLink } from "../components/NewTabLink";
 import { Button } from "../ui";
+import { agentSetupRequest } from "../lib/agent-setup";
 import releaseNotes from "../../../../crates/miy/release-notes.json";
 
 type InstallGuide = {
@@ -75,7 +76,7 @@ function AgentSetup({ guide }: { guide: InstallGuide }) {
   const { t } = useTranslation("portal");
   const [selected, setSelected] = useState<typeof agents[number]>(agents[0]);
   const agent = selected.name;
-  const agentUrl = new URL("/api/v1/cli/agent-setup", guide.serverUrl).href;
+  const { url: agentUrl, prompt } = agentSetupRequest(t, guide.serverUrl, agent);
   return <>
     <p>{t("cliInstall.agentIntro")}</p>
     <div className="setup-agent-picker" role="group" aria-label={t("cliInstall.agentChoice")}>
@@ -88,7 +89,7 @@ function AgentSetup({ guide }: { guide: InstallGuide }) {
     </p>
     <h3>{t("cliInstall.agentRequest", { agent })}</h3>
     <Command key={agent} label={t("cliInstall.agentRequest", { agent })}
-      command={t("cliInstall.agentPrompt", { agent, url: agentUrl, interpolation: { escapeValue: false } })} />
+      command={prompt} />
     <p><a href={agentUrl}>{t("cliInstall.agentGuide")}</a> · <GuideLink chapter="maintenance" /></p>
     <h3>{t("cliInstall.agentConfirm")}</h3>
     <p><Trans t={t} i18nKey="cliInstall.verifyAgent" components={markup} /></p>

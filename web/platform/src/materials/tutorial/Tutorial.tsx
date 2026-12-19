@@ -1,7 +1,7 @@
-import { Link } from "@tanstack/react-router";
+import { TutorialHeader } from "./TutorialHeader";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft, ArrowRight, Check as CheckIcon, CircleCheck, FolderArchive, LockKeyhole, RotateCcw, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check as CheckIcon, CircleCheck, RotateCcw, ShieldCheck } from "lucide-react";
 import { useUser } from "../../data/session";
 import { agents, chapters, fresh, restore, sequence, type Progress, type Step } from "./model";
 import { useCheck, type Denied } from "./useCheck";
@@ -63,18 +63,7 @@ export function Tutorial({ count, onDenied }: { count: number; onDenied: Denied 
   };
 
   return <div className="materials tutorial">
-    <header className="walk-title">
-      <div>
-        <div className="materials-title">
-          <h1>{t("materials.tutorial.title")}</h1>
-          <span><LockKeyhole size={13} aria-hidden />{t("materials.private")}</span>
-        </div>
-        <p>{t("materials.tutorial.goal")}</p>
-      </div>
-      <Link className="walk-archive" to="/materials" search={{ mode: "all" } as never}>
-        <FolderArchive size={17} aria-hidden />{t("materials.tutorial.archive")} <span>{count}</span>
-      </Link>
-    </header>
+    <TutorialHeader count={count} manual />
     <div className="walk-layout">
       <nav className="walk-nav" aria-label={t("materials.tutorial.steps")}>
         <div className="walk-nav-head">

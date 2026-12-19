@@ -33,7 +33,8 @@ export function Instruction({ text, label, kind = "terminal", onCopy, children }
       <strong>{title}</strong>
       <button type="button" onClick={copy} aria-label={t("materials.tutorial.copyLabel", { title })}>
         {result === "copied" ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-        <span role="status">{t(result === "copied" ? "materials.tutorial.copied" : "materials.tutorial.copy")}</span>
+        <span role="status">{t(result === "copied" ? "materials.tutorial.copied" :
+          kind === "agent" ? "materials.prompts.promptCopy" : "materials.tutorial.copy")}</span>
       </button>
     </div>
     <pre><code ref={ref}>{text}</code></pre>
