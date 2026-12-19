@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
-import { useSiteName } from "../data/site-brand";
+import { useBrowserTitle, useSiteName } from "../data/site-brand";
 import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
@@ -46,6 +46,17 @@ export function Shell() {
   const { state, options, retry } = useSession();
   const location = useLocation();
   const router = useRouter();
+  // SignedInLayout has the current user's app names. Login and other public
+  // pages have no installation list and never put return URLs or codes in a tab.
+  const path = location.pathname.replace(/\/+$/, "");
+  const publicTitle = path === "/signup" ? t("signup.title")
+    : path === "/join" ? t("join.createTitle")
+    : path === "/reset-password" ? t("join.resetTitle")
+    : path === "/switch-user" || previewReturnPath(path) ? t("login.title")
+    : state.status === "ready" ? null
+    : path === "/cli/install" ? t("shell.titles.cliInstall")
+    : state.status === "anonymous" ? t("login.title") : "";
+  useBrowserTitle(options?.surface, publicTitle);
   const loginResult = location.pathname === "/" ? new URLSearchParams(location.searchStr).get("login") : null;
   const [checkedSso] = useState(() => loginResult === "checked");
   const checkedReturn = loginResult === "checked" && (state.status === "ready" || state.status === "anonymous");
@@ -356,6 +367,10 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     return () => document.removeEventListener("keydown", onKey);
   }, [menuOpen]);
   const activeApp = activeAppId ? apps.find((a) => a.appId === activeAppId) : undefined;
+  const heading = pathname === "/" && options.workspaceLauncher && options.surface === "portal"
+    ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole);
+  useBrowserTitle(options.surface, !isConsole && homeActive ? t("shell.home")
+    : !isConsole && libraryActive ? t("desktop.library") : heading);
   const display = useAppDisplay(user.id, environment,
     !isConsole && activeApp && runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT ? activeApp.id : undefined);
   const fullButton = useRef<HTMLButtonElement>(null);
@@ -566,7 +581,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             {environmentBadge}
             {switcherHost}
             <span className="header-title-group">
-              <p className="header-title">{pathname === "/" && options.workspaceLauncher && options.surface === "portal" ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole)}</p>
+              <p className="header-title">{heading}</p>
               {activeApp && !isConsole && <ShortcutButton appId={activeApp.appId} title={activeApp.name} />}
             </span>
           </div>

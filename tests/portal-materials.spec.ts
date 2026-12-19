@@ -444,6 +444,7 @@ test("prompt tutorial starts with agent setup, previews examples and keeps the m
   });
   await page.goto("/materials?course=start");
   await at(page, "register");
+  await expect(page).toHaveTitle("MIY Portal · 튜토리얼");
   await expect(main(page)).toContainText("Codex에게");
   await expect(page.locator(".walk-mode [aria-current=page]")).toHaveText("코딩 에이전트");
   await expect(main(page).locator(".walk-instruction")).toHaveCount(1);

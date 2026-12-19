@@ -18,7 +18,7 @@ export function SiteBrandProvider({ children }) {
         const value = await response.json();
         const name = typeof value?.name === "string" ? value.name.trim() : "";
         if (name && name.length <= 80 && !/[\x00-\x1f\x7f]/.test(name) && !controller.signal.aborted) {
-          document.title = `Codex 개발 콘솔 · ${name}`;
+          document.title = (name.toLowerCase() === "miy" ? defaultName : name) + " Codex";
           setName(name);
         }
       })

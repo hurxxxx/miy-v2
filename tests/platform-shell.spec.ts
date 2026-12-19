@@ -81,6 +81,20 @@ test("a failed session read is shown as a connection error, not as signed out", 
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
 
+test("browser tabs follow the server surface and keep login details private", async ({ page }) => {
+  await mock(page, { me: () => ({ status: 401, json: {} }), installations: () => "abort" });
+  for (const [surface, service] of [["portal", "Portal"], ["dev_portal", "Dev"], ["console", "Console"]] as const) {
+    // Each origin must start a new document, even when the path is identical.
+    await page.goto("about:blank");
+    await mockSurface(page, surface);
+    await page.goto("/?returnTo=private-fragment#private-code");
+    await expect(page).toHaveTitle("MIY " + service + " · 로그인");
+  }
+  await page.route("**/site-brand.json", route => route.fulfill({ json: { name: "Example Ops" } }));
+  await page.goto("/cli/device/demo-code");
+  await expect(page).toHaveTitle("Example Ops Console · 로그인");
+});
+
 test("401 alone shows the login screen", async ({ page }) => {
   await mock(page, { me: () => ({ status: 401, json: {} }), installations: () => ({ status: 401, json: {} }) });
   await page.goto("/environments/dev");
@@ -270,6 +284,7 @@ test("rail opens apps in the same tab with accessible names and marks the curren
   await page.goto("/environments/dev");
   await page.getByRole("link", { name: "문의 게시판 열기", exact: true }).click();
   const rail = page.locator("#platform-navigation");
+  await expect(page).toHaveTitle("MIY Dev · 문의 게시판");
   await expect(rail.getByRole("link", { name: "문서 관리", exact: true })).toContainText("문서");
   await expect(rail.getByRole("link", { name: "문의 게시판", exact: true })).toContainText("문의");
   const current = rail.getByRole("link", { name: "문의 게시판", exact: true });
@@ -281,6 +296,7 @@ test("rail opens apps in the same tab with accessible names and marks the curren
   await rail.getByRole("link", { name: "문서 관리", exact: true }).click();
   await expect(rail.getByRole("link", { name: "문서 관리", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator("header")).toContainText("문서 관리");
+  await expect(page).toHaveTitle("MIY Dev · 문서 관리");
   expect(page.context().pages()).toHaveLength(pages);
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });

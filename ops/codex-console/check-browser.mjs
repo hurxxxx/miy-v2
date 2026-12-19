@@ -168,7 +168,7 @@ try {
   });
   await page.goto("https://console-test.invalid");
   await page.getByText("MIY 개발 콘솔", { exact: true }).waitFor();
-  assert.equal(await page.title(), "Codex 개발 콘솔 · MIY");
+  assert.equal(await page.title(), "MIY Codex");
   const heading = page.locator(".top h1", { hasText: "개발 샘플" });
   await heading.waitFor();
   const loaded = await heading.evaluate(async (node) => {
@@ -514,7 +514,7 @@ try {
   const login = page.getByRole("link", { name: `${siteName} 계정으로 로그인` });
   await login.waitFor();
   assert.equal(await login.getAttribute("href"), "/auth/login");
-  assert.equal(await page.title(), `Codex 개발 콘솔 · ${siteName}`);
+  assert.equal(await page.title(), siteName + " Codex");
   anonymous = false;
   await page.clock.install();
   await page.reload();

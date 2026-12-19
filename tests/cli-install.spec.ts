@@ -54,6 +54,7 @@ test("public installation guide uses server configuration and copies exact comma
   await page.goto("/");
   await page.getByRole("link", { name: "통합 설치" }).click();
   await expect(page).toHaveURL(/\/cli\/install$/);
+  await expect(page).toHaveTitle("MIY Portal · 통합 설치");
   await expect(page.getByRole("heading", { name: "통합 설치", exact: true })).toBeVisible();
   await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
   expect(new URL(page.url()).origin).not.toBe(serverUrl);
