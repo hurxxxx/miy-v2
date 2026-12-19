@@ -7,7 +7,7 @@
 
 ## 전체 작업 현황
 
-업무 포털에 관리자 전용 [자료실](PORTAL-MATERIALS.md)을 반영했다. 기존 시안과 모의 체험, 화면, PDF와 검증 기록을 [브라우저에서 열람](https://portal.miy.works/materials)할 수 있다. 자료는 서버가 관리자 권한을 확인한 후에만 전달한다. [반영과 검증 결과](releases/portal-materials-2026-12-19.md)를 참고한다.
+업무 포털의 관리자 전용 [자료실](PORTAL-MATERIALS.md)에서 [입문 과정](https://portal.miy.works/materials?course=start)과 주제별 레슨을 순서대로 볼 수 있다. 원본은 세부 분류와 전체 검색에서 찾는다. 목차와 자료는 서버가 관리자 권한을 확인한 후에만 전달한다. [최초 등록](releases/portal-materials-2026-12-19.md)과 [레슨 적용 및 검증](releases/portal-lessons-2026-12-19.md)에 반영 범위를 기록했다.
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 

@@ -17,7 +17,7 @@
 | 변경 후 무엇을 검사하나 | [CHECKS](CHECKS.md) | 영역별 최소 명령·실행 환경·판정 범위 |
 | 포털·콘솔·로그인 경계 | [APP-BOUNDARIES](APP-BOUNDARIES.md) | 세 출처·세션·보안 범위·BV 인수 |
 | 업무 앱 화면과 브리지 | [APP-FRAMES](APP-FRAMES.md) | 설치별 출처·프레임 인증·브리지·배치·FV 인수 |
-| 업무 포털 관리자 자료실 | [PORTAL-MATERIALS](PORTAL-MATERIALS.md) | 체험·시안·검증 보고서 열람과 비공개 자료 교체 |
+| 업무 포털 관리자 자료실 | [PORTAL-MATERIALS](PORTAL-MATERIALS.md) | 입문·주제별 레슨과 참고 자료 찾기, 비공개 자료와 목차 교체 |
 | 앱 접근·위임·공통 업무 ACL | [CORE-PERMISSIONS](CORE-PERMISSIONS.md) | 권한 행렬·현재 집행·앱 소유 ACL과 작은 첨부 계약 |
 | 계정 발급·비밀번호 변경과 분실 | [ACCOUNTS](ACCOUNTS.md) | 초대·재설정 링크, 본인 비밀번호 변경, 로그인 서버 연동과 로그인 보호 |
 | 공용 UI·SDK를 앱에 연결하는 방법 | [UI provider 안내](../packages/ui/README.md), [SDK 계약](../templates/rust-react/docs/CONTRACT.md), [대표 앱](../examples/common-work/README.md) | 선택기·공유·파일 provider, 앱 소유 ACL과 새 migration 사용법 |
