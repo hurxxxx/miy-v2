@@ -9,10 +9,10 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.28.1 `0e0d057`, schema 47. 플랫폼 웹 `faec391`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `a3f6d01`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.28.1-2026-12-15.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
-| 개발 도구 | [공개 개인 CLI와 웹 Codex CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c`, 번들 0.18.3, Rust SDK 0.7.1, 지침 1.6.10, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
+| 배포 소스 | 서울 Core·worker 0.29.0 `58b7d8b`, schema 47. 플랫폼 웹 `f708ae9`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `a3f6d01`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.0-2026-12-19.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
+| 개발 도구 | [개인 CLI](CLI-RELEASE.md#miyworks-개인-cli-0290) 0.29.0 `58b7d8b` · 개발 지침 1.6.11. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c` · 지침 1.6.10. 번들 0.18.3, Rust SDK 0.7.1, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
-| 관리자 자료실 | [자료실](https://portal.miy.works/materials) · `/srv/miy-prod/portal-materials` · [목차와 원본 교체 절차](PORTAL-MATERIALS.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) · [레슨 검증과 복구](releases/portal-lessons-2026-12-19.md) |
+| 관리자 튜토리얼 | [첫 앱 만들기](https://portal.miy.works/materials) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [실습 반영·검증·복구](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -20,9 +20,9 @@
 | 설치별 앱 프레임 | `https://app-<32자리 키>.miy.works` |
 | 서비스·계정 | `miy-prod-serve`, `miy-prod-worker`, OS 사용자 `miy` |
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
-| 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 현재 배포·복구 자료는 `/srv/miy-prod/evidence/cli-0281-20261215T225028Z`에 있다. |
+| 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 현재 배포·복구 자료는 `/srv/miy-prod/evidence/first-app-0290-20261219T224545Z`에 있다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
-| 사용자 CLI | `/home/miy/.local/bin/miy` 0.28.1. `default` context → 업무 포털 |
+| 사용자 CLI | `/home/miy/.local/bin/miy` 0.29.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users`의 **회원가입 신청**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 기존 초대·비밀번호 재설정도 같은 화면에서 제공한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
 | 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |

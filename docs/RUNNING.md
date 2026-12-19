@@ -123,6 +123,8 @@ miy doctor --for operate
 
 설치기는 `miy --output json context init --url URL`을 사용한다. 이 명령은 네트워크 접속 없이 명시된 URL을 검증하고 사용자 설정이 없는 경우에만 연결을 생성한다. `--url`을 생략하면 대화형 터미널에서 주소를 받으며 비대화형 실행은 등록 필요 오류를 반환한다. `--context`, `MIY_CONTEXT`, 프로젝트 binding은 초기화 대상에 영향을 주지 않는다. 기존 파일이 잘못된 형식이면 덮어쓰지 않고 실패한다. 연결 초기화가 실패하면 설치기는 비정상 종료와 함께 실행 파일은 이미 설치되었음을 구분해 알린다. 사설 CA가 필요한 수동 초기화에는 `context init --url URL --ca-file PATH`를 사용할 수 있다.
 
+CLI 0.29.0부터 `miy auth login --agent codex` 또는 `miy auth login --agent claude-code`로 사용할 도구 이름을 선택할 수 있다. `pi`, `hermes`, `opencode`, `kilo`, `cline`도 지원한다. 이름은 승인할 때와 [관리자 튜토리얼](PORTAL-MATERIALS.md)에 표시한다. 직접 입력한 값이므로 도구의 접속 여부나 권한을 판단하는 데 사용하지 않는다. 일반 `miy auth login`과 기존 개인 CLI 인증도 실습을 진행할 수 있다. 이 PC의 로그인 상태는 `miy auth status`로 확인한다.
+
 로그인 요청은 5분 동안 유효하다. 공개 출력은 URL·userCode·login ID뿐이며 device secret·access/refresh token은 출력하지 않는다. 비TTY, `--no-input`, `--no-wait` 로그인은 pending을 즉시 반환한다. 대화형 기본은 브라우저를 열고 기다릴 수 있고, `--device-code`·`--no-open`은 자동 브라우저 실행을 생략한다. `auth wait`는 서버의 poll 간격과 slow-down을 따르며 Ctrl-C 시 남은 요청을 보존한다.
 
 설정 루트는 `MIY_CONFIG_DIR`를 우선하고, Unix는 `$XDG_CONFIG_HOME/miy` 또는 `~/.config/miy`, Windows는 `%APPDATA%\miy`를 사용한다. Windows와 WSL의 자격증명을 자동 공유하지 않는다. 프로젝트에는 연결 이름만 기록하고 토큰을 두지 않는다.

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "origin": "https://portal.miy.works",
+  "version": "0.29.0",
+  "bundleVersion": "0.18.3",
+  "rustSdkVersion": "0.7.1",
+  "guidanceVersion": "1.6.11",
+  "component": {
+    "name": "ui",
+    "version": "2.1.2",
+    "sha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+  },
+  "sourceCommit": "58b7d8bf080ced79bef7e70e5f92972709db9978",
+  "recordedAtUtc": "2026-12-19T23:20:18Z",
+  "cliReleaseRun": 50549474124,
+  "windowsInstallerRun": 50551228420,
+  "workflowSource": "58b7d8bf080ced79bef7e70e5f92972709db9978",
+  "serverSource": "58b7d8bf080ced79bef7e70e5f92972709db9978",
+  "portalSource": "f708ae94041e3db208cc9ffc9f19984a103d001d",
+  "initialPortalSource": "80cfa04433cfd552f509c4b4fdccb4dd30af0088",
+  "publication": {
+    "cli": "https://portal.miy.works/cli/install#cli-setup",
+    "installer": "https://portal.miy.works/cli/installers/58b7d8bf080ced79bef7e70e5f92972709db9978/MiySetup-0.29.0-windows-x64.exe",
+    "cliWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50549474124",
+    "windowsWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50551228420",
+    "githubRelease": "NOT_RUN",
+    "aggregateDigest": "sha256:6586f0af701057db83dde93bdb1facb6a1d8fa535ab9baa25d6b4a6aff127184",
+    "installerArtifactDigest": "sha256:a1399599cb8897a83bfe2595b167e463fdb2329a30040d8daf01e53ac0571aa0",
+    "stagingRunsPerPackage": 2
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "e84038ca555891908f275adbbe17571319f0c2efbbc53def5dc81c30981405de",
+  "archives": [
+    {
+      "binarySha256": "a7f8f85a67521b3adaed0083603bc54a1fc99bd640bbe353f2101619805adca3",
+      "file": "miy-0.29.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "1fc355d11b74c17140f3d05741aac1893e8e910f0a1cb610ae449c177312bbfe"
+    },
+    {
+      "binarySha256": "7cfcb338b39f8a2be879ca2c82fc2c8a2730b1bb578b642e4c20471b5b46baf7",
+      "file": "miy-0.29.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "d4fc27093d9402da2a21fb8319a69926db12affd7e47827888162e73372b613e"
+    },
+    {
+      "binarySha256": "7467de838ec5f944d03f70a125f84fc503956daf2f843aff7899c42a9a3e6b32",
+      "file": "miy-0.29.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "a4e6fa2b835e59e83aa7cba995bad29bd7597046c28a5247f7a47593cfc9996d"
+    },
+    {
+      "binarySha256": "8cbcf41a0a8d3a9e3387210543e85ca387546a157b1d919ea939fb5fabb290af",
+      "file": "miy-0.29.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "b9a680714ad00338063ce4b4d3592462d5918b4f6ffbfec1a306f5bcc9100dac"
+    },
+    {
+      "binarySha256": "e84038ca555891908f275adbbe17571319f0c2efbbc53def5dc81c30981405de",
+      "file": "miy-0.29.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "ca9c4c176bfbd27404e1b35b8c18f32d23f30d8a9d63eca2fad90672a5be5867"
+    },
+    {
+      "configSha256": "d353316cf90814e033ebd0e2e6e7ffbddb1cad985aa4e5793115034684080148",
+      "file": "miy-db-tunnel-0.29.0-amd64.oci.tar",
+      "sha256": "3df687c1720da113547561eb89938d9773d68db37f5bbfc8bcff2f1cf4472ddd"
+    },
+    {
+      "configSha256": "265b394b9ff9cec4c3e352f1461377b98bb7ea356e93f84ed4180822b8648601",
+      "file": "miy-db-tunnel-0.29.0-arm64.oci.tar",
+      "sha256": "4d135e9dff3c1d12c5bf987f2527aa71f3d0a56303e85888c0f6ab2a2efc69b8"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.29.0-windows-x64.exe",
+    "bytes": 8183296,
+    "sha256": "4c9bb2368377847b3e2ad07fb914c4f0f880d8215824fd525a647c049a0c99a9",
+    "nativeRunner": "windows-2022",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "serverBinarySha256": "a3f5e073195330d1bfbabc6e8c6cdf6b321f2086e4c84dd179f765cb734dfb4a",
+    "portalIndexSha256": "f65df42b1183e60a6c5dccf42a6233e54841683ec3eba560a5b9851a6e677faf",
+    "schema": 47,
+    "services": {
+      "miy-prod-serve": "active",
+      "miy-prod-worker": "active",
+      "miy-codex-web": "active",
+      "miy-codex-runtime": "active",
+      "nginx": "active"
+    },
+    "productionReleasesUnchanged": true,
+    "installations": 36,
+    "runningDev": 12,
+    "runningProd": 5,
+    "addedPrivateTutorialDev": 1,
+    "portalChecks": {
+      "origins": 3,
+      "filesPerOrigin": 108,
+      "verified": 324
+    },
+    "webCodexCliUnchanged": "0.28.1"
+  },
+  "backup": {
+    "onlineRestoreVerified": true,
+    "schema": 47,
+    "coreTables": 68,
+    "coreRows": 40734,
+    "mismatchedTables": 0
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/first-app-0290-20261219T224545Z",
+  "verification": {
+    "report": "portal-first-app-2026-12-19.md",
+    "rustPassed": 522,
+    "rustIgnored": 12,
+    "httpObservations": 168,
+    "webPassed": 326,
+    "additionalBrowserCases": 15,
+    "cliDownloadAndChecksumPairs": 8,
+    "linuxFreshInstall": "PASS",
+    "macOSWindowsLinuxBuilds": "PASS",
+    "existingLogin": "PASS",
+    "loginLabelCases": [
+      "codex",
+      "claude-code",
+      null
+    ],
+    "registeredProjectMcpMethods": 8,
+    "localPreviewToDevDatabase": "PASS",
+    "sourceArchiveRoundTrip": "PASS",
+    "reviewDraftCopy": "PASS"
+  },
+  "notRun": [
+    "paid model conversations and agent account authentication",
+    "Windows 11 user acceptance and manual macOS install",
+    "production app review submission and promotion",
+    "live rollback",
+    "GitHub Release"
+  ]
+}

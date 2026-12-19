@@ -20,7 +20,7 @@
 ## 구현 및 범위
 
 - 목차와 자료 목록은 업무 포털의 `GET /api/v1/me/materials`에서 [현재 관리자 권한](../CORE-PERMISSIONS.md#확정-권한-행렬)을 확인한 후 전달한다. [목차 검증](../../crates/miy/src/materials/guide.rs)은 자료 ID와 순서를 검사한다. 목차가 없거나 유효하지 않을 때는 자료 목록을 제공한다. 원본, 표지, PDF 페이지의 권한 검사와 해시 검증은 유지한다.
-- [포털 레슨](../../web/platform/src/materials/Lessons.tsx)은 입문, 주제별 과정, 순서와 학습 안내, 완료·이어 보기, 관련 레슨 검색과 분류별 원본 목록을 제공한다. 진도는 탭의 세션 저장소에서 계정과 목차 개정별로 관리한다. [관리자 이용 및 교체 방법](../PORTAL-MATERIALS.md)을 참고한다.
+- 당시 포털 레슨(`faec391`의 `web/platform/src/materials/Lessons.tsx`, [현재 첫 앱 실습](../../web/platform/src/materials/tutorial/Tutorial.tsx))은 입문, 주제별 과정, 순서와 학습 안내, 완료·이어 보기, 관련 레슨 검색과 분류별 원본 목록을 제공한다. 진도는 탭의 세션 저장소에서 계정과 목차 개정별로 관리한다. [관리자 이용 및 교체 방법](../PORTAL-MATERIALS.md)을 참고한다.
 - Core와 worker를 함께 교체했다. schema 47, 앱 DB, 스토리지, 게시 CLI, 앱 프레임과 Codex 서비스는 변경하지 않았다. 기존 미커밋 운영 배포 관리 화면은 게시 대상에서 제외했다. 브라우저 전용 읽기 화면 변경에 따라 공개 에이전트 안내의 설치·개발 명령은 유지했다.
 
 ## 검사와 실제 반영

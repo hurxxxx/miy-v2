@@ -7,11 +7,11 @@
 
 ## 전체 작업 현황
 
-업무 포털의 관리자 전용 [자료실](PORTAL-MATERIALS.md)에서 [입문 과정](https://portal.miy.works/materials?course=start)과 주제별 레슨을 순서대로 볼 수 있다. 원본은 세부 분류와 전체 검색에서 찾는다. 목차와 자료는 서버가 관리자 권한을 확인한 후에만 전달한다. [최초 등록](releases/portal-materials-2026-12-19.md)과 [레슨 적용 및 검증](releases/portal-lessons-2026-12-19.md)에 반영 범위를 기록했다.
+업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex CLI 또는 Claude Code를 준비하고, MIY 계정 연결부터 개인용 앱의 실제 개발 배포까지 실습한다. 마지막에는 운영 검토 초안을 복사한다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-first-app-2026-12-19.md)을 확인한다.
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
-[개인 CLI와 웹 Codex CLI 0.28.1](CLI-RELEASE.md#miyworks-cli-0281)에 프로젝트 MCP 설정, 소스 복원, Docker 로컬 첨부 분리, 작업본별 Cargo 빌드 분리를 반영했다. [게시 기록](releases/miy-works-0.28.1-2026-12-15.json)에서 설치·갱신과 실제 MCP 호출 결과를 확인한다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
+[개인 CLI 0.29.0](CLI-RELEASE.md#miyworks-개인-cli-0290)은 일반 로그인과 선택한 도구 이름이 포함된 로그인을 모두 지원한다. [게시 기록](releases/miy-works-0.29.0-2026-12-19.json)에 실행 파일·설치기 검증 결과가 있다. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281)는 0.28.1을 유지한다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
 
 Codex 콘솔에서 모바일과 데스크톱 모두 대화 상단에 현재 작업과 최근 진행 내용이 표시된다. 계획 패널에서 버전을 선택하면 구현 중·입력 대기·완료·중단 상태를 확인할 수 있다. [배포 및 화면 검증](releases/miy-works-codex-plan-progress-2026-12-01.json)
 
