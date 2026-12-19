@@ -175,7 +175,13 @@ test("search finds lessons and originals, and category folders keep their own re
   await expect(page).toHaveURL(/\/materials\/screen\?course=start$/);
   await page.locator(".materials-back").click();
   await page.locator(".lessons-course").nth(1).click();
-  await page.getByRole("link", { name: "참고 자료 5건" }).click();
+  // Reusing an in-page link should move focus even when its hash hasn't changed.
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("link", { name: "참고 자료 5건" }).press("Enter");
+    await expect(page.getByRole("region", { name: "주제별 참고 자료" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "5건 모두 보기" })).toBeFocused();
+  }
   await page.getByRole("link", { name: /근거 자료/ }).click();
   await expect(page.locator(".materials-entry strong")).toHaveText(["측정 결과", "안내서", "검증 보고서"]);
   await page.getByRole("button", { name: "목록 보기" }).click();

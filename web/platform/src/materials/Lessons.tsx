@@ -81,10 +81,9 @@ export function Lessons({ guide, selected, items, progress }: {
             {complete && next && <Link className="lessons-primary" to="/materials" search={{ course: next.id } as never}>
               {t("materials.lesson.nextCourse")}<ArrowRight size={16} aria-hidden />
             </Link>}
-            {!complete && references > 0 && <Link className="lessons-to-references"
-              to="/materials" search={{ course: course.id } as never} hash="references">
+            {!complete && references > 0 && <a className="lessons-to-references" href="#references">
               {t("materials.lesson.jump", { n: references })}<ArrowDown size={15} aria-hidden />
-            </Link>}
+            </a>}
             {complete && <button type="button" onClick={() => progress.save(index)}>
               <RotateCcw size={15} aria-hidden />{t("materials.lesson.reset")}
             </button>}
@@ -128,9 +127,9 @@ export function Lessons({ guide, selected, items, progress }: {
           {t("materials.lesson.nextCourse")}<strong>{next.title}</strong><ArrowRight size={15} aria-hidden />
         </Link>}
       </div>
-      {sections.length > 0 && <section className="lessons-references" id="references" tabIndex={-1}>
+      {sections.length > 0 && <section className="lessons-references" id="references" tabIndex={-1} aria-labelledby="references-title">
         <div className="lessons-list-head">
-          <h3>{t("materials.lesson.references")}</h3>
+          <h3 id="references-title">{t("materials.lesson.references")}</h3>
           <Link to="/materials" search={{ category: course.id } as never}>
             {t("materials.lesson.all", { n: references })}<ArrowRight size={15} aria-hidden />
           </Link>

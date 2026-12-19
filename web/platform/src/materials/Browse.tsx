@@ -61,10 +61,11 @@ export function Browse({ progress, ...results }: Results & { progress: Progress 
   };
   useEffect(() => setQuery(filters.q || ""), [filters.q]);
   useEffect(() => {
-    if (!hash.startsWith("item-")) return;
-    const link = document.getElementById(hash);
-    link?.focus({ preventScroll: true });
-    link?.scrollIntoView({ block: archive ? "center" : "nearest" });
+    const references = !archive && hash === "references";
+    if (!references && !hash.startsWith("item-")) return;
+    const target = document.getElementById(hash);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: references ? "start" : archive ? "center" : "nearest" });
   }, [archive, hash]);
   return (
     <div className="materials materials-browser">
