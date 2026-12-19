@@ -61,6 +61,9 @@
 .walk-nav-head progress::-webkit-progress-bar { background: var(--portal-line); }
 .walk-nav-head progress::-webkit-progress-value { background: var(--portal-green); }
 .walk-nav-head progress::-moz-progress-bar { background: var(--portal-green); }
+.walk-resume { padding: 8px 10px 11px; margin: 0 3px 6px; background: var(--portal-pale); border-radius: 9px; }
+.walk-resume button { color: var(--mat-accent); font-weight: 700; padding: 5px 0; gap: 6px; }
+.walk-resume small { display: block; font-size: 12px; color: var(--portal-muted); }
 .walk-nav ol { margin: 0; padding: 0; list-style: none; }
 .walk-nav li + li { margin-top: 3px; }
 .walk-nav li button, .walk-nav li button:disabled {

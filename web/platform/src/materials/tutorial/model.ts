@@ -32,7 +32,7 @@ export type Agent = keyof typeof agents;
 export type Computer = "unix" | "windows";
 export type Progress = {
   key: string; step: Step; agent: Agent; computer: Computer;
-  instance?: string; release?: string;
+  instance?: string; release?: string; resume?: Step;
 };
 export type Receipt = {
   appKey: string; appInstanceId: string; previewOpen: boolean;
@@ -62,9 +62,10 @@ export function restore(storage: string): Progress {
     if (s && typeof s.key === "string" && /^supply-[a-f0-9]{12}$/.test(s.key) &&
       sequence.includes(s.step) && (s.agent === "codex" || s.agent === "claude-code") &&
       (s.computer === "unix" || s.computer === "windows") &&
+      (s.resume === undefined || sequence.indexOf(s.resume) > sequence.indexOf(s.step)) &&
       (s.instance === undefined || (typeof s.instance === "string" && uuid.test(s.instance))) &&
       (s.release === undefined || (typeof s.release === "string" && uuid.test(s.release)))) {
-      return { key: s.key, agent: s.agent, computer: s.computer, step: s.step, instance: s.instance, release: s.release };
+      return { key: s.key, agent: s.agent, computer: s.computer, step: s.step, resume: s.resume, instance: s.instance, release: s.release };
     }
   } catch { /* A locked-down browser can still complete the walkthrough in memory. */ }
   return fresh();

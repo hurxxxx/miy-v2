@@ -128,7 +128,12 @@ export function Actions(props: Props) {
     case "launch": return <>
       {state}
       <Instruction text={command} label={t("materials.tutorial.launch", { key })} />
-      {tip()}
+      <p className="walk-tip">{t(`materials.tutorial.trust.${agent}`, { config })}</p>
+      <details className="walk-details">
+        <summary>{t("materials.tutorial.trust.help")}</summary>
+        <Instruction text={command + " mcp get miy_app"} label={t("materials.tutorial.secondTerminal", { key })} />
+        <p className="walk-tip">{t(`materials.tutorial.trustCheck.${agent}`)}</p>
+      </details>
     </>;
     case "create": return <>
       {state}

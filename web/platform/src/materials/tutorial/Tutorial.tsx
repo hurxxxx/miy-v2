@@ -19,6 +19,8 @@ export function Tutorial({ count, onDenied }: { count: number; onDenied: Denied 
   const info = agents[agent];
   const check = useCheck(progress, onDenied);
   const current = sequence.indexOf(step);
+  const resume = progress.resume;
+  const reached = sequence.indexOf(resume ?? step);
   const chapter = chapters.findIndex(c => c.steps.some(s => s === step));
   const section = chapters[chapter];
   const heading = useRef<HTMLHeadingElement>(null);
@@ -41,12 +43,12 @@ export function Tutorial({ count, onDenied }: { count: number; onDenied: Denied 
     setProgress({ ...progress, ...patch });
   }
   function back(to: Step) {
-    if (sequence.indexOf(to) < current) update({ step: to });
+    if (sequence.indexOf(to) < current) update({ step: to, resume: resume ?? step });
   }
   function next(patch?: Partial<Progress>) {
     const target = sequence[current + 1];
     if (!target) return;
-    update({ ...patch, step: target });
+    update({ ...patch, step: target, resume: resume === target ? undefined : resume });
   }
 
   const needsConsent = step === "register" || step === "build" || step === "deploy";
@@ -77,8 +79,14 @@ export function Tutorial({ count, onDenied }: { count: number; onDenied: Denied 
       <nav className="walk-nav" aria-label={t("materials.tutorial.steps")}>
         <div className="walk-nav-head">
           <div><strong>{t("materials.tutorial.steps")}</strong><span>{chapter + 1} / {chapters.length}</span></div>
-          <progress aria-label={t("materials.tutorial.progress")} value={current} max={sequence.length - 1} />
+          <progress aria-label={t("materials.tutorial.progress")} value={reached} max={sequence.length - 1} />
         </div>
+        {resume && <div className="walk-resume">
+          <button type="button" onClick={() => update({ step: resume, resume: undefined })}>
+            {t("materials.tutorial.resume")} <ArrowRight size={15} aria-hidden />
+          </button>
+          <small>{t(`materials.tutorial.stepsText.${resume}.action`, { agent: info.label })}</small>
+        </div>}
         <ol>{chapters.map((c, n) => {
           const start = c.steps[0];
           const done = n < chapter;

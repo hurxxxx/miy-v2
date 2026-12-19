@@ -216,6 +216,8 @@ test("first app uses real account and dev checkpoints and stops at a copyable re
   await refresh(page);
   await advance(page, "launch");
   await expect(main(page)).toContainText(".codex/config.toml");
+  await main(page).locator(".walk-details summary").click();
+  await expect(main(page).locator("pre").last()).toHaveText("codex mcp get miy_app");
   await advance(page, "create");
   await expect(main(page).locator("pre")).toContainText(instance);
   await expect(main(page).locator("pre")).not.toContainText("verify_tutorial");
@@ -264,6 +266,15 @@ test("first app uses real account and dev checkpoints and stops at a copyable re
   await expect(main(page)).toContainText("초안을 복사했습니다");
   await page.reload();
   await at(page, "handoff");
+  await expect(main(page).locator("pre")).toContainText(releaseId);
+  await page.locator(".walk-nav ol button").first().click();
+  await at(page, "choose");
+  await page.reload();
+  await at(page, "choose");
+  const resume = page.getByRole("button", { name: "하던 단계로 돌아가기" });
+  await resume.click();
+  await at(page, "handoff");
+  await expect(resume).toHaveCount(0);
   await expect(main(page).locator("pre")).toContainText(releaseId);
   project.deployment.releaseId = instance;
   await refresh(page);
@@ -314,6 +325,34 @@ test("Claude Code on Windows uses its own commands and accepts an existing CLI a
   expect(state.mutations).toEqual([]);
 });
 
+test("reviewing the Claude Code approval step keeps the original place and rechecks the project", async ({ page }) => {
+  const state = await setup(page);
+  const key = "supply-012345abcdef";
+  state.evidence = { ...auth, project: { appKey: key, appInstanceId: instance, previewOpen: false,
+    buildStatus: null, deployStatus: null, deployment: null } };
+  await page.goto("/materials");
+  await at(page, "choose");
+  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [storage, JSON.stringify({
+    key, instance, step: "create", agent: "claude-code", computer: "windows",
+  })]);
+  await page.reload();
+  await at(page, "create");
+  await expect(main(page).locator("pre")).toContainText(instance);
+  await main(page).locator(".walk-back").click();
+  await at(page, "launch");
+  await expect(main(page)).toContainText(".mcp.json");
+  await main(page).locator(".walk-details summary").click();
+  await expect(main(page).locator("pre").last()).toHaveText("claude mcp get miy_app");
+  await expect(main(page)).toContainText("Pending approval");
+  state.evidence = null;
+  await page.locator(".walk-resume button").click();
+  await at(page, "create");
+  await expect(main(page)).toContainText("인증이 만료");
+  await expect(main(page).locator("pre")).toHaveCount(0);
+  await expect(next(page)).toBeDisabled();
+  expect(state.mutations).toEqual([]);
+});
+
 test("bookmarks cannot invent authentication, expose stale reports or inject shell text", async ({ page }) => {
   const state = await setup(page);
   await page.goto("/materials");
@@ -326,6 +365,9 @@ test("bookmarks cannot invent authentication, expose stale reports or inject she
   };
   await resume({ ...p, key: "supply-012345abcdef && echo bad", step: "init" });
   await at(page, "choose");
+  await resume({ ...p, step: "launch", resume: "other" });
+  await at(page, "choose");
+  await expect(page.locator(".walk-resume")).toHaveCount(0);
   await resume({ ...p, evidence: { agent: "codex", deployment: releaseId } });
   await at(page, "handoff");
   await expect(main(page)).toContainText("인증이 만료");

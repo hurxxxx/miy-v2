@@ -95,6 +95,7 @@
       },
       "saved": "Resume here in this browser.",
       "temporary": "This tab can't save your place.",
+      "resume": "Return to my step",
       "reset": "Start a new tutorial",
       "resetHelp": "Start with a new app key? Existing folders, apps and data will stay in place.",
       "cancel": "Keep going",
@@ -133,10 +134,10 @@
       "verifyAccount": "Check your sign-in",
       "labelOpt": "Show {{agent}} on the approval screen",
       "device": "Enter the code from your terminal on the MIY approval page that you opened. Check that it shows the same account as this portal, approve and return to your terminal. Keep the code out of agent chats.",
-      "labelInfo": "The tool name is optional in CLI 0.29.0 and later. Plain login works too.",
+      "labelInfo": "You can include a name with CLI 0.29.0 or later. Clear the checkbox for an earlier version. You can continue with either choice.",
       "lastSignIn": "Latest personal CLI sign-in · {{time}} · {{label}}",
       "noLabel": "No tool specified",
-      "accountScope": "This includes sign-ins on other computers. A name is the label selected at login. Check the server and account on this computer below.",
+      "accountScope": "This includes sign-ins on other computers. The name is self-reported. MIY does not check whether the tool is running. Use the command below to verify the server and account on this computer.",
       "otherDevice": "I still need to sign in on this computer",
       "app": "Supply requests",
       "enter": "Start Git in your new folder",
@@ -274,12 +275,20 @@
           "why": "You deployed and tested {{key}} in development. This draft identifies the release you checked."
         }
       },
+      "trust": {
+        "codex": "Trust the folder after checking that you created it. Codex then reads {{config}}. Use /mcp in the chat to find miy_app.",
+        "claude-code": "Make sure this is the folder you created. Review the miy_app entry in {{config}} and approve it if it runs this project’s MIY CLI. Use /mcp to check the connection.",
+        "help": "Can’t find miy_app?"
+      },
+      "trustCheck": {
+        "codex": "Check that miy_app shows enabled as true. If it is missing, reopen Codex in this project and check whether you trust this folder.",
+        "claude-code": "Look for Connected. For Pending approval, return to Claude Code in this folder, review miy_app and approve it."
+      },
       "hint": {
         "signIn": "Use your own account. Keep API keys and verification codes out of this portal.",
         "init": "If the folder already exists, avoid overwriting any files. Start a new tutorial for another key.",
         "prepare": "If a check fails, use the setup help below and run diagnostics again.",
         "register": "Verify that the result shows the app key {{key}}. Deployment comes later.",
-        "launch": "Check and trust the folder you created. Review the miy_app connection in {{config}} before approving. Use /mcp to see the tools.",
         "create": "Read the check results. If any failed, ask for a diagnosis, fix and retest in the same conversation.",
         "code": "The first compile can take a while. Wait for the URL in your terminal and keep the window open while testing.",
         "preview": "The button opens the default address on 127.0.0.1 port 18100. If you chose another port, use the URL printed in the terminal.",
