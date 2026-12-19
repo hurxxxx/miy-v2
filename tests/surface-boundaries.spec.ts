@@ -734,3 +734,47 @@ test("the dev job list opens on unfinished work and unresolved failures and fold
   await expect(region.getByRole("status")).toContainText("11111111-0000-4000-8000-000000000000");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("11111111-0000-4000-8000-000000000000");
 });
+
+for (const admin of [true, false]) {
+  test("desktop console shares the compact portal shell, scoped commands and account menu " + (admin ? "with" : "without") + " admin access", async ({ page }) => {
+    const reads = await setup(page, "console");
+    await page.route("**/api/v1/me", (route) =>
+      route.fulfill({ json: browserUser(route, { ...user, admin, name: "홍길동".repeat(12) }) }),
+    );
+    await page.route("**/api/v1/cli/install", (route) =>
+      route.fulfill({ json: { schemaVersion: 1, serverUrl: "https://portal.example.test",
+        cliVersion: "0.28.1", commands: { unix: "install", windows: "install", login: "miy auth login" } } }),
+    );
+    await page.goto("/cli/install#maintenance");
+    const header = page.locator("header.shell-header");
+    const rail = page.locator("#platform-navigation");
+    const links = header.locator(".portal-page-nav");
+    await expect(page.getByRole("article")).toHaveAccessibleName("업데이트와 연결 관리");
+    for (const width of [1024, 1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(rail).toHaveCSS("width", "48px");
+      await expect(header).toHaveCSS("height", "68px");
+      await expect(header.locator(".portal-avatar")).toBeVisible();
+      await expect(header.locator(".env-switch-header")).toBeVisible();
+      await expect(links.getByRole("link", { name: "내 CLI 연결" })).toHaveAttribute("href", "/cli/sessions");
+      await expect(links.locator('a[href="/admin"]')).toHaveCount(admin ? 1 : 0);
+      await expect(rail.locator('a[href="/admin"]')).toHaveCount(admin ? 1 : 0);
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await expect(page.locator(".portal-library-link, .rail-launcher, .open-app-switcher, .app-display-actions, iframe.app-frame")).toHaveCount(0);
+    await rail.getByRole("link", { name: "내 CLI 연결" }).focus();
+    await expect(page.locator(".rail-tooltip")).toContainText("내 CLI 연결");
+    await header.locator(".portal-search-trigger").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText("플랫폼 관리", { exact: true })).toHaveCount(admin ? 1 : 0);
+    await expect(dialog.getByText("통합 설치", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    const account = header.locator(".portal-account");
+    await account.getByRole("button").click();
+    await expect(account.getByRole("link", { name: "업무 포털" })).toHaveAttribute("href", "https://dev-portal.example.test/environments/dev");
+    await expect(account.getByRole("button", { name: "로그아웃" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(reads).not.toContain("/api/v1/me/workspaces");
+  });
+}

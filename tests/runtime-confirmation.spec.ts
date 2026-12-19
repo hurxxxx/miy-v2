@@ -195,7 +195,7 @@ test("job completion preserves focus when the user has moved to another control"
     .getByRole("button", { name: "재시작", exact: true })
     .click();
   await expect.poll(state.jobReads).toBeGreaterThan(0);
-  const home = page.getByRole("link", { name: "홈", exact: true });
+  const home = page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true });
   await home.focus();
   state.finishJob("succeeded");
   await expect(

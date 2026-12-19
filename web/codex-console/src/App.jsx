@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
   ArrowDown,
   CheckCircle2,
   ChevronDown,
@@ -28,6 +31,9 @@ import {
 } from "lucide-react";
 import { PlansPanel, QuestionCard, ReferenceContext, ReferencePanel, uploadFile } from "./Planning.jsx";
 import { api, authErrors, sleep } from "./api.js";
+import DesktopDialog, { QuoteSelection } from "./DesktopDialog.jsx";
+import { previewAction, useActivity, useDesktop, useShortcuts, useTurnActions } from "./desktop.js";
+import { collectOutputs } from "./outputs.js";
 import { WorkspaceRoom } from "./FileCard.jsx";
 import { Thread, buildBlocks } from "./Thread.jsx";
 import { Composer, Menu } from "./Composer.jsx";
@@ -44,10 +50,13 @@ function WorkspaceStatus({ status, info, block, waitingLabel }) {
   const [expanded, setExpanded] = useState(false);
   const busy = ["starting", "running", "waiting"].includes(status);
   const turn = busy ? info.activeTurn : !info.more && block?.turn;
-  const plan = info.plans?.find((p) => p.execution && (
-    turn ? p.execution.turn === turn && (busy || (status === "idle" && block.done) || p.execution.status === status)
-      : status === "starting" && p.execution.status === "starting"
-  ));
+  const plan = info.plans?.find(
+    (p) =>
+      p.execution &&
+      (turn
+        ? p.execution.turn === turn && (busy || (status === "idle" && block.done) || p.execution.status === status)
+        : status === "starting" && p.execution.status === "starting"),
+  );
   let label = statusLabel[status] || status;
   if (info.progress) label = "준비 중";
   else if (plan) label = planExecutionLabel(plan, waitingLabel);
@@ -59,21 +68,39 @@ function WorkspaceStatus({ status, info, block, waitingLabel }) {
     summary = info.questions?.find((q) => q.blocking)?.questions?.[0]?.question || info.approval?.reason;
   } else if (busy && turn && block?.turn === turn) {
     const step = block.live?.plan?.steps?.find((s) => s.status === "inProgress");
-    const update = block.items.findLast((i) => i.kind === "assistant" && i.body.phase === "commentary" && i.body.text?.trim());
-    const activity = block.items.findLast((i) => i.liveItem && (!i.body.status || i.body.status === "inProgress")
-      && ["command", "fileChange", "tool", "webSearch"].includes(i.kind));
-    const activityLabel = { command: "명령 실행 중", fileChange: "파일 수정 중", tool: "도구 호출 중", webSearch: "웹 검색 중" };
+    const update = block.items.findLast(
+      (i) => i.kind === "assistant" && i.body.phase === "commentary" && i.body.text?.trim(),
+    );
+    const activity = block.items.findLast(
+      (i) =>
+        i.liveItem &&
+        (!i.body.status || i.body.status === "inProgress") &&
+        ["command", "fileChange", "tool", "webSearch"].includes(i.kind),
+    );
+    const activityLabel = {
+      command: "명령 실행 중",
+      fileChange: "파일 수정 중",
+      tool: "도구 호출 중",
+      webSearch: "웹 검색 중",
+    };
     summary = step?.step || update?.body.text || activityLabel[activity?.kind] || summary;
   }
   return (
     <div className="workspace-status" aria-label="작업공간 상태">
       <span className={`status-pill ${info.progress ? "run" : tone(status)}`} role="status">
-        <span className="dot" />{label}
+        <span className="dot" />
+        {label}
       </span>
       {summary && (
-        <button type="button" className="progress-summary" aria-expanded={expanded}
-          aria-label={`최근 진행 내용: ${summary}`} onClick={() => setExpanded(!expanded)}>
-          <span>{summary}</span><ChevronDown size={13} aria-hidden="true" />
+        <button
+          type="button"
+          className="progress-summary"
+          aria-expanded={expanded}
+          aria-label={`최근 진행 내용: ${summary}`}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <span>{summary}</span>
+          <ChevronDown size={13} aria-hidden="true" />
         </button>
       )}
     </div>
@@ -197,7 +224,9 @@ function useFeed(room, thread, onAuth) {
 }
 
 function useTheme() {
-  const [theme, setTheme] = useState(() => store.get("miy-codex-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+  const [theme, setTheme] = useState(
+    () => store.get("miy-codex-theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+  );
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1211" : "#f6f7f5");
@@ -243,7 +272,13 @@ function ApprovalCard({ approval, live, onDecide, pending }) {
     <div className="approval" role="alertdialog" aria-label="승인 요청">
       <div className="approval-head">
         <ShieldAlert size={16} />
-        <b>{approval.network ? "네트워크 접근 승인 요청" : approval.kind === "command" ? "명령 실행 승인 요청" : "파일 변경 승인 요청"}</b>
+        <b>
+          {approval.network
+            ? "네트워크 접근 승인 요청"
+            : approval.kind === "command"
+              ? "명령 실행 승인 요청"
+              : "파일 변경 승인 요청"}
+        </b>
       </div>
       {approval.reason && <p className="approval-reason">{approval.reason}</p>}
       {approval.network && (
@@ -347,7 +382,10 @@ function CheckActions({ result, busy, canRepair, onPrepare, onApprove, onDemo, o
     <div className="check-actions">
       <p className="small">{checkHints[remedy]}</p>
       {report && !result.reportId && (
-        <p className="small">오류 신고를 보내면 이 사이트의 지원 담당자가 프로젝트 진단을 받습니다. 오류 메시지와 로그에 비공개 파일명, 소스 일부, 사용자 식별자가 포함될 수 있습니다.</p>
+        <p className="small">
+          오류 신고를 보내면 이 사이트의 지원 담당자가 프로젝트 진단을 받습니다. 오류 메시지와 로그에 비공개 파일명, 소스
+          일부, 사용자 식별자가 포함될 수 있습니다.
+        </p>
       )}
       <div className="check-buttons">
         {remedy === "repair" && (
@@ -399,7 +437,22 @@ export function App() {
   const [codex, setCodex] = useState(null);
   const [accountRetry, setAccountRetry] = useState(0);
   const [models, setModels] = useState({ list: [], model: null, effort: null });
-  const [panel, setPanel] = useState(null);
+  const [panel, setRawPanel] = useState(null);
+  const fileGuard = useRef(null);
+  const mayLeave = useCallback(() => !fileGuard.current || fileGuard.current(), []);
+  const setPanel = useCallback(
+    (next) => {
+      if (mayLeave()) setRawPanel(next);
+    },
+    [mayLeave],
+  );
+  const [desktop, showDesktop] = useState(null);
+  const [prefs, updatePrefs] = useDesktop(home?.viewer);
+  const toggleSidebar = () => updatePrefs({ collapsed: !prefs.collapsed });
+  const togglePin = (id) => {
+    const pins = prefs.pins.includes(id) ? prefs.pins.filter((pin) => pin !== id) : [id, ...prefs.pins];
+    updatePrefs({ pins });
+  };
   const [selectedPlan, setSelectedPlan] = useState(null);
   const openPlan = useCallback((id) => {
     setSelectedPlan(id);
@@ -475,16 +528,27 @@ export function App() {
   const readonly = !!info.readonly;
   const waitingLabel = info.questions?.some((q) => q.blocking) ? "답변 대기" : "승인 대기";
   const blocks = useMemo(() => buildBlocks(feed.events, readonly ? null : feed.live), [feed.events, feed.live, readonly]);
+  const activity = useActivity(home, roomId, info.viewing, status, feed.events.at(-1)?.at);
+  const lastPrompt = useMemo(() => {
+    const prior = feed.events.findLast((e) => e.kind === "user" && (typeof e.body === "string" || e.body?.text));
+    return (typeof prior?.body === "string" ? prior.body : prior?.body.text) || "";
+  }, [feed.events]);
+  const outputs = useMemo(() => collectOutputs(blocks), [blocks]);
   const lastBlock = blocks.at(-1);
   const latestPlan = info.plans?.[0];
   const viewingActive = home?.viewer && feed.room === roomId && !readonly && (!viewThread || viewThread === info.viewing);
   const completedPlan =
-    viewingActive && feed.loaded && !info.more && status === "idle" && lastBlock?.done?.body.status === "completed" && latestPlan?.turn === lastBlock.turn
+    viewingActive &&
+    feed.loaded &&
+    !info.more &&
+    status === "idle" &&
+    lastBlock?.done?.body.status === "completed" &&
+    latestPlan?.turn === lastBlock.turn
       ? latestPlan?.id
       : null;
   const openedPlans = useRef(new Set());
   useEffect(() => {
-    if (!completedPlan) return;
+    if (!completedPlan || panel === "files") return;
     const key = ["miy-plan-reviewed", home.viewer, roomId, info.viewing, completedPlan].join("/");
     if (openedPlans.current.has(key)) return;
     openedPlans.current.add(key);
@@ -497,8 +561,7 @@ export function App() {
 
   // Room-scoped state resets.
   useEffect(() => {
-    setViewThread(null);
-    setPanel(null);
+    setRawPanel(null);
     setFileTarget(null);
     setCodex(null);
     setModels({ list: [], model: null, effort: null });
@@ -508,6 +571,39 @@ export function App() {
   }, [roomId]);
   const draftKey = home?.viewer && room && info.viewing ? ["miy-draft", home.viewer, room.id, info.viewing].join("/") : "";
   currentDraft.current = draftKey;
+  const showFile = useCallback(
+    (target) => {
+      if (!mayLeave()) return;
+      setFileTarget(target);
+      setRawPanel("files");
+    },
+    [mayLeave],
+  );
+
+  useTurnActions({
+    active: viewingActive,
+    feed,
+    key: draftKey,
+    prefs,
+    block: lastBlock,
+    panel: panel || desktop || dialog || device,
+    plan: completedPlan,
+    outputs,
+    preview: showFile,
+  });
+  useEffect(() => {
+    setFileTarget(null);
+    setRawPanel((p) => (p === "files" ? null : p));
+    showDesktop(null);
+  }, [draftKey]);
+  const selectChat = (r, thread) => {
+    if (!mayLeave()) return;
+    setRawPanel(null);
+    setFileTarget(null);
+    setRoomId(r.id);
+    setViewThread(thread === r.thread ? null : thread);
+    setSideOpen(false);
+  };
   const options = composeOptions.key === draftKey ? composeOptions : { key: draftKey, mode: "execute", ids: [] };
   const references = info.references || [];
   const updateOptions = (change) =>
@@ -539,7 +635,11 @@ export function App() {
     try {
       restored = JSON.parse(sessionStorage.getItem(draftKey + "/options"));
     } catch {}
-    setComposeOptions(restored?.key === draftKey && Array.isArray(restored.ids) ? restored : { key: draftKey, mode: info.mode || "execute", ids: [] });
+    setComposeOptions(
+      restored?.key === draftKey && Array.isArray(restored.ids)
+        ? restored
+        : { key: draftKey, mode: info.mode || "execute", ids: [] },
+    );
     setDraft({ key: draftKey, text: value });
     submission.current = null;
   }, [draftKey]);
@@ -589,14 +689,16 @@ export function App() {
   }, [status, info.thread, readonly, roomId]);
 
   // Sidebar state follows the end of a turn or a workspace task.
-  const prevStatus = useRef(status);
+  const prevStatus = useRef(null);
   useEffect(() => {
-    if (prevStatus.current !== status || !progress)
+    const prior = prevStatus.current;
+    prevStatus.current = { roomId, status, progress: !!progress };
+    if (prior?.roomId === roomId && prior.status && (prior.status !== status || (prior.progress && !progress))) {
       refresh().catch((e) => {
         if (authErrors.includes(e.message)) onAuth(e);
       });
-    prevStatus.current = status;
-  }, [status, !!progress]);
+    }
+  }, [roomId, status, !!progress]);
 
   // Scroll management: stick to the bottom while the user is there.
   useEffect(() => {
@@ -635,9 +737,21 @@ export function App() {
       const flow = await api("miyLogin");
       setDevice(flow);
     });
+  const toggleFiles = () => (panel === "files" ? setPanel(null) : showFile(null));
+  useShortcuts({
+    active: !!home && !dialog && !device,
+    toggle: toggleSidebar,
+    show: showDesktop,
+    files: room && sourceReady ? toggleFiles : null,
+    clear: activity.clear,
+    pin: info.viewing ? () => togglePin(roomId + "/" + info.viewing) : null,
+  });
   const connectCodex = () => setDialog({ type: "demo" });
-  const currentModel = models.list.find((m) => m.id === models.model) || models.list.find((m) => m.default) || models.list[0];
-  const currentEffort = currentModel?.efforts.some((e) => e.id === models.effort) ? models.effort : currentModel?.defaultEffort;
+  const currentModel =
+    models.list.find((m) => m.id === models.model) || models.list.find((m) => m.default) || models.list[0];
+  const currentEffort = currentModel?.efforts.some((e) => e.id === models.effort)
+    ? models.effort
+    : currentModel?.defaultEffort;
   const runningTurn = ["running", "waiting", "starting"].includes(status);
   const effectiveMode = runningTurn ? info.mode || "execute" : options.mode;
   const revisionBase = options.mode === "plan" && info.plans?.find((p) => p.id === options.baseId);
@@ -657,7 +771,13 @@ export function App() {
     try {
       if (attach && files.length + selectedIds.length > 20) throw new Error("메시지당 참조 파일은 20개까지입니다.");
       for (const file of files) {
-        const retryKey = "miy-draft/" + home.viewer + "/" + roomId + "/upload/" + JSON.stringify([file.name, file.size, file.lastModified, restoreId]);
+        const retryKey =
+          "miy-draft/" +
+          home.viewer +
+          "/" +
+          roomId +
+          "/upload/" +
+          JSON.stringify([file.name, file.size, file.lastModified, restoreId]);
         let retryId = uploadIds.current.get(retryKey);
         try {
           retryId ||= sessionStorage.getItem(retryKey);
@@ -672,9 +792,10 @@ export function App() {
         try {
           sessionStorage.removeItem(retryKey);
         } catch {}
-        if (currentDraft.current !== draftKey) break;
+        if (currentDraft.current !== draftKey) return;
         if (attach) updateOptions((o) => ({ ids: [...new Set([...o.ids, id])] }));
       }
+      return true;
     } catch (e) {
       fail(e);
     } finally {
@@ -687,7 +808,11 @@ export function App() {
     act("send", async () => {
       const value = revision ? "" : text.trim();
       if (!value && !selectedIds.length && !revision) return;
-      const payload = { text: value, mode: revision ? "execute" : effectiveMode, attachmentIds: revision ? [] : selectedIds };
+      const payload = {
+        text: value,
+        mode: revision ? "execute" : effectiveMode,
+        attachmentIds: revision ? [] : selectedIds,
+      };
       if (revision) payload.planRevisionId = revision.id;
       else if (revisionBase) payload.planRevisionId = revisionBase.id;
       if (currentModel) {
@@ -723,7 +848,13 @@ export function App() {
   // The server writes the instruction from its own record of the failed check.
   const repair = () =>
     act("repair", async () => {
-      const payload = { text: "준비 검사 오류를 수정해 주세요.", mode: "execute", attachmentIds: [], repair: true, nonce: crypto.randomUUID() };
+      const payload = {
+        text: "준비 검사 오류를 수정해 주세요.",
+        mode: "execute",
+        attachmentIds: [],
+        repair: true,
+        nonce: crypto.randomUUID(),
+      };
       if (currentModel) {
         payload.model = currentModel.id;
         if (currentEffort) payload.effort = currentEffort;
@@ -744,6 +875,7 @@ export function App() {
   };
 
   const newChat = () =>
+    mayLeave() &&
     act("newChat", async () => {
       await run("newChat");
       setViewThread(null);
@@ -751,15 +883,22 @@ export function App() {
       textarea.current?.focus();
     });
   const openChat = (thread) =>
+    mayLeave() &&
     act("openChat", async () => {
       await run("openChat", { thread });
       setViewThread(null);
       await refresh();
     });
 
+  const addToDraft = (note) => {
+    setText((text ? text + "\n\n" : "") + note);
+    textarea.current?.focus();
+  };
+
   if (!home) return <Login access={access} />;
 
-  const prepared = sourceReady && !!info.thread && !["configured", "registration_pending", "registration_rejected"].includes(status);
+  const prepared =
+    sourceReady && !!info.thread && !["configured", "registration_pending", "registration_rejected"].includes(status);
   const ready = prepared && codex?.connected;
   // A check that failed inside the project keeps the conversation open for its repair.
   const repairable = sourceReady && status === "configured" && info.setupResult?.remedy === "repair";
@@ -785,30 +924,17 @@ export function App() {
 
   return (
     <div
-      className={`app ${panel ? "with-panel" : ""} ${sideOpen ? "side-open" : ""}`}
+      className={["app", panel && "with-panel", sideOpen && "side-open", prefs.collapsed && "compact-nav"]
+        .filter(Boolean)
+        .join(" ")}
       onClick={(e) => {
         if (!room || e.defaultPrevented) return;
-        const button = e.target.closest("[data-open-file],[data-html-preview],[data-resource-event]");
+        const button = e.target.closest(
+          "[data-open-file],[data-html-preview],[data-code-source],[data-open-table],[data-resource-event],[data-open-answer]",
+        );
         if (!button) return;
-        const path = button.dataset.openFile;
-        if (button.dataset.resourceEvent) {
-          setFileTarget({ resource: { event: Number(button.dataset.resourceEvent), index: Number(button.dataset.resourceIndex) } });
-          setPanel("files");
-          return;
-        }
-        const turn = button.closest("[data-turn]")?.dataset.turn;
-        const captured = turn
-          ? Object.fromEntries(
-              feed.events
-                .filter((ev) => ev.turn === turn)
-                .flatMap((ev) => (ev.body.files || []).filter((f) => f.source).map((f) => [f.source.replace(/^sandbox:/, ""), f.path])),
-            )
-          : {};
-        if (path) {
-          const match = path.match(/^(.*?)(?:#L(\d+)(?:C\d+)?|:(\d+)(?::\d+)?)$/);
-          setFileTarget({ path: match?.[1] || path, line: Number(match?.[2] || match?.[3] || 0), source: button.dataset.fileSource, captured });
-        } else setFileTarget({ inline: button.closest(".code")?.querySelector("pre code")?.textContent || "" });
-        setPanel("files");
+        const target = previewAction(button, outputs, feed.events, fileTarget);
+        if (target) showFile(target);
       }}
     >
       <Sidebar
@@ -817,15 +943,18 @@ export function App() {
         viewing={viewThread}
         theme={theme}
         onTheme={toggleTheme}
-        onSelectRoom={(id) => {
-          setViewThread(null);
-          setRoomId(id);
-          setSideOpen(false);
-        }}
-        onSelectChat={(r, thread) => {
-          setViewThread(thread === r.thread ? null : thread);
-          setSideOpen(false);
-        }}
+        prefs={prefs}
+        activity={activity.items}
+        showActivity={() => showDesktop("activity")}
+        togglePin={togglePin}
+        settings={() => showDesktop("settings")}
+        onSelectRoom={(id) =>
+          selectChat(
+            home.rooms.find((r) => r.id === id),
+            null,
+          )
+        }
+        onSelectChat={selectChat}
         onNewWorkspace={() => {
           setSideOpen(false);
           setDialog({ type: "new" });
@@ -855,6 +984,26 @@ export function App() {
       <div className="scrim" onClick={() => setSideOpen(false)} />
       <main className="main">
         <header className="top">
+          <div className="workspace-tools">
+            <button
+              type="button"
+              className="icon-btn side-toggle"
+              title={prefs.collapsed ? "사이드바 펼치기" : "사이드바 접기"}
+              aria-label={prefs.collapsed ? "사이드바 펼치기" : "사이드바 접기"}
+              onClick={toggleSidebar}
+            >
+              {prefs.collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="대화와 명령 검색 (Ctrl / ⌘ K)"
+              aria-label="대화와 명령 검색"
+              onClick={() => showDesktop("palette")}
+            >
+              <Search size={17} />
+            </button>
+          </div>
           <button type="button" className="icon-btn mobile-only" onClick={() => setSideOpen(true)} aria-label="메뉴">
             <MenuIcon size={18} />
           </button>
@@ -883,14 +1032,7 @@ export function App() {
           )}
           {room && sourceReady && (
             <>
-              <button
-                className={`tool-btn ${panel === "files" ? "on" : ""}`}
-                title="작업공간 파일"
-                onClick={() => {
-                  setFileTarget(null);
-                  setPanel(panel === "files" ? null : "files");
-                }}
-              >
+              <button className={`tool-btn ${panel === "files" ? "on" : ""}`} title="작업공간 파일" onClick={toggleFiles}>
                 <FolderOpen size={15} />
                 <span>파일</span>
               </button>
@@ -898,7 +1040,7 @@ export function App() {
                 type="button"
                 className={`tool-btn ${panel === "plans" ? "on" : ""}`}
                 title="대화 계획"
-                onClick={() => panel === "plans" ? setPanel(null) : openPlan(null)}
+                onClick={() => (panel === "plans" ? setPanel(null) : openPlan(null))}
               >
                 <ListChecks size={15} />
                 <span>계획</span>
@@ -953,8 +1095,15 @@ export function App() {
             />
           )}
         </header>
-        {room && viewingActive && <WorkspaceStatus key={roomId + "/" + info.viewing + "/" + (info.activeTurn || "")}
-          status={status} info={info} block={lastBlock} waitingLabel={waitingLabel} />}
+        {room && viewingActive && (
+          <WorkspaceStatus
+            key={roomId + "/" + info.viewing + "/" + (info.activeTurn || "")}
+            status={status}
+            info={info}
+            block={lastBlock}
+            waitingLabel={waitingLabel}
+          />
+        )}
         {feed.offline && (
           <div className="banner warn">
             <WifiOff size={14} /> 서버와 연결이 불안정합니다. 다시 연결하는 중…
@@ -964,7 +1113,8 @@ export function App() {
           <div className={`banner ${home.host.state === "fail" ? "warn" : "info"}`} role="status">
             <AlertTriangle size={14} />
             <span>
-              {home.host.state === "fail" ? "운영자 조치 필요" : "운영 알림"}: {home.host.issues.map((issue) => issue.text).join(" ")}
+              {home.host.state === "fail" ? "운영자 조치 필요" : "운영 알림"}:{" "}
+              {home.host.issues.map((issue) => issue.text).join(" ")}
             </span>
           </div>
         )}
@@ -990,18 +1140,29 @@ export function App() {
                     </div>
                     <h2>{ready ? `${room.name}에서 무엇을 만들까요?` : `${room.name} 작업공간`}</h2>
                     <p className="mute">
-                      Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접 검토한 뒤에 합니다.
+                      Codex가 이 앱의 지침·프로젝트 CLI·MCP로 코드를 수정하고 검사·커밋·서버 빌드까지 진행합니다. 게시는 직접
+                      검토한 뒤에 합니다.
                     </p>
                   </div>
                 )}
                 {!readonly && !progress && (info.setupError || info.setupResult?.level === "success") && (
-                  <div className={`banner ${info.setupError ? "warn" : "info"} inline`} role={info.setupError ? "alert" : "status"}>
+                  <div
+                    className={`banner ${info.setupError ? "warn" : "info"} inline`}
+                    role={info.setupError ? "alert" : "status"}
+                  >
                     {info.setupError ? <AlertTriangle size={14} /> : <CheckCircle2 size={14} />}
                     <div className="banner-body">
-                      <span>{info.setupError || "프로젝트 CLI·MCP 연결 확인 완료"}
-                        {info.setupResult?.at && <> · 마지막 확인 <time dateTime={new Date(info.setupResult.at).toISOString()}>
-                          {new Date(info.setupResult.at).toLocaleString("ko-KR")}
-                        </time></>}
+                      <span>
+                        {info.setupError || "프로젝트 CLI·MCP 연결 확인 완료"}
+                        {info.setupResult?.at && (
+                          <>
+                            {" "}
+                            · 마지막 확인{" "}
+                            <time dateTime={new Date(info.setupResult.at).toISOString()}>
+                              {new Date(info.setupResult.at).toLocaleString("ko-KR")}
+                            </time>
+                          </>
+                        )}
                       </span>
                       {info.setupError && (
                         <CheckActions
@@ -1027,7 +1188,9 @@ export function App() {
                     prepared={prepared}
                     onConnectMiy={connectMiy}
                     onConnectCodex={connectCodex}
-                    onRetrySetup={(previous) => act("retry", () => run("retrySetup", previous ? { previousAppInstanceId: previous } : {}))}
+                    onRetrySetup={(previous) =>
+                      act("retry", () => run("retrySetup", previous ? { previousAppInstanceId: previous } : {}))
+                    }
                     onPrepare={() => act("prepare", () => run("prepare"))}
                   />
                 )}
@@ -1051,7 +1214,13 @@ export function App() {
                 )}
                 <WorkspaceRoom.Provider value={room.id}>
                   <ReferenceContext.Provider value={{ room: roomId, files: references }}>
-                    <Thread blocks={blocks} status={status} waitingLabel={waitingLabel} plans={info.plans} openPlan={openPlan} />
+                    <Thread
+                      blocks={blocks}
+                      status={status}
+                      waitingLabel={waitingLabel}
+                      plans={info.plans}
+                      openPlan={openPlan}
+                    />
                   </ReferenceContext.Provider>
                 </WorkspaceRoom.Provider>
               </>
@@ -1080,7 +1249,9 @@ export function App() {
                   approval={info.approval}
                   live={feed.live}
                   pending={pending.startsWith("approve:") ? pending.slice(8) : ""}
-                  onDecide={(decision) => act("approve:" + decision, () => run("approve", { key: info.approval.key, decision }))}
+                  onDecide={(decision) =>
+                    act("approve:" + decision, () => run("approve", { key: info.approval.key, decision }))
+                  }
                 />
               )}
               {readonly ? (
@@ -1091,25 +1262,36 @@ export function App() {
                   <button type="button" className="btn ghost" onClick={() => setViewThread(null)}>
                     현재 대화로
                   </button>
-                  <button type="button" className="btn primary" disabled={busyRun || !!pending || !!progress} onClick={() => openChat(viewThread)}>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={busyRun || !!pending || !!progress}
+                    onClick={() => openChat(viewThread)}
+                  >
                     {pending === "openChat" && <Loader2 size={14} className="spin" />}이 대화 이어가기
                   </button>
                 </div>
               ) : (
                 <Composer
+                  lastPrompt={lastPrompt}
                   value={text}
                   onChange={setText}
                   onSubmit={() => send()}
                   mode={effectiveMode}
                   revisionVersion={revisionBase?.version}
                   onMode={(mode) => updateOptions(() => ({ mode, baseId: null }))}
-                  selected={selectedIds.map((id) => ({ id, name: references.find((f) => f.id === id)?.name || "참조 파일" }))}
+                  selected={selectedIds.map((id) => ({
+                    id,
+                    name: references.find((f) => f.id === id)?.name || "참조 파일",
+                  }))}
                   onRemove={selectReference}
                   onAttach={() => setPanel("attach")}
                   onDropFiles={(files) => upload(files, true)}
                   onInterrupt={() => act("interrupt", () => run("interrupt"))}
                   status={status}
-                  disabledReason={revisionBase && runningTurn ? "현재 작업이 끝나면 계획을 수정할 수 있습니다" : disabledReason}
+                  disabledReason={
+                    revisionBase && runningTurn ? "현재 작업이 끝나면 계획을 수정할 수 있습니다" : disabledReason
+                  }
                   models={models.list}
                   current={currentModel}
                   effort={currentEffort}
@@ -1124,22 +1306,46 @@ export function App() {
           </div>
         )}
       </main>
+      {desktop && (
+        <DesktopDialog
+          activity={activity}
+          kind={desktop}
+          go={showDesktop}
+          close={() => showDesktop(null)}
+          home={home}
+          prefs={prefs}
+          update={updatePrefs}
+          select={selectChat}
+          current={info.viewing}
+          theme={toggleTheme}
+          toggle={toggleSidebar}
+          files={room && sourceReady ? () => showFile(null) : null}
+          plans={() => openPlan(null)}
+        />
+      )}
+      {draftKey && !readonly && home.subscriptionActive && <QuoteSelection key={draftKey} add={addToDraft} />}
       {panel === "files" && room && (
         <React.Suspense fallback={<aside className="drawer">파일 열기…</aside>}>
           <ArtifactViewer
-            key={home.viewer + "/" + roomId}
+            key={draftKey || roomId}
+            outputs={outputs.files}
+            guard={fileGuard}
             room={roomId}
             onReferences={() => setPanel("references")}
             appId={room.app}
             viewer={home.viewer}
             target={fileTarget}
             onTarget={setFileTarget}
-            close={() => setPanel(null)}
-            thread={info.thread}
+            close={() => setRawPanel(null)}
+            thread={info.viewing || info.thread}
             writable={!readonly && home.subscriptionActive && !!info.thread}
-            annotate={(note) => {
-              setText((text ? text + "\n\n" : "") + note);
+            annotate={addToDraft}
+            attaching={uploading || pending === "send"}
+            attachDraft={async (file) => {
+              if (!(await upload([file], true))) return false;
+              notify("편집본을 첨부했습니다. 입력 내용을 확인한 후 전송하세요.", "ok");
               textarea.current?.focus();
+              return true;
             }}
           />
         </React.Suspense>
@@ -1181,8 +1387,12 @@ export function App() {
         />
       )}
       {panel === "changes" && room && <ChangesPanel key={roomId} run={run} onClose={() => setPanel(null)} onError={fail} />}
-      {panel === "preview" && room && <PreviewPanel key={roomId} run={run} preview={info.preview} onClose={() => setPanel(null)} onError={fail} />}
-      {panel === "publish" && room && <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />}
+      {panel === "preview" && room && (
+        <PreviewPanel key={roomId} run={run} preview={info.preview} onClose={() => setPanel(null)} onError={fail} />
+      )}
+      {panel === "publish" && room && (
+        <PublishPanel key={roomId} run={run} hasJob={!!info.job} onClose={() => setPanel(null)} onError={fail} />
+      )}
       {dialog?.type === "new" && (
         <NewWorkspaceDialog
           hidden={!!device}
@@ -1254,7 +1464,9 @@ function Welcome({ home, onNew, onConnectMiy }) {
           <Logo />
         </div>
         <h2>Codex로 업무 앱을 만들어 보세요</h2>
-        <p className="mute">작업공간마다 격리된 프로젝트와 Codex 세션이 준비됩니다. 대화는 서버에 저장되어 언제든 이어갈 수 있습니다.</p>
+        <p className="mute">
+          작업공간마다 격리된 프로젝트와 Codex 세션이 준비됩니다. 대화는 서버에 저장되어 언제든 이어갈 수 있습니다.
+        </p>
       </div>
       <ol className="welcome-steps">
         <li className={home.miyConnected ? "done" : ""}>
@@ -1301,7 +1513,9 @@ function Login({ access }) {
         <Logo />
         <h1>Codex 개발 콘솔</h1>
         <p className="mute">
-          {denied ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요." : error || `${siteName} 계정으로 로그인해 내 업무 앱 개발을 이어가세요.`}
+          {denied
+            ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요."
+            : error || `${siteName} 계정으로 로그인해 내 업무 앱 개발을 이어가세요.`}
         </p>
         <a className="btn primary lg" href="/auth/login">
           {siteName} 계정으로 로그인

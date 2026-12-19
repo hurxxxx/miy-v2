@@ -18,7 +18,15 @@ export function Menu({ label, icon: Icon, items, value, onChange, disabled, titl
   }, [open]);
   return (
     <div className="menu" ref={ref}>
-      <button type="button" className="chip-btn" disabled={disabled} onClick={() => setOpen(!open)} title={title} aria-haspopup="listbox" aria-expanded={open}>
+      <button
+        type="button"
+        className="chip-btn"
+        disabled={disabled}
+        onClick={() => setOpen(!open)}
+        title={title}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
         {Icon && <Icon size={13} />}
         <span>{label}</span>
         <ChevronDown size={12} />
@@ -74,7 +82,14 @@ function ContextMeter({ usage }) {
     >
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
         <circle cx="9" cy="9" r={r} className="ctx-track" />
-        <circle cx="9" cy="9" r={r} className="ctx-fill" strokeDasharray={`${(pct / 100) * c} ${c}`} transform="rotate(-90 9 9)" />
+        <circle
+          cx="9"
+          cy="9"
+          r={r}
+          className="ctx-fill"
+          strokeDasharray={`${(pct / 100) * c} ${c}`}
+          transform="rotate(-90 9 9)"
+        />
       </svg>
       <span>컨텍스트 {100 - pct}% 남음</span>
     </span>
@@ -98,6 +113,7 @@ export function Composer({
   textareaRef,
   mode,
   revisionVersion,
+  lastPrompt,
   onMode,
   selected,
   onRemove,
@@ -157,6 +173,12 @@ export function Composer({
       <textarea
         ref={ref}
         rows={1}
+        onPaste={(e) => {
+          const files = Array.from(e.clipboardData.files);
+          if (!files.length || e.clipboardData.getData("text/plain")) return;
+          e.preventDefault();
+          if (!blocked && !sending) onDropFiles(files);
+        }}
         aria-label="Codex에게 보낼 메시지"
         placeholder={
           blocked
@@ -165,13 +187,28 @@ export function Composer({
               ? canSteer
                 ? "작업 중에 추가로 지시하기…"
                 : "승인 응답 후 계속됩니다"
-              : revisionVersion ? "이 계획에서 바꾸고 싶은 내용을 입력하세요" : "무엇을 만들거나 고칠까요?  Enter 전송 · Shift+Enter 줄바꿈"
+              : revisionVersion
+                ? "이 계획에서 바꾸고 싶은 내용을 입력하세요"
+                : "무엇을 만들거나 고칠까요?  Enter 전송 · Shift+Enter 줄바꿈"
         }
         value={value}
         disabled={blocked}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (
+            e.key === "ArrowUp" &&
+            !value &&
+            lastPrompt &&
+            !e.shiftKey &&
+            !e.ctrlKey &&
+            !e.altKey &&
+            !e.metaKey &&
+            !revisionVersion
+          ) {
+            e.preventDefault();
+            onChange(lastPrompt);
+          } else if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             submit();
           } else if (e.key === "Escape" && running) {

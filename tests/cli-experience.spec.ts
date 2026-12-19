@@ -225,5 +225,5 @@ test("390px shell leaves content usable, opens navigation and closes it after ro
   });
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.locator("#platform-navigation")).toBeVisible();
-  await expect(page.getByRole("button", { name: /메뉴/ })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^메뉴 (열기|닫기)$/ })).toBeHidden();
 });

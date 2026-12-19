@@ -1,3 +1,5 @@
+import { readResponse } from "./api.js";
+
 // Read only dependencies explicitly referenced by the selected page. Generated
 // scripts run in an opaque sandbox without a bridge back to the file API.
 export function downloadUrl(room, path, version) {
@@ -8,8 +10,9 @@ export function downloadUrl(room, path, version) {
 
 export async function readFile(room, meta, signal, limit = 64 * 1024 * 1024) {
   if (meta.size > limit) throw new Error("미리보기 크기 한도를 넘었습니다. 원본을 다운로드하세요.");
-  const response = await fetch(downloadUrl(room, meta.path, meta.version), { signal, cache: "no-store" });
-  if (!response.ok) throw new Error(response.status === 409 ? "파일이 변경되었습니다. 다시 열어 주세요." : "파일을 읽을 수 없습니다.");
+  const response = await readResponse(downloadUrl(room, meta.path, meta.version), { signal, cache: "no-store" });
+  if (!response.ok)
+    throw new Error(response.status === 409 ? "파일이 변경되었습니다. 다시 열어 주세요." : "파일을 읽을 수 없습니다.");
   return new Blob([await response.blob()], { type: meta.mime });
 }
 
@@ -52,13 +55,16 @@ export async function prepareHtml(html, path, read) {
   async function css(source, base, visited = new Set()) {
     let out = "",
       start = 0;
-    for (const m of source.matchAll(/@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?\s*;|url\(\s*["']?([^)'"]+)["']?\s*\)/gi)) {
+    for (const m of source.matchAll(
+      /@import\s+(?:url\(\s*)?["']([^"']+)["']\s*\)?\s*;|url\(\s*["']?([^)'"]+)["']?\s*\)/gi,
+    )) {
       const target = resolve(m[1] || m[2].trim(), base);
       if (!target) continue;
       let replacement = "";
       const blob = await load(target);
       if (m[1]) {
-        if (!visited.has(target.href)) replacement = await css(await blob.text(), target, new Set([...visited, target.href]));
+        if (!visited.has(target.href))
+          replacement = await css(await blob.text(), target, new Set([...visited, target.href]));
       } else replacement = 'url("' + (await asData(blob)) + '")';
       out += source.slice(start, m.index) + replacement;
       start = m.index + m[0].length;

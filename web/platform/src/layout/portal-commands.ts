@@ -20,7 +20,10 @@ export function portalCommands({ directory, t, environment, isConsole, admin, ap
   ];
   if (isConsole) {
     if (admin) pages.push({ id: "admin", label: t("portal:commandPalette.admin"), run: () => go("/admin") });
-    return [...pages, { id: "cli-sessions", label: t("portal:commandPalette.cliSessions"), run: () => go("/cli/sessions") }];
+    return [...pages,
+      { id: "cli-sessions", label: t("portal:commandPalette.cliSessions"), run: () => go("/cli/sessions") },
+      { id: "cli-install", label: t("portal:shell.cliInstall"), run: () => go("/cli/install") },
+    ];
   }
   const { groups, opened, recent } = directory;
   const category = new Map(groups.flatMap(group => group.items.map(item => [item.id, group.title] as const)));

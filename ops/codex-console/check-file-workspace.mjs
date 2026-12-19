@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { checkDesktop } from "./check-desktop.mjs";
 import { chromium } from "@playwright/test";
 const origin = process.env.TEST_ORIGIN,
   rooms = JSON.parse(process.env.TEST_ROOMS),
@@ -34,11 +35,17 @@ try {
   await drawer.getByRole("button", { name: "닫기" }).click();
   console.log("PASS workspace file list and file show app-relative paths");
   await p.getByRole("button", { name: "페이지", exact: true }).click();
+  const preview = p.locator("iframe[title='HTML 캔버스']");
+  await drawer.getByRole("textbox", { name: "파일 소스" }).waitFor();
+  assert.equal(await preview.count(), 0);
+  await drawer.getByRole("button", { name: "격리된 HTML 미리보기", exact: true }).click();
+  await preview.waitFor();
+  assert.equal(await preview.getAttribute("sandbox"), "allow-scripts");
   const frame = p.frameLocator("iframe[title='HTML 캔버스']");
   await frame.getByText("Count").click();
-  await frame.getByText("1", { exact: true }).waitFor();
+  assert.equal(await frame.locator("output").innerText(), "1");
   assert.equal(await frame.locator("output").evaluate((el) => getComputedStyle(el).color), "rgb(40, 60, 80)");
-  console.log("PASS sandbox HTML, local JS and stylesheet");
+  console.log("PASS HTML opens as source until explicit sandbox preview, local JS and stylesheet");
   await p.getByRole("button", { name: "주석", exact: true }).click();
   await p.getByRole("button", { name: "주석 위치 선택" }).click({ position: { x: 60, y: 70 } });
   await p.getByPlaceholder("이 위치에서 바꿀 내용을 적으세요.").fill("데모 수정");
@@ -87,6 +94,25 @@ try {
   assert.equal(binary.status(), 200);
   assert.equal((await binary.body()).length, 2097152);
   assert.match(binary.headers()["content-disposition"], /^attachment/);
+  // The saved file changed outside the editor. A recovered, subsequently
+  // edited draft must keep its original version across subsequent restores.
+  const refresh = p.getByRole("button", { name: "새로고침", exact: true });
+  for (const value of ["unfinished draft", "a later revision"]) {
+    await editor.fill(value);
+    await drawer.getByRole("button", { name: "편집본 다운로드" }).waitFor();
+    p.once("dialog", (dialog) => dialog.accept());
+    await refresh.click();
+    await drawer.getByText(/작성 중에 원본이 변경/).waitFor();
+    assert.ok(await drawer.getByRole("button", { name: "저장", exact: true }).isDisabled());
+    await editor.waitFor();
+    assert.equal(await editor.innerText(), value);
+  }
+  p.once("dialog", (dialog) => dialog.accept());
+  await drawer.getByRole("button", { name: "최신 파일 열기" }).click();
+  await drawer.getByText(/작성 중에 원본이 변경/).waitFor({ state: "detached" });
+  await editor.waitFor();
+  assert.ok((await editor.textContent()).startsWith("xxxx"));
+  console.log("PASS stale draft cannot override newer content after edits, refresh and recovery");
   const pending = p.waitForEvent("download");
   await p.getByRole("button", { name: "새로고침", exact: true }).click();
   await editor.waitFor();
@@ -134,7 +160,10 @@ try {
   await refs.getByText("선택 완료").click();
   await p.locator('textarea[aria-label="Codex에게 보낼 메시지"]').fill("");
   await p.route("**/api/send", (r) => r.fulfill({ json: {} }));
-  let [sent] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/send")), p.getByRole("button", { name: "보내기", exact: true }).click()]);
+  let [sent] = await Promise.all([
+    p.waitForRequest((r) => r.url().endsWith("/api/send")),
+    p.getByRole("button", { name: "보내기", exact: true }).click(),
+  ]);
   assert.deepEqual(sent.postDataJSON().attachmentIds, [id]);
   assert.equal(sent.postDataJSON().text, "");
   await p.getByTitle("대화 계획").click();
@@ -143,7 +172,10 @@ try {
   await plans.getByRole("combobox").selectOption({ label: "v1" });
   await plans.getByText("재고 계획 첫 버전").waitFor();
   const version = Number(await plans.getByRole("combobox").inputValue());
-  [sent] = await Promise.all([p.waitForRequest((r) => r.url().endsWith("/api/send")), plans.getByRole("button", { name: /이 계획으로 실행/ }).click()]);
+  [sent] = await Promise.all([
+    p.waitForRequest((r) => r.url().endsWith("/api/send")),
+    plans.getByRole("button", { name: /이 계획으로 실행/ }).click(),
+  ]);
   assert.equal(sent.postDataJSON().planRevisionId, version);
   assert.equal((await request("planRevision", { room: rooms[1], thread: process.env.TEST_THREAD, id: version }))[0], 404);
   await plans.waitFor({ state: "detached" });
@@ -159,7 +191,10 @@ try {
   await recover.click();
   assert.equal((await upload(original)).status(), 200);
   assert.deepEqual(await (await getFile(rooms[0], downloadPath)).body(), original.buffer);
-  console.log("PASS streamed Korean filename upload, attachment-only prompt, old plan selection, owner checks and hash-bound restore");
+  console.log(
+    "PASS streamed Korean filename upload, attachment-only prompt, old plan selection, owner checks and hash-bound restore",
+  );
+  await checkDesktop(p);
 } finally {
   await browser.close();
 }

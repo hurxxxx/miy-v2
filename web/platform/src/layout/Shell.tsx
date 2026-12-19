@@ -23,7 +23,7 @@ import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
 import { AppMark, Badge, Button, Loading, Panel } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
-import { Expand, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
+import { Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
 import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
@@ -388,7 +388,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     return () => observer.disconnect();
   }, [activeAppId, opened, display.desktop, display.full, railHidden, isConsole, user.preferences?.pinnedApps]);
   const desktopPortal = !isConsole && display.desktop;
-  const overview = desktopPortal && !display.enabled;
+  const overview = display.desktop && !display.enabled;
   const canSwitch = desktopPortal && !display.full && opened.length >= (overview ? 1 : 2);
   const tabMenuOpen = canSwitch && popup === "tabs";
   useLayoutEffect(() => {
@@ -417,8 +417,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
     <Directory.Provider value={directory}>
-    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${desktopPortal ? " portal-desktop" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
-      inert={tabMenuOpen || (desktopPortal && paletteOpen)}
+    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${display.desktop ? " portal-desktop" : ""}${isConsole ? " console-shell" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
+      inert={tabMenuOpen || (display.desktop && paletteOpen)}
       data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
         {t("shell.skipToContent")}
@@ -475,13 +475,13 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           {isConsole && user.admin && (
             <RailLink to="/admin" label={t("shell.administration")} short={t("shell.administrationShort")} icon={<SettingsIcon />} active={isAdminPath(pathname)} />
           )}
-          {isConsole && <RailLink to="/cli/sessions" label={t("shell.myCliSessions")} icon={<TerminalIcon />} active={pathname === "/cli/sessions"} />}
+          {isConsole && <RailLink to="/cli/sessions" label={t("shell.myCliSessions")} icon={<KeyRound size={18} aria-hidden />} active={pathname === "/cli/sessions"} />}
           {!isConsole && <NewTabLink className="rail-item" aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
             href={surfaceUrl(options.consoleOrigin, user.canManageConsole ? environmentPath(environment) : "/cli/sessions")}>
             <span className="rail-icon"><SettingsIcon /></span><span className="rail-label">{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}</span>
           </NewTabLink>}
           {isConsole && <NewTabLink className="rail-item" aria-label={t("shell.portal")} href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
-            <span className="rail-icon"><HomeIcon /></span><span className="rail-label">{t("shell.portal")}</span>
+            <span className="rail-icon"><LayoutGrid size={18} aria-hidden /></span><span className="rail-label">{t("shell.portal")}</span>
           </NewTabLink>}
           <RailLink
             to="/cli/install"
@@ -607,7 +607,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               enabled={!isConsole}
               environmentPath={(appId) => environmentPath(environment, apps.find(a => a.appId === appId) ?? appId)}
             />
-            {desktopPortal ? <AccountMenu environment={environment} compact={!overview} /> : <>
+            {display.desktop ? <AccountMenu environment={environment} compact={!overview} /> : <>
             <Link
               to="/settings"
               className="account-name"

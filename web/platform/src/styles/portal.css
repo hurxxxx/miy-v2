@@ -1,4 +1,4 @@
-/* Desktop portal navigation. The console has a separate rail and does not open apps. */
+/* Shared desktop chrome. Only the two business portals open app frames. */
 .shell, .open-app-menu {
   --portal-green: color-mix(in srgb, var(--ui-color-chart-2) 88%, var(--ui-color-ink));
   --portal-pale: color-mix(in srgb, var(--portal-green) 9%, var(--ui-color-surface));
@@ -41,13 +41,16 @@
 }
 .portal-overview {
   --shell-header-height: 68px;
+  --page-width: 1280px;
+  /* Keep wide management tables usable while aligning their header with the content. */
+  &.console-shell:has(.workspace > main > :not(.cli-install)) { --page-width: 1440px; }
   .shell-header {
     height: var(--shell-header-height);
     gap: 12px;
-    padding-inline: max(32px, (100% - 1208px) / 2);
+    padding-inline: max(32px, (100% - var(--page-width)) / 2 + 36px);
   }
   .workspace > main {
-    max-width: 1280px;
+    max-width: var(--page-width);
     padding: 28px 36px 48px;
     margin-inline: auto;
   }

@@ -2,6 +2,7 @@ import React, { memo, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Brain,
+  PanelsTopLeft,
   Check,
   ChevronRight,
   CircleDashed,
@@ -21,12 +22,37 @@ import {
   CornerDownRight,
 } from "lucide-react";
 import { ReferenceLinks } from "./Planning.jsx";
+import AnswerLinks from "./AnswerLinks.jsx";
+import { filesForTurn } from "./outputs.js";
 import { FileCard } from "./FileCard.jsx";
 import { Markdown } from "./Markdown.jsx";
 import { DiffList, DiffStat } from "./Diff.jsx";
-import { changeDiff, clock, commandLabel, diffStats, duration, parseDiff, reasoningTitle, shellCommand, stripAnsi, tokens } from "./format.js";
+import {
+  changeDiff,
+  clock,
+  commandLabel,
+  diffStats,
+  duration,
+  parseDiff,
+  reasoningTitle,
+  shellCommand,
+  stripAnsi,
+  tokens,
+} from "./format.js";
 
-const WORK = new Set(["reasoning", "command", "fileChange", "tool", "webSearch", "plan", "image", "compaction", "review", "activity", "generation"]);
+const WORK = new Set([
+  "reasoning",
+  "command",
+  "fileChange",
+  "tool",
+  "webSearch",
+  "plan",
+  "image",
+  "compaction",
+  "review",
+  "activity",
+  "generation",
+]);
 
 /** Group conversation events and live items into user messages and Codex turns. */
 export function buildBlocks(events, live) {
@@ -96,7 +122,13 @@ function Row({ icon: Icon, verb, detail, state, meta, children, defaultOpen = fa
   const expandable = !!children;
   return (
     <div className={`row ${open ? "open" : ""} ${state || ""}`}>
-      <button type="button" className="row-head" onClick={() => expandable && setOpen(!open)} aria-expanded={expandable ? open : undefined} disabled={!expandable}>
+      <button
+        type="button"
+        className="row-head"
+        onClick={() => expandable && setOpen(!open)}
+        aria-expanded={expandable ? open : undefined}
+        disabled={!expandable}
+      >
         <span className="row-icon">{live ? <Spin /> : <Icon size={14} />}</span>
         <span className={`row-verb ${live ? "shimmer" : ""}`}>{verb}</span>
         {detail && <span className={`row-detail ${mono ? "mono" : ""}`}>{detail}</span>}
@@ -120,8 +152,19 @@ function Reasoning({ item, running }) {
     .join("\n\n");
   const took = b.completedAtMs && b.startedAtMs ? duration(b.completedAtMs - b.startedAtMs) : "";
   return (
-    <Row icon={Brain} verb={live ? "생각 중" : took ? `${took} 동안 생각` : "생각"} detail={title} live={live} defaultOpen={live} state="reasoning">
-      {text ? <Markdown className="thought" text={text} streaming={live} /> : <p className="mute small">요약이 제공되지 않았습니다.</p>}
+    <Row
+      icon={Brain}
+      verb={live ? "생각 중" : took ? `${took} 동안 생각` : "생각"}
+      detail={title}
+      live={live}
+      defaultOpen={live}
+      state="reasoning"
+    >
+      {text ? (
+        <Markdown className="thought" text={text} streaming={live} />
+      ) : (
+        <p className="mute small">요약이 제공되지 않았습니다.</p>
+      )}
     </Row>
   );
 }
@@ -129,7 +172,8 @@ function Reasoning({ item, running }) {
 function Status({ status, exitCode }) {
   if (status === "inProgress") return <Spin size={13} />;
   if (status === "declined") return <span className="pill warn">거절됨</span>;
-  if (status === "failed" || (exitCode != null && exitCode !== 0)) return <span className="pill bad">{exitCode != null ? `종료 ${exitCode}` : "실패"}</span>;
+  if (status === "failed" || (exitCode != null && exitCode !== 0))
+    return <span className="pill bad">{exitCode != null ? `종료 ${exitCode}` : "실패"}</span>;
   return <Check size={13} className="ok-icon" />;
 }
 
@@ -160,7 +204,11 @@ function Command({ item, running }) {
           <code>{shellCommand(b.command)}</code>
           <CopyButton text={shellCommand(b.command)} />
         </div>
-        {output ? <pre className="term-out">{output}</pre> : <div className="term-out mute">{live ? "출력을 기다리는 중…" : "출력 없음"}</div>}
+        {output ? (
+          <pre className="term-out">{output}</pre>
+        ) : (
+          <div className="term-out mute">{live ? "출력을 기다리는 중…" : "출력 없음"}</div>
+        )}
       </div>
     </Row>
   );
@@ -240,7 +288,13 @@ function PlanSteps({ plan }) {
     <ol className="plan-steps">
       {plan.steps.map((s, i) => (
         <li key={i} className={s.status}>
-          {s.status === "completed" ? <CheckCircle2 size={15} /> : s.status === "inProgress" ? <CircleDashed size={15} className="spin-slow" /> : <Circle size={15} />}
+          {s.status === "completed" ? (
+            <CheckCircle2 size={15} />
+          ) : s.status === "inProgress" ? (
+            <CircleDashed size={15} className="spin-slow" />
+          ) : (
+            <Circle size={15} />
+          )}
           <span>{s.step}</span>
         </li>
       ))}
@@ -268,7 +322,13 @@ function WorkItem({ item, running }) {
       return (
         <Row
           icon={Globe}
-          verb={b.action === "open_page" ? "페이지 열기" : b.action === "find_in_page" ? "페이지에서 찾기" : "웹 검색"}
+          verb={
+            ["open_page", "openPage"].includes(b.action)
+              ? "페이지 열기"
+              : ["find_in_page", "findInPage"].includes(b.action)
+                ? "페이지에서 찾기"
+                : "웹 검색"
+          }
           detail={b.query || b.url}
           live={item.liveItem && running}
         />
@@ -288,7 +348,9 @@ function WorkItem({ item, running }) {
     case "generation":
       return (
         <Row icon={ImageIcon} verb="이미지 생성" detail={b.status} defaultOpen>
-          <p>{b.failure || b.text || (b.fileId && !b.files?.length ? "원본 바이트가 제공되지 않았습니다. " + b.fileId : "")}</p>
+          <p>
+            {b.failure || b.text || (b.fileId && !b.files?.length ? "원본 바이트가 제공되지 않았습니다. " + b.fileId : "")}
+          </p>
         </Row>
       );
     case "activity":
@@ -296,7 +358,14 @@ function WorkItem({ item, running }) {
         <Row
           icon={Terminal}
           verb={
-            b.name || { functionCallOutput: "함수 결과", hookPrompt: "훅", collabAgentToolCall: "에이전트 작업", subAgentActivity: "하위 에이전트", sleep: "대기" }[b.type]
+            b.name ||
+            {
+              functionCallOutput: "함수 결과",
+              hookPrompt: "훅",
+              collabAgentToolCall: "에이전트 작업",
+              subAgentActivity: "하위 에이전트",
+              sleep: "대기",
+            }[b.type]
           }
           detail=""
         >
@@ -362,8 +431,15 @@ function Elapsed({ since }) {
 
 function summarize(items) {
   const n = (k) => items.filter((i) => i.kind === k).length;
-  const files = new Set(items.filter((i) => i.kind === "fileChange").flatMap((i) => (i.body.changes || []).map((c) => c.path)));
-  return [n("command") && `명령 ${n("command")}`, files.size && `파일 ${files.size}`, n("tool") && `도구 ${n("tool")}`, n("webSearch") && `검색 ${n("webSearch")}`]
+  const files = new Set(
+    items.filter((i) => i.kind === "fileChange").flatMap((i) => (i.body.changes || []).map((c) => c.path)),
+  );
+  return [
+    n("command") && `명령 ${n("command")}`,
+    files.size && `파일 ${files.size}`,
+    n("tool") && `도구 ${n("tool")}`,
+    n("webSearch") && `검색 ${n("webSearch")}`,
+  ]
     .filter(Boolean)
     .join(" · ");
 }
@@ -372,7 +448,11 @@ function currentActivity(items) {
   const live = items.filter((it) => it.liveItem);
   const busy = [...live]
     .reverse()
-    .find((it) => ["command", "tool", "fileChange", "webSearch"].includes(it.kind) && (it.body.status === "inProgress" || it.body.status == null));
+    .find(
+      (it) =>
+        ["command", "tool", "fileChange", "webSearch"].includes(it.kind) &&
+        (it.body.status === "inProgress" || it.body.status == null),
+    );
   if (busy?.kind === "command") {
     const l = commandLabel(busy.body);
     return `${l.verb} · ${l.detail}`;
@@ -425,7 +505,12 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
   const finished = !!block.done || !running;
   const fi = finalIndex(block.items, finished);
   const completedPlans = block.done?.body.status === "completed" ? revisions : [];
-  const work = block.items.filter((it, i) => i !== fi && !(it.kind === "plan" && completedPlans.some((p) => p.item === it.native_id)) && (WORK.has(it.kind) || it.kind === "assistant" || it.kind === "user"));
+  const work = block.items.filter(
+    (it, i) =>
+      i !== fi &&
+      !(it.kind === "plan" && completedPlans.some((p) => p.item === it.native_id)) &&
+      (WORK.has(it.kind) || it.kind === "assistant" || it.kind === "user"),
+  );
   const answer = fi >= 0 ? block.items[fi] : null;
   const [manual, setManual] = useState(null);
   const open = manual ?? running;
@@ -435,6 +520,7 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
   const meta = summarize(block.items);
   const ms = done?.durationMs;
   const waiting = running && status === "waiting";
+  const files = filesForTurn(block);
   return (
     <section data-turn={block.turn} className={`turn ${running ? "running" : ""}`}>
       {(work.length > 0 || running || plan) && (
@@ -442,7 +528,13 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
           <button type="button" className="worklog-head" onClick={() => setManual(!open)} aria-expanded={open}>
             {running ? <span className="pulse-dot" /> : <ChevronRight size={14} className="chev" />}
             <span className={`worklog-title ${running ? "shimmer" : ""}`}>
-              {waiting ? waitingLabel : running ? currentActivity(block.items) : ms != null ? `${duration(ms)} 동안 작업` : "작업 내역"}
+              {waiting
+                ? waitingLabel
+                : running
+                  ? currentActivity(block.items)
+                  : ms != null
+                    ? `${duration(ms)} 동안 작업`
+                    : "작업 내역"}
             </span>
             {running && block.live.startedAt && (
               <span className="worklog-meta">
@@ -497,34 +589,35 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
         const item = block.items.find((it) => it.kind === "plan" && it.native_id === p.item);
         return (
           <section className="plan-card" key={p.id} aria-label={`계획 v${p.version} 작성 완료`}>
-            <div className="label"><CheckCircle2 size={15} />계획 v{p.version} 작성 완료</div>
+            <div className="label">
+              <CheckCircle2 size={15} />
+              계획 v{p.version} 작성 완료
+            </div>
             {item && <Markdown text={item.body.text} />}
-            <button type="button" className="btn" onClick={() => openPlan(p.id)}>계획 v{p.version} 검토</button>
+            <button type="button" className="btn" onClick={() => openPlan(p.id)}>
+              계획 v{p.version} 검토
+            </button>
           </section>
         );
       })}
       {answer && (
-        <div className="answer">
+        <div className="answer" data-event={answer.id}>
           <Markdown text={answer.body.text} files={answer.body.files} streaming={answer.liveItem && running} />
         </div>
       )}
-      {(done?.files?.length > 0 || block.items.some((i) => i.body.files?.length || i.body.attachmentError)) && (
+      {(files.length > 0 || block.items.some((i) => i.body.attachmentError)) && (
         <div className="artifact-cards">
-          {block.items.map((it) => (
-            <React.Fragment key={it.key || it.id}>
-              {it.body.files?.map((f, i) => (
-                <FileCard file={f} key={i} />
-              ))}
-              {it.body.attachmentError && <span>{it.body.attachmentError}</span>}
-            </React.Fragment>
+          {files.map((f) => (
+            <FileCard file={f} key={f.path} />
           ))}
-          {done?.files
-            ?.filter((f) => !block.items.some((i) => i.body.files?.some((v) => v.path === f.path)))
-            .map((f) => (
-              <FileCard key={f.path + f.source} file={f} />
+          {block.items
+            .filter((i) => i.body.attachmentError)
+            .map((i) => (
+              <span key={i.key || i.id}>{i.body.attachmentError}</span>
             ))}
         </div>
       )}
+      {done && <AnswerLinks items={block.items} text={answer?.body.text} />}
       {block.items
         .filter((i) => i.body.resources?.length && !i.liveItem)
         .map((i) => (
@@ -565,6 +658,12 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
           {done.diff && <TurnDiff diff={done.diff} />}
           <div className="turn-foot">
             {answer && <CopyButton text={answer.body.text} label="답변 복사" />}
+            {answer?.body.text && (
+              <button type="button" className="answer-open" data-open-answer={answer.id}>
+                <PanelsTopLeft size={14} />
+                답변 캔버스
+              </button>
+            )}
             {ms != null && <span>{duration(ms)}</span>}
             {done.usage?.totalTokens > 0 && <span title="이 턴의 토큰">{tokens(done.usage.totalTokens)} 토큰</span>}
             <span>{clock(block.done.at)}</span>
@@ -582,7 +681,7 @@ const Turn = memo(function Turn({ block, status, waitingLabel, revisions, openPl
 
 function UserMessage({ event }) {
   return (
-    <div className="user-msg">
+    <div className="user-msg" data-event={event.id}>
       {event.body.text && <div className="bubble">{event.body.text}</div>}
       <ReferenceLinks ids={event.body.refs} />
       <div className="user-foot">
@@ -610,7 +709,14 @@ export function Thread({ blocks, status, waitingLabel, plans, openPlan }) {
         b.type === "user" ? (
           <UserMessage key={b.key} event={b.event} />
         ) : (
-          <Turn key={b.key} block={b} status={status} waitingLabel={waitingLabel} revisions={plansByTurn.get(b.turn) || NO_REVISIONS} openPlan={openPlan} />
+          <Turn
+            key={b.key}
+            block={b}
+            status={status}
+            waitingLabel={waitingLabel}
+            revisions={plansByTurn.get(b.turn) || NO_REVISIONS}
+            openPlan={openPlan}
+          />
         ),
       )}
     </div>

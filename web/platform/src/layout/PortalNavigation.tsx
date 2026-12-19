@@ -4,7 +4,7 @@ import { ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Settings, Sq
 import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
-import { environmentPath, libraryPath, surfaceUrl } from "../lib/paths";
+import { environmentOrigin, environmentPath, isAdminPath, libraryPath, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { WorkspaceLauncher, useWorkspaces } from "../pages/WorkspaceLauncher";
 
@@ -47,9 +47,9 @@ function Disclosure({ label, name, button, children }: {
   );
 }
 
-export function AccountMenu({ environment, compact }: { environment: string; compact: boolean }) {
+export function AccountMenu({ environment, compact }: { environment: Environment; compact: boolean }) {
   const { t } = useTranslation("portal");
-  const { consoleOrigin } = useSurface();
+  const options = useSurface();
   const user = useUser();
   const destinations = useWorkspaces();
   const workspaces = destinations.access || destinations.failed;
@@ -69,10 +69,14 @@ export function AccountMenu({ environment, compact }: { environment: string; com
       <div className="portal-account-label">{user.name}</div>
       {compact && workspaces && <WorkspaceLauncher {...destinations} />}
       <Link to="/settings"><UserRound aria-hidden />{t("shell.mySettings")}</Link>
-      <NewTabLink href={surfaceUrl(consoleOrigin, user.canManageConsole ? environmentPath(environment) : "/cli/sessions")}
+      {options.surface === "console" ? (
+        <NewTabLink href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
+          <LayoutGrid aria-hidden />{t("shell.portal")}
+        </NewTabLink>
+      ) : <NewTabLink href={surfaceUrl(options.consoleOrigin, user.canManageConsole ? environmentPath(environment) : "/cli/sessions")}
         aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}>
         <Settings aria-hidden />{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
-      </NewTabLink>
+      </NewTabLink>}
       <Link to="/cli/install"><SquareTerminal aria-hidden />{t("shell.cliInstall")}</Link>
       <button type="button" onClick={() => void signOut(user.csrf)}><LogOut aria-hidden />{t("shell.signOut")}</button>
     </Disclosure>
@@ -91,17 +95,26 @@ export function DesktopNavigation({ environment, count, home, badge, openPalette
   environment: string; count: number; home: boolean; badge: ReactNode; openPalette: () => void;
 }) {
   const { t } = useTranslation("portal");
+  const { pathname } = useLocation();
+  const { admin } = useUser();
+  const isConsole = useSurface().surface === "console";
+  const search = t(isConsole ? "commandPalette.search" : "desktop.search");
   const shortcut = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
   return <>
     {badge}
-    <nav aria-label={t(environment === "prod" ? "surfaces.portal" : "surfaces.dev_portal")} className="portal-page-nav">
+    <nav aria-label={t(isConsole ? "shell.console" : environment === "prod" ? "surfaces.portal" : "surfaces.dev_portal")} className="portal-page-nav">
       <Link to={environmentPath(environment) as "/"} activeOptions={{ exact: true }} aria-current={home ? "page" : undefined}>
         {t("shell.home")}
       </Link>
-      <LibraryLink environment={environment} count={count} />
+      {isConsole ? <>
+        {admin && <Link to="/admin" aria-current={isAdminPath(pathname) ? "page" : undefined}>
+          {t("shell.administrationShort")}
+        </Link>}
+        <Link to="/cli/sessions">{t("shell.myCliSessions")}</Link>
+      </> : <LibraryLink environment={environment} count={count} />}
     </nav>
-    <button type="button" className="portal-search-trigger" title={t("desktop.search") + " " + shortcut} aria-keyshortcuts="Control+k Meta+k" onClick={openPalette}>
-      <Search size={18} aria-hidden /><span>{t("desktop.search")}</span>
+    <button type="button" className="portal-search-trigger" title={search + " " + shortcut} aria-keyshortcuts="Control+k Meta+k" onClick={openPalette}>
+      <Search size={18} aria-hidden /><span>{search}</span>
       <kbd aria-hidden>{shortcut}</kbd>
     </button>
   </>;

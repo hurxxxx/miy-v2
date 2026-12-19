@@ -1,7 +1,8 @@
 import React, { useContext, createContext, useEffect, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { fileType } from "./outputs.js";
+import { FileText, Image, Presentation, Sheet, PanelsTopLeft, FileAudio, Download } from "lucide-react";
 import { api } from "./api.js";
-import { readFile, displayImage } from "./filePreview.js";
+import { readFile, displayImage, downloadUrl } from "./filePreview.js";
 
 export const WorkspaceRoom = createContext("");
 export function FileCard({ file }) {
@@ -32,10 +33,36 @@ export function FileCard({ file }) {
       if (object) URL.revokeObjectURL(object);
     };
   }, [room, file.path, file.name]);
+  const label = fileType(file.name || file.path);
+  const Icon =
+    { 이미지: Image, "발표 자료": Presentation, 스프레드시트: Sheet, 캔버스: PanelsTopLeft, 미디어: FileAudio }[label] ||
+    FileText;
   return (
-    <button type="button" ref={ref} className="btn artifact-card" data-open-file={file.path} data-file-source={file.source}>
-      {url ? <img src={url} alt={file.name} /> : <FileText size={15} />}
-      <span>{file.name}</span>
-    </button>
+    <div className="result-card">
+      <button
+        type="button"
+        ref={ref}
+        className="artifact-card"
+        aria-label={file.name}
+        data-open-file={file.path}
+        data-file-source={file.source}
+      >
+        {url ? <img src={url} alt={file.name} /> : <Icon size={19} />}
+        <span>
+          {file.name}
+          <small>{label}</small>
+        </span>
+      </button>
+      {room && (
+        <a
+          download={file.name}
+          aria-label={file.name + " 다운로드"}
+          title="다운로드"
+          href={downloadUrl(room, file.path, file.version)}
+        >
+          <Download size={15} />
+        </a>
+      )}
+    </div>
   );
 }

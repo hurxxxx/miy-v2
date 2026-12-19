@@ -15,6 +15,7 @@ import zipfile
 from contextlib import ExitStack
 from pathlib import Path
 
+from desktop_examples import add_desktop_turn
 from render_nginx import render_nginx
 from runtime import Console
 
@@ -94,6 +95,7 @@ with tempfile.TemporaryDirectory(prefix="miy-files-") as t, ExitStack() as end:
                 "content.xml",
                 '<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.2"><office:body><office:text><text:p>MIY report preview</text:p></office:text></office:body></office:document-content>',
             )
+        add_desktop_turn(c, rid, project, thread)
         c.event(rid, "user", {"text": "결과 확인"}, turn="T", thread=thread)
         c.item(
             rid,
@@ -129,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix="miy-files-") as t, ExitStack() as end:
         end.callback(stop, p)
         return p
 
-    start([repo / "target/release/miy-codex-console", conf])
+    start([os.environ.get("MIY_CODEX_TEST_GATEWAY", repo / "target/release/miy-codex-console"), conf])
     start([sys.executable, "-B", ops / "runtime.py", conf])
     until = time.time() + 8
     while (
@@ -178,7 +180,7 @@ with tempfile.TemporaryDirectory(prefix="miy-files-") as t, ExitStack() as end:
         },
         listen=f"127.0.0.1:{tls}",
         gateway=cfg["listen"],
-        web_root=repo / "web/codex-console/dist",
+        web_root=Path(os.environ.get("MIY_CODEX_WEB_DIST", repo / "web/codex-console/dist")),
     )
     nginx = base / "nginx.conf"
     nginx.write_text(
