@@ -20,6 +20,7 @@ export function LoginRecovery() {
 
 type User = { name: string; csrf: string };
 type DeviceRequest = {
+  clientName?: string;
   status: "pending" | "approved" | "denied" | "consumed" | "expired";
   expiresIn: number;
 };
@@ -142,6 +143,8 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
         <p>
           <Trans t={t} i18nKey="cliDeviceApproval.connectAs" components={{ name: <Name value={user?.name} /> }} />
         </p>
+        {metadata?.clientName && metadata.status === "pending" &&
+          <p>{t("cliDeviceApproval.label")} <strong><bdi>{metadata.clientName}</bdi></strong></p>}
         <p>{t("cliDeviceApproval.verify")}</p>
         <p>
           {t("cliDeviceApproval.requestId")} <code>{id}</code>

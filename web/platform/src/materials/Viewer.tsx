@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Check, ChevronLeft, ChevronRight, Download, Expand, Minimize, RotateCcw,
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, ChevronLeft, ChevronRight, Download, Expand, Minimize, RotateCcw,
   Scan, ZoomIn, ZoomOut } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, requestResponse } from "@miy/sdk";
 import { Loading } from "../ui";
-import { asset, fileSize, type Material, type Filters, type Course } from "./model";
+import { asset, fileSize, type Material, type Filters } from "./model";
 import { DocumentView } from "./DocumentView";
-import type { Progress } from "./progress";
 
-type ActiveLesson = { course: Course; courseIndex: number; step: number; save: Progress["save"] };
 type AccessFailure = (status: number) => void;
 
 function PreviewError({ retry }: { retry: () => void }) {
@@ -128,33 +126,7 @@ function FileView({ item, onDenied }: { item: Material; onDenied: AccessFailure 
   return <DocumentView item={item} content={content} />;
 }
 
-function LessonActions({ course, courseIndex, step, save }: ActiveLesson) {
-  const { t } = useTranslation("portal");
-  const navigate = useNavigate();
-  const prev = course.lessons[step - 1];
-  const next = course.lessons[step + 1];
-  const search = { course: course.id } as never;
-  useEffect(() => save(courseIndex, step), [courseIndex, step, save]);
-  function complete() {
-    save(courseIndex, step, true);
-    if (next) void navigate({ to: "/materials/$materialId", params: { materialId: next.item }, search });
-    else void navigate({ to: "/materials", search });
-  }
-  return <>
-    {prev && <Link to="/materials/$materialId" params={{ materialId: prev.item }} search={search}
-      aria-label={t("materials.lesson.previous")} title={prev.title}>
-      <ChevronLeft size={16} aria-hidden />{t("materials.lesson.previous")}
-    </Link>}
-    <button type="button" className="lessons-continue" onClick={complete} title={next?.title}>
-      {next
-        ? <>{t("materials.lesson.next")}<ArrowRight size={16} aria-hidden /></>
-        : <><Check size={16} aria-hidden />{t("materials.lesson.finish")}</>}
-    </button>
-  </>;
-}
-
-export function Viewer({ item, filters, previous, next, onDenied, lesson }: {
-  lesson?: ActiveLesson;
+export function Viewer({ item, filters, previous, next, onDenied }: {
   item: Material; filters: Filters; previous?: Material; next?: Material; onDenied: AccessFailure;
 }) {
   const { t } = useTranslation("portal");
@@ -180,27 +152,18 @@ export function Viewer({ item, filters, previous, next, onDenied, lesson }: {
       void frame.current.requestFullscreen().catch(() => setWide(true));
     } else setWide(true);
   }
-  const step = lesson?.course.lessons[lesson.step];
   return <section ref={frame} className="materials materials-viewer" data-expanded={wide}>
-    <div className="materials-view-head" data-lesson={!!lesson}>
+    <div className="materials-view-head">
       <Link to="/materials" search={filters as never} hash={"item-" + item.id} hashScrollIntoView={false}
         className="materials-back">
-        <ArrowLeft size={17} aria-hidden />{lesson
-          ? <span>{t("materials.lesson.outline")}<small>{lesson.course.title}</small></span>
-          : t("materials.back")}
+        <ArrowLeft size={17} aria-hidden />{t("materials.back")}
       </Link>
-      {lesson && step ? <div className="materials-identity">
-        <h1 title={lesson.course.title + " · " + item.title}>
-          <span className="lessons-indicator">{lesson.step + 1} / {lesson.course.lessons.length}</span>
-          {step.title}
-        </h1>
-        <p title={step.tip}>{step.tip}</p>
-      </div> : <div className="materials-identity">
+      <div className="materials-identity">
         <h1 title={item.title}>{item.title}</h1>
         <p title={item.filename}>{[t(`materials.topics.${item.topic}`), item.date, item.filename, fileSize(item.size)].filter(Boolean).join(" · ")}</p>
-      </div>}
+      </div>
       <div className="materials-actions">
-        {lesson ? <LessonActions {...lesson} /> : [previous, next].map((other, i) => {
+        {[previous, next].map((other, i) => {
           const Icon = i ? ChevronRight : ChevronLeft;
           const label = t(i ? "materials.next" : "materials.previous");
           return other

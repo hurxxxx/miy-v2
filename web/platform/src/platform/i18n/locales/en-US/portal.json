@@ -1,45 +1,8 @@
 {
   "materials": {
-    "title": "Materials",
+    "title": "Tutorial",
     "private": "Admins only",
-    "lesson": {
-      "matches": "Matching lessons",
-      "less": "Show less",
-      "onePage": "1 page",
-      "demo": "Demo",
-      "step": "Lesson {{n}}",
-      "units": "{{n}}",
-      "jump": "{{n}} references",
-      "find": "Search lessons, topics and filenames",
-      "courses": "Courses",
-      "first": "Start here",
-      "byTopic": "Lessons by topic",
-      "demos": "Interactive demos",
-      "library": "All materials",
-      "toGuide": "Back to lessons",
-      "chapter": "Course {{n}}",
-      "tour": "Getting started",
-      "total": "{{n}} lessons",
-      "start": "Start lesson {{n}}",
-      "resume": "Resume at lesson {{n}}",
-      "reset": "Reset progress",
-      "outline": "Lesson list",
-      "progress": "Course progress",
-      "count": "{{countDone}} / {{n}} complete",
-      "done": "Complete",
-      "finished": "All lessons complete",
-      "tab": "Progress is saved in this tab only.",
-      "nextCourse": "Next course",
-      "references": "Reference materials",
-      "all": "View all {{n}}",
-      "category": "Category",
-      "everyCategory": "All categories",
-      "whole": "All of {{name}}",
-      "previous": "Previous lesson",
-      "next": "Complete and continue",
-      "finish": "Complete and return"
-    },
-    "intro": "Explore portal designs, interactive demos and test reports.",
+    "intro": "Find previous designs, demos and test reports by topic and format.",
     "search": "Search title, topic or filename",
     "topic": "Topic",
     "allTopics": "All topics",
@@ -108,6 +71,233 @@
       "agents": "Coding agents",
       "platform": "Platform",
       "review": "Technical records"
+    },
+    "onePage": "1 page",
+    "library": "All materials",
+    "category": "Category",
+    "everyCategory": "All categories",
+    "whole": "All of {{name}}",
+    "tutorial": {
+      "title": "Build your first app",
+      "goal": "Build a supply request app on your computer, deploy to development and draft a production review request.",
+      "archive": "Reference library",
+      "back": "Back to the tutorial",
+      "steps": "Walkthrough",
+      "progress": "Tutorial progress",
+      "chapters": {
+        "agent": "Set up a coding tool",
+        "miy": "Connect to MIY",
+        "project": "Register a private app",
+        "connection": "Build the first feature",
+        "development": "Test locally",
+        "delivery": "Deploy to development",
+        "review": "Request a review"
+      },
+      "saved": "Resume here in this browser.",
+      "temporary": "This tab can't save your place.",
+      "reset": "Start a new tutorial",
+      "resetHelp": "Start with a new app key? Existing folders, apps and data will stay in place.",
+      "cancel": "Keep going",
+      "new": "Start over",
+      "previous": "Back",
+      "notSent": "Nothing is sent or deployed to production.",
+      "serverAction": "Changes the server",
+      "destination": {
+        "terminal": "Run in your terminal",
+        "agent": "Send to your coding tool",
+        "request": "Draft for the production reviewer"
+      },
+      "copyLabel": "Copy {{title}}",
+      "copied": "Copied",
+      "copy": "Copy",
+      "manual": "Copy the selected text with ⌘ + C on Mac or Ctrl + C on Windows and Linux.",
+      "os": "Your computer",
+      "computer": {
+        "unix": "macOS · Linux",
+        "windows": "Windows"
+      },
+      "terminal": {
+        "unix": "Run in your terminal",
+        "windows": "Run in PowerShell"
+      },
+      "choice": {
+        "codex": "Start in a terminal with your ChatGPT account.",
+        "claude-code": "Start in a terminal with your Claude account."
+      },
+      "start": "Use {{agent}}",
+      "choiceNote": "You need one of these tools, an eligible account and a plan that includes access. Use test data throughout the tutorial.",
+      "reopen": "Open a new terminal after installing and check the version.",
+      "version": "Check the version · {{version}}",
+      "installError": "The MIY installer for this computer is unavailable.",
+      "manualLink": "Installation guide",
+      "verifyAccount": "Check your sign-in",
+      "labelOpt": "Show {{agent}} on the approval screen",
+      "device": "Enter the code from your terminal on the MIY approval page that you opened. Check that it shows the same account as this portal, approve and return to your terminal. Keep the code out of agent chats.",
+      "labelInfo": "The tool name is optional in CLI 0.29.0 and later. Plain login works too.",
+      "lastSignIn": "Latest personal CLI sign-in · {{time}} · {{label}}",
+      "noLabel": "No tool specified",
+      "accountScope": "This includes sign-ins on other computers. A name is the label selected at login. Check the server and account on this computer below.",
+      "otherDevice": "I still need to sign in on this computer",
+      "app": "Supply requests",
+      "enter": "Start Git in your new folder",
+      "components": "Prepare shared components",
+      "launch": "Run in the {{key}} folder",
+      "agentBox": "Send to {{agent}}",
+      "secondTerminal": "Run in a separate terminal in {{key}}",
+      "stopPreview": "Stop the preview from another terminal in the app folder",
+      "approveDeploy": "Run to deploy {{key}} to dev",
+      "status": "Check the development deployment",
+      "returnBuild": "Review the build again",
+      "state": {
+        "reading": "Checking with the server…",
+        "failed": "Could not read the status. Try again shortly.",
+        "signedOut": "Your personal CLI session expired or was revoked.",
+        "unregistered": "No private tutorial app is available to this account.",
+        "instanceMismatch": "This key was registered for a different app. Start a new tutorial.",
+        "stillOpen": "Close your preview session first.",
+        "buildFailed": "The latest build failed. Ask your coding tool to check the logs and rebuild after fixing it.",
+        "deployFailed": "The latest development deployment failed. Check the job logs before retrying.",
+        "waiting": "Checking progress.",
+        "confirmed": "Confirmed.",
+        "releaseChanged": "The development release has changed. Test the new release again."
+      },
+      "confirmed": {
+        "auth": "This account has an active MIY CLI session.",
+        "project": "Your private development app is registered.",
+        "preview": "The preview is connected to the development database.",
+        "build": "The server build succeeded.",
+        "deployment": "Your build is running and healthy on the development server."
+      },
+      "waiting": {
+        "auth": "Waiting for a personal CLI sign-in.",
+        "project": "Waiting for this account to register the private app.",
+        "preview": "Waiting for your preview to connect to the development database.",
+        "build": "Waiting for the server build.",
+        "deployment": "Waiting for deployment and health checks to finish."
+      },
+      "refresh": "Refresh",
+      "accountAgain": "Sign in again",
+      "registerAgain": "Check registration",
+      "testAgain": "Retest",
+      "openDev": "Open the development app",
+      "openLocal": "Open the local preview",
+      "item": "Item",
+      "mouse": "Wireless mouse",
+      "quantity": "Quantity",
+      "confirm": {
+        "preview": "I saved a request for two wireless mice and it is still there after a refresh.",
+        "build": "I reviewed the checks and deployment plan. The target is my tutorial app in dev.",
+        "verify": "The development app shows the request for two wireless mice that I saved locally."
+      },
+      "finish": "Draft copied. You've finished the tutorial.",
+      "review": "Tell your reviewer whether you are practicing or requesting a real release.",
+      "authority": "An authorized reviewer must confirm acceptance and permissions for the same release and approve promotion separately.",
+      "boundary": "Production uses the verified release. Development records and attachments stay in development.",
+      "request": "[Practice] Please review the supply request app for production.\nApp key  {{key}}\nInstance  {{instance}}\nDevelopment app  {{url}}\nVersion  {{version}}\nRelease  {{release}}\nCommit  {{commit}}\n\nTested  I requested two wireless mice in local preview and verified the list after refreshing. I saw the same request after deployment to development.\nReview  Please check the intended audience, permissions, acceptance results, production data preparation and recovery plan. This is a draft.",
+      "stepsText": {
+        "choose": {
+          "action": "Which coding tool will you use?",
+          "why": "Choose your computer and coding tool to get the right commands and example prompts."
+        },
+        "install": {
+          "action": "Install {{agent}}",
+          "why": "Copy the command and run it on your computer. Already installed? Start with the version check.",
+          "done": "I see the version"
+        },
+        "signIn": {
+          "action": "Sign in to {{agent}}",
+          "why": "Start with your coding account. Return to the terminal after approving in your browser.",
+          "done": "I'm signed in"
+        },
+        "setup": {
+          "action": "Install MIY CLI",
+          "why": "MIY CLI registers the server address for this portal. If it's already installed, check your version.",
+          "done": "MIY is running"
+        },
+        "account": {
+          "action": "Connect the CLI to this portal account",
+          "why": "MIY checks for a personal CLI session on this account. Continue here when you have signed in.",
+          "done": "Create the app"
+        },
+        "init": {
+          "action": "Create a folder for the supply request app",
+          "why": "Start outside other repositories. Your app key is {{key}}. Run these commands in order.",
+          "done": "I'm in the folder"
+        },
+        "prepare": {
+          "action": "Check your development tools",
+          "why": "Run MIY commands in {{key}} from now on. Install the shared UI before checking your development tools.",
+          "done": "Checks and sync complete"
+        },
+        "register": {
+          "action": "Register your private development app",
+          "why": "This creates a real registration for {{key}}. You and people with explicit permission can test the app.",
+          "done": "Open my coding tool"
+        },
+        "launch": {
+          "action": "Launch {{agent}} in the app folder",
+          "why": "Your MIY project settings are ready in this folder. Start a conversation below.",
+          "done": "I opened the chat"
+        },
+        "create": {
+          "action": "Ask for your first feature",
+          "why": "Send this prompt. Review the proposed work and approve only what the coding tool needs in this project.",
+          "done": "Implementation and checks complete"
+        },
+        "code": {
+          "action": "Run the app on your computer",
+          "why": "Leave the coding tool open and start a new terminal in the same app folder. The local app uses the development database and file storage.",
+          "done": "I see the preview URL"
+        },
+        "preview": {
+          "action": "Submit one request",
+          "why": "Open the URL printed by the terminal. Sign in as the same user, save the example below and refresh the page.",
+          "done": "I checked the saved record"
+        },
+        "build": {
+          "action": "Build and review the deployment plan",
+          "why": "Stop the preview and send this prompt to your coding tool. Your checked source goes to the real build server.",
+          "done": "Ready for development deployment"
+        },
+        "deploy": {
+          "action": "Deploy to the development server",
+          "why": "Confirm the reviewed app and version, then run the command yourself from the app folder. This updates the development server.",
+          "done": "Test the deployed app"
+        },
+        "verify": {
+          "action": "Check that your data is still there",
+          "why": "Use the same account on the development portal and look for the request you saved on your computer.",
+          "done": "Review the request draft"
+        },
+        "handoff": {
+          "action": "Your production review draft is ready",
+          "why": "You deployed and tested {{key}} in development. This draft identifies the release you checked."
+        }
+      },
+      "hint": {
+        "signIn": "Use your own account. Keep API keys and verification codes out of this portal.",
+        "init": "If the folder already exists, avoid overwriting any files. Start a new tutorial for another key.",
+        "prepare": "If a check fails, use the setup help below and run diagnostics again.",
+        "register": "Verify that the result shows the app key {{key}}. Deployment comes later.",
+        "launch": "Check and trust the folder you created. Review the miy_app connection in {{config}} before approving. Use /mcp to see the tools.",
+        "create": "Read the check results. If any failed, ask for a diagnosis, fix and retest in the same conversation.",
+        "code": "The first compile can take a while. Wait for the URL in your terminal and keep the window open while testing.",
+        "preview": "The button opens the default address on 127.0.0.1 port 18100. If you chose another port, use the URL printed in the terminal.",
+        "build": "Read the checks and the dev deployment plan. Building alone leaves the deployment unchanged.",
+        "deploy": "Review any confirmation prompts before approving. Check the release and runtime state below once deployment finishes.",
+        "verify": "If the request is missing, check your account, app key and development database before entering anything else.",
+        "handoff": "For a real app, send a review request to the person responsible for production through your organization's usual channel."
+      },
+      "prompts": {
+        "create": "Implement the MIY supply request app in this folder. First check the app key {{key}} and instance {{instance}} using miy_app get_development_context and get_contract. Stop and tell me if they differ or the project cannot be verified.\n\nUse the shared UI components. Save an item and a positive integer quantity, then show only the signed-in user's own requests, newest first. Verify identity on the server and store requests in the app DB so they survive refresh. Follow the project instructions for SQL migrations, API contracts and validation tests.\n\nRun miy app fmt and miy app check and report the results. Hold off on commits, server builds and deployment.",
+        "build": "Inspect changes and tests for {{key}}. Run miy app fmt and miy app check. If both pass, commit only the tutorial changes locally, excluding secrets and build outputs. Stop if there are unrelated changes.\n\nFrom a clean checkout run miy app source-pin, then miy app build. After the server build succeeds, check miy app dev-context for a match with the current commit. Run miy app deploy --environment dev --dry-run and report the target, version, changes and whether we can proceed. Stop before any Git push or deployment."
+      },
+      "deps": {
+        "help": "Required tools and Git settings",
+        "tools": "Prepare Git, Rust and rustfmt, a linker for your OS, Node.js and pnpm. These setup guides open in new tabs.",
+        "who": "If Git has no author identity, replace the name and email below with your own details and run in the app folder. These settings apply only to this repository.",
+        "name": "Your name"
+      }
     }
   },
   "desktop": {
@@ -564,7 +754,8 @@
     "deny": "Deny",
     "revokeLater": "After connecting, you can revoke it in the CLI's sign-in session management.",
     "loading": "Loading the request…",
-    "recheck": "Check the request again"
+    "recheck": "Check the request again",
+    "label": "Device label supplied by the requester"
   },
   "loginRecovery": {
     "expired": "The sign-in request has expired or was already handled. Start a new sign-in with the button below.",

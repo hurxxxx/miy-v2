@@ -31,21 +31,23 @@ function groupOf(item: Material): Group {
   return item.kind === "json" || item.kind === "csv" ? "data" : "docs";
 }
 
-export type Lesson = { item: string; title: string; tip: string };
 export type Section = { id: string; title: string; items: string[] };
-export type Course = { id: string; title: string; description: string; lessons: Lesson[]; sections: Section[] };
+export type Course = { id: string; title: string; sections: Section[] };
 export type Guide = { revision: number; courses: Course[] };
 export type Catalog = { items: Material[]; guide?: Guide };
 
 export type Filters = {
-  mode?: "all"; course?: string; category?: string; section?: string;
+  mode?: "all"; category?: string; section?: string;
   q?: string; group?: Group; topic?: Material["topic"]; view?: "list"; limit?: number;
 };
 
 export function readFilters(search: string, { items, guide }: Catalog, id?: string): Filters {
   const params = new URLSearchParams(search);
-  const course = guide?.courses.find(c => c.id === params.get("course"));
-  const category = guide?.courses.find(c => c.sections.length && c.id === params.get("category"));
+  // Older topic bookmarks go to their file collection. The introductory
+  // bookmark and /materials itself now start the interactive walkthrough.
+  const group = params.get("category") || params.get("course");
+  const category = guide?.courses.find(c => c.sections.length && c.id === group &&
+    (!id || c.sections.some(s => s.items.includes(id))));
   const section = guide?.courses.flatMap(c => c.sections).find(s => s.id === params.get("section"));
   const limit = Number(params.get("limit"));
   const filters: Filters = {
@@ -57,13 +59,8 @@ export function readFilters(search: string, { items, guide }: Catalog, id?: stri
     category: section ? undefined : category?.id,
     section: section?.id,
   };
-  // Only explicit lesson links traverse a course. Direct material links and
-  // searches always retain the archive's order, even for items used twice.
-  if (!guide || params.get("mode") === "all" || Object.values(filters).some(Boolean) ||
-      (id && !course?.lessons.some(l => l.item === id))) {
-    return { ...filters, mode: "all" };
-  }
-  return { course: course?.id };
+  if (id || params.get("mode") === "all" || Object.values(filters).some(Boolean)) return { ...filters, mode: "all" };
+  return {};
 }
 
 export function filterMaterials({ items, guide }: Catalog, filters: Filters, t: TFunction<"portal">) {
@@ -75,7 +72,6 @@ export function filterMaterials({ items, guide }: Catalog, filters: Filters, t: 
     if (filters.q) tags.set(id, (tags.get(id) || "") + " " + text);
   }
   for (const course of guide?.courses || []) {
-    for (const step of course.lessons) tag(step.item, course.title + " " + step.title + " " + step.tip);
     for (const section of course.sections) {
       if (course.id === filters.category || section.id === filters.section) scope.push(...section.items);
       for (const id of section.items) tag(id, course.title + " " + section.title);

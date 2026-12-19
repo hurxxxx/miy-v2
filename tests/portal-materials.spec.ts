@@ -30,15 +30,29 @@ const guide = {
 
 async function setup(page: Page, surface: "portal" | "console" | "dev_portal" = "portal") {
   await mockSurface(page, surface);
-  const state = { admin: true, viewer: "viewer", guide: undefined as typeof guide | undefined, requests: [] as string[] };
+  const state = { admin: true, viewer: "viewer", evidence: null as unknown,
+    checks: [] as string[], mutations: [] as string[], fail: false, missingInstaller: false, guide: undefined as typeof guide | undefined, requests: [] as string[] };
   await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
   await page.route("**/api/**", r => {
     const path = new URL(r.request().url()).pathname;
+    if (r.request().method() !== "GET" && path.startsWith("/api/v1/me/tutorial/")) state.mutations.push(path);
     if (path === "/api/v1/me") return r.fulfill({ json: browserUser(r, {
       id: state.viewer, name: "관리 담당자", csrf: "fixture", admin: false,
     }) });
     if (path === "/api/v1/me/workspaces")
       return r.fulfill({ json: { console: state.admin ? "admin" : "prod", dev: true, codexOrigin: null } });
+    if (path === "/api/v1/cli/install") return r.fulfill({ json: {
+      cliVersion: "0.29.0", serverUrl: browserOptions(r).portalOrigin,
+      commands: { unix: "install-unix", windows: "install-win" },
+      downloads: state.missingInstaller ? [] : [{ target: "x86_64-apple-darwin" }, { target: "x86_64-pc-windows-msvc" }],
+    } });
+    if (path.startsWith("/api/v1/me/tutorial/")) {
+      state.checks.push(path.split("/").pop()!);
+      if (!state.admin) return r.fulfill({ status: 403, json: { error: { code: "forbidden" } } });
+      if (state.fail) return r.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+      return r.fulfill({ contentType: "application/json", body: JSON.stringify(state.evidence) });
+    }
+    if (r.request().method() !== "GET") state.mutations.push(path);
     if (!path.startsWith(base)) return r.fulfill({ json: [] });
     state.requests.push(path);
     if (!state.admin) return r.fulfill({ status: 403, json: { error: { code: "forbidden" } } });
@@ -57,8 +71,10 @@ async function setup(page: Page, surface: "portal" | "console" | "dev_portal" = 
 test("only the admin workspace gets the materials menu, and a revoked session loses the viewer", async ({ page }) => {
   const state = await setup(page);
   await page.goto("/");
-  await page.getByRole("link", { name: "자료실", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "자료실" })).toBeVisible();
+  await page.getByRole("link", { name: "튜토리얼", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "첫 앱 만들기" })).toBeVisible();
+  await page.getByRole("link", { name: /참고 자료/ }).click();
+  await expect(page.getByRole("heading", { name: "참고 자료" })).toBeVisible();
   await page.getByRole("link", { name: /포털 체험/ }).click();
   const demo = page.locator("iframe.materials-demo");
   await expect(demo).toHaveAttribute("sandbox", "allow-scripts");
@@ -74,7 +90,7 @@ test("only the admin workspace gets the materials menu, and a revoked session lo
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await expect(page.getByText("관리자만 자료실을 이용할 수 있습니다.")).toBeVisible();
   await expect(demo).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "자료실" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "튜토리얼" })).toHaveCount(0);
   state.requests = [];
   await page.goto("/materials/guide");
   await expect(page.getByText("관리자만 자료실을 이용할 수 있습니다.")).toBeVisible();
@@ -85,7 +101,7 @@ test("filters and selected card survive navigation, reports are inert and remote
   await setup(page);
   const external: string[] = [];
   await page.route("https://example.test/**", r => { external.push(r.request().url()); return r.abort(); });
-  await page.goto("/materials");
+  await page.goto("/materials?mode=all");
   await page.getByRole("button", { name: "목록 보기" }).click();
   await page.getByRole("textbox", { name: "제목, 주제, 파일명 검색" }).fill("ㄱㅈㅂㄱㅅ");
   await expect(page.locator(".materials-list .materials-entry")).toHaveCount(1);
@@ -128,136 +144,248 @@ test("PDF pages and images use the protected preview route and original is a dow
   await expect(page.getByText("자료를 찾을 수 없습니다.")).toBeVisible();
 });
 
-test("a lesson follows the curated order, resumes per course and completes only by choice", async ({ page }) => {
-  const state = await setup(page);
-  state.guide = guide;
-  await page.goto("/materials");
-  await expect(page.locator(".lessons-row strong")).toHaveText(["홈 구성 살펴보기", "앱 전환 체험", "결과 읽기"]);
-  await expect(page.locator(".materials-entry")).toHaveCount(0);
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
-  await page.getByRole("link", { name: "1강 시작하기" }).click();
-  await expect(page).toHaveURL(/\/materials\/screen\?course=start$/);
-  await expect(page.getByText("바로가기를 찾으세요.")).toBeVisible();
-  await page.locator(".materials-back").click();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
-  await page.getByRole("link", { name: "1강 이어 보기" }).click();
-  await page.getByRole("button", { name: "완료하고 다음" }).click();
-  await expect(page.locator("iframe.materials-demo")).toBeVisible();
-  await page.locator(".materials-back").click();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1");
-  await page.reload();
-  await page.getByRole("link", { name: "2강 이어 보기" }).click();
-  await page.getByRole("link", { name: "이전 레슨" }).click();
-  await expect(page.getByRole("img", { name: "화면 보기" })).toBeVisible();
-  await page.getByRole("button", { name: "완료하고 다음" }).click();
-  await expect(page.getByText("열린 앱을 선택하세요.")).toBeVisible();
-  await page.getByRole("button", { name: "완료하고 다음" }).click();
-  await expect(page.locator(".materials-reading")).toBeVisible();
-  await page.getByRole("button", { name: "완료하고 목차로" }).click();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "3");
-  await page.getByRole("link", { name: "다음 과정" }).click();
-  await expect(page.getByRole("heading", { name: "화면 비교" })).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
-  await page.locator(".lessons-course").first().click();
-  await page.getByRole("button", { name: "진도 초기화" }).click();
-  await expect(page.getByRole("link", { name: "1강 시작하기" })).toBeVisible();
-});
-
-test("search finds lessons and originals, and category folders keep their own reading order", async ({ page }) => {
-  const state = await setup(page);
-  state.guide = guide;
-  await page.goto("/materials");
-  const search = page.getByRole("textbox", { name: "레슨, 제목, 주제, 파일명 검색" });
-  await search.pressSequentially("ㅂㄹㄱㄱ");
-  await expect(search).toBeFocused();
-  await expect(page.locator(".materials-entry")).toHaveCount(1);
-  await page.locator(".lessons-matches").getByRole("link", { name: /홈 구성 살펴보기/ }).click();
-  await expect(page).toHaveURL(/\/materials\/screen\?course=start$/);
-  await page.locator(".materials-back").click();
-  await page.locator(".lessons-course").nth(1).click();
-  // Reusing an in-page link should move focus even when its hash hasn't changed.
-  for (let i = 0; i < 2; i++) {
-    await page.getByRole("link", { name: "참고 자료 5건" }).press("Enter");
-    await expect(page.getByRole("region", { name: "주제별 참고 자료" })).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "5건 모두 보기" })).toBeFocused();
-  }
-  await page.getByRole("link", { name: /근거 자료/ }).click();
-  await expect(page.locator(".materials-entry strong")).toHaveText(["측정 결과", "안내서", "검증 보고서"]);
-  await page.getByRole("button", { name: "목록 보기" }).click();
-  await page.getByRole("link", { name: /측정 결과/ }).click();
-  await page.getByRole("link", { name: "다음 자료" }).click();
-  await expect(page.getByRole("heading", { name: "안내서" })).toBeVisible();
-  await page.getByRole("link", { name: "목록으로" }).click();
-  await expect(page.getByRole("combobox", { name: "카테고리" })).toHaveValue("section/evidence");
-  await expect(page.locator(".materials-list #item-book")).toBeFocused();
-  await page.getByRole("combobox", { name: "카테고리" }).selectOption("section/samples");
-  await expect(page.locator(".materials-entry strong")).toHaveText(["화면 보기", "포털 체험"]);
-  await page.getByRole("combobox", { name: "카테고리" }).selectOption("design");
-  await expect(page.locator(".materials-entry")).toHaveCount(5);
-  await page.getByRole("button", { name: /체험 1/ }).click();
-  await expect(page.locator(".materials-entry strong")).toHaveText("포털 체험");
-  await page.locator(".materials-to-lessons").click();
-  await expect(page.getByRole("heading", { name: "화면 비교" })).toBeVisible();
-  await page.getByRole("link", { name: /전체 자료 5/ }).click();
-  await expect(page.locator(".materials-entry")).toHaveCount(5);
-  await page.getByRole("link", { name: /포털 체험/ }).click();
-  await expect(page.locator(".lessons-continue")).toHaveCount(0);
-  await page.getByRole("link", { name: "목록으로" }).click();
-  await expect(page.locator(".materials-entry")).toHaveCount(5);
-});
-
-test("a shared example uses its selected course, with private progress per user and revision", async ({ page }) => {
-  const state = await setup(page);
-  state.guide = guide;
-  await page.goto("/materials/demo?course=design");
-  await expect(page.getByText("앱 전환 위치를 보세요.")).toBeVisible();
-  await page.getByRole("button", { name: "완료하고 목차로" }).click();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1");
-  await expect(page.getByRole("link", { name: "1강 이어 보기" })).toBeVisible();
-  const saved = await page.evaluate(() => sessionStorage.getItem("miy.materials.progress.viewer"));
-  expect(saved).not.toMatch(/시안|앱 전환|design|demo|offline.html/);
-  state.viewer = "another";
-  await page.reload();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
-  state.viewer = "viewer";
-  await page.reload();
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "1");
-  state.guide = { ...guide, revision: 2 };
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
-  await page.goto("/materials/demo?course=start");
-  await expect(page.getByText("열린 앱을 선택하세요.")).toBeVisible();
-  state.admin = false;
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.getByText("관리자만 자료실을 이용할 수 있습니다.")).toBeVisible();
-  await expect(page.locator("iframe.materials-demo, .lessons-continue")).toHaveCount(0);
-});
-
-test("direct and stale lesson links remain usable with tab storage blocked", async ({ page }) => {
-  const state = await setup(page);
-  state.guide = guide;
-  await page.addInitScript(() => Object.defineProperty(window, "sessionStorage", {
-    get() { throw new DOMException("disabled", "SecurityError"); },
-  }));
-  await page.goto("/materials/screen?course=start");
-  await page.getByRole("button", { name: "완료하고 다음" }).click();
-  await expect(page.locator("iframe.materials-demo")).toBeVisible();
-  for (const suffix of ["", "?course=missing", "?course=design"]) {
-    await page.goto("/materials/screen" + suffix);
-    await expect(page.getByRole("heading", { name: "화면 보기" })).toBeVisible();
-    await expect(page.locator(".lessons-continue")).toHaveCount(0);
-  }
-  await page.getByRole("link", { name: "목록으로" }).click();
-  await expect(page.locator(".materials-entry")).toHaveCount(5);
-});
-
 for (const surface of ["dev_portal", "console"] as const) {
   test(surface + " does not offer or request materials", async ({ page }) => {
     const state = await setup(page, surface);
     await page.goto("/materials");
     await expect(page.locator(".shell")).toBeVisible();
-    await expect(page.getByRole("link", { name: "자료실" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "튜토리얼" })).toHaveCount(0);
     expect(state.requests).toHaveLength(0);
   });
 }
+
+const instance = "2e7dbdad-151c-442e-8025-32f7c9792ebd";
+const releaseId = "4564b751-0788-4bb3-a445-0174da7bc05a";
+const auth = { authenticatedAt: "2026-12-19T21:00:00Z", agent: null, project: null };
+const storage = "miy.tutorial.v1.viewer";
+const main = (page: Page) => page.locator(".walk-main");
+const next = (page: Page) => main(page).locator(".walk-primary");
+const refresh = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+const at = (page: Page, step: string) => expect(main(page)).toHaveAttribute("data-step", step);
+async function advance(page: Page, step: string) {
+  await next(page).click();
+  await at(page, step);
+  await expect(page.locator("#walk-heading")).toBeFocused();
+}
+
+test("first app uses real account and dev checkpoints and stops at a copyable review draft", async ({ page, context }) => {
+  const state = await setup(page);
+  state.guide = guide;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text: string) => {
+      document.documentElement.dataset.copied = text;
+    } } });
+  });
+  await page.goto("/materials?course=start");
+  await at(page, "choose");
+  await expect(page.locator(".walk-nav li")).toHaveCount(7);
+  await expect(page.locator(".walk-nav li button").last()).toBeDisabled();
+  await page.getByRole("button", { name: "macOS · Linux" }).click();
+  await page.getByRole("button", { name: /Codex CLI로 시작/ }).click();
+  await at(page, "install");
+  await expect(main(page)).toContainText("chatgpt.com/codex/install.sh");
+  await advance(page, "signIn");
+  await expect(main(page)).toContainText("codex login status");
+  await advance(page, "setup");
+  await expect(main(page)).toContainText("install-unix");
+  await advance(page, "account");
+  await expect(main(page).locator("pre")).toHaveText("miy auth login --agent codex");
+  await main(page).getByRole("checkbox").uncheck();
+  await expect(main(page).locator("pre")).toHaveText("miy auth login");
+  await expect(next(page)).toBeDisabled();
+  state.evidence = auth;
+  await refresh(page);
+  await expect(main(page)).toContainText("도구 미지정");
+  await advance(page, "init");
+  const key = state.checks.at(-1)!;
+  expect(key).toMatch(/^supply-[a-f0-9]{12}$/);
+  await expect(main(page)).toContainText("miy app init ./" + key);
+  await main(page).locator(".walk-bar button").first().click();
+  await expect(page.locator("html")).toHaveAttribute("data-copied", `miy app init ./${key} --id ${key} --name "비품 신청"`);
+  await advance(page, "prepare");
+  await expect(main(page)).toContainText("miy component sync");
+  await advance(page, "register");
+  await expect(main(page)).toContainText("miy app register --dev-visibility private");
+  await expect(next(page)).toBeDisabled();
+  const project = {
+    appInstanceId: instance, appKey: key, previewOpen: false,
+    buildStatus: null as string | null, deployStatus: null as string | null, deployment: null as null | { releaseId: string; version: string; commit: string },
+  };
+  state.evidence = { ...auth, project };
+  await refresh(page);
+  await advance(page, "launch");
+  await expect(main(page)).toContainText(".codex/config.toml");
+  await advance(page, "create");
+  await expect(main(page).locator("pre")).toContainText(instance);
+  await expect(main(page).locator("pre")).not.toContainText("verify_tutorial");
+  await advance(page, "code");
+  await expect(next(page)).toBeDisabled();
+  project.previewOpen = true;
+  await refresh(page);
+  await advance(page, "preview");
+  await expect(main(page).getByRole("link")).toHaveAttribute("href", "http://127.0.0.1:18100/");
+  await expect(next(page)).toBeDisabled();
+  await main(page).getByRole("checkbox").check();
+  await advance(page, "build");
+  await expect(main(page)).toContainText("dev --dry-run");
+  await expect(next(page)).toBeDisabled();
+  project.previewOpen = false;
+  project.buildStatus = "failed";
+  await refresh(page);
+  await expect(main(page)).toContainText("최근 빌드가 실패");
+  project.buildStatus = "succeeded";
+  await refresh(page);
+  await main(page).getByRole("checkbox").check();
+  await advance(page, "deploy");
+  await expect(main(page).locator("pre").first()).toHaveText("miy app deploy --environment dev");
+  await expect(next(page)).toBeDisabled();
+  project.deployStatus = "failed";
+  await refresh(page);
+  await expect(main(page)).toContainText("최근 개발 배포가 실패");
+  project.deployStatus = "succeeded";
+  project.deployment = { releaseId, version: "0.1.0", commit: "a".repeat(40) };
+  await refresh(page);
+  await advance(page, "verify");
+  const open = main(page).getByRole("link");
+  const url = "https://dev-portal.example.test/a/" + instance;
+  await expect(open).toHaveAttribute("href", url);
+  await expect(main(page).getByRole("checkbox")).toBeDisabled();
+  await context.route(url, r => r.fulfill({ body: "dev app" }));
+  const popup = page.waitForEvent("popup");
+  await open.click();
+  await (await popup).close();
+  await main(page).getByRole("checkbox").check();
+  await advance(page, "handoff");
+  await expect(main(page).locator("pre")).toContainText(url);
+  await expect(main(page).locator("pre")).toContainText(releaseId);
+  await expect(main(page)).not.toContainText(/app promote|--environment prod/);
+  await main(page).locator(".walk-bar button").click();
+  await expect(main(page)).toContainText("초안을 복사했습니다");
+  await page.reload();
+  await at(page, "handoff");
+  await expect(main(page).locator("pre")).toContainText(releaseId);
+  project.deployment.releaseId = instance;
+  await refresh(page);
+  await expect(main(page)).toContainText("개발 버전이 바뀌었습니다");
+  await expect(main(page).locator("pre")).toHaveCount(0);
+  expect(state.mutations).toEqual([]);
+  expect(new Set(state.checks)).toEqual(new Set([key]));
+});
+
+test("Claude Code on Windows uses its own commands and accepts an existing CLI account regardless of label", async ({ page }) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto("/materials");
+  await page.getByRole("button", { name: "Windows" }).click();
+  await page.getByRole("button", { name: /Claude Code로 시작/ }).click();
+  await expect(main(page)).toContainText("https://claude.ai/install.ps1");
+  await advance(page, "signIn");
+  await expect(main(page)).toContainText("claude auth login");
+  await expect(main(page)).toContainText("claude auth status --text");
+  state.missingInstaller = true;
+  await advance(page, "setup");
+  await expect(main(page).getByRole("alert")).toBeVisible();
+  state.missingInstaller = false;
+  await main(page).getByRole("alert").getByRole("button").click();
+  await expect(main(page)).toContainText("install-win");
+  await advance(page, "account");
+  await expect(main(page)).toContainText("miy auth login --agent claude-code");
+  state.evidence = { ...auth, agent: "codex" };
+  await refresh(page);
+  await expect(main(page).locator(".walk-identity")).toContainText("Codex");
+  await advance(page, "init");
+  const key = state.checks.at(-1)!;
+  await page.reload();
+  await at(page, "init");
+  await expect(main(page)).toContainText(key);
+  await expect(page.locator(".walk-settings")).toContainText("Claude Code");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  state.viewer = "another";
+  await page.reload();
+  await at(page, "choose");
+  state.viewer = "viewer";
+  await page.reload();
+  await at(page, "init");
+  await page.getByRole("button", { name: "새 실습 시작" }).click();
+  await page.getByRole("button", { name: "새로 시작" }).click();
+  await at(page, "choose");
+  await expect.poll(() => page.evaluate(k => JSON.parse(localStorage.getItem(k)!).key, storage)).not.toBe(key);
+  expect(state.mutations).toEqual([]);
+});
+
+test("bookmarks cannot invent authentication, expose stale reports or inject shell text", async ({ page }) => {
+  const state = await setup(page);
+  await page.goto("/materials");
+  await at(page, "choose");
+  const key = "supply-012345abcdef";
+  const p = { key, step: "handoff", computer: "unix", agent: "codex", instance, release: releaseId };
+  const resume = async (value: object) => {
+    await page.evaluate(([key, value]) => localStorage.setItem(key, value), [storage, JSON.stringify(value)]);
+    await page.reload();
+  };
+  await resume({ ...p, key: "supply-012345abcdef && echo bad", step: "init" });
+  await at(page, "choose");
+  await resume({ ...p, evidence: { agent: "codex", deployment: releaseId } });
+  await at(page, "handoff");
+  await expect(main(page)).toContainText("인증이 만료");
+  await expect(main(page).locator("pre")).toHaveCount(0);
+  state.evidence = { ...auth, project: { appKey: key, appInstanceId: releaseId, previewOpen: false,
+    buildStatus: "succeeded", deployStatus: "succeeded", deployment: null } };
+  await refresh(page);
+  await expect(main(page)).toContainText("이전 앱과 다른 등록");
+  state.evidence = { ...auth, agent: "untrusted" };
+  await refresh(page);
+  await expect(main(page)).toContainText("상태를 불러오지 못했습니다");
+  state.evidence = auth;
+  state.fail = true;
+  await refresh(page);
+  await expect(main(page).locator("pre")).toHaveCount(0);
+  state.fail = false;
+  state.admin = false;
+  await refresh(page);
+  await expect(page.getByText("관리자만 자료실을 이용할 수 있습니다.")).toBeVisible();
+  await expect(main(page)).toHaveCount(0);
+});
+
+test("archive folders keep their reading order, search and a way back to the tutorial", async ({ page }) => {
+  const state = await setup(page);
+  state.guide = guide;
+  await page.goto("/materials?course=design");
+  await expect(page.getByRole("combobox", { name: "카테고리" })).toHaveValue("design");
+  await page.getByRole("combobox", { name: "카테고리" }).selectOption("section/samples");
+  await expect(page.locator(".materials-entry")).toHaveCount(2);
+  await page.getByRole("link", { name: /화면 보기/ }).click();
+  await page.locator(".materials-actions a").first().click();
+  await expect(page.locator("iframe.materials-demo")).toBeVisible();
+  await page.getByRole("link", { name: "목록으로" }).click();
+  await expect(page.locator(".materials-entry")).toHaveCount(2);
+  await page.getByRole("button", { name: "필터 초기화" }).click();
+  await expect(page.locator(".materials-entry")).toHaveCount(5);
+  await page.getByRole("textbox", { name: "제목, 주제, 파일명 검색" }).fill("시안 모음");
+  await expect(page.locator(".materials-entry")).toHaveCount(2);
+  await page.getByRole("link", { name: "첫 앱 만들기로" }).click();
+  await at(page, "choose");
+});
+
+test("storage denial leaves a usable tutorial and direct file links", async ({ page }) => {
+  const state = await setup(page);
+  state.guide = guide;
+  await page.addInitScript(() => {
+    for (const method of ["getItem", "setItem"]) {
+      const prior = Storage.prototype[method as "getItem"];
+      Object.defineProperty(Storage.prototype, method, { value(this: Storage, ...args: [string]) {
+        if (String(args[0]).startsWith("miy.tutorial.")) throw new DOMException("blocked", "SecurityError");
+        return prior.apply(this, args);
+      } });
+    }
+  });
+  await page.goto("/materials");
+  await page.getByRole("button", { name: /Codex CLI로 시작/ }).click();
+  await at(page, "install");
+  await expect(page.locator(".walk-reset")).toContainText("창을 닫으면");
+  await page.goto("/materials/screen?course=missing");
+  await expect(page.getByRole("heading", { name: "화면 보기" })).toBeVisible();
+  await page.getByRole("link", { name: "목록으로" }).click();
+  await expect(page.locator(".materials-entry")).toHaveCount(5);
+});

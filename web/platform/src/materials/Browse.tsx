@@ -4,8 +4,6 @@ import { ArrowLeft, ChevronDown, FileCode2, FileText, FolderSearch, Image, Layou
   Play, Search, Table2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { asset, fileSize, groups, topics, type Group, type Filters, type Course, type Guide, type Material } from "./model";
-import { LessonMatches, Lessons } from "./Lessons";
-import type { Progress } from "./progress";
 
 function Cover({ item }: { item: Material }) {
   const [failed, setFailed] = useState(false);
@@ -32,7 +30,7 @@ function Entry({ item, filters, featured = false }: { item: Material; filters: F
         ? <span className="materials-desc">{item.summary}</span>
         : <span className="materials-info">
             {item.date && <time>{item.date}</time>}
-            {item.pages > 0 && <span>{t(item.pages === 1 ? "materials.lesson.onePage" : "materials.pages", { total: item.pages })}</span>}
+            {item.pages > 0 && <span>{t(item.pages === 1 ? "materials.onePage" : "materials.pages", { total: item.pages })}</span>}
             <span>{fileSize(item.size)}</span>
           </span>}
     </span>
@@ -46,44 +44,41 @@ type Results = {
   guide?: Guide; items: Material[]; filtered: Material[]; counts: Record<Group, number>; filters: Filters;
 };
 
-export function Browse({ progress, ...results }: Results & { progress: Progress }) {
+export function Browse(results: Results) {
   const { guide, items, filters } = results;
   const { t } = useTranslation("portal");
   const { hash } = useLocation();
   const navigate = useNavigate();
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(filters.q || "");
-  const archive = !guide || !!filters.mode;
   const category = guide?.courses.find(c => c.id === filters.category || c.sections.some(s => s.id === filters.section));
   const adjust = (patch: Filters) => {
-    void navigate({ to: "/materials", search: { ...filters, course: undefined, mode: "all", limit: undefined, ...patch } as never,
-      replace: archive, resetScroll: false });
+    void navigate({ to: "/materials", search: { ...filters, mode: "all", limit: undefined, ...patch } as never,
+      replace: true, resetScroll: false });
   };
   useEffect(() => setQuery(filters.q || ""), [filters.q]);
   useEffect(() => {
-    const references = !archive && hash === "references";
-    if (!references && !hash.startsWith("item-")) return;
+    if (!hash.startsWith("item-")) return;
     const target = document.getElementById(hash);
     target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ block: references ? "start" : archive ? "center" : "nearest" });
-  }, [archive, hash]);
+    target?.scrollIntoView({ block: "center" });
+  }, [hash]);
   return (
     <div className="materials materials-browser">
       <div className="materials-heading">
         <div>
-          <div className="materials-title"><h1>{t("materials.title")}</h1>
+          <div className="materials-title"><h1>{t("materials.tutorial.archive")}</h1>
             <span><LockKeyhole size={13} aria-hidden />{t("materials.private")}</span>
           </div>
-          {!guide && <p>{t("materials.intro")}</p>}
+          <p>{t("materials.intro")}</p>
         </div>
-        {archive && guide && <Link className="materials-to-lessons" to="/materials"
-          search={{ course: category?.id } as never}>
-          <ArrowLeft aria-hidden size={16} />{category?.title || t("materials.lesson.toGuide")}
-        </Link>}
+        <Link className="materials-to-tutorial" to="/materials">
+          <ArrowLeft aria-hidden size={16} />{t("materials.tutorial.back")}
+        </Link>
         <label className="materials-search">
           <Search size={18} aria-hidden />
-          <input ref={search} value={query} placeholder={t(guide ? "materials.lesson.find" : "materials.search")}
-            aria-label={t(guide ? "materials.lesson.find" : "materials.search")}
+          <input ref={search} value={query} placeholder={t("materials.search")}
+            aria-label={t("materials.search")}
             onChange={e => {
               setQuery(e.target.value);
               adjust({ q: e.target.value || undefined });
@@ -93,9 +88,7 @@ export function Browse({ progress, ...results }: Results & { progress: Progress 
           }}><X size={16} aria-hidden /></button>}
         </label>
       </div>
-      {!archive && guide
-        ? <Lessons guide={guide} selected={filters.course} items={items} progress={progress} />
-        : <Archive {...results} category={category} adjust={adjust} />}
+      <Archive {...results} category={category} adjust={adjust} />
     </div>
   );
 }
@@ -122,15 +115,15 @@ function Archive({ guide, category, items, filtered, counts, filters, adjust }: 
         </button>)}
       </div>
       <div className="materials-controls-end">
-        {guide && !filters.topic ? <select aria-label={t("materials.lesson.category")}
+        {guide && !filters.topic ? <select aria-label={t("materials.category")}
           value={folder ? "section/" + folder.id : category?.id || ""}
           onChange={e => {
             const [value, section] = e.target.value.split("/");
             adjust({ category: section ? undefined : value || undefined, section });
           }}>
-          <option value="">{t("materials.lesson.everyCategory")}</option>
+          <option value="">{t("materials.everyCategory")}</option>
           {guide.courses.filter(c => c.sections.length).map(c => <optgroup label={c.title} key={c.id}>
-            <option value={c.id}>{t("materials.lesson.whole", { name: c.title })}</option>
+            <option value={c.id}>{t("materials.whole", { name: c.title })}</option>
             {c.sections.map(s => <option key={s.id} value={"section/" + s.id}>{s.title}</option>)}
           </optgroup>)}
         </select> : <select aria-label={t("materials.topic")} value={filters.topic || ""}
@@ -147,8 +140,6 @@ function Archive({ guide, category, items, filtered, counts, filters, adjust }: 
         </div>
       </div>
     </div>
-    {guide && filters.q && !filters.topic && !category && !filters.group &&
-      <LessonMatches key={filters.q} guide={guide} query={filters.q} />}
     {featured.length > 0 && <section>
       <div className="materials-section-head">
         <h2>{t("materials.featured")}</h2>
@@ -160,7 +151,7 @@ function Archive({ guide, category, items, filtered, counts, filters, adjust }: 
     </section>}
     {(active || entries.length > 0 || items.length === 0) && <section>
       <div className="materials-section-head">
-        <h2>{folder?.title || category?.title || t(active ? "materials.results" : guide ? "materials.lesson.library" : "materials.collection")}</h2>
+        <h2>{folder?.title || category?.title || t(active ? "materials.results" : guide ? "materials.library" : "materials.collection")}</h2>
         <span role="status">{t("materials.count", { total: entries.length })}</span>
         {active && <button type="button" onClick={() => adjust({ q: undefined, group: undefined, topic: undefined, category: undefined, section: undefined })}>
           {t("materials.reset")}<X aria-hidden size={14} /></button>}

@@ -8,9 +8,9 @@ import { Loading } from "../ui";
 import { Browse } from "./Browse";
 import { Viewer } from "./Viewer";
 import { endpoint, filterMaterials, readFilters, type Catalog } from "./model";
-import { useLessonProgress } from "./progress";
+import { Tutorial } from "./tutorial/Tutorial";
 import "./materials.css";
-import "./lessons.css";
+
 
 type Snapshot = Catalog | "denied" | "error" | null;
 
@@ -74,30 +74,27 @@ export default function Materials() {
 function CatalogPage({ catalog, denied }: { catalog: Catalog; denied: (status: number) => void }) {
   const { t } = useTranslation("portal");
   const { pathname, searchStr } = useLocation();
-  const { guide, items } = catalog;
-  const progress = useLessonProgress(guide);
+  const { items } = catalog;
   const id = pathname.split("/")[2];
   const filters = readFilters(searchStr, catalog, id);
+  if (!id && filters.mode !== "all") {
+    return <Tutorial count={items.length} onDenied={denied} />;
+  }
   const { filtered, counts } = filterMaterials(catalog, filters, t);
-  if (!id) return <Browse items={items} guide={guide} progress={progress}
+  if (!id) return <Browse items={items} guide={catalog.guide}
     filtered={filtered} counts={counts} filters={filters} />;
   const item = items.find(entry => entry.id === id);
   if (!item) return (
     <div className="materials materials-empty" role="status">
       <FolderOpen aria-hidden size={26} /><h1>{t("materials.missing")}</h1>
-      <Link to="/materials">{t("materials.back")}</Link>
+      <Link to="/materials" search={{ mode: "all" } as never}>{t("materials.back")}</Link>
     </div>
   );
-  const courseIndex = guide?.courses.findIndex(c => c.id === filters.course) ?? -1;
-  const course = guide?.courses[courseIndex];
-  const lesson = course && {
-    course, courseIndex, step: course.lessons.findIndex(l => l.item === item.id), save: progress.save,
-  };
   const index = filtered.indexOf(item);
   // Returning from a later item should also reveal its row on a paged list.
   const batch = filters.view === "list" ? 32 : 16;
-  const context = !lesson && index >= Math.max(filters.limit || 0, batch)
+  const context = index >= Math.max(filters.limit || 0, batch)
     ? { ...filters, limit: Math.ceil((index + 1) / batch) * batch } : filters;
-  return <Viewer item={item} filters={context} lesson={lesson} previous={filtered[index - 1]}
+  return <Viewer item={item} filters={context} previous={filtered[index - 1]}
     next={index < 0 ? undefined : filtered[index + 1]} onDenied={denied} />;
 }

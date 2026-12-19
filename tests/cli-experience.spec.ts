@@ -13,7 +13,7 @@ test("a status network failure after a rejected code does not expire a live requ
   await page.route(`**${statusPath}`, (route) =>
     route.fulfill(
       ++reads === 1
-        ? { json: { status: "pending", expiresIn: 180 } }
+        ? { json: { status: "pending", expiresIn: 180, clientName: "miy CLI (Claude Code)" } }
         : { status: 503, json: { error: { code: "identity_unavailable" } } },
     ),
   );
@@ -24,6 +24,7 @@ test("a status network failure after a rejected code does not expire a live requ
     }),
   );
   await page.goto(approvalPath);
+  await expect(page.getByText("miy CLI (Claude Code)", { exact: true })).toBeVisible();
   await page.getByLabel("인증 코드").fill("WRONG-CODE");
   await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
   await expect(page.getByRole("alert")).toContainText(
