@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+업무 포털에 관리자 전용 [자료실](PORTAL-MATERIALS.md)을 반영했다. 기존 시안과 모의 체험, 화면, PDF와 검증 기록을 [브라우저에서 열람](https://portal.miy.works/materials)할 수 있다. 자료는 서버가 관리자 권한을 확인한 후에만 전달한다. [반영과 검증 결과](releases/portal-materials-2026-12-19.md)를 참고한다.
+
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
 [개인 CLI와 웹 Codex CLI 0.28.1](CLI-RELEASE.md#miyworks-cli-0281)에 프로젝트 MCP 설정, 소스 복원, Docker 로컬 첨부 분리, 작업본별 Cargo 빌드 분리를 반영했다. [게시 기록](releases/miy-works-0.28.1-2026-12-15.json)에서 설치·갱신과 실제 MCP 호출 결과를 확인한다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
