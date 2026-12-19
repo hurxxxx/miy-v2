@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-19",
+  "target": "miy.works",
+  "sourceCommit": "a3f6d018fb02222f513c6a635852b2511f7d0e25",
+  "previousSource": "68b9c83e26283b1e472bcefd7e923afaf5c48c2e",
+  "evidenceDirectory": "portal-console-a3f6d01-20261219T030246Z",
+  "result": "PASS",
+  "scope": "플랫폼과 Codex 웹의 정적 화면만 반영했다. 코어·worker·Codex 게이트웨이와 실행기, IdP, DB 스키마, 앱, 게시 CLI, 권한과 허용 목록은 변경하지 않았다. 서비스 재시작은 없었다.",
+  "portal": {
+    "origins": [
+      "portal.miy.works",
+      "dev.miy.works",
+      "console.miy.works"
+    ],
+    "activatedUtc": "2026-12-19T03:03:13Z",
+    "portalBuild": "66cd28faca151d578d862350a4a2b0e9ae38d70468b4baf668ca2a3e8a8348d2",
+    "indexSha256": "c776f9dff932882950c1b4b543a09c91350bf9685391a2e9fab64a047b35af53",
+    "previousIndexSha256": "17b8c4ad34a7fe9a34c3da4c9fc1f7bbf2507b70071031b85fa22cdc1d4e2a3f",
+    "assetsPerOrigin": 102,
+    "retainedPerOrigin": 31,
+    "documentsReturningNewEtag": 19,
+    "oldAdminTab": {
+      "before": {
+        "rail": 64,
+        "height": 64,
+        "account": false,
+        "appTabs": 0
+      },
+      "reloaded": {
+        "rail": 48,
+        "height": 68,
+        "account": true,
+        "appTabs": 0
+      },
+      "sessionAndAnchorPreserved": true
+    },
+    "adminViewports": [
+      {
+        "width": 1024,
+        "overflow": 0,
+        "height": 68,
+        "rail": 48
+      },
+      {
+        "width": 1280,
+        "overflow": 0,
+        "height": 68,
+        "rail": 48
+      },
+      {
+        "width": 1440,
+        "overflow": 0,
+        "height": 68,
+        "rail": 48
+      },
+      {
+        "width": 1920,
+        "overflow": 0,
+        "height": 68,
+        "rail": 48
+      }
+    ],
+    "liveBrowser": [
+      "direct_maintenance_cli_commands",
+      "installation_round_trip",
+      "three_keyboard_diagnostics",
+      "published_and_earlier_notes_match_source_and_api",
+      "json_new_tab",
+      "release_direct_reload_and_navigation",
+      "common_console_header_and_scoped_commands",
+      "console_sessions_new_tab_with_sso",
+      "three_open_apps_remain_mounted_and_switchable",
+      "dev_origin_guide"
+    ],
+    "appContinuity": "문서·화이트보드·메신저를 열고 통합 설치와 CLI 연결로 이동해 프레임과 앱 전환 메뉴가 유지되는지 확인했다. 관리 콘솔과 통합 설치 본문에 앱 전환 탭이 없었다.",
+    "publishedVersions": {
+      "cli": "0.28.1",
+      "bundle": "0.18.3",
+      "releaseNotes": 9
+    }
+  },
+  "codex": {
+    "origin": "codex.miy.works",
+    "activatedUtc": "2026-12-19T03:03:29Z",
+    "indexSha256": "e06f26c30248dbc75d5107a89ec2b8e766500d4930d0764c2a747656114d7599",
+    "previousIndexSha256": "a864e6e91894d6f63271c0cc99a80258b8d632464b023fdef3851959f0753e07",
+    "candidateFiles": 364,
+    "addedAssets": 68,
+    "unchangedPreviewBootstrapSha256": "c1edc392c5833b4be39d1cf0a955f81da2c7ea9871f89f7960cc022e38c88c9f",
+    "sameCsp": true,
+    "publicAssetsCheckedIncludingPreviousEntries": 364,
+    "publicAdmin": "실제 허용 계정으로 OIDC S256과 호스트 전용 쿠키 속성, 다른 출처 거절, 설정 초기값, 명령 검색과 단축키 안내, 로그아웃을 확인했다. 공개 작업공간으로 메시지를 보내지 않았다.",
+    "widths": [
+      1024,
+      1280,
+      1440,
+      1920
+    ],
+    "native": "설치된 CLI 0.172.0의 app-server generate-json-schema에서 ThreadItem 19종을 대조했다. 합성 입력으로 게이트웨이 18종의 이벤트 분류를 확인했다. userMessage는 전송 기록으로 별도 처리한다. 각 유형마다 실제 모델 응답을 생성한 검사는 아니다.",
+    "fileReview": "CLI와 App Server가 전달한 결과를 MIY가 기존 작업공간 권한으로 표시한다. 작업 완료 자동 열기·브라우저 알림은 기본 꺼짐이다. HTML은 소스를 먼저 표시하며 기존 격리 프레임에서 명시적으로 열 수 있다. Python·TSX·Mermaid·Vega 블록은 소스만 표시한다. 시트의 수식·매크로는 실행하지 않는다.",
+    "realModel": "설치된 실행기와 실제 Codex 구독, 일회용 방과 브라우저 세션을 사용했다. 모델이 원본 PPTX를 보존하고 새 파일의 제목을 수정했으며 CSV를 작성했다. 미리보기를 켠 뒤 슬라이드 3장, 발표 자료 다운로드, CSV 차트, 답변 표와 다시 열기를 확인했다. 검증용 사이트 이름 파일의 404 두 건 외에 예외나 HTTP 오류가 없었다. 이때의 웹 빌드 전체가 배포된 364개 파일과 일치했다.",
+    "office": "표준 라이브러리로 작성한 OOXML 예제와 PptxGenJS·ExcelJS·docx로 별도 작성한 예제를 각각 사용했다. 모의 계정 환경에 실제 게이트웨이와 문서 변환기를 연결했다. 이 환경에는 사이트 포털·계정·CLI 카탈로그가 없어 호스트 점검 경고가 예상된다. 실제 연결은 별도 인수 경로와 공개 로그인에서 확인했다.",
+    "isolation": {
+      "fixture": "isolated local browser and workspaces",
+      "ownerRoom": 200,
+      "otherRoom": 404,
+      "ownerPreview": 200,
+      "otherPreview": 404
+    },
+    "installedFileChecks": {
+      "officeChecks": 22,
+      "browserChecks": 14,
+      "paths": "/var/www/miy-codex",
+      "result": "PASS"
+    }
+  },
+  "commandsPassed": [
+    "pnpm typecheck, node scripts/check-i18n.mjs, node scripts/check-hardcoded-colors.mjs, python3 -B scripts/check-doc-links.py, git diff --check",
+    "scripts/check-static.sh web에 해당하는 로컬 사본을 실행했다. 사용 중인 포트와 겹치지 않게 HTTP 검사만 172.17.0.1:18549에 지정했다. 공용 UI 80, 런타임·셸 176, CLI 안내 23, 경계 35, HTTP IP 1개로 총 315개가 통과했다.",
+    "MIY_MEASURE_TAB_COST=1 pnpm exec playwright test --grep \"idle cost\"는 18551에서 빌드한 포털로 실행했다. 기본 검사에서 건너뛴 1·5·10개 프레임 각각 300초 관찰을 별도 3건 통과했다.",
+    "pnpm --filter @miy/platform exec vite build --mode production 및 pnpm --filter @miy/codex-console exec vite build --mode production으로 별도 출력 디렉터리에 빌드했다. Vite가 큰 번들 경고를 남겼다.",
+    "cargo test --locked --offline -p miy-codex-console 3개, MIY_HOSTED_CONTAINER_TEST=1 python3 -B -m unittest discover -s ops/codex-console 85개",
+    "node ops/codex-console/check-browser.mjs 14개와 python3 -B ops/codex-console/check-file-workspace.py 22개 항목을 빌드 후보와 배포된 정적 파일에서 각각 확인했다. 파일 검사의 알림 API와 상태 전환은 모의 입력이다.",
+    "python3 -B ops/codex-console/check-project-mcp.py에서 실행·계획·위임 교체·회수·장애 복구와 동시 작업공간을 확인했다. check-native.py로 네이티브 모델, 파일 결과, 대화 재개, 다른 사용자의 격리를 확인했다. check-release-isolation.py를 설치본으로 재실행했다.",
+    "nginx -t, 서비스 5개 active, 공개 HTTPS 해시와 이전 자산, 브라우저 로그인·로그아웃, 두 화면의 복구 명령을 복사본에서 검증했다."
+  ],
+  "publicBrowserEngines": {
+    "webkit": "27.2",
+    "firefox": "157.0",
+    "chromium": "158.0.8127.107"
+  },
+  "browserCoverage": "Linux의 Chromium·Firefox·WebKit으로 통합 설치 목차 전환과 Codex 로그인 진입을 확인했다. 로그인한 공개 화면은 Chromium으로 확인했다. 별도 파일 작업공간에서 세 엔진으로 발표·시트·소스·격리 HTML·문서 편집을 확인했다.",
+  "earlierAttempts": [
+    {
+      "result": "FAIL",
+      "scope": "런타임 확인의 홈 선택자와 작은 창에서 큰 창으로 전환한 뒤의 메뉴 선택자가 새 계정 메뉴까지 일치했다. 탐색 영역과 버튼 이름을 명시했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "공용 UI의 유실 응답 복구 버튼 대기가 한 번 시간 초과했다. 다른 네트워크 검사가 끝난 뒤 소스 변경 없이 전체 검사에서 통과했다. 시간 초과의 직접 원인은 확인하지 못했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "초기 좁은 화면 넘침, 슬라이드 번호와 노트 동기화, 알림·그래프·문서 서식의 모호한 선택자를 수정하고 재검사했다. 시험 중 Mermaid 렌더링 대기 실패도 있었다. 별도 실행기와 그래픽 코드 렌더러를 최종 빌드에서 제거하고 소스 전용 검사를 추가했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "실제 모델 브라우저의 초기 네 번은 결과 대기 시간 초과였다. 네 번째 실행에서 ERR_NETWORK_CHANGED를 확인했다. 검사 브라우저와 게이트웨이의 loopback을 분리한 뒤 원래 Codex 실행기로 재검증했다."
+    },
+    {
+      "result": "FAIL",
+      "scope": "검사 명령의 Cargo 검색 경로, pnpm 옵션과 임시 라이브러리 파일 권한을 바로잡았다. WebKit은 누락 라이브러리·EGL·TLS를 임시 디렉터리에서 준비했다. HTML 출력은 실제로 갱신됐으나 텍스트 탐색이 시간 초과해 output 요소의 값을 직접 확인했다."
+    },
+    {
+      "result": "PASS",
+      "scope": "최종 빌드, 브라우저 세 엔진 검사, 실제 모델 검증, 공개 배포 후 인수와 복구 시험이 통과했다."
+    }
+  ],
+  "notRun": [
+    {
+      "result": "NOT_RUN",
+      "scope": "Windows·macOS 실기기와 운영체제의 네이티브 알림 전달. Linux 브라우저와 모의 알림 API에서 확인했다."
+    },
+    {
+      "result": "NOT_RUN",
+      "scope": "공개 작업공간의 실제 대화 전송·앱 게시, 운영 DB 복원, CLI 배포 후보와 전체 코어 릴리스 회귀. 웹 정적 파일만 바꿨고 생성·편집은 임시 작업공간에서 검증했다."
+    }
+  ],
+  "rollback": {
+    "portalOriginalFiles": 130,
+    "codexOriginalFiles": 346,
+    "copyRehearsal": "PASS",
+    "instructions": "비공개 배포 기록의 RESTORE.md에 두 웹 화면을 각각 복구하는 명령과 확인 해시를 남겼다."
+  }
+}
