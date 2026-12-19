@@ -18,6 +18,7 @@ use std::path::{Path as FsPath, PathBuf};
 use tokio::io::AsyncReadExt;
 
 mod guide;
+pub(crate) mod tutorial;
 
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 const MAX_INDEX: u64 = 2 * 1024 * 1024;

@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.29.0",
+      "bundleVersion": "0.18.3",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-19",
+      "ko": {
+        "change": "MIY CLI 로그인 시 --agent로 사용하는 코딩 도구의 이름을 선택해 표시할 수 있습니다. 첫 앱 튜토리얼은 이름 없이도 개인 CLI 인증을 확인합니다.",
+        "action": "원하면 miy auth login --agent codex 또는 miy auth login --agent claude-code로 로그인하세요. 이미 인증했다면 다시 로그인할 필요가 없습니다."
+      },
+      "en": {
+        "change": "Optionally label your coding tool with --agent at MIY CLI login. The first-app tutorial also recognizes personal CLI sessions without a label.",
+        "action": "Use miy auth login --agent codex or miy auth login --agent claude-code if desired. An existing sign-in still works."
+      }
+    },
+    {
       "cliVersion": "0.28.1",
       "bundleVersion": "0.18.3",
       "rustSdkVersion": "0.7.1",

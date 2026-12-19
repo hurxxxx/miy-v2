@@ -32,6 +32,11 @@ pub fn router(state: State) -> Router {
 pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
     let api = Router::new()
         .route(
+            "/me/tutorial/{key}",
+            axum::routing::get(crate::materials::tutorial::read)
+                .layer(middleware::map_response(no_store)),
+        )
+        .route(
             "/apps/{app}/dev-sessions",
             axum::routing::post(crate::development::create)
                 .layer(axum::extract::DefaultBodyLimit::max(
@@ -1006,6 +1011,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "app.calls.v1",
         "app.builds.v1",
         "app.instances.v1",
+        "tutorial.progress.v1",
         "app.portal-links.v1",
         "app.release-source.v1",
         "apps.distribution.v1",

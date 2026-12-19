@@ -20,10 +20,48 @@ const HTTP_SECONDS: u64 = 20;
 const REFRESH_MARGIN: i64 = 30;
 const BODY_LIMIT: usize = 128 * 1024;
 
+/// Optional, self-declared device label. Never use it as proof of a client or a grant.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, clap::ValueEnum, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum LoginAgent {
+    Codex,
+    ClaudeCode,
+    Pi,
+    Hermes,
+    Opencode,
+    Kilo,
+    Cline,
+}
+
+impl LoginAgent {
+    fn client_name(self) -> &'static str {
+        match self {
+            Self::Codex => "miy CLI (Codex)",
+            Self::ClaudeCode => "miy CLI (Claude Code)",
+            Self::Pi => "miy CLI (Pi)",
+            Self::Hermes => "miy CLI (Hermes)",
+            Self::Opencode => "miy CLI (OpenCode)",
+            Self::Kilo => "miy CLI (Kilo)",
+            Self::Cline => "miy CLI (Cline)",
+        }
+    }
+
+    #[cfg(any(feature = "server", test))]
+    pub(crate) fn from_client_name(name: &str) -> Option<Self> {
+        <Self as clap::ValueEnum>::value_variants()
+            .iter()
+            .copied()
+            .find(|agent| agent.client_name() == name)
+    }
+}
+
 #[derive(Subcommand)]
 pub enum AuthCommand {
     /// Start device approval; noninteractive mode returns public instructions for auth wait.
     Login {
+        /// Optional label shown at device approval and in the tutorial. Does not verify the tool or grant access.
+        #[arg(long, value_enum)]
+        agent: Option<LoginAgent>,
         /// Display the device code without automatically opening a browser.
         #[arg(long)]
         device_code: bool,
@@ -673,6 +711,7 @@ fn clean_flow(root: &Path, flow: &Flow) -> bool {
 }
 
 async fn login(
+    agent: Option<LoginAgent>,
     device_code: bool,
     no_wait: bool,
     no_open: bool,
@@ -710,7 +749,7 @@ async fn login(
         public_post(
             &context,
             "/auth/cli/device",
-            json!({"clientId":cli_config::client_id()?,"clientName":"miy CLI"}),
+            json!({"clientId":cli_config::client_id()?,"clientName":agent.map_or("miy CLI", LoginAgent::client_name)}),
         )
         .await?,
     )
@@ -1103,11 +1142,12 @@ async fn revoke_issued(context: &cli_config::Context, credential: &Credential) -
 pub async fn execute(command: AuthCommand) -> Result<Value> {
     match command {
         AuthCommand::Login {
+            agent,
             device_code,
             no_wait,
             no_open,
             account,
-        } => login(device_code, no_wait, no_open, account).await,
+        } => login(agent, device_code, no_wait, no_open, account).await,
         AuthCommand::Wait { id } => wait(id).await,
         AuthCommand::Logout { local_only } => logout(local_only).await,
         AuthCommand::Status => {
@@ -1434,6 +1474,25 @@ mod tests {
             "reauthentication_required"
         );
         assert!(REFRESH_LOCK_WAIT > Duration::from_secs(2 * HTTP_SECONDS));
+    }
+
+    #[test]
+    fn optional_agent_is_only_a_known_device_label() {
+        use clap::ValueEnum;
+        assert_eq!(LoginAgent::from_client_name("miy CLI"), None);
+        assert_eq!(LoginAgent::from_client_name("Other Codex device"), None);
+        assert_eq!(
+            LoginAgent::from_client_name("miy CLI (Claude Code)"),
+            Some(LoginAgent::ClaudeCode)
+        );
+        assert!(LoginAgent::from_str("arbitrary device", false).is_err());
+        for agent in LoginAgent::value_variants() {
+            assert_eq!(
+                LoginAgent::from_client_name(agent.client_name()),
+                Some(*agent)
+            );
+            assert_eq!(json!(agent), agent.to_possible_value().unwrap().get_name());
+        }
     }
 
     #[test]

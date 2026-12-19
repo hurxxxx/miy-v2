@@ -75,6 +75,203 @@ async fn denied(response: Response, expected: u16) -> Result<()> {
     Ok(())
 }
 
+// All records here belong to disposable users in the isolated HTTP stack.
+async fn tutorial_check(h: &Harness<'_>, owner: &Browser, other: &Browser) -> Result<()> {
+    let pool = &h.state.pool;
+    let instance = Uuid::new_v4();
+    let app = format!("tutorial-{instance}");
+    let key = format!("supply-{}", &instance.simple().to_string()[..12]);
+    let path = format!("/api/v1/me/tutorial/{key}");
+    let progress = || async {
+        json_response(
+            h.cookie_request(owner, Method::GET, &path).send().await?,
+            200,
+        )
+        .await
+    };
+    denied(
+        h.cookie_request(owner, Method::GET, "/api/v1/me/tutorial/invalid")
+            .send()
+            .await?,
+        400,
+    )
+    .await?;
+    ensure!(progress().await?.is_null());
+    let session = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES($1,$2,$3,'miy CLI')",
+    )
+    .bind(session)
+    .bind(&owner.user)
+    .bind(Uuid::new_v4())
+    .execute(pool)
+    .await?;
+    let access = format!("miy_access_{}", auth::random());
+    sqlx::query("INSERT INTO cli_access_tokens(token_hash,session_id,expires_at) VALUES($1,$2,now()+interval '10 minutes')")
+        .bind(hash(&access)).bind(session).execute(pool).await?;
+    denied(
+        h.request(BrowserPurpose::Portal, Method::GET, &path)
+            .bearer_auth(&access)
+            .send()
+            .await?,
+        403,
+    )
+    .await?;
+    let read = h.cookie_request(owner, Method::GET, &path).send().await?;
+    ensure!(
+        read.headers()
+            .get("cache-control")
+            .is_some_and(|v| v == "no-store")
+    );
+    let auth = json_response(read, 200).await?;
+    ensure!(
+        auth["authenticatedAt"].is_string() && auth["agent"].is_null() && auth["project"].is_null()
+    );
+    ensure!(auth.as_object().unwrap().len() == 3);
+    sqlx::query("UPDATE cli_sessions SET client_name='miy CLI (Claude Code)' WHERE id=$1")
+        .bind(session)
+        .execute(pool)
+        .await?;
+    ensure!(progress().await?["agent"] == "claude-code");
+    sqlx::query(
+        "INSERT INTO apps(id,name,app_instance_id,app_key,owner_subject) VALUES($1,$1,$2,$3,$4)",
+    )
+    .bind(&app)
+    .bind(instance)
+    .bind(&key)
+    .bind(&owner.user)
+    .execute(pool)
+    .await?;
+    ensure!(progress().await?["project"].is_null());
+    sqlx::query(
+        "INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop')",
+    )
+    .bind(&owner.user)
+    .bind(&app)
+    .execute(pool)
+    .await?;
+    let registered = progress().await?;
+    let project = &registered["project"];
+    ensure!(
+        project["appInstanceId"] == instance.to_string()
+            && project["appKey"] == key
+            && project["previewOpen"] == false
+            && project["deployment"].is_null()
+    );
+    ensure!(
+        json_response(
+            h.cookie_request(other, Method::GET, &path).send().await?,
+            200
+        )
+        .await?["project"]
+            .is_null()
+    );
+    sqlx::query(
+        "INSERT INTO app_admission(app_id,environment,mode,changed_by) VALUES($1,'dev','all',$2)",
+    )
+    .bind(&app)
+    .bind(&owner.user)
+    .execute(pool)
+    .await?;
+    ensure!(progress().await?["project"].is_null());
+    sqlx::query("DELETE FROM app_admission WHERE app_id=$1")
+        .bind(&app)
+        .execute(pool)
+        .await?;
+
+    let db = Uuid::new_v4();
+    sqlx::query("INSERT INTO db_resources(id,app_id,environment,database_name,owner_role,migration_role,runtime_role,migration_secret,runtime_secret)
+        VALUES($1,$2,'dev',$2,$2,$2,$2,'fixture','fixture')")
+        .bind(db).bind(&app).execute(pool).await?;
+    sqlx::query("INSERT INTO app_dev_sessions(id,app_id,database_id,actor,parent_session_id,idempotency_key,input_hash,request_data,status,role_name,connection_secret,tunnel_token_hash)
+        VALUES($1,$2,$3,$4,$5,'fixture','fixture','{}','ready',$2,'fixture',$2)")
+        .bind(Uuid::new_v4()).bind(&app).bind(db).bind(&owner.user).bind(session).execute(pool).await?;
+    ensure!(progress().await?["project"]["previewOpen"] == true);
+    sqlx::query("UPDATE app_dev_sessions SET status='closed',cleaned_at=now() WHERE app_id=$1")
+        .bind(&app)
+        .execute(pool)
+        .await?;
+    ensure!(progress().await?["project"]["previewOpen"] == false);
+    let release = Uuid::new_v4();
+    let installation = Uuid::new_v4();
+    let job = Uuid::new_v4();
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,image_id,version)
+        VALUES($1,$2,$3,$1,repeat('c',40),repeat('b',64),1,'linux/amd64','succeeded','sha256:'||repeat('a',64),'0.1.0')")
+        .bind(Uuid::new_v4()).bind(&app).bind(&owner.user).execute(pool).await?;
+    let built = progress().await?;
+    ensure!(
+        built["project"]["buildStatus"] == "succeeded" && built["project"]["deployment"].is_null()
+    );
+    let manifest = json!({
+        "contractVersion":"miy.app/v1alpha1","id":key,"name":"Tutorial fixture","version":"0.1.0",
+        "runtime":{"profile":"rust-web-v1"},
+        "ui":{"delivery":"module","moduleEntry":"tutorial.js","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
+        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":[],
+    });
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit) VALUES($1,$2,'0.1.0',repeat('b',64),$3,'sha256:'||repeat('a',64),repeat('c',40))")
+        .bind(release).bind(&app).bind(manifest).execute(pool).await?;
+    sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_image) VALUES($1,$2,'dev',$3,'ready','running','running','sha256:'||repeat('a',64))")
+        .bind(installation).bind(&app).bind(release).execute(pool).await?;
+    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,idempotency_key,input_hash,status,installation_id,release_id)
+        VALUES($1,$2,'dev',$3,'deploy','fixture','fixture','succeeded',$4,$5)")
+        .bind(job).bind(&app).bind(&owner.user).bind(installation).bind(release).execute(pool).await?;
+    ensure!(progress().await?["project"]["deployment"].is_null());
+    sqlx::query("UPDATE installations SET health_status='healthy' WHERE id=$1")
+        .bind(installation)
+        .execute(pool)
+        .await?;
+    ensure!(progress().await?["project"]["deployment"]["releaseId"] == release.to_string());
+    sqlx::query("UPDATE runtime_jobs SET status='failed' WHERE id=$1")
+        .bind(job)
+        .execute(pool)
+        .await?;
+    ensure!(progress().await?["project"]["deployment"].is_null());
+    sqlx::query("INSERT INTO delegations(id,user_id,name,app_id,environment,actions,expires_at) VALUES($1,$2,'fixture',$3,'dev',ARRAY['read'],now()+interval '5 minutes')")
+        .bind(job).bind(&owner.user).bind(&app).execute(pool).await?;
+    sqlx::query("UPDATE cli_sessions SET delegation_id=$1 WHERE id=$2")
+        .bind(job)
+        .bind(session)
+        .execute(pool)
+        .await?;
+    ensure!(progress().await?.is_null());
+    sqlx::query("UPDATE cli_sessions SET delegation_id=NULL,created_at=now()-interval '1 hour',expires_at=now()-interval '5 minutes' WHERE id=$1").bind(session).execute(pool).await?;
+    ensure!(progress().await?.is_null());
+    sqlx::query(
+        "UPDATE cli_sessions SET expires_at=now()+interval '1 hour',revoked_at=now() WHERE id=$1",
+    )
+    .bind(session)
+    .execute(pool)
+    .await?;
+    ensure!(progress().await?.is_null());
+
+    // Later suites enumerate all installations and users in this database.
+    // Clear the synthetic worker/job state, including the private registration.
+    for table in [
+        "runtime_jobs",
+        "installations",
+        "releases",
+        "app_builds",
+        "app_dev_sessions",
+        "db_resources",
+        "delegations",
+        "grants",
+    ] {
+        sqlx::query(&format!("DELETE FROM {table} WHERE app_id=$1"))
+            .bind(&app)
+            .execute(pool)
+            .await?;
+    }
+    sqlx::query("DELETE FROM apps WHERE id=$1")
+        .bind(&app)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM cli_sessions WHERE id=$1")
+        .bind(session)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 impl Harness<'_> {
     fn origin(&self, purpose: BrowserPurpose) -> &str {
         match purpose {
@@ -470,6 +667,7 @@ pub async fn run(
     let missing = format!("{materials}/{}/file", Uuid::new_v4());
     let temporary_admin = h.user(true).await?;
     let viewer = h.browser(&temporary_admin, BrowserPurpose::Portal).await?;
+    tutorial_check(&h, &viewer, &portal_admin).await?;
     let index = json_response(
         h.cookie_request(&viewer, Method::GET, materials)
             .send()
@@ -490,7 +688,11 @@ pub async fn run(
         .execute(&state.pool)
         .await?;
     let material_cli = h.legacy_retired(&admin_id).await?;
-    for path in [materials, missing.as_str()] {
+    for path in [
+        materials,
+        missing.as_str(),
+        "/api/v1/me/tutorial/supply-abcdef012345",
+    ] {
         for browser in [&portal_user, &viewer, &dev_admin, &console_admin] {
             denied(
                 h.cookie_request(browser, Method::GET, path).send().await?,
@@ -514,7 +716,7 @@ pub async fn run(
         )
         .await?;
     }
-    passed.push("materials: only a current portal administrator can list or fetch, including after demotion in the same browser".into());
+    passed.push("materials and tutorial: CLI auth, owner-only private dev state, revocation, admin-only reads and same-session demotion".into());
 
     // Personal settings: each surface changes only its own person's record, with
     // the CSRF header; omitted fields stay and the defaults read before any row.

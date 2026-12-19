@@ -173,6 +173,13 @@ review project trust and MCP prompts. OpenCode v2 reads `.opencode/opencode.json
 under `mcp.servers` with `codemode: false` to expose tools directly. Kilo reads `.kilo/kilo.json` under `mcp`. Check real tool
 calls in the project session even if a standalone server list is empty.
 
+For the first-app tutorial, let the user sign in directly with `miy auth login`.
+The optional `--agent codex` or `--agent claude-code` only labels the device.
+A personal login without a label also works. Never handle the user's device
+code or credentials. The tutorial checks account and dev progress automatically.
+Check real tool calls separately. Stop at dev and a review request. The
+tutorial never grants production permission.
+
 For Cline CLI, apply the returned `cline.environment` only to the child process.
 From the project root on Unix run `CLINE_MCP_SETTINGS_PATH="$PWD/.miy-tools/cline-mcp.json" cline`.
 This selects only this project's MIY server for this invocation. Do not change the
