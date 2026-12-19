@@ -123,6 +123,8 @@ mod job_api;
 mod launcher;
 mod live;
 #[cfg(feature = "server")]
+mod materials;
+#[cfg(feature = "server")]
 mod mcp;
 mod mcp_guidance;
 mod native_preview;

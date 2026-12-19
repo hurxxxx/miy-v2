@@ -62,7 +62,9 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/device/{id}" => Access::Public,
         // Each surface reads and changes only the signed-in person's own record.
         "/me" | "/me/preferences" | "/me/sessions" | "/me/sessions/{id}" => Access::Shared,
-        "/me/workspaces" if read => Access::ProductionPortalBrowser,
+        "/me/workspaces" | "/me/materials" | "/me/materials/{id}/{part}" if read => {
+            Access::ProductionPortalBrowser
+        }
         // A portal's own inbox; the environment follows the session's purpose.
         "/live"
         | "/me/recent-work"

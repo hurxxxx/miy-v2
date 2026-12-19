@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Settings, SquareTerminal, UserRound } from "lucide-react";
+import { BookOpen, ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Settings, SquareTerminal, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
 import { environmentOrigin, environmentPath, isAdminPath, libraryPath, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
-import { WorkspaceLauncher, useWorkspaces } from "../pages/WorkspaceLauncher";
+import { WorkspaceLauncher, type useWorkspaces } from "../pages/WorkspaceLauncher";
 
 function Disclosure({ label, name, button, children }: {
   label: string; name: string; button: ReactNode; children: ReactNode;
@@ -47,11 +47,12 @@ function Disclosure({ label, name, button, children }: {
   );
 }
 
-export function AccountMenu({ environment, compact }: { environment: Environment; compact: boolean }) {
+export function AccountMenu({ environment, compact, destinations }: {
+  environment: Environment; compact: boolean; destinations: ReturnType<typeof useWorkspaces>;
+}) {
   const { t } = useTranslation("portal");
   const options = useSurface();
   const user = useUser();
-  const destinations = useWorkspaces();
   const workspaces = destinations.access || destinations.failed;
   const initial = Array.from(user.name.trim())[0]?.toUpperCase();
   return <>
@@ -68,6 +69,7 @@ export function AccountMenu({ environment, compact }: { environment: Environment
       </>}>
       <div className="portal-account-label">{user.name}</div>
       {compact && workspaces && <WorkspaceLauncher {...destinations} />}
+      {compact && destinations.access?.console === "admin" && <Link to="/materials"><BookOpen aria-hidden />{t("materials.title")}</Link>}
       <Link to="/settings"><UserRound aria-hidden />{t("shell.mySettings")}</Link>
       {options.surface === "console" ? (
         <NewTabLink href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
@@ -91,7 +93,8 @@ export function LibraryLink({ environment, count, inApp = false }: { environment
   </Link>;
 }
 
-export function DesktopNavigation({ environment, count, home, badge, openPalette }: {
+export function DesktopNavigation({ environment, count, home, badge, openPalette, materials }: {
+  materials: boolean;
   environment: string; count: number; home: boolean; badge: ReactNode; openPalette: () => void;
 }) {
   const { t } = useTranslation("portal");
@@ -112,6 +115,7 @@ export function DesktopNavigation({ environment, count, home, badge, openPalette
         </Link>}
         <Link to="/cli/sessions">{t("shell.myCliSessions")}</Link>
       </> : <LibraryLink environment={environment} count={count} />}
+      {materials && <Link to="/materials">{t("materials.title")}</Link>}
     </nav>
     <button type="button" className="portal-search-trigger" title={search + " " + shortcut} aria-keyshortcuts="Control+k Meta+k" onClick={openPalette}>
       <Search size={18} aria-hidden /><span>{search}</span>

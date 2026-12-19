@@ -29,6 +29,7 @@
 | 개인 CLI 인증 승인 | 본인 계정의 콘솔 인증 경로. 콘솔 사용 자체는 전역 관리 권한이 아님 | device 승인만 console에서 허용하고 portal/dev_portal 승인 거부. legacy 로그인은 410 종료, 일반 직원도 본인 device 승인 가능 |
 | 앱 내부 공간·자원 | 해당 앱의 원래 사용자 ACL | 플랫폼 admin을 앱 owner로 자동 변환하지 않음 |
 | 본인 개인 설정·브라우저 세션 | 위임되지 않은 활성 사용자가 본인 기록만(`PlatformAction::Personal`). 세 출처 모두 허용하고 쿠키 요청은 CSRF를 요구한다. 표시 이름 변경은 감사에 남는다. 현재 세션은 목록에서 끝낼 수 없고 로그아웃으로 끝낸다 | `GET /api/v1/me`의 `preferences`, `PATCH /api/v1/me/preferences`, `GET /api/v1/me/sessions`, `DELETE /api/v1/me/sessions/{id}`. 설정 값(고정 앱·고정 패널 포함)은 표시용이며 판정 입력이 아니다 |
+| 업무 포털 자료실 | 활성 관리자 본인의 업무 포털 브라우저 세션과 `miy.dev` 범위로만 읽는다. | `GET /api/v1/me/materials`와 항목별 원본·표지·페이지 요청에서 [현재 권한](../crates/miy/src/materials.rs)을 다시 조회한다. 위임, 미리보기, CLI·MCP, dev, 콘솔은 거부한다. 포털의 `/me.admin`과 관리 작업 권한은 바뀌지 않는다. |
 | 런처 분류 | 읽기는 위임되지 않은 사용자 누구나(세 출처). 만들기·바꾸기·지우기·배치는 콘솔의 위임되지 않은 활성 관리자(`Administer`)이며, 존재하는 앱 ID만 한 분류에 하나씩 넣는다. 변경은 감사에 남는다. 분류는 앱을 묶어 보여 줄 뿐 입장 권한을 주지 않는다 | `GET·POST /api/v1/launcher/categories`, `PATCH·DELETE /api/v1/launcher/categories/{id}`, `PUT /api/v1/launcher/categories/layout`. 관리자 판정을 앱 존재 확인보다 먼저 한다. 전체 배치 저장은 조회로 받은 `revision`을 `expectedRevision`으로 보내며, 다른 변경을 먼저 저장했다면 409로 돌려준다 |
 
 그룹에는 use·develop만, prod deploy는 사람별로 부여한다. 계층·상위 조직·책임자에게 권한을 자동 상속하지 않는다. 플랫폼 관리자의 prod 사용도 명시적 use 또는 전체 허용이 필요하다. 관리자가 자신의 use를 부여할 때에도 감사를 남기며 그 행위가 앱 내부 ACL을 부여하지는 않는다. 기존 관리자를 use로 자동 복사하지 않는다. 외부 지원자의 배포/호스트 권한은 데이터에 영향을 줄 수 있는 신뢰 경계이며 이 행렬만으로 데이터 기밀성을 보장하지 않는다.

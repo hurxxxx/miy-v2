@@ -48,6 +48,7 @@ script_checks() {
   python3 scripts/test-cli-release.py
   python3 scripts/test-cli-version.py
   python3 scripts/test-write-decisions.py
+  python3 scripts/test-portal-materials.py
   python3 scripts/test-storage-isolation.py
   python3 scripts/test-platform-isolation.py
   node scripts/api-types.mjs --check

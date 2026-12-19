@@ -31,6 +31,7 @@ import { buildCategoryGroups } from "./app-bar-model";
 import { AccountMenu, DesktopNavigation, LibraryLink } from "./PortalNavigation";
 import { portalCatalog } from "./portal-catalog";
 import { portalCommands } from "./portal-commands";
+import { useWorkspaces } from "../pages/WorkspaceLauncher";
 import { byInstallation, Directory, type LibraryPlace, type PortalDirectory } from "./portal-directory";
 import { useRecentWork } from "../components/home/RecentWork";
 import { useAppBarController } from "./useAppBarController";
@@ -213,6 +214,7 @@ function RailLink({
 
 function pageTitle(t: TFunction<"portal">, pathname: string, environment: Environment, appName?: string, console = false) {
   if (isAdminPath(pathname)) return t("shell.titles.admin");
+  if (pathname.split("/")[1] === "materials") return t("materials.title");
   if (pathname === "/cli/apps/new") return t("cliAppRegistration.title");
   if (pathname === "/cli/install") return t("shell.titles.cliInstall");
   if (isCliApprovalPath(pathname)) return t("shell.titles.cliApproval");
@@ -230,6 +232,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const options = useSurface();
   const isConsole = options.surface === "console";
   const hasEnvironmentSwitch = isConsole || options.legacyPortal;
+  const destinations = useWorkspaces();
+  const materials = options.surface === "portal" && destinations.access?.console === "admin";
   const [menuOpen, setMenuOpen] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; top: number } | null>(null);
   const location = useLocation();
@@ -279,7 +283,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   useCommandPaletteShortcut(openPalette);
   const routerHistory = useRouter().history;
   const commands = paletteOpen ? portalCommands({
-    directory, t, environment, isConsole, admin: user.admin, appHref,
+    directory, t, environment, isConsole, admin: user.admin, materials, appHref,
     go: href => routerHistory.push(href),
   }) : [];
   // Side panels (M5): one secondary frame beside the main one; the address
@@ -534,7 +538,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       <div className="workspace">
         <header className="shell-header">
           {overview ? <>
-            <DesktopNavigation environment={environment} count={appItems.length} home={homeActive}
+            <DesktopNavigation environment={environment} count={appItems.length} home={homeActive} materials={materials}
               badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
               openPalette={openPalette} />
             {switcherHost}
@@ -607,7 +611,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
               enabled={!isConsole}
               environmentPath={(appId) => environmentPath(environment, apps.find(a => a.appId === appId) ?? appId)}
             />
-            {display.desktop ? <AccountMenu environment={environment} compact={!overview} /> : <>
+            {display.desktop ? <AccountMenu environment={environment} compact={!overview} destinations={destinations} /> : <>
             <Link
               to="/settings"
               className="account-name"

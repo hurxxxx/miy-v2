@@ -464,6 +464,58 @@ pub async fn run(
     }
     passed.push("separate HTTP listeners bind browser credentials to stored purpose, reject copied/renamed and duplicate cookies, and accept both legitimate same-host cookie names without authority mixing".into());
 
+    // Private materials use the production portal for a narrow, read-only
+    // check. A miss must not reveal whether the guessed item exists.
+    let materials = "/api/v1/me/materials";
+    let missing = format!("{materials}/{}/file", Uuid::new_v4());
+    let temporary_admin = h.user(true).await?;
+    let viewer = h.browser(&temporary_admin, BrowserPurpose::Portal).await?;
+    let index = json_response(
+        h.cookie_request(&viewer, Method::GET, materials)
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    ensure!(index["items"].is_array());
+    denied(
+        h.cookie_request(&viewer, Method::GET, &missing)
+            .send()
+            .await?,
+        404,
+    )
+    .await?;
+    sqlx::query("UPDATE users SET admin=false WHERE id=$1")
+        .bind(&temporary_admin)
+        .execute(&state.pool)
+        .await?;
+    let material_cli = h.legacy_retired(&admin_id).await?;
+    for path in [materials, missing.as_str()] {
+        for browser in [&portal_user, &viewer, &dev_admin, &console_admin] {
+            denied(
+                h.cookie_request(browser, Method::GET, path).send().await?,
+                403,
+            )
+            .await?;
+        }
+        denied(
+            h.request(BrowserPurpose::Portal, Method::GET, path)
+                .bearer_auth(&material_cli)
+                .send()
+                .await?,
+            403,
+        )
+        .await?;
+        denied(
+            h.request(BrowserPurpose::Portal, Method::GET, path)
+                .send()
+                .await?,
+            401,
+        )
+        .await?;
+    }
+    passed.push("materials: only a current portal administrator can list or fetch, including after demotion in the same browser".into());
+
     // Personal settings: each surface changes only its own person's record, with
     // the CSRF header; omitted fields stay and the defaults read before any row.
     let fresh = json_response(
@@ -2818,6 +2870,6 @@ pub async fn run(
     )
     .await?;
     passed.push("expired or disabled browser sessions require new authentication; restoring an account does not revive old portal/console cookies and a fresh purpose-bound session works".into());
-    ensure!(passed.len() == 19, "boundary observation count changed");
+    ensure!(passed.len() == 20, "boundary observation count changed");
     Ok(())
 }

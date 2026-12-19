@@ -31,6 +31,12 @@ function HomeRoute() {
   return useSurface().surface === "console" ? <ManagedApps /> : <Home />;
 }
 
+const Materials = lazy(() => import("./materials/Materials"));
+function MaterialsRoute() {
+  if (useSurface().surface !== "portal") return <HomeRoute />;
+  return <Suspense fallback={<Loading />}><Materials /></Suspense>;
+}
+
 const root = createRootRoute({ component: Shell });
 const page = (path: string, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => root, path, component });
@@ -59,6 +65,8 @@ export const router = createRouter({
   },
   routeTree: root.addChildren([
     page("/", HomeRoute),
+    page("/materials", MaterialsRoute),
+    page("/materials/$materialId", MaterialsRoute),
     page("/environments/$environment/library", () =>
       useSurface().surface === "console" ? <ManagedApps /> : <AppLibrary />),
     page("/apps/$appId/$", AppRoute),

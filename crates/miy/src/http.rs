@@ -186,6 +186,11 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/me/workspaces",
             axum::routing::get(crate::workspaces::list).layer(middleware::map_response(no_store)),
         )
+        .route("/me/materials", axum::routing::get(crate::materials::list))
+        .route(
+            "/me/materials/{id}/{part}",
+            axum::routing::get(crate::materials::content),
+        )
         .route("/me/preferences", axum::routing::patch(update_preferences))
         .route("/me/sessions", axum::routing::get(browser_sessions))
         .route("/live", axum::routing::get(crate::notifications::live))

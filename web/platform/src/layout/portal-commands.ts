@@ -5,12 +5,13 @@ import { appLink, environmentPath } from "../lib/paths";
 import type { AppBarAppItem } from "./app-bar-model";
 import { byInstallation, type PortalDirectory } from "./portal-directory";
 
-export function portalCommands({ directory, t, environment, isConsole, admin, appHref, go }: {
+export function portalCommands({ directory, t, environment, isConsole, admin, materials, appHref, go }: {
   directory: PortalDirectory;
   t: TFunction<"portal">;
   environment: string;
   isConsole: boolean;
   admin: boolean;
+  materials: boolean;
   appHref: (id: string) => string;
   go: (href: string) => void;
 }): Command[] {
@@ -25,6 +26,7 @@ export function portalCommands({ directory, t, environment, isConsole, admin, ap
       { id: "cli-install", label: t("portal:shell.cliInstall"), run: () => go("/cli/install") },
     ];
   }
+  if (materials) pages.push({ id: "materials", label: t("portal:materials.title"), run: () => go("/materials") });
   const { groups, opened, recent } = directory;
   const category = new Map(groups.flatMap(group => group.items.map(item => [item.id, group.title] as const)));
   const result: Command[] = [];

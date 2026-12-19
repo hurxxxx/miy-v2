@@ -104,6 +104,8 @@ export function loginReturnPath(target: string | null, origin: string, surface: 
         isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
       return isAdminPath(url.pathname) ? url.pathname + url.search + url.hash : null;
     }
+    if (surface === "portal" && /^\/materials(?:\/[A-Za-z0-9_-]{1,100})?\/?$/.test(url.pathname))
+      return url.pathname + url.search + url.hash;
     if (surface === "dev_portal" && previewReturnPath(url.pathname)) return url.pathname;
     const environment = surface === "portal" ? "prod" : "dev";
     const requested = pathEnvironment(url.pathname);

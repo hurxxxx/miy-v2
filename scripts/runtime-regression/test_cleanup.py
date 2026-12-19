@@ -188,7 +188,7 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(summary["failedChecks"], [{
             "test": "boundary stopped", "suite": "boundary", "lastPassed": "first browser check",
             "checkNumber": 2, "reason": "timed out"}])
-        self.assertEqual(summary["countMismatches"], {"boundary": {"expected": 19, "actual": 2}})
+        self.assertEqual(summary["countMismatches"], {"boundary": {"expected": 20, "actual": 2}})
         self.assertNotIn("private fixture data", json.dumps(summary))
 
 
