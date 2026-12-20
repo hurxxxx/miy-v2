@@ -16,6 +16,8 @@
 
 push·PR에 자동 실행되는 GitHub Actions 검사는 없다. 아래 표에서 바꾼 영역에 맞는 검사를 직접 실행하고 결과를 기록한다. GitHub Actions는 수동으로 실행하는 [CLI 릴리스 후보](../.github/workflows/cli-release.yml)와 [Windows 설치기 후보](../.github/workflows/windows-installer.yml)에만 쓴다. macOS·Windows 클라이언트의 Clippy·test·출력 계약은 CLI 릴리스 후보의 대상별 네이티브 작업에서만 실행되므로, 후보를 실행하지 않은 commit에는 이 범위를 `NOT_RUN`으로 기록한다.
 
+웹 Codex 로그인이나 로그아웃을 변경하면 [게이트웨이 검사](../crates/codex-console/src/tests/sso.rs)와 [웹 브라우저 검사](../ops/codex-console/check-sso.mjs)를 [콘솔 검증 절차](CODEX-CONSOLE.md#빌드와-검증)에 따라 실행한다. 로그인한 포털의 업무공간 메뉴에서 콘솔을 여는 경우와 새 브라우저에서 열 때를 구분한다. 권한 거부, 여러 탭, 로그아웃 직후와 새로고침도 확인한다.
+
 Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s ops/codex-console`을 실행한다. 게시 CLI·빌드 도구와 작업공간 실행 이미지가 준비된 호스트에서 콘솔 실행 계정으로 `python3 -B ops/codex-console/check-project-mcp.py`도 실행한다. 후보 CLI를 배포할 때는 [웹 Codex 배포 preflight](CODEX-CONSOLE.md#빌드와-검증)가 후보 바이너리로 같은 검사를 실행한다.
 
 공식 앱(`apps/<앱>`)을 바꾸면 그 앱 디렉터리에서 독립적으로 검사한다. `pnpm install --frozen-lockfile` 후 `node web/api-tools/generate.mjs --check`(Rust 라우터에서 생성한 OpenAPI와 TypeScript 산출물 일치), `pnpm typecheck`, `pnpm test --maxWorkers=1`, `pnpm build`(Federation 빌드)를 실행한다. Rust는 일회용 PostgreSQL 18.3의 접속 주소를 `<앱 대문자>_TEST_DATABASE_URL`에 지정하고 `cargo fmt --all -- --check`, `cargo test --locked -- --include-ignored --test-threads=1`, `cargo run --locked --bin miy-app -- --check-openapi`를 실행한다. `apps/`의 소스만 바뀌면 플랫폼 CLI·격리 런타임 검사는 생략한다. 코어에 내장하는 `registry/apps/catalog.json`을 함께 바꾸면 두 검사도 실행한다.

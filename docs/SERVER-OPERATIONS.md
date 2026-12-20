@@ -9,13 +9,13 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.29.0 `58b7d8b`, schema 47. 플랫폼 웹 `e674ae5`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `e674ae5`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.0-2026-12-19.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
+| 배포 소스 | 서울 Core·worker 0.29.0 `58b7d8b`, schema 47. 플랫폼 웹 `e674ae5`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면·브라우저 게이트웨이 `65bcf18`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.0-2026-12-19.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
 | 개발 도구 | [개인 CLI](CLI-RELEASE.md#miyworks-개인-cli-0290) 0.29.0 `58b7d8b` · 개발 지침 1.6.11. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c` · 지침 1.6.10. 번들 0.18.3, Rust SDK 0.7.1, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리자 튜토리얼 | [코딩 에이전트](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
-| 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
+| 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) · [기존 MIY 로그인 확인과 배포 기록](releases/miy-works-codex-sso-2026-12-20.md) |
 | 내부 앱 개발 포털 | `https://dev.miy.works` |
 | 설치별 앱 프레임 | `https://app-<32자리 키>.miy.works` |
 | 서비스·계정 | `miy-prod-serve`, `miy-prod-worker`, OS 사용자 `miy` |
