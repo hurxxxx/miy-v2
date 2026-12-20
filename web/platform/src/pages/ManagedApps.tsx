@@ -8,6 +8,9 @@ import { currentEnvironment, environmentOrigin, environmentPath, surfaceUrl } fr
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
 import { DevJobs } from "../components/DevJobs";
+import { ReviewLink } from "../deployments/ReviewLink";
+import { RecordAcceptance } from "../deployments/Acceptance";
+import { hasDevelopmentInstall, testable } from "../deployments/releases";
 import { RuntimeControls } from "../components/RuntimeControls";
 import { RuntimeHealth } from "../components/RuntimeHealth";
 import {
@@ -70,6 +73,8 @@ export function ManagedApps() {
     (app) => app.environment === environment,
   );
   const apps = environmentInstallations.filter((app) => app.runtimeStatus !== "removed");
+  const candidates = new Map((managed.items ?? []).filter(hasDevelopmentInstall)
+    .map(app => [app.appInstanceId, app.releaseId]));
   const installedIds = new Set(apps.map((app) => app.appId));
   const removedIds = new Set(environmentInstallations
     .filter((app) => app.runtimeStatus === "removed").map((app) => app.appId));
@@ -92,6 +97,9 @@ export function ManagedApps() {
     <>
       <div className="page-header">
         <h1>{t("managedApps.title")}</h1>
+        {user.admin && <Link className="ui-button ui-button-sm ui-button-secondary" to="/admin/deployments">
+          {t("console:navigation.sections.deployments")}
+        </Link>}
       </div>
       {environment === "dev" && <DevJobs csrf={user.csrf} />}
       {catalogError && (
@@ -197,6 +205,19 @@ export function ManagedApps() {
                         </Link>
                       )}
                     <RuntimeHealth app={app} />
+                    {app.appInstanceId && candidates.has(app.appInstanceId) && app.canManage && (
+                      <div className="managed-release">
+                        {app.environment === "dev" && (app.acceptance ?
+                          <Badge tone="success">{t("deployments:recorded")}</Badge> :
+                          testable(app) && <RecordAcceptance dev={app} csrf={user.csrf} refresh={refresh} disabled={managed.status !== "ready"} />)}
+                        {!user.admin && app.environment === "dev" && app.acceptance &&
+                          <ReviewLink key={app.releaseId} uuid={app.appInstanceId} releaseId={app.releaseId} />}
+                        {user.admin && <Link to="/admin/deployments/$appId" params={{ appId: app.appInstanceId }}
+                          search={{ release: candidates.get(app.appInstanceId) }}>
+                          {t("deployments:review")}
+                        </Link>}
+                      </div>
+                    )}
                     {app.canOpen ? (
                       <NewTabLink
                         className="app-card-open"

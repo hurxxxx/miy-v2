@@ -129,7 +129,11 @@ export function Shell() {
   if (state.status === "anonymous") return <Login checkSso={!!options?.checkSso && !options.developmentLogin && !checkedSso && !loginResult && window.top === window.self} />;
   const preview = previewReturnPath(location.pathname);
   if (preview && options?.surface === "dev_portal") return <PreviewLogin key={preview + state.user.csrf} id={preview.split("/")[3]} csrf={state.user.csrf} />;
-  const environment = currentEnvironment(location.pathname, ownEnvironment ?? "dev");
+  const productionAdmin = options?.surface === "console" && (
+    /^\/admin\/deployments(?:\/|$)/.test(location.pathname) ||
+    (location.pathname.startsWith("/admin/apps/") && location.search.environment === "prod")
+  );
+  const environment = currentEnvironment(location.pathname, productionAdmin ? "prod" : ownEnvironment ?? "dev");
   if (environment === "invalid")
     return (
       <main className="boot">

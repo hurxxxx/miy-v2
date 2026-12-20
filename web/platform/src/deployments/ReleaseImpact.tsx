@@ -1,0 +1,133 @@
+import { useEffect, useState } from "react";
+import { Check, Database, KeyRound, UsersRound } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { permissionLabels } from "../components/PermissionApproval";
+import { Badge, Loading, Notice, type Tone } from "../ui";
+import { productionPolicy, type Audience, type Review } from "./review";
+import type { Pair } from "./releases";
+
+const tones: Record<Review["permissions"][number]["status"], Tone> = {
+  added: "warning", kept: "success", excluded: "neutral", removed: "neutral",
+};
+
+export function AudienceSummary({ audience }: { audience: Audience }) {
+  const { t } = useTranslation("deployments");
+  const scope = audience.mode !== "selected" ? audience.mode :
+    !audience.users ? "groups" : !audience.groups ? "users" : "selected";
+  return <p>{t("audiences." + scope, { users: audience.users, groups: audience.groups })}</p>;
+}
+
+type Policy = Awaited<ReturnType<typeof productionPolicy>>;
+
+export function ProductionReadiness({ pair, revision }: { pair: Pair; revision: number }) {
+  const { t } = useTranslation("deployments");
+  const [current, setCurrent] = useState<Policy | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    setCurrent(undefined);
+    void productionPolicy(pair, controller.signal).then(value => {
+      if (!controller.signal.aborted) setCurrent(value);
+    }).catch(() => {
+      if (!controller.signal.aborted) setCurrent(null);
+    });
+    return () => controller.abort();
+  }, [pair.dev.appInstanceId, pair.prod?.id, pair.prod?.releaseId, pair.prod?.generation, revision]);
+  if (current === undefined) return <Loading />;
+  if (!current?.approval) return <Notice tone="warning">{t("policyUnavailable")}</Notice>;
+  const { approval, audience } = current;
+  const permissions = approval.requestedPermissions.filter(name => name !== "database");
+  const approved = permissions.filter(name => approval.approvedPermissions.includes(name));
+  const pending = permissions.filter(name => !approved.includes(name) &&
+    (approval.unreviewedPermissions?.includes(name) ?? approval.revision === 0));
+  return <section className="release-panel release-impact">
+    <h2>{t("afterDeploy")}</h2>
+    <div>
+      <UsersRound size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("audience")}</h3>
+        <AudienceSummary audience={audience} />
+        {!pair.prod?.canOpen && audience.mode !== "none" && <p>{t("noSelfGrant")}</p>}
+      </div>
+    </div>
+    <div>
+      <KeyRound size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("permissions")}</h3>
+        <p>{permissions.length ? t("approvedCount", { total: permissions.length, approved: approved.length }) : t("noPermissions")}</p>
+        {pending.length > 0 && <strong className="release-caution">{t("awaitApproval", { count: pending.length })}</strong>}
+        {!!permissions.length && <ul>
+          {permissions.map(name => <li key={name}>
+            <PermissionName name={name} />
+            {approved.includes(name) ? <Badge tone="success">{t("approved")}</Badge> :
+              pending.includes(name) ? <Badge tone="warning">{t("pendingReview")}</Badge> :
+                <Badge tone="neutral">{t("permissionsState.excluded")}</Badge>}
+          </li>)}
+        </ul>}
+      </div>
+    </div>
+  </section>;
+}
+
+function PermissionName({ name }: { name: string }) {
+  const { t } = useTranslation("deployments");
+  return <span title={name}>{Object.hasOwn(permissionLabels, name)
+    ? t(`console:permissionApproval.labels.${permissionLabels[name]}`) : name}</span>;
+}
+
+export function ReleaseImpact({ review }: { review: Review }) {
+  const { t } = useTranslation("deployments");
+  return <section className="release-panel release-impact">
+    <h2>{t("impact")}</h2>
+    <div>
+      <Database size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("data")}</h3>
+        <p>{t("schema." + review.schema)} {t("isolation")}</p>
+      </div>
+    </div>
+    <div>
+      <UsersRound size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("audience")}</h3>
+        <AudienceSummary audience={review.audience} />
+      </div>
+    </div>
+    <div>
+      <KeyRound size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("permissions")}</h3>
+        <p>{t(review.permissions.length ? "permissionHint" : "noPermissions")}</p>
+        {review.permissions.length > 0 && <ul>
+          {review.permissions.map(({ name, status }) => <li key={name}>
+            <PermissionName name={name} />
+            <Badge tone={tones[status]}>{t("permissionsState." + status)}</Badge>
+          </li>)}
+        </ul>}
+      </div>
+    </div>
+  </section>;
+}
+
+export function PlanChecks({ review }: { review: Review }) {
+  const { t } = useTranslation("deployments");
+  const { plan } = review;
+  const deferred = plan.checks.filter(check => check.status === "not_checked");
+  return <>
+    <ul className="release-checks">
+      {["authorization", "releaseAcceptance", "pendingOperation", "currentState"].filter(name =>
+        plan.checks.some(check => check.name === name && check.status === "passed"),
+      ).map(name => <li key={name}>
+        <Check size={16} aria-hidden="true" />{t("checks." + name)}
+      </li>)}
+    </ul>
+    <details>
+      <summary>{t("sequence")}</summary>
+      <ol>
+        {plan.changes.map(change => <li key={change}>{t("changes." + change, { defaultValue: change })}</li>)}
+      </ol>
+    </details>
+    {deferred.length > 0 && <p className="release-muted">{t("deferred", {
+      checks: deferred.map(check => t("checks." + check.name, { defaultValue: check.name })).join(", "),
+    })}</p>}
+  </>;
+}

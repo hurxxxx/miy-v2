@@ -1,0 +1,119 @@
+.shell-dialog.acceptance-dialog {
+  width: min(690px, 94vw);
+  padding: 0;
+  max-height: 94vh;
+}
+
+.acceptance-dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+
+.acceptance-dialog header,
+.acceptance-dialog footer,
+.acceptance-scroll {
+  padding: 18px 24px;
+}
+
+.acceptance-dialog header {
+  border-bottom: 1px solid var(--ui-color-border);
+}
+
+.acceptance-dialog h2 {
+  margin-bottom: 4px;
+}
+
+.acceptance-dialog p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ui-color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.acceptance-dialog code {
+  margin-inline-start: 6px;
+  font-size: 12px;
+}
+
+.acceptance-scroll {
+  display: grid;
+  gap: 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.acceptance-scroll > button {
+  justify-self: start;
+}
+
+.acceptance-dialog fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px 14px 16px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-md);
+}
+
+.acceptance-dialog legend {
+  padding: 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.acceptance-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr 0.8fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.acceptance-dialog .ui-field,
+.acceptance-dialog .ui-field + .ui-field {
+  min-width: 0;
+  margin: 0;
+}
+
+.acceptance-dialog textarea {
+  resize: vertical;
+  padding: 8px 10px;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-ink);
+  border: 1px solid var(--ui-color-border-strong);
+  border-radius: var(--ui-radius-md);
+}
+
+.acceptance-dialog footer {
+  border-top: 1px solid var(--ui-color-border);
+  background: var(--ui-color-surface-subtle);
+}
+
+.acceptance-dialog .shell-dialog-actions {
+  margin-top: 12px;
+}
+
+.release-copy {
+  display: grid;
+  min-width: 0;
+  justify-items: end;
+  gap: 5px;
+}
+
+.release-copy label {
+  display: grid;
+  gap: 4px;
+  width: min(300px, 100%);
+  font-size: 13px;
+  color: var(--ui-color-ink-muted);
+}
+
+.release-copy input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--ui-color-border-strong);
+  border-radius: var(--ui-radius-md);
+  padding: 5px 8px;
+  color: var(--ui-color-ink);
+  background: var(--ui-color-surface);
+}

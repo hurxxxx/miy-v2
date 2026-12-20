@@ -40,12 +40,12 @@ function userLabel(user: DirectoryUser) {
   return `${user.name} (${user.id})`;
 }
 
-function GrantScope({ individual = false }: { individual?: boolean }) {
+function GrantScope({ individual = false, environment = "dev" }: { individual?: boolean; environment?: Environment }) {
   const { t } = useTranslation("console");
   return (
     <>
       <Field label={t("admin.environment")}>
-        <select name="environment">
+        <select name="environment" key={environment} defaultValue={environment}>
           {environments.map((environment) => (
             <option value={environment} key={environment}>{t(`environments.${environment}`)}</option>
           ))}
@@ -138,7 +138,8 @@ export function AppAccessAdmin({
   appName,
   csrf,
   refreshApp,
-}: { appId: string; appName: string; csrf: string; refreshApp: () => Promise<void> }) {
+  environment,
+}: { appId: string; appName: string; csrf: string; refreshApp: () => Promise<void>; environment?: Environment }) {
   const { t } = useTranslation("console");
   const feedback = useFeedback();
   const base = `/api/v1/apps/${encodeURIComponent(appId)}`;
@@ -249,7 +250,7 @@ export function AppAccessAdmin({
               {activeGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
             </select>
           </Field>
-          <GrantScope />
+          <GrantScope environment={environment} />
           <Button type="submit" disabled={!!groups.error || !activeGroups.length || saving}>{t("admin.grant")}</Button>
         </form>
         <p className="app-access-grant-note">{t("access.deployPerPerson")}</p>
@@ -280,7 +281,7 @@ export function AppAccessAdmin({
         {!users.data && !users.error && <Loading />}
         <form className="app-access-grant-form" onSubmit={addUserGrant}>
           <AccountSelect accounts={users.data} />
-          <GrantScope individual />
+          <GrantScope individual environment={environment} />
           <Button type="submit" disabled={!!users.error || !users.data?.length || saving}>{t("admin.grant")}</Button>
         </form>
         {access.userGrants.length === 0 ? (

@@ -204,3 +204,17 @@
   color: var(--ui-color-ink-muted);
   font-size: 0.8125rem;
 }
+
+.managed-release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-block: 10px;
+  font-size: 13px;
+}
+
+.managed-release a {
+  color: var(--ui-color-info-text);
+  font-weight: 600;
+}

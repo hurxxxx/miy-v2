@@ -9,6 +9,7 @@ import { NewTabLink } from "../components/NewTabLink";
 import { PermissionApproval } from "../components/PermissionApproval";
 import { RuntimeControls } from "../components/RuntimeControls";
 import { RuntimeHealth } from "../components/RuntimeHealth";
+import { hasDevelopmentInstall } from "../deployments/releases";
 import { useAdminAppRead } from "../data/admin-apps";
 import { distributionLabelKeys } from "../data/installations";
 import { useSurface } from "../data/session";
@@ -52,7 +53,9 @@ function AdminAppsCatalog({ csrf }: { csrf: string }) {
   return (
     <>
       {message && <p role="status" className="status-message">{message}</p>}
-      <Panel title={t("apps.catalog")}>
+      <Panel title={t("apps.catalog")} actions={<Link className="ui-button ui-button-sm ui-button-secondary" to="/admin/deployments">
+        {t("navigation.sections.deployments")}
+      </Link>}>
         <div className="access-toolbar">
           <Field label={t("apps.filterPage")}>
             <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("apps.filterPlaceholder")} />
@@ -181,6 +184,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const missing = isApiError(detail.error) && detail.error.status === 404;
   const failed = detail.error || (detail.data && !app);
   const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
+  const candidate = allInstallations.find(hasDevelopmentInstall);
   const installations = environment ? allInstallations.filter((item) => item.environment === environment) : allInstallations;
 
   return (
@@ -200,6 +204,10 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
               {environment && <Badge>{t(`environments.${environment}`)}</Badge>}
               {official && !installations.length && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
               {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
+              {!failed && !official && app.appInstanceId && candidate && (
+                <Link className="ui-button ui-button-sm ui-button-secondary" to="/admin/deployments/$appId"
+                  params={{ appId: app.appInstanceId }} search={{ release: candidate.releaseId }}>{t("navigation.sections.deployments")}</Link>
+              )}
             </div>
             <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
           </header>
@@ -217,7 +225,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
               </Link>
             ))}
           </nav>
-          {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} refreshApp={detail.refresh} />}
+          {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} environment={environment} refreshApp={detail.refresh} />}
           {tab === "installations" && (
             <>
               {official && <OfficialReleasePanel key={app.id + (environment ?? "dev")} app={app} routeId={appId}

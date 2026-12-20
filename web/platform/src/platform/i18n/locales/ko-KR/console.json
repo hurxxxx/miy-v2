@@ -16,6 +16,7 @@
       "groups": "권한 그룹",
       "apps": "앱·권한",
       "launcher": "포털 런처",
+      "deployments": "운영 배포",
       "databases": "데이터베이스",
       "audit": "감사",
       "support": "지원 신고"

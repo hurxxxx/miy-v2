@@ -8,7 +8,6 @@ import { CliInstall } from "./pages/CliInstall";
 import { CliAuthorize, CliDeviceApprove } from "./pages/CliAuthorize";
 import { useSurface } from "./data/session";
 import { DeveloperSettings } from "./pages/DeveloperSettings";
-import { ManagedApps } from "./pages/ManagedApps";
 import { CliSessions } from "./pages/CliSessions";
 import { SettingsPage } from "./pages/settings/SettingsPage";
 import { Search } from "./pages/Search";
@@ -17,6 +16,10 @@ import { Loading } from "./ui";
 // The console never imports the remote runtime module, including through a direct
 // business-app URL. Shell rejects those URLs before rendering this route.
 const Admin = lazy(() => import("./pages/Admin").then((module) => ({ default: module.Admin })));
+const Management = lazy(() => import("./pages/ManagedApps").then((module) => ({ default: module.ManagedApps })));
+function ManagedApps() {
+  return <Suspense fallback={<Loading />}><Management /></Suspense>;
+}
 // The authenticated shell owns the persistent app frames.
 function AppRoute() { return null; }
 function AdminRoute() {
@@ -87,6 +90,8 @@ export const router = createRouter({
     page("/admin/organization", AdminRoute),
     page("/admin/groups", AdminRoute),
     page("/admin/apps", AdminRoute),
+    page("/admin/deployments", AdminRoute),
+    page("/admin/deployments/$appId", AdminRoute),
     adminAppPage("/admin/apps/$appId"),
     adminAppPage("/admin/apps/$appId/$tab"),
     page("/admin/launcher", AdminRoute),

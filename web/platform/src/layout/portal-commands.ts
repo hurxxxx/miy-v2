@@ -20,7 +20,10 @@ export function portalCommands({ directory, t, environment, isConsole, admin, ma
     { id: "settings", label: t("portal:commandPalette.settings"), run: () => go("/settings") },
   ];
   if (isConsole) {
-    if (admin) pages.push({ id: "admin", label: t("portal:commandPalette.admin"), run: () => go("/admin") });
+    if (admin) pages.push(
+      { id: "admin", label: t("portal:commandPalette.admin"), run: () => go("/admin") },
+      { id: "deployments", label: t("console:navigation.sections.deployments"), run: () => go("/admin/deployments") },
+    );
     return [...pages,
       { id: "cli-sessions", label: t("portal:commandPalette.cliSessions"), run: () => go("/cli/sessions") },
       { id: "cli-install", label: t("portal:shell.cliInstall"), run: () => go("/cli/install") },

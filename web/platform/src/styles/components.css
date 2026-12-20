@@ -260,6 +260,7 @@
 }
 
 .shell-dialog {
+  margin: auto;
   width: min(480px, calc(100vw - 32px));
   padding: var(--ui-space-6);
   border: 1px solid var(--ui-color-border);

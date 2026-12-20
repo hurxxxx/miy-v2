@@ -21,7 +21,7 @@ type Approval = {
 // (crates/miy/src/permissions.rs `external`).
 const external = (permission: string) => permission !== "database";
 
-const LABELS: Record<string, string> = {
+export const permissionLabels: Record<string, string> = {
   "platform:directory:read": "directoryRead",
   "platform:files:read": "filesRead",
   "platform:files:write": "filesWrite",
@@ -188,7 +188,7 @@ export function PermissionApproval({
               }
             />
             <span>
-              {LABELS[permission] ? t(`permissionApproval.labels.${LABELS[permission]}`) : permission}
+              {permissionLabels[permission] ? t(`permissionApproval.labels.${permissionLabels[permission]}`) : permission}
               <code>{permission}</code>
             </span>
           </label>

@@ -16,6 +16,7 @@
       "groups": "Access groups",
       "apps": "Apps and access",
       "launcher": "Portal launcher",
+      "deployments": "Production releases",
       "databases": "Databases",
       "audit": "Audit",
       "support": "Support reports"

@@ -9,6 +9,8 @@
 
 업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex 또는 Claude Code에 보낼 다섯 가지 요청으로 MIY 설정부터 개인용 개발 배포와 운영 신청서 초안까지 실습한다. [수동 설정](https://portal.miy.works/materials?mode=manual)의 진도는 별도로 남는다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-agent-tutorial-2026-12-20.md)을 확인한다.
 
+일반 업무 앱의 [콘솔 운영 배포](RUNNING.md#관리-콘솔에서-업무-앱을-운영에-배포하기)를 웹 소스에 구현했다. 관리자는 개발 릴리스별 검증 기록과 운영 영향을 검토하고 승격한 뒤 설치 상태와 권한을 확인할 수 있다. [화면 검증 기록](releases/admin-app-promotion-2026-12-19.md)에 검증 범위를 남겼다. 공개 웹 반영과 이 화면을 통한 실제 앱 승격은 아직 진행하지 않았다.
+
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
 [개인 CLI 0.29.0](CLI-RELEASE.md#miyworks-개인-cli-0290)은 일반 로그인과 선택한 도구 이름이 포함된 로그인을 모두 지원한다. [게시 기록](releases/miy-works-0.29.0-2026-12-19.json)에 실행 파일·설치기 검증 결과가 있다. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281)는 0.28.1을 유지한다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
