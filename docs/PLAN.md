@@ -7,7 +7,7 @@
 
 ## 전체 작업 현황
 
-업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex CLI 또는 Claude Code를 준비하고, MIY 계정 연결부터 개인용 앱의 실제 개발 배포까지 실습한다. 마지막에는 운영 검토 초안을 복사한다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-first-app-2026-12-19.md)을 확인한다.
+업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex 또는 Claude Code에 보낼 다섯 가지 요청으로 MIY 설정부터 개인용 개발 배포와 운영 신청서 초안까지 실습한다. [수동 설정](https://portal.miy.works/materials?mode=manual)의 진도는 별도로 남는다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-agent-tutorial-2026-12-20.md)을 확인한다.
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 

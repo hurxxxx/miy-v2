@@ -9,10 +9,10 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.29.0 `58b7d8b`, schema 47. 플랫폼 웹 `f708ae9`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `a3f6d01`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.0-2026-12-19.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
+| 배포 소스 | 서울 Core·worker 0.29.0 `58b7d8b`, schema 47. 플랫폼 웹 `e674ae5`, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면 `e674ae5`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.0-2026-12-19.json) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
 | 개발 도구 | [개인 CLI](CLI-RELEASE.md#miyworks-개인-cli-0290) 0.29.0 `58b7d8b` · 개발 지침 1.6.11. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c` · 지침 1.6.10. 번들 0.18.3, Rust SDK 0.7.1, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
-| 관리자 튜토리얼 | [첫 앱 만들기](https://portal.miy.works/materials) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [실습 반영·검증·복구](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
+| 관리자 튜토리얼 | [코딩 에이전트](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | `https://console.miy.works` |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) |
@@ -37,6 +37,8 @@
 2026-12-03 20:52 KST에 계정 비밀번호 최소 길이를 8자로 변경했다. 운영 코어의 초대·재설정 경로와 Keycloak `miy` realm에 적용했고, 운영 초대 API의 7자 거절과 새 일반 사용자의 포털 로그인을 확인했다. 복원 검증한 코어·로그인 DB 백업, 이전 실행 파일, 운영 확인 결과의 위치는 `/srv/miy-prod/evidence/account-password-minimum-f24xsi3q`에 기록했다.
 
 데스크톱 관리 콘솔은 48px 왼쪽 아이콘 바와 68px 헤더에 현재 사용자가 이용할 수 있는 관리·CLI 연결·설치·검색 메뉴를 표시한다. [웹 Codex의 파일 패널](CODEX-CONSOLE.md#생성-파일과-후속-요청)은 기존 허용 목록과 작업공간 권한을 사용한다. 결과 파일 자동 열기와 브라우저 알림은 사용자가 콘솔 설정에서 켠다.
+
+브라우저 탭은 서비스별로 **MIY Portal**, **MIY Console**, **MIY Dev**, **MIY Codex**로 시작한다. 업무·개발 포털은 열어 둔 앱을 전환할 때 현재 앱 이름을 뒤에 표시한다. 웹 Codex의 탭에는 대화 내용을 표시하지 않는다.
 
 업무 포털과 dev 포털은 로그인 직후 각각 업무 홈과 개발 홈을 보여 준다. 데스크톱 홈과 전체 앱에서 왼쪽 48px 아이콘 바를 유지한다. 바에는 앱 런처와 고정 바로가기, 이 창에서 연 앱이 있다. 개별 앱 탭은 앱 화면의 헤더에 표시한다. 홈·전체 앱·검색·내 설정·통합 설치에서는 검색 옆의 열린 앱 메뉴로 돌아갈 수 있다. 통합 설치 문서는 로그인 전후 모두 상단에 헤더를 고정한다. 상단의 전체 앱에서 업무별 분류와 검색을 사용한다. 관리자가 분류를 설정하지 않았으면 기본 분류를 표시한다. 업무 포털의 업무공간 메뉴에는 서버가 허용한 개발·관리·웹 Codex 링크만 보인다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
 
