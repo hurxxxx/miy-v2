@@ -261,6 +261,8 @@ test("runtime confirmation is a keyboard modal: Escape cancels and focus returns
     return route.fulfill({ status: 500, json: { error: { code: "unexpected" } } });
   });
   await page.goto("/environments/prod");
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await page.getByText("실행 관리", { exact: true }).click();
   const stop = page.getByRole("button", { name: "중지", exact: true });
   await stop.click();
   const dialog = page.getByRole("dialog");

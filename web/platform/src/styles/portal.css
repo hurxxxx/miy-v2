@@ -258,7 +258,7 @@
     stroke: var(--ui-color-warning-text);
   }
 }
-.portal-desktop:not([data-app-layout="standard"]) {
+.portal-desktop:not([data-app-layout="standard"], .console-desk) {
   --shell-rail-width: 48px;
   .rail { height: 100dvh; gap: 0; padding: 4px 0; }
   .rail-apps { gap: 6px; padding-top: 4px; }

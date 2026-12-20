@@ -110,7 +110,7 @@ try {
   const firstPassword = randomBytes(12).toString("hex") + "-Aa1";
   const secondPassword = randomBytes(12).toString("hex") + "-Bb2";
   const thirdPassword = randomBytes(12).toString("hex") + "-Cc3";
-  await console_.goto(origins.console + "/admin");
+  await console_.goto(origins.console + "/admin/users#invite-users");
   const invitePanel = console_.locator("section.account-links");
   await invitePanel.locator("input[name=name]").fill(person.name);
   await invitePanel.getByRole("button", { name: "초대 링크 만들기" }).click();
@@ -169,8 +169,9 @@ try {
   passed("a used invitation is refused");
 
   stage = "password_reset";
-  await console_.goto(origins.console + "/admin");
+  await console_.goto(origins.console + "/admin/users?q=" + encodeURIComponent(accountId));
   const row = console_.locator("li.user-account", { hasText: accountId });
+  await row.getByRole("button", { name: /계정 관리/ }).click();
   await row.getByRole("button", { name: "비밀번호 재설정 링크" }).click();
   await console_.getByRole("button", { name: "링크 만들기", exact: true }).click();
   const reset = await issuedLink(console_, "/reset-password");

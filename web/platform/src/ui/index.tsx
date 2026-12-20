@@ -226,6 +226,18 @@ function ConfirmDialog({ title, body, confirmLabel, tone = "primary", returnFocu
       className="shell-dialog"
       aria-labelledby={titleId}
       aria-describedby={bodyId}
+      onKeyDown={event => {
+        if (event.key !== "Tab" || event.ctrlKey || event.metaKey || event.altKey) return;
+        const fields = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+          "button, a[href], input, select, textarea, summary, [tabindex]",
+        )).filter(item => item.tabIndex >= 0 && !item.matches(":disabled") && item.getClientRects().length);
+        const start = fields[0];
+        const end = fields.at(-1);
+        if (start && end && document.activeElement === (event.shiftKey ? start : end)) {
+          event.preventDefault();
+          (event.shiftKey ? end : start).focus();
+        }
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose(false);

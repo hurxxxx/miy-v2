@@ -8,12 +8,23 @@ import { Button, Field, Loading, Panel } from "../ui";
 
 type Filter = { actor: string; action: string; from: string; to: string };
 
+const noFilter: Filter = { actor: "", action: "", from: "", to: "" };
 const actionKinds = [
   { value: "", label: "all" },
   { value: "group", label: "group" },
   { value: "grant.", label: "grant" },
   { value: "user.", label: "user" },
   { value: "app.", label: "app" },
+  { value: "signup.", label: "signup" },
+  { value: "account_link.", label: "account_link" },
+  { value: "dev.", label: "dev" },
+  { value: "database.", label: "database" },
+  { value: "file.", label: "file" },
+  { value: "launcher.", label: "launcher" },
+  { value: "steward.", label: "steward" },
+  { value: "support.", label: "support" },
+  { value: "delegation.", label: "delegation" },
+  { value: "app_call.", label: "app_call" },
 ];
 // Action IDs as translation keys: the dots of an ID become underscores.
 const KNOWN_ACTIONS = new Set([
@@ -41,6 +52,43 @@ const KNOWN_ACTIONS = new Set([
   "app.disabled",
   "app.enabled",
   "user.profile.rename",
+  "user.sign_in_as",
+  "user.password_reset",
+  "user.password_reset_uncertain",
+  "signup.approved",
+  "signup.rejected",
+  "account_link.created",
+  "account_link.revoked",
+  "app.developer_settings",
+  "app.deleted",
+  "dev.job_cancelled",
+  "database.archive.requested",
+  "database.verify.requested",
+  "database.restore.requested",
+  "database.purge.requested",
+  "database.delete_app.requested",
+  "support.report.updated",
+  "launcher.category_created",
+  "launcher.category_deleted",
+  "launcher.category_updated",
+  "launcher.layout_set",
+  "steward.nominated",
+  "steward.applied",
+  "steward.recovery_requested",
+  "steward.blocked",
+  "steward.issued",
+  "file.attached",
+  "file.cancel_requested",
+  "file.cancelled",
+  "file.detach_requested",
+  "file.detached",
+  "file.quota_set",
+  "file.ready",
+  "file.reserved",
+  "file.expired",
+  "delegation.created",
+  "delegation.revoked",
+  "app_call.rejected",
 ]);
 
 export function describeAuditAction(t: TFunction<"console">, action: string) {
@@ -71,6 +119,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
   const [result, setResult] = useState<(Page & { filter: Filter }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [invalidRange, setInvalidRange] = useState(false);
   const sequence = useRef(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -86,6 +135,8 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
       const requestId = ++sequence.current;
       setBusy(true);
       setFailed(false);
+      setInvalidRange(false);
+      report("");
       if (cursor === null) setResult(null);
       try {
         const page = await request<Page>(query(current, cursor));
@@ -106,7 +157,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
     [report, t],
   );
   useEffect(() => {
-    void load({ actor: "", action: "", from: "", to: "" }, null);
+    void load(noFilter, null);
     return () => {
       sequence.current++;
     };
@@ -120,6 +171,10 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
       from: String(form.get("from") ?? ""),
       to: String(form.get("to") ?? ""),
     };
+    if (current.from && current.to && current.from > current.to) {
+      setInvalidRange(true);
+      return;
+    }
     void load(current, null);
   }
   const entries = result?.entries ?? null;
@@ -155,7 +210,12 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
         <Button type="submit" variant="primary" disabled={busy}>
           {t("audit.search")}
         </Button>
+        <Button variant="ghost" disabled={busy} onClick={event => {
+          event.currentTarget.form?.reset();
+          void load(noFilter, null);
+        }}>{t("lists.reset")}</Button>
       </form>
+      {invalidRange && <p role="alert" className="audit-range-error">{t("audit.datesInvalid")}</p>}
       {entries === null ? (
         failed ? (
           <p className="ui-empty-inline">{t("audit.loadFailed")}</p>
@@ -166,7 +226,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
         <p className="ui-empty-inline">{t("audit.empty")}</p>
       ) : (
         <div className="access-table-scroll" role="region" aria-label={t("audit.list")} tabIndex={0}>
-          <table className="access-table">
+          <table className="access-table audit-table" aria-label={t("audit.list")}>
             <thead>
               <tr>
                 <th scope="col">{t("audit.at")}</th>
@@ -180,7 +240,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
                 <tr key={e.id}>
                   <td>{formatDateTime(e.at, { dateStyle: "medium", timeStyle: "medium" })}</td>
                   <td>{e.actorName ?? e.actor ?? t("audit.system")}</td>
-                  <td>{describeAuditAction(t, e.action)}</td>
+                  <td><span title={t("audit.kindHint") + " · " + e.action}>{describeAuditAction(t, e.action)}</span></td>
                   <td>
                     <code>{e.target ?? "—"}</code>
                   </td>

@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../platform/time/time-utils";
 import { request } from "@miy/sdk";
-import { Badge, Button, Field, Panel } from "../ui";
+import { Badge, Button, Field, Loading, Panel } from "../ui";
 
 type Report = {
   id: string; status: string; note: string; result: string; revision: number; createdAt: string;
@@ -66,14 +66,20 @@ export function SupportReports({ csrf }: { csrf: string }) {
   return <Panel title={t("reports.title")}>
     <p>{t("reports.description")}</p>
     <form className="access-toolbar" onSubmit={(event) => { event.preventDefault(); void load(filter); }} aria-label={t("reports.search")}>
-      <Field label={t("reports.status")}><select value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value); setPage(null); }}>
+      <Field label={t("reports.status")}><select value={filter} disabled={busy} onChange={(event) => { setFilter(event.target.value); setMessage(""); setPage(null); }}>
         <option value="">{t("reports.all")}</option>
         {STATUSES.map((value) => <option key={value} value={value}>{status(value)}</option>)}
       </select></Field>
-      <Field label={t("reports.thread")}><input value={thread} onChange={e=>{setThread(e.target.value);setPage(null);}} /></Field>
-      <Button type="submit" disabled={busy}>{t("reports.search")}</Button>
+      <Field label={t("reports.thread")}><input value={thread} disabled={busy} onChange={e=>{setThread(e.target.value);setMessage("");setPage(null);}} /></Field>
+      <Button type="submit" variant="primary" disabled={busy}>{t("reports.search")}</Button>
+      {(filter || thread || page) && <Button variant="ghost" disabled={busy} onClick={() => {
+        setFilter(""); setThread(""); setMessage(""); setPage(null);
+      }}>{t("lists.reset")}</Button>}
     </form>
     {message && <p role="status">{message}</p>}
+    {busy && !page && <Loading />}
+    {!busy && !message && !page && <p className="ui-empty-inline">{t("reports.findHint")}</p>}
+    {!!page?.entries.length && <p className="console-result-count" aria-live="polite">{t("reports.count", { total: page.entries.length })}</p>}
     {page?.entries.length === 0 && <p>{t("reports.empty")}</p>}
     {page?.entries.map((entry) => <details key={`${entry.id}:${entry.revision}`} className="support-report">
       <summary><Badge>{status(entry.status)}</Badge> {formatDateTime(entry.createdAt, { dateStyle: "medium", timeStyle: "medium" })} · {entry.report.message.slice(0, 80)}</summary>

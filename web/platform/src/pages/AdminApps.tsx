@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, useParams, useSearch } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type App, type AppDetail, type Installation } from "@miy/sdk";
+import { ListSearch, matchesQuery, useConsolePage } from "../components/ConsoleList";
 import { FileQuota } from "../components/FileQuota";
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -10,20 +11,25 @@ import { PermissionApproval } from "../components/PermissionApproval";
 import { RuntimeControls } from "../components/RuntimeControls";
 import { RuntimeHealth } from "../components/RuntimeHealth";
 import { hasDevelopmentInstall } from "../deployments/releases";
-import { useAdminAppRead } from "../data/admin-apps";
+import { useAdminAppRead, useConsoleCatalog } from "../data/admin-apps";
 import { distributionLabelKeys } from "../data/installations";
 import { useSurface } from "../data/session";
 import { environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
-import { Badge, Button, EmptyState, Field, Loading, Panel } from "../ui";
+import { AppMark, Badge, Button, EmptyState, Loading, Panel, appIconKey, useConfirm } from "../ui";
 import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
 import "../styles/admin-app-detail.css";
 
 type Props = { csrf: string; report: (message: string) => void };
 type Registration = { id: string; appId: string; appKey?: string; name: string; requestedBy: string; status: string };
-type AppPage = { apps: App[]; nextCursor: string | null };
 const tabs = ["access", "installations", "runtime"] as const;
 const catalogPath = "/admin/apps";
 const refreshInterval = 3000;
+const catalogPageSize = 15;
+
+function useCatalogFilters() {
+  const { q, distribution, usage, appPage } = useSearch({ strict: false });
+  return { q, distribution, usage, appPage };
+}
 
 export function AdminApps({ csrf }: { csrf: string }) {
   const { appId, tab } = useParams({ strict: false }) as { appId?: string; tab?: string };
@@ -33,85 +39,88 @@ export function AdminApps({ csrf }: { csrf: string }) {
 }
 
 function AdminAppsCatalog({ csrf }: { csrf: string }) {
-  const { t, i18n } = useTranslation(["console", "portal"]);
+  const { t } = useTranslation(["console", "portal"]);
   const [message, report] = useState("");
-  const [cursors, setCursors] = useState<string[]>([]);
-  const [search, setSearch] = useState("");
-  const cursor = cursors.at(-1);
-  const catalog = useAdminAppRead<AppPage>(
-    `/api/v1/apps?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-  );
-  const normalized = search.trim().toLocaleLowerCase(i18n.language);
-  const filtered = catalog.data?.apps.filter((app) =>
-    `${app.name} ${app.appKey ?? app.id} ${app.ownerSubject ?? ""}`.toLocaleLowerCase(i18n.language).includes(normalized),
-  );
-  function showNewApp() {
-    if (cursors.length) setCursors([]);
-    else void catalog.refresh();
+  const navigate = useNavigate();
+  const catalogFilters = useCatalogFilters();
+  const { q: search = "", distribution: type = "", usage = "", appPage = 1 } = catalogFilters;
+  function update(q: string, distribution: string, usage: string, page = 1) {
+    void navigate({ to: catalogPath, replace: true, resetScroll: false, search: {
+      q: q || undefined, distribution: distribution || undefined, usage: usage || undefined,
+      appPage: page > 1 ? page : undefined,
+    } });
   }
-
+  const catalog = useConsoleCatalog();
+  const matches = matchesQuery(search);
+  const filtered = (catalog.data ?? []).filter(app =>
+    (!type || (app.distribution ?? "organization") === type) &&
+    (!usage || (usage === "disabled") === !!app.disabled) &&
+    matches(app.name, app.appKey, app.id, app.appInstanceId, app.ownerSubject),
+  );
+  const { rows, pager } = useConsolePage(filtered, JSON.stringify([search, type, usage]), {
+    limit: catalogPageSize, offset: (appPage - 1) * catalogPageSize,
+    onPage: offset => update(search, type, usage, offset / catalogPageSize + 1),
+  });
+  const filters = !!(search || type || usage);
   return (
     <>
       {message && <p role="status" className="status-message">{message}</p>}
+      <div id="registration-requests">
+        <RegistrationRequests csrf={csrf} report={report} onApproved={catalog.refresh} />
+      </div>
       <Panel title={t("apps.catalog")} actions={<Link className="ui-button ui-button-sm ui-button-secondary" to="/admin/deployments">
-        {t("navigation.sections.deployments")}
+        {t("overview.reviewReleases")}
       </Link>}>
-        <div className="access-toolbar">
-          <Field label={t("apps.filterPage")}>
-            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t("apps.filterPlaceholder")} />
-          </Field>
+        <div className="console-filters">
+          <ListSearch label={t("apps.filterAll")} value={search} onChange={value => update(value, type, usage)} />
+          <select aria-label={t("apps.distribution")} value={type} onChange={event => update(search, event.target.value, usage)}>
+            <option value="">{t("apps.allTypes")}</option>
+            {(["default_official", "optional_official", "organization"] as const).map(distribution =>
+              <option key={distribution} value={distribution}>{t(distributionLabelKeys[distribution], { ns: "portal" })}</option>)}
+          </select>
+          <select aria-label={t("apps.companyUse")} value={usage} onChange={event => update(search, type, event.target.value)}>
+            <option value="">{t("apps.allUsage")}</option>
+            <option value="allowed">{t("apps.allowed")}</option>
+            <option value="disabled">{t("admin.companyDisabled")}</option>
+          </select>
+          {filters && <Button size="sm" variant="ghost" onClick={() => update("", "", "")}>{t("lists.reset")}</Button>}
         </div>
         {catalog.error && <LoadError message={t("admin.appsLoadFailed")} onRetry={catalog.refresh} />}
         {!catalog.data && !catalog.error && <Loading />}
-        {filtered && (filtered.length ? (
-          <div className="access-table-scroll">
-            <table className="access-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("apps.name")}</th>
-                  <th scope="col">{t("apps.distribution")}</th>
-                  <th scope="col">{t("apps.companyUse")}</th>
-                </tr>
-              </thead>
+        {catalog.data && !catalog.error && <>
+          <div className="console-result-count" data-page-start tabIndex={-1} aria-live="polite">{t("lists.results", { shown: filtered.length, total: catalog.data.length })}</div>
+          {rows.length ? <div className="access-table-scroll">
+            <table className="access-table catalog-table" aria-label={t("apps.catalog")}>
+              <thead><tr>
+                <th scope="col">{t("apps.name")}</th>
+                <th scope="col">{t("apps.distribution")}</th>
+                <th scope="col">{t("apps.companyUse")}</th>
+                <th scope="col">{t("users.actions")}</th>
+              </tr></thead>
               <tbody>
-                {filtered.map((app) => (
-                  <tr key={app.id}>
-                    <td>
-                      <Link to="/admin/apps/$appId" params={{ appId: app.appInstanceId ?? app.id }} className="font-semibold">{app.name}</Link>
-                      <div><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · <span>{app.ownerSubject}</span></>}</div>
-                    </td>
+                {rows.map(app => {
+                  const id = app.appInstanceId ?? app.id;
+                  return <tr key={id}>
+                    <td><div className="catalog-identity">
+                      <AppMark size="sm" iconKey={appIconKey({ ...app, appId: app.id })} colorKey={id} mark={Array.from(app.name)[0] ?? "?"} />
+                      <div>
+                        <Link to="/admin/apps/$appId" params={{ appId: id }} search={catalogFilters}>{app.name}</Link>
+                        <div><code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</div>
+                      </div>
+                    </div></td>
                     <td>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })}</td>
-                    <td><Badge tone={app.disabled ? "warning" : "neutral"}>{t(app.disabled ? "admin.companyDisabled" : "apps.allowed")}</Badge></td>
-                  </tr>
-                ))}
+                    <td><Badge tone={app.disabled ? "warning" : "success"}>{t(app.disabled ? "admin.companyDisabled" : "apps.allowed")}</Badge></td>
+                    <td><Link to="/admin/apps/$appId/$tab" params={{ appId: id, tab: "installations" }} search={catalogFilters} aria-description={app.name}>
+                      {t("apps.tabs.installations")}
+                    </Link></td>
+                  </tr>;
+                })}
               </tbody>
             </table>
-          </div>
-        ) : (
-          <EmptyState title={t(normalized ? "apps.noMatches" : "apps.noCatalogApps")} />
-        ))}
-        {(cursor || catalog.data?.nextCursor) && (
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <Button size="sm" disabled={!cursor} onClick={() => setCursors((current) => current.slice(0, -1))}>
-              {t("apps.previousPage")}
-            </Button>
-            <span>{t("apps.page", { page: cursors.length + 1 })}</span>
-            <Button
-              size="sm"
-              disabled={!catalog.data?.nextCursor}
-              onClick={() => {
-                const next = catalog.data?.nextCursor;
-                if (next) setCursors((current) => [...current, next]);
-              }}
-            >
-              {t("apps.nextPage")}
-            </Button>
-          </div>
-        )}
+          </div> : <EmptyState title={t(filters ? "apps.noMatches" : "apps.noCatalogApps")} />}
+          {pager}
+        </>}
       </Panel>
-      <div id="registration-requests" className="mt-4">
-        <RegistrationRequests csrf={csrf} report={report} onApproved={showNewApp} />
-      </div>
     </>
   );
 }
@@ -120,10 +129,21 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
   const { t } = useTranslation("console");
   const registrations = useAdminAppRead<Registration[]>("/api/v1/app-registrations", refreshInterval);
   const [saving, setSaving] = useState<string>();
+  const { confirm, dialog } = useConfirm();
+  const atRequests = useLocation({ select: route => route.hash === "registration-requests" });
+  const [expanded, setExpanded] = useState<boolean>();
   const [preassignOpen, setPreassignOpen] = useState(false);
   const pending = registrations.data?.filter((entry) => entry.status === "pending");
-  async function decide(id: string, approve: boolean) {
-    if (saving) return;
+  async function decide(entry: Registration, approve: boolean) {
+    if (saving || !await confirm({
+      title: t(approve ? "apps.approveTitle" : "apps.rejectTitle"),
+      body: <><p><strong>{entry.name}</strong> · {entry.appKey ?? entry.appId}</p>
+        <p>{t("apps.requestedBy")} {entry.requestedBy}</p>
+        {approve && <p>{t("apps.registerImpact")}</p>}</>,
+      confirmLabel: t(approve ? "admin.approve" : "admin.reject"),
+      tone: approve ? "primary" : "danger",
+    })) return;
+    const { id } = entry;
     setSaving(id);
     try {
       await request(`/api/v1/app-registrations/${encodeURIComponent(id)}/decision`, csrf, {
@@ -140,8 +160,16 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
     }
   }
 
+  const show = expanded ?? (atRequests || !!pending?.length || !!registrations.error);
   return (
-    <Panel title={t("admin.registrations")} actions={pending && <Badge tone={pending.length ? "info" : "neutral"}>{pending.length}</Badge>}>
+    <Panel title={t("admin.registrations")} actions={<div className="registration-actions">
+      {pending && <Badge tone={pending.length ? "warning" : "neutral"}>{pending.length}</Badge>}
+      <Button size="sm" aria-expanded={show} onClick={() => setExpanded(!show)}>
+        {t(show ? "apps.collapseRequests" : "overview.openRegistrations")}
+      </Button>
+    </div>}>
+      {dialog}
+      {show && <>
       {registrations.error && <LoadError message={t("apps.registrationsLoadFailed")} onRetry={registrations.refresh} />}
       {!pending && !registrations.error && <Loading />}
       {pending && (pending.length ? (
@@ -152,10 +180,10 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
               <p className="text-sm text-app-ink-muted">{t("apps.requestedBy")} <code>{entry.requestedBy}</code></p>
             </div>
             <div className="registration-actions">
-              <Button size="sm" variant="primary" disabled={!!saving} onClick={() => void decide(entry.id, true)}>
+              <Button size="sm" variant="primary" disabled={!!saving} onClick={() => void decide(entry, true)}>
                 {t("admin.approve")}
               </Button>
-              <Button size="sm" disabled={!!saving} onClick={() => void decide(entry.id, false)}>
+              <Button size="sm" disabled={!!saving} onClick={() => void decide(entry, false)}>
                 {t("admin.reject")}
               </Button>
             </div>
@@ -168,6 +196,7 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
         <summary>{t("access.preRegistration")}</summary>
         {preassignOpen && <PreRegistrationGrant csrf={csrf} report={report} />}
       </details>
+      </>}
     </Panel>
   );
 }
@@ -178,6 +207,7 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const detail = useAdminAppRead<AppDetail>(`/api/v1/${canonical ? "app-instances" : "apps"}/${encodeURIComponent(appId)}`, tab === "access" ? undefined : refreshInterval);
   const app = detail.data && (canonical ? detail.data.app.appInstanceId : detail.data.app.id) === appId ? detail.data.app : undefined;
   const { environment } = useSearch({ strict: false });
+  const catalogFilters = useCatalogFilters();
   const allInstallations = detail.data?.installations.filter((installation) =>
     installation.kind === "docker_app" && installation.appId === app?.id,
   ) ?? [];
@@ -185,23 +215,23 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
   const failed = detail.error || (detail.data && !app);
   const official = app?.distribution === "default_official" || app?.distribution === "optional_official";
   const candidate = allInstallations.find(hasDevelopmentInstall);
-  const installations = environment ? allInstallations.filter((item) => item.environment === environment) : allInstallations;
+  const scope = environment ?? (official && tab === "installations" ? "dev" : undefined);
+  const installations = scope ? allInstallations.filter((item) => item.environment === scope) : allInstallations;
 
   return (
     <>
-      <Link to={catalogPath} className="app-detail-back"><ChevronLeft size={16} aria-hidden="true" />{t("apps.backToCatalog")}</Link>
+      <Link to={catalogPath} search={catalogFilters} className="app-detail-back"><ChevronLeft size={16} aria-hidden="true" />{t("apps.backToCatalog")}</Link>
       {missing ? <EmptyState title={t("apps.notFound")} /> : failed && (
         app ? <StaleNotice updatedAt={detail.updatedAt} onRetry={detail.refresh} /> : (
           <LoadError message={t("apps.detailLoadFailed")} onRetry={detail.refresh} />
         )
       )}
       {!app && !failed && <Loading />}
-      {app && !missing && (
+      {app && !missing && !failed && (
         <>
           <header className="app-detail-header">
             <div className="app-detail-title">
               <h1>{app.name}</h1>
-              {environment && <Badge>{t(`environments.${environment}`)}</Badge>}
               {official && !installations.length && !failed && <Badge>{t("managedApps.catalogNotInstalled", { ns: "portal" })}</Badge>}
               {app.disabled && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
               {!failed && !official && app.appInstanceId && candidate && (
@@ -211,13 +241,14 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
             </div>
             <p>{t(distributionLabelKeys[app.distribution ?? "organization"], { ns: "portal" })} · <code>{app.appKey ?? app.id}</code>{app.ownerSubject && <> · {app.ownerSubject}</>}</p>
           </header>
+          <div className="app-detail-controls">
           <nav aria-label={t("apps.sections")} className="app-detail-tabs">
             {tabs.map((section) => (
               <Link
                 key={section}
                 to="/admin/apps/$appId/$tab"
                 params={{ appId, tab: section }}
-                search={environment ? { environment } : {}}
+                search={{ ...catalogFilters, environment: scope }}
                 aria-current={tab === section ? "page" : undefined}
                 className={tab === section ? "selected" : undefined}
               >
@@ -225,7 +256,22 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
               </Link>
             ))}
           </nav>
-          {tab === "access" && <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} environment={environment} refreshApp={detail.refresh} />}
+          <nav aria-label={t("apps.scope")} className="app-scope-links">
+            {!(official && tab === "installations") && <Link
+              to="/admin/apps/$appId/$tab" params={{ appId, tab }} search={catalogFilters}
+              activeOptions={{ exact: true }} aria-current={!scope ? "page" : undefined}>
+              {t("apps.allEnvironments")}
+            </Link>}
+            {(["dev", "prod"] as const).map(env => (
+              <Link key={env} to="/admin/apps/$appId/$tab" params={{ appId, tab }}
+                search={{ ...catalogFilters, environment: env }} activeOptions={{ exact: true }}
+                aria-current={scope === env ? "page" : undefined} className={"is-" + env}>
+                {t(`environments.${env}`)}
+              </Link>
+            ))}
+          </nav>
+          </div>
+          {tab === "access" && <AppAccessAdmin key={environment ?? "all"} appId={app.id} appName={app.name} csrf={csrf} environment={environment} refreshApp={detail.refresh} />}
           {tab === "installations" && (
             <>
               {official && <OfficialReleasePanel key={app.id + (environment ?? "dev")} app={app} routeId={appId}
@@ -305,11 +351,12 @@ function InstallationView({
   if (!installations.length) return <EmptyState title={t("admin.noDeployedApps")} />;
 
   return (
-    <div className="card-grid">
+    <div className="admin-installations">
       {installations.map((app) => (
         <Panel
           key={app.id}
-          title={t(`environments.${app.environment}`)}
+          className={"admin-installation is-" + app.environment}
+          title={<span className={"console-scope is-" + app.environment}>{t(`environments.${app.environment}`)}</span>}
           actions={app.appDisabled && mode === "runtime" && <Badge tone="warning">{t("admin.companyDisabled")}</Badge>}
         >
           <p className="app-card-meta">
@@ -319,8 +366,8 @@ function InstallationView({
           {mode === "installations" ? (
             <>
               {app.runtimeStatus === "removed" && <p>{t("apps.installGuide.removed")}</p>}
-              <p>{t("apps.release")} <code>{app.releaseId}</code></p>
-              <PermissionApproval showStewards key={app.releaseId} installationId={app.id} releaseId={app.releaseId} csrf={csrf} />
+              <p className="installation-release">{t("apps.release")} <code>{app.releaseId}</code></p>
+              <PermissionApproval showStewards productionApp={app.environment === "prod" ? app.name : undefined} key={app.releaseId} installationId={app.id} releaseId={app.releaseId} csrf={csrf} />
             </>
           ) : (
             <>

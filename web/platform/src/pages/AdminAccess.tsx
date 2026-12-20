@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { request, type Environment, type Group } from "@miy/sdk";
-import { useFeedback } from "@miy/ui";
+import { DirectoryPicker, useFeedback, type DirectoryProvider } from "@miy/ui";
+import { X } from "lucide-react";
+import { matchesQuery } from "../components/ConsoleList";
 import { LoadError } from "../components/LoadState";
 import { useAdminAppRead } from "../data/admin-apps";
 import { Badge, Button, Field, Loading, Panel, useConfirm } from "../ui";
@@ -40,13 +42,13 @@ function userLabel(user: DirectoryUser) {
   return `${user.name} (${user.id})`;
 }
 
-function GrantScope({ individual = false, environment = "dev" }: { individual?: boolean; environment?: Environment }) {
+function GrantScope({ individual = false, environment }: { individual?: boolean; environment?: Environment }) {
   const { t } = useTranslation("console");
   return (
     <>
       <Field label={t("admin.environment")}>
-        <select name="environment" key={environment} defaultValue={environment}>
-          {environments.map((environment) => (
+        <select name="environment" key={environment} defaultValue={environment ?? "dev"}>
+          {(environment ? [environment] : environments).map((environment) => (
             <option value={environment} key={environment}>{t(`environments.${environment}`)}</option>
           ))}
         </select>
@@ -64,36 +66,95 @@ function GrantScope({ individual = false, environment = "dev" }: { individual?: 
   );
 }
 
-function AccountSelect({ accounts }: { accounts: Account[] | undefined }) {
+function GrantRecipient({ kind, entries, value, onSelect, busy }: {
+  kind: "user" | "group"; entries?: (DirectoryUser & { enabled?: boolean; active?: boolean })[];
+  value: string; onSelect: (id: string) => void; busy: boolean;
+}) {
   const { t, i18n } = useTranslation("console");
-  return (
-    <Field label={t("admin.user")}>
-      <select name="user" required defaultValue="" disabled={!accounts?.length}>
-        <option value="" disabled>{t("access.chooseUser")}</option>
-        {[...(accounts ?? [])].sort((a, b) => a.name.localeCompare(b.name, i18n.language) || a.id.localeCompare(b.id)).map((user) => (
-          <option key={user.id} value={user.id}>
-            {userLabel(user)}{user.enabled ? "" : ` (${t("access.userDisabled")})`}
-          </option>
-        ))}
-      </select>
-    </Field>
-  );
+  const host = useRef<HTMLDivElement>(null);
+  const label = t(kind === "user" ? "admin.user" : "access.group");
+  const options = useMemo(() => (entries ?? []).filter(row => row.active !== false).map(row => ({
+    kind, id: row.id, name: userLabel(row), description: row.enabled === false ? t("access.userDisabled") : undefined,
+  })).sort((a, b) => a.name.localeCompare(b.name, i18n.language)), [entries, kind, t, i18n.language]);
+  const provider = useMemo<DirectoryProvider>(() => ({
+    async load({ query, limit, cursor }) {
+      const matches = matchesQuery(query);
+      const results = options.filter(option => matches(option.name));
+      const start = Number(cursor ?? 0);
+      const end = start + limit;
+      return { items: results.slice(start, end), nextCursor: end < results.length ? String(end) : null };
+    },
+  }), [options]);
+  const selected = options.find(option => option.id === value);
+  function change(id: string) {
+    onSelect(id);
+    requestAnimationFrame(() => host.current?.querySelector<HTMLElement>(id ? "button" : "input")?.focus());
+  }
+  // Open toward the larger free space when the field is near the bottom of the viewport.
+  function placeResults() {
+    if (!host.current) return;
+    const field = host.current.getBoundingClientRect();
+    const header = document.querySelector(".shell-header")?.getBoundingClientRect().bottom ?? 0;
+    const above = field.top - header - 10;
+    const below = window.innerHeight - field.bottom - 10;
+    const upward = below < 240 && above > below;
+    host.current.toggleAttribute("data-above", upward);
+    host.current.style.setProperty("--grant-room", Math.max(0, upward ? above : below) + "px");
+  }
+  return <div ref={host} className="grant-recipient" onFocusCapture={placeResults} onInput={placeResults}>
+    {selected ? <div className="ui-field">
+      <span className="ui-field-label">{label}</span>
+      <button type="button" className="grant-chosen" disabled={busy} aria-label={t("access.changeRecipient", { name: selected.name })}
+        onClick={() => change("")}>
+        <span>{selected.name}{selected.description && " · " + selected.description}</span><X size={16} aria-hidden />
+      </button>
+    </div> : <DirectoryPicker label={label} value={[]} onChange={picks => change(picks[0]?.id ?? "")}
+      provider={provider} kinds={[kind]} disabled={busy || !options.length}
+      labels={{
+        searchPlaceholder: t("access.recipientSearch"), noMatches: t("common:empty.noResults"),
+        loading: t("groups.loadingUsers"), unavailable: t(kind === "user" ? "access.usersLoadFailed" : "access.groupsLoadFailed"),
+        retry: t("common:actions.retry"), loadMore: t("access.selectMore"),
+      }} />}
+  </div>;
+}
+
+function useGrantReview() {
+  const { t } = useTranslation("console");
+  const { confirm, dialog } = useConfirm();
+  async function review(app: string, recipient: string, environment: Environment,
+    permission: UserGrant["permission"], enabled: boolean) {
+    if (environment !== "prod" && permission !== "deploy") return true;
+    return confirm({
+      title: t(enabled ? "access.grantReview" : "access.revokeReview", {
+        environment: t(`environments.${environment}`), permission: t(`access.permissions.${permission}`),
+      }),
+      body: <><p><strong>{app}</strong></p><p>{recipient}</p></>,
+      confirmLabel: t(enabled ? "access.confirmGrant" : "access.confirmRevoke"),
+      tone: enabled ? "primary" : "danger",
+    });
+  }
+  return { confirm, dialog, review };
 }
 
 export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
   const { t } = useTranslation("console");
   const accounts = useAdminAppRead<Account[]>("/api/v1/users");
   const [saving, setSaving] = useState(false);
+  const [recipient, setRecipient] = useState("");
+  const { review, dialog } = useGrantReview();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     const form = new FormData(event.currentTarget);
+    const account = accounts.data?.find(row => row.id === recipient);
+    if (!account || !await review(String(form.get("app")), userLabel(account), form.get("environment") as Environment,
+      form.get("permission") as UserGrant["permission"], form.get("enabled") === "true")) return;
     setSaving(true);
     try {
       await request("/api/v1/grants", csrf, {
         method: "PUT",
         body: JSON.stringify({
-          userId: form.get("user"),
+          userId: account.id,
           appId: form.get("app"),
           environment: form.get("environment"),
           permission: form.get("permission"),
@@ -110,6 +171,7 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
 
   return (
     <div className="access-detail">
+      {dialog}
       <p className="access-hint">{t("access.preRegistrationHint")}</p>
       {accounts.error && <LoadError message={t("access.usersLoadFailed")} onRetry={accounts.refresh} />}
       {!accounts.data && !accounts.error && <Loading />}
@@ -118,7 +180,7 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
           <Field label={t("admin.appId")}>
             <input name="app" required maxLength={48} pattern="[a-z](?:[a-z0-9]|-)*" autoComplete="off" />
           </Field>
-          <AccountSelect accounts={accounts.data} />
+          <GrantRecipient kind="user" entries={accounts.data} value={recipient} onSelect={setRecipient} busy={saving} />
           <GrantScope individual />
           <Field label={t("admin.grantOrRevoke")}>
             <select name="enabled">
@@ -126,7 +188,7 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
               <option value="false">{t("admin.revoke")}</option>
             </select>
           </Field>
-          <Button type="submit" disabled={!!accounts.error || !accounts.data.length || saving}>{t("admin.applyGrant")}</Button>
+          <Button type="submit" disabled={!!accounts.error || !recipient || saving}>{t("admin.applyGrant")}</Button>
         </form>
       )}
     </div>
@@ -150,7 +212,9 @@ export function AppAccessAdmin({
   const activeGroups = groups.data?.filter((group) => group.active) ?? [];
   const [saving, setSaving] = useState(false);
   const mounted = useRef(false);
-  const { confirm, dialog } = useConfirm();
+  const { confirm, dialog, review } = useGrantReview();
+  const [userId, setUserId] = useState("");
+  const [groupId, setGroupId] = useState("");
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -175,41 +239,60 @@ export function AppAccessAdmin({
 
   async function toggleCompanySwitch() {
     if (!access) return;
-    if (!access.disabled && !(await confirm({
-      title: t("access.disableAppTitle"),
-      body: <p>{t("access.disableAppBody")}</p>,
-      confirmLabel: t("access.disableApp"),
-      tone: "danger",
-    }))) return;
+    if (!await confirm({
+      title: t(access.disabled ? "access.controlOn" : "access.disableAppTitle"),
+      body: <><strong>{appName} · {appId}</strong><p>{t(access.disabled ? "access.controlOnBody" : "access.disableAppBody")}</p></>,
+      confirmLabel: t(access.disabled ? "access.enableApp" : "access.disableApp"),
+      tone: access.disabled ? "primary" : "danger",
+    })) return;
     await apply(`${base}/control`, { disabled: !access.disabled }, t(access.disabled ? "access.appEnabled" : "access.appDisabled"), true);
+  }
+
+  async function changeAdmission(scope: Environment, mode: string) {
+    if (!access || saving || mode === access.admission[scope] || (mode !== "all" && mode !== "selected")) return;
+    const label = t(`environments.${scope}`);
+    const audience = (value: string) => t(value === "all" ? "access.admissionAll" : "access.admissionSelected");
+    if (!await confirm({
+      title: t("access.admissionReview", { environment: label }),
+      body: <>
+        <p><strong>{appName} · {appId}</strong></p>
+        <p>{t("access.before")} · {audience(access.admission[scope])}</p>
+        <p><strong>{t("access.after")} · {audience(mode)}</strong></p>
+        <p>{t("access.admissionNote")}</p>
+      </>,
+      confirmLabel: t("access.admissionApply"), tone: "primary",
+    })) return;
+    await apply(`${base}/admission`, { environment: scope, mode }, t("access.admissionChanged", { environment: label }));
+  }
+
+  async function changeGrant(grant: GroupGrant | UserGrant, enabled: boolean) {
+    const group = "groupId" in grant;
+    const id = group ? grant.groupId : grant.userId;
+    const subject = group ? groups.data?.find(row => row.id === id && row.active) : users.data?.find(row => row.id === id);
+    if (saving || (enabled && !subject) || (environment && grant.environment !== environment)) return;
+    if (!await review(appName + " · " + appId, subject ? userLabel(subject) : id, grant.environment, grant.permission, enabled)) return;
+    const result = group ? t(enabled ? "access.groupGranted" : "access.groupRevoked") : t(enabled ? "admin.grantChanged" : "access.userRevoked");
+    await apply(group ? "/api/v1/group-grants" : "/api/v1/grants", { ...grant, appId, enabled }, result);
   }
 
   function addGroupGrant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void apply("/api/v1/group-grants", {
-      groupId: form.get("group"),
-      appId,
-      environment: form.get("environment"),
-      permission: form.get("permission"),
-      enabled: true,
-    }, t("access.groupGranted"));
+    void changeGrant({ groupId, environment: form.get("environment") as Environment,
+      permission: form.get("permission") as GroupGrant["permission"] }, true);
   }
 
   function addUserGrant(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void apply("/api/v1/grants", {
-      userId: form.get("user"),
-      appId,
-      environment: form.get("environment"),
-      permission: form.get("permission"),
-      enabled: true,
-    }, t("admin.grantChanged"));
+    void changeGrant({ userId, environment: form.get("environment") as Environment,
+      permission: form.get("permission") as UserGrant["permission"] }, true);
   }
 
   if (error || (data && !access)) return <LoadError message={t("access.appAccessLoadFailed")} onRetry={refresh} />;
   if (!access) return <Loading />;
+  const groupGrants = access.groupGrants.filter(grant => !environment || grant.environment === environment);
+  const userGrants = access.userGrants.filter(grant => !environment || grant.environment === environment);
 
   return (
     <Panel title={t("access.appAccess")} className="app-access-panel">
@@ -219,19 +302,18 @@ export function AppAccessAdmin({
           <span className="ui-field-label">{t("access.companyUse")}</span>
           <div className="app-access-status">
             {access.disabled ? <Badge tone="danger">{t("access.stopped")}</Badge> : <Badge tone="success">{t("access.inUse")}</Badge>}
-            <Button size="sm" variant={access.disabled ? "primary" : "secondary"} disabled={saving} onClick={() => void toggleCompanySwitch()}>
+            {!environment && <Button size="sm" variant={access.disabled ? "primary" : "secondary"} disabled={saving} onClick={() => void toggleCompanySwitch()}>
               {t(access.disabled ? "access.enableApp" : "access.disableApp")}
-            </Button>
+            </Button>}
           </div>
+          {environment && <span className="ui-empty-inline">{t("apps.sharedPolicy")}</span>}
         </div>
-        {environments.map((environment) => (
+        {(environment ? [environment] : environments).map((environment) => (
           <Field key={environment} label={t("access.admission", { environment: t(`environments.${environment}`) })}>
             <select
               value={access.admission[environment]}
               disabled={saving}
-              onChange={(event) =>
-                void apply(`${base}/admission`, { environment, mode: event.target.value }, t("access.admissionChanged", { environment: t(`environments.${environment}`) }))
-              }
+              onChange={event => void changeAdmission(environment, event.target.value)}
             >
               <option value="selected">{t("access.admissionSelected")}</option>
               <option value="all">{t("access.admissionAll")}</option>
@@ -244,21 +326,16 @@ export function AppAccessAdmin({
         {groups.error && <LoadError message={t("access.groupsLoadFailed")} onRetry={groups.refresh} />}
         {!groups.data && !groups.error && <Loading />}
         <form className="app-access-grant-form" onSubmit={addGroupGrant}>
-          <Field label={t("access.group")}>
-            <select name="group" required defaultValue="" disabled={!activeGroups.length}>
-              <option value="" disabled>{t("access.chooseGroup")}</option>
-              {activeGroups.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}
-            </select>
-          </Field>
+          <GrantRecipient kind="group" entries={groups.data} value={groupId} onSelect={setGroupId} busy={saving} />
           <GrantScope environment={environment} />
-          <Button type="submit" disabled={!!groups.error || !activeGroups.length || saving}>{t("admin.grant")}</Button>
+          <Button type="submit" disabled={!!groups.error || !activeGroups.some(group => group.id === groupId) || saving}>{t("admin.grant")}</Button>
         </form>
         <p className="app-access-grant-note">{t("access.deployPerPerson")}</p>
-        {access.groupGrants.length === 0 ? (
+        {groupGrants.length === 0 ? (
           <p className="ui-empty-inline">{t("access.noGroupGrants")}</p>
         ) : (
           <ul className="access-members">
-            {access.groupGrants.map((grant) => (
+            {groupGrants.map((grant) => (
               <li key={`${grant.groupId}-${grant.environment}-${grant.permission}`}>
                 <span>
                   {groups.data?.find((group) => group.id === grant.groupId)?.name ?? grant.groupId} · {t(`environments.${grant.environment}`)} · {t(`access.permissions.${grant.permission}`)}
@@ -266,7 +343,7 @@ export function AppAccessAdmin({
                 <Button
                   size="sm"
                   disabled={saving}
-                  onClick={() => void apply("/api/v1/group-grants", { ...grant, appId, enabled: false }, t("access.groupRevoked"))}
+                  onClick={() => void changeGrant(grant, false)}
                 >
                   {t("admin.revoke")}
                 </Button>
@@ -280,15 +357,15 @@ export function AppAccessAdmin({
         {users.error && <LoadError message={t("access.usersLoadFailed")} onRetry={users.refresh} />}
         {!users.data && !users.error && <Loading />}
         <form className="app-access-grant-form" onSubmit={addUserGrant}>
-          <AccountSelect accounts={users.data} />
+          <GrantRecipient kind="user" entries={users.data} value={userId} onSelect={setUserId} busy={saving} />
           <GrantScope individual environment={environment} />
-          <Button type="submit" disabled={!!users.error || !users.data?.length || saving}>{t("admin.grant")}</Button>
+          <Button type="submit" disabled={!!users.error || !users.data?.some(user => user.id === userId) || saving}>{t("admin.grant")}</Button>
         </form>
-        {access.userGrants.length === 0 ? (
+        {userGrants.length === 0 ? (
           <p className="ui-empty-inline">{t("access.noUserGrants")}</p>
         ) : (
           <ul className="access-members">
-            {access.userGrants.map((grant) => {
+            {userGrants.map((grant) => {
               const user = users.data?.find((account) => account.id === grant.userId);
               return (
                 <li key={`${grant.userId}-${grant.environment}-${grant.permission}`}>
@@ -298,7 +375,7 @@ export function AppAccessAdmin({
                   <Button
                     size="sm"
                     disabled={saving}
-                    onClick={() => void apply("/api/v1/grants", { ...grant, appId, enabled: false }, t("access.userRevoked"))}
+                    onClick={() => void changeGrant(grant, false)}
                   >
                     {t("admin.revoke")}
                   </Button>

@@ -1,4 +1,4 @@
-import { ApiError, request } from "@miy/sdk";
+import { ApiError, request, type App } from "@miy/sdk";
 import type { Preferences } from "./session";
 
 /** One launcher category with its app IDs in display order. */
@@ -23,7 +23,7 @@ export type LauncherLayoutCategory = {
 };
 
 /** An app of the platform catalog (`GET /api/v1/apps`). */
-export type CatalogApp = { id: string; name: string };
+export type CatalogApp = Pick<App, "id" | "name" | "appKey" | "ownerSubject">;
 
 const CATEGORIES_PATH = "/api/v1/launcher/categories";
 
@@ -93,23 +93,29 @@ export async function updateLauncherCategoryLayout(
   );
 }
 
-/** Every app of the catalog, following the server's pages. */
-export async function listCatalogApps(): Promise<CatalogApp[]> {
-  const apps: CatalogApp[] = [];
-  let cursor: string | null = null;
-  // The catalog holds at most a few hundred apps; the bound only stops a loop.
-  for (let page = 0; page < 50; page++) {
-    const path: string = cursor
-      ? `/api/v1/apps?limit=200&cursor=${encodeURIComponent(cursor)}`
-      : "/api/v1/apps?limit=200";
-    const result = await request<{ apps?: unknown; nextCursor?: unknown }>(path);
-    if (!Array.isArray(result?.apps)) throw new ApiError("parse", "invalid_app_catalog");
-    for (const app of result.apps as Partial<CatalogApp>[])
-      if (app && typeof app.id === "string") apps.push({ id: app.id, name: text(app.name) || app.id });
-    cursor = typeof result.nextCursor === "string" && result.nextCursor ? result.nextCursor : null;
-    if (!cursor) break;
-  }
-  return apps;
+export const catalogPath = "/api/v1/apps?limit=200";
+
+// The API paginates by cursor and has no free-text query. Do not show partial
+// search results as a complete catalog if a later page fails.
+export async function listCatalogApps(path = catalogPath, signal?: AbortSignal): Promise<App[]> {
+  const entries = new Map<string, App>();
+  const visited = new Set<string>();
+  let cursor = "";
+  do {
+    if (visited.has(cursor)) throw new ApiError("parse", "invalid_catalog_cursor");
+    visited.add(cursor);
+    const response = await request<{ apps: App[]; nextCursor?: string | null }>(
+      path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), undefined, { signal },
+    );
+    if (!Array.isArray(response?.apps) || (response.nextCursor != null && typeof response.nextCursor !== "string"))
+      throw new ApiError("parse", "invalid_app_catalog");
+    for (const app of response.apps) {
+      if (!app || typeof app.id !== "string" || !app.id) throw new ApiError("parse", "invalid_app_catalog");
+      entries.set(app.appInstanceId ?? app.id, { ...app, name: text(app.name) || app.id });
+    }
+    cursor = response.nextCursor ?? "";
+  } while (cursor && !signal?.aborted);
+  return [...entries.values()];
 }
 
 /** Replace shortcuts in the current portal. */

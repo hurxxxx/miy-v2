@@ -198,8 +198,10 @@ test("deployed Docker app opens in the portal and runtime controls stay on the c
   expect(Number(sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name IN ('miy-core-serve', 'miy-core-worker')`))).toBeGreaterThan(0);
 
   const management = await signIn(browser, "admin", "console");
+  await management.page.goto((await surfaceOrigin(management.context, "console")) + "/environments/dev");
   const managedCard = appCard(management.page);
   await expect(managedCard.getByRole("status", { name: "앱 실행 및 서비스 상태" })).toContainText("서비스: 정상", { timeout: 60000 });
+  await managedCard.getByText("실행 관리", { exact: true }).click();
   await managedCard.getByRole("button", { name: "중지" }).click();
   await expect(managedCard.locator(".app-card-meta")).toContainText("stopped", { timeout: 120000 });
   expect(running()).toBe("false");

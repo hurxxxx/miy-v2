@@ -4,7 +4,7 @@ import { BookOpen, ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Se
 import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
-import { environmentOrigin, environmentPath, isAdminPath, libraryPath, surfaceUrl, type Environment } from "../lib/paths";
+import { consoleEntryPath, environmentOrigin, environmentPath, isAdminPath, libraryPath, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { WorkspaceLauncher, type useWorkspaces } from "../pages/WorkspaceLauncher";
 
@@ -75,7 +75,7 @@ export function AccountMenu({ environment, compact, destinations }: {
         <NewTabLink href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
           <LayoutGrid aria-hidden />{t("shell.portal")}
         </NewTabLink>
-      ) : <NewTabLink href={surfaceUrl(options.consoleOrigin, user.canManageConsole ? environmentPath(environment) : "/cli/sessions")}
+      ) : <NewTabLink href={surfaceUrl(options.consoleOrigin, consoleEntryPath(user.canManageConsole, destinations.access?.console === "admin", environment))}
         aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}>
         <Settings aria-hidden />{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
       </NewTabLink>}

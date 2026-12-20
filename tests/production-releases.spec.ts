@@ -178,7 +178,8 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await page.getByRole("link", { name: /구매 신청.*배포 검토/ }).click();
   await expect(review(page)).toBeEnabled();
   await expect(page.getByText("플랫폼 파일 올리기", { exact: true })).toBeVisible();
-  await expect(page.locator(".env-switch-header .env-prod")).toHaveAttribute("aria-current", "true");
+  await expect(page.locator(".console-breadcrumb .console-scope.is-prod")).toHaveText("운영 영역");
+  await expect(page.locator(".console-breadcrumb .is-dev")).toHaveCount(0);
   await expect(page.getByText("새 요청", { exact: true })).toHaveCount(1);
   await expect(page.getByText("승인 유지", { exact: true })).toHaveCount(1);
   await expect(page.getByText("미승인", { exact: true })).toHaveCount(1);
@@ -192,6 +193,13 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(state.dev.releaseId);
   await expect(dialog.getByRole("button", { name: "취소" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(commit(page)).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "취소" })).toBeFocused();
+  await page.keyboard.press("Control+k");
+  await expect(dialog).toHaveCount(1);
+  await expect(page.locator(".shell-dialog-actions button").first()).toBeFocused();
   await snap(page, "confirm");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

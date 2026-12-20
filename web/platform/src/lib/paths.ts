@@ -18,6 +18,12 @@ export function environmentPath(environment: string, app?: string | { appId: str
   return `/environments/${environment}` + (legacy ? `/apps/${encodeURIComponent(legacy)}` : "");
 }
 
+/** Generic console entry. Explicit links to an app, user directory or environment keep their destination. */
+export function consoleEntryPath(manage: boolean, administrator: boolean, environment: string) {
+  if (!manage) return "/cli/sessions";
+  return administrator ? "/admin" : environmentPath(environment);
+}
+
 export function libraryPath(environment: string) {
   return environmentPath(environment) + "/library";
 }

@@ -6,8 +6,8 @@
   "navigation": {
     "categories": {
       "directory": "사용자·조직",
-      "platform": "플랫폼",
-      "operations": "운영"
+      "platform": "앱·배포",
+      "operations": "운영 도구"
     },
     "sections": {
       "overview": "개요",
@@ -20,6 +20,21 @@
       "databases": "데이터베이스",
       "audit": "감사",
       "support": "지원 신고"
+    },
+    "tools": "개인 도구",
+    "location": "현재 위치",
+    "find": "메뉴와 작업 검색",
+    "keywords": {
+      "overview": "개요 승인 대기 문제 상태 장애",
+      "users": "계정 직원 초대 비밀번호 재설정 가입 신청 관리자 개발자 역할 사용 중지 CSV",
+      "organization": "소속 부서 구성원 조직 관리",
+      "groups": "구성원 그룹 멤버",
+      "apps": "앱 등록 신청 접근 권한 부여 사용 중지 설치 릴리스 플랫폼 승인 용량 저장소",
+      "deployments": "운영 승격 릴리스 검증 검토 배포 신청",
+      "launcher": "앱 분류 카테고리 런처 순서",
+      "databases": "DB 보관 백업 복원 검증 삭제 작업",
+      "audit": "기록 이력 로그 변경 작업자",
+      "support": "오류 접수 장애 문의 처리"
     }
   },
   "databases": {
@@ -91,7 +106,32 @@
       "restore": "DB를 복원합니다. 일치하는 등록이 남아 있을 때만 앱 접속을 재개합니다.",
       "purge": "복구본을 검증한 후 이 실물 DB를 삭제합니다. 복구본은 계속 보관합니다.",
       "delete_app": "앱 등록, 접근 권한, 앱 전용 파일을 삭제합니다. 검증된 DB 복구본은 계속 보관합니다."
-    }
+    },
+    "sections": "데이터 관리 보기",
+    "databaseId": "데이터베이스 ID",
+    "owner": "소유자",
+    "search": "앱 이름, 키, 소유자 또는 ID 검색",
+    "jobSearch": "작업 ID, 대상 또는 작업명 검색",
+    "open": "상세",
+    "close": "상세 닫기",
+    "details": "{{name}} 상세 보기",
+    "allStates": "모든 상태",
+    "noMatch": "조건에 맞는 항목이 없습니다.",
+    "reviewHint": "작업을 선택하면 실행 가능 여부와 영향을 먼저 확인합니다.",
+    "destructive": "삭제 작업",
+    "irreversible": "삭제 후에는 이 화면에서 되돌릴 수 없습니다.",
+    "request": "{{action}} 접수",
+    "target": "대상",
+    "updated": "최근 변경",
+    "recheck": "작업 대상이 변경되었습니다. 목록을 새로고침하고 다시 검토하세요.",
+    "unknown": "환경 미확인",
+    "detailsHeading": "선택한 대상",
+    "lookup": "대상 및 상태 확인 중",
+    "jobsRecent": "최근 30개 작업만 표시합니다.",
+    "refreshFailed": "현재 목록을 확인할 수 없습니다. 새로고침한 뒤 다시 검토하세요.",
+    "viewJobs": "작업 상태 보기",
+    "reviewTitle": "{{action}} 검토",
+    "checkJobs": "접수 여부를 확인하지 못했습니다. 최근 작업에서 해당 대상을 확인하세요."
   },
   "overview": {
     "loadFailed": "관리 개요를 불러오지 못했습니다.",
@@ -110,7 +150,25 @@
       "unexpected_stop": "예기치 않은 중지",
       "degraded": "성능 저하",
       "unhealthy": "서비스 이상"
-    }
+    },
+    "review": "권한 검토",
+    "inspect": "상태 확인",
+    "shortcuts": "자주 쓰는 작업",
+    "manageUser": "사용자 및 역할 관리",
+    "reviewReleases": "운영 배포 검토",
+    "accessApps": "앱 접근 권한 설정",
+    "checkDb": "DB 상태 확인",
+    "allClear": "표시할 실행 이상이 없습니다.",
+    "noApprovals": "검토할 릴리스 권한이 없습니다.",
+    "reload": "새로고침",
+    "asOf": "{{time}} 기준",
+    "forBoth": "테스트와 운영 환경의 확인이 필요한 항목입니다.",
+    "summary": "처리 현황",
+    "queueIssue": "실행 이상",
+    "queueRelease": "릴리스 권한",
+    "queueRegister": "앱 등록 신청",
+    "appTasks": "앱별 검토 항목",
+    "registrationNote": "등록 신청을 검토해 개발을 시작할 수 있도록 승인하세요."
   },
   "admin": {
     "adminRequired": "관리자 권한이 필요합니다",
@@ -213,7 +271,39 @@
     },
     "version": "버전 {{version}}",
     "release": "릴리스",
-    "lastOperation": "최근 실행 작업"
+    "lastOperation": "최근 실행 작업",
+    "scope": "표시 환경",
+    "allEnvironments": "전체 환경",
+    "sharedPolicy": "회사 사용 정책은 전체 환경에서 변경할 수 있습니다.",
+    "filterAll": "앱 이름, 초성, 키 또는 소유자 검색",
+    "allTypes": "모든 배포 유형",
+    "allUsage": "모든 사용 상태",
+    "registerQueue": "등록 신청",
+    "approveTitle": "앱 등록을 승인할까요?",
+    "rejectTitle": "앱 등록을 반려할까요?",
+    "registerImpact": "앱 등록 후에도 운영 배포와 사용 권한은 별도로 관리합니다.",
+    "inspectInstall": "설치 및 권한",
+    "inspectRuntime": "실행 및 저장소",
+    "openControls": "실행 관리",
+    "findInstance": "설치 이름, 키 또는 소유자 검색",
+    "installationStates": "설치 상태",
+    "showAll": "모든 설치",
+    "withIssues": "확인 필요",
+    "liveOnly": "실행 중",
+    "stateDisabled": "회사 사용 중지",
+    "noInstallMatches": "조건에 맞는 설치가 없습니다.",
+    "viewSelected": "선택한 설치",
+    "collapseRequests": "접기",
+    "filterInstalled": "설치 앱 이름·초성·앱 키·소유자 검색",
+    "runtimeFilter": "실행 상태",
+    "runtimeStates": {
+      "all": "모든 실행 상태",
+      "attention": "확인 필요",
+      "running": "실행 중",
+      "stopped": "중지됨"
+    },
+    "installed": "설치 목록",
+    "organizationList": "조직 앱"
   },
   "stewards": {
     "title": "앱 운영 책임자",
@@ -259,7 +349,13 @@
       "notificationsWrite": "플랫폼 알림 보내기",
       "clipboardWrite": "앱 화면에서 클립보드에 쓰기",
       "fullscreen": "앱 화면 전체 화면"
-    }
+    },
+    "productionTitle": "운영 권한 변경 확인",
+    "productionBody": "운영 · {{name}} 앱에 아래 선택을 적용합니다.",
+    "productionConfirm": "운영 권한 저장",
+    "noSelection": "선택한 권한이 없습니다. 승인된 권한도 모두 해제됩니다.",
+    "connected": "선택한 대상",
+    "saved": "권한 검토 결과를 저장했습니다."
   },
   "users": {
     "failures": {
@@ -409,7 +505,24 @@
     "approveSignup": "승인 및 링크 발급",
     "reissueSignup": "가입 링크 재발급",
     "rejectSignup": "가입 신청 거절",
-    "signupRejected": "가입 신청을 거절했습니다."
+    "signupRejected": "가입 신청을 거절했습니다.",
+    "switchView": "계정 관리 보기",
+    "accountList": "계정 목록",
+    "invitations": "가입 신청·초대",
+    "advanced": "직접 등록",
+    "reviewUser": "{{name}} 계정 관리",
+    "manage": "관리",
+    "personAndGroup": "사용자 · 소속",
+    "roles": "역할",
+    "state": "상태",
+    "actions": "작업",
+    "clearFilters": "필터 초기화",
+    "developerChange": "개발자 역할 변경",
+    "developerAddNote": "개발자 역할을 부여합니다. 앱별 접근 권한은 별도로 설정합니다.",
+    "developerRemoveNote": "개발자 역할을 해제합니다. 앱별 권한은 앱·권한에서 확인할 수 있습니다.",
+    "roleAndName": "역할 및 이름",
+    "security": "로그인 및 계정 상태",
+    "noPending": "대기 중인 신청이 없습니다."
   },
   "groups": {
     "tree": "조직도",
@@ -560,7 +673,21 @@
     "groupRevoked": "그룹 권한을 회수했습니다.",
     "userGrants": "사용자 권한",
     "noUserGrants": "사용자에게 직접 준 권한이 없습니다.",
-    "userRevoked": "권한을 회수했습니다."
+    "userRevoked": "권한을 회수했습니다.",
+    "admissionReview": "{{environment}} 입장 대상을 변경할까요?",
+    "admissionApply": "입장 대상 변경",
+    "admissionNote": "입장 대상 변경은 앱 사용 범위에만 적용됩니다. 개발·배포 권한은 그대로 유지됩니다.",
+    "controlOn": "회사 전체에 앱 사용을 다시 허용할까요?",
+    "controlOnBody": "테스트와 운영 환경에서 기존 입장 정책과 사용자·그룹 권한이 다시 적용됩니다.",
+    "recipientSearch": "이름, 초성 또는 ID 검색",
+    "changeRecipient": "{{name}} 선택 변경",
+    "grantReview": "{{environment}} {{permission}} 권한을 부여할까요?",
+    "revokeReview": "{{environment}} {{permission}} 권한을 회수할까요?",
+    "confirmGrant": "권한 부여",
+    "confirmRevoke": "권한 회수",
+    "before": "변경 전",
+    "after": "변경 후",
+    "selectMore": "더 보기"
   },
   "audit": {
     "actorLoadFailed": "행위자 목록을 불러오지 못했습니다.",
@@ -569,7 +696,17 @@
       "group": "그룹·그룹 권한",
       "grant": "사용자 권한",
       "user": "사용자 계정·주 소속",
-      "app": "앱 입장·사용 중지"
+      "app": "앱 입장·사용 중지",
+      "signup": "가입 신청",
+      "account_link": "계정 연결",
+      "dev": "개발 작업",
+      "database": "데이터베이스",
+      "file": "파일·용량",
+      "launcher": "런처 설정",
+      "steward": "앱 담당자",
+      "support": "지원 신고",
+      "delegation": "권한 위임",
+      "app_call": "앱 간 호출"
     },
     "actions": {
       "group_created": "그룹 만듦",
@@ -595,7 +732,44 @@
       "app_admission_set": "입장 대상 변경",
       "app_disabled": "앱 사용 중지",
       "app_enabled": "앱 사용 재개",
-      "user_profile_rename": "본인 표시 이름 변경"
+      "user_profile_rename": "본인 표시 이름 변경",
+      "user_sign_in_as": "사용자 전환",
+      "user_password_reset": "비밀번호 초기화",
+      "user_password_reset_uncertain": "비밀번호 초기화 결과 미확인",
+      "signup_approved": "가입 신청 승인",
+      "signup_rejected": "가입 신청 거절",
+      "account_link_created": "계정 연결 링크 생성",
+      "account_link_revoked": "계정 연결 링크 취소",
+      "app_developer_settings": "앱 개발 설정 변경",
+      "app_deleted": "앱 등록 삭제",
+      "dev_job_cancelled": "개발 작업 취소",
+      "database_archive_requested": "DB 보관 요청",
+      "database_verify_requested": "DB 복원 검증 요청",
+      "database_restore_requested": "DB 복원 요청",
+      "database_purge_requested": "DB 삭제 요청",
+      "database_delete_app_requested": "앱 등록 삭제 요청",
+      "support_report_updated": "지원 신고 처리",
+      "launcher_category_created": "런처 카테고리 생성",
+      "launcher_category_deleted": "런처 카테고리 삭제",
+      "launcher_category_updated": "런처 카테고리 수정",
+      "launcher_layout_set": "런처 배치 변경",
+      "steward_nominated": "앱 담당자 지정 요청",
+      "steward_applied": "앱 담당자 지정 완료",
+      "steward_recovery_requested": "앱 담당자 복구 요청",
+      "steward_blocked": "앱 담당자 지정 차단",
+      "steward_issued": "앱 담당자 지정 발급",
+      "file_attached": "파일 연결",
+      "file_cancel_requested": "파일 취소 요청",
+      "file_cancelled": "파일 취소",
+      "file_detach_requested": "파일 연결 해제 요청",
+      "file_detached": "파일 연결 해제",
+      "file_quota_set": "파일 한도 변경",
+      "file_ready": "파일 준비 완료",
+      "file_reserved": "파일 공간 예약",
+      "file_expired": "파일 만료",
+      "delegation_created": "권한 위임",
+      "delegation_revoked": "권한 위임 취소",
+      "app_call_rejected": "앱 간 호출 거부"
     },
     "request": "요청 {{method}} · {{status}}",
     "loadFailedWith": "감사 기록을 불러오지 못했습니다: {{error}}",
@@ -612,7 +786,9 @@
     "at": "시각",
     "target": "대상",
     "system": "시스템",
-    "more": "더 보기"
+    "more": "더 보기",
+    "datesInvalid": "조회 시작일이 종료일보다 늦습니다. 날짜를 다시 선택하세요.",
+    "kindHint": "동작 코드"
   },
   "reports": {
     "thread": "관련 신고 묶음 ID",
@@ -639,7 +815,9 @@
     "resultTooLong": "조치 결과는 32,000자까지 입력할 수 있습니다.",
     "result": "제보자에게 표시할 조치 결과",
     "save": "처리 저장",
-    "more": "이전 신고 더 보기"
+    "more": "이전 신고 더 보기",
+    "findHint": "상태를 고르고 조회하세요. 특정 대화의 신고만 보려면 대화 ID를 입력하세요.",
+    "count": "신고 {{total}}건 표시 중"
   },
   "fileQuota": {
     "title": "파일 저장소 한도",
@@ -652,5 +830,26 @@
     "maxFiles": "최대 파일 수",
     "save": "한도 저장",
     "reset": "기본값으로"
+  },
+  "lists": {
+    "page": "{{total}}개 중 {{from}}–{{to}}",
+    "empty": "결과 0개",
+    "reset": "조건 초기화",
+    "results": "{{shown}} / {{total}}개",
+    "previous": "이전 페이지",
+    "next": "다음 페이지",
+    "retry": "다시 확인",
+    "clearSearch": "검색 지우기"
+  },
+  "launcherEdit": {
+    "remove": "{{title}} 카테고리를 삭제할까요?",
+    "removeBody": "포함된 앱 {{total}}개의 분류가 해제됩니다. 앱과 사용 권한은 그대로 유지됩니다.",
+    "reload": "편집 중인 구성을 다시 불러올까요?",
+    "discard": "변경 버리고 새로고침",
+    "categories": "카테고리 {{total}}개",
+    "assigned": "전체 앱 {{total}}개 중 {{assigned}}개 분류",
+    "remaining": "미분류 {{total}}개",
+    "unsaved": "저장하지 않은 변경이 있습니다. ‘구성 저장’을 눌러 반영하세요.",
+    "guide": "카테고리 추가·삭제는 즉시 반영됩니다. 앱 분류와 순서 변경은 저장이 필요합니다."
   }
 }

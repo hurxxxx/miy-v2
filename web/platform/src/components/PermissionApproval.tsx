@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, request } from "@miy/sdk";
 import { StewardAssignment } from "./StewardAssignment";
-import { Badge, Button } from "../ui";
+import { Badge, Button, useConfirm } from "../ui";
 
 /** GET /api/v1/installations/{id}/permissions for the current release. */
 type Approval = {
@@ -35,14 +35,16 @@ const strings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
 /** An answer of another shape (an older server, a proxy page) is a load failure, never a crash. */
-function checked(value: unknown): Approval {
+function checked(value: unknown, installationId: string, releaseId: string): Approval {
   const approval = value as Partial<Approval> | null;
   if (
-    !approval ||
+    !approval || approval.installationId !== installationId || approval.releaseId !== releaseId ||
+    (approval.connectionCandidates !== undefined && (!Array.isArray(approval.connectionCandidates) ||
+      approval.connectionCandidates.some(item => !item || !item.appInstanceId || !item.appKey))) ||
     !strings(approval.requestedPermissions) ||
     !strings(approval.approvedPermissions) ||
     (approval.unreviewedPermissions !== undefined && !strings(approval.unreviewedPermissions)) ||
-    typeof approval.revision !== "number"
+    typeof approval.revision !== "number" || !Number.isSafeInteger(approval.revision) || approval.revision < 0
   )
     throw new Error("invalid_permission_approval");
   return approval as Approval;
@@ -66,11 +68,13 @@ export function PermissionApproval({
   csrf,
   onChange,
   showStewards = false,
+  productionApp,
 }: {
   installationId: string;
   releaseId: string;
   csrf: string;
   showStewards?: boolean;
+  productionApp?: string;
   onChange?: (pending: number) => void;
 }) {
   const { t } = useTranslation("console");
@@ -79,6 +83,8 @@ export function PermissionApproval({
   const [targets, setTargets] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const adopt = useCallback(
     (next: Approval) => {
       setApproval(next);
@@ -96,10 +102,12 @@ export function PermissionApproval({
           await request<unknown>(
             `/api/v1/installations/${installationId}/permissions?releaseId=${encodeURIComponent(releaseId)}`,
           ),
+          installationId, releaseId,
         ),
       );
       if (!keepError) setError(null);
     } catch {
+      setApproval(null);
       setError(t("permissionApproval.loadFailed"));
     }
   }, [adopt, installationId, releaseId, t]);
@@ -127,7 +135,24 @@ export function PermissionApproval({
     );
 
   async function save(permissions: string[]) {
-    if (!approval) return;
+    if (!approval || saving || missingTarget(permissions)) return;
+    if (productionApp !== undefined && !await confirm({
+      title: t("permissionApproval.productionTitle"),
+      body: <>
+        <p>{t("permissionApproval.productionBody", { name: productionApp })}</p>
+        <p className="installation-release"><code>{releaseId}</code></p>
+        {permissions.length ? <ul className="approval-summary">{permissions.map(permission => {
+          const target = candidatesFor(permission).find(app => app.appInstanceId === targets[permission]);
+          return <li key={permission}>
+            {permissionLabels[permission] ? t(`permissionApproval.labels.${permissionLabels[permission]}`) : permission}
+            {target && <span> · {target.name} · {target.ownerName ?? target.ownerSubject ?? t("permissionApproval.platformOwner")} · {target.appInstanceId}</span>}
+          </li>;
+        })}</ul> : <p>{t("permissionApproval.noSelection")}</p>}
+      </>,
+      confirmLabel: t("permissionApproval.productionConfirm"),
+      tone: "primary",
+    })) return;
+    setSaved(false);
     const connectionTargets = Object.fromEntries(
       permissions.filter((permission) => permission.startsWith("app:"))
         .map((permission) => [permission, targets[permission]]),
@@ -141,9 +166,11 @@ export function PermissionApproval({
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ releaseId, expectedRevision: approval.revision, permissions, ...(Object.keys(connectionTargets).length ? { connectionTargets } : {}) }),
           }),
+          installationId, releaseId,
         ),
       );
       setError(null);
+      setSaved(true);
     } catch (caught) {
       setError(
         caught instanceof ApiError && caught.code === "permission_revision_changed"
@@ -162,7 +189,8 @@ export function PermissionApproval({
 
   return (
     <>
-    <fieldset className="permission-approval">
+    {dialog}
+    <fieldset className="permission-approval" onChange={() => setSaved(false)}>
       <legend>
         {t("permissionApproval.title")}{" "}
         {pending.length > 0 ? (
@@ -193,7 +221,7 @@ export function PermissionApproval({
             </span>
           </label>
           {permission.startsWith("app:") && (
-            <label className="permission-approval-row">
+            <label className="permission-approval-target">
               {t("permissionApproval.target")}
               <select disabled={saving} value={targets[permission] ?? ""} onChange={(e) => setTargets({ ...targets, [permission]: e.target.value })}>
                 <option value="">{t("permissionApproval.chooseTarget")}</option>
@@ -207,6 +235,7 @@ export function PermissionApproval({
           )}
         </div>
       ))}
+      {saved && !error && <p role="status">{t("permissionApproval.saved")}</p>}
       {error && (
         <p role="alert" className="ui-empty-inline">
           {error}

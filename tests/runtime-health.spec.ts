@@ -67,6 +67,8 @@ test("service health changes independently from process controls", async ({
   await expect(status).toContainText("응답 확인 중 (1/3회 실패)");
   app.health = { ...app.health!, status: "unhealthy", consecutiveFailures: 3 };
   await expect(status).toContainText("컨테이너: running · 서비스: 응답 비정상");
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await page.getByText("실행 관리", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "중지", exact: true }),
   ).toBeVisible();
@@ -629,6 +631,7 @@ test("production controls confirm the exact target and preserve the inspected ex
     return route.fulfill({json:[]});
   });
   await page.goto("/environments/prod");
+  await page.getByRole("button", { name: "실행 관리", exact: true }).click();
   await page.getByRole("button",{name:"중지",exact:true}).click();
   const confirmation=page.getByRole("dialog");
   await expect(confirmation).toContainText("confirmed-app");

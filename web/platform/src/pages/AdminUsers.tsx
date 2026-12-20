@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { ChevronDown, Download, UserPlus } from "lucide-react";
+import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { request, type Group } from "@miy/sdk";
 import { usePrompt } from "@miy/ui";
 import { formatDateTime } from "../platform/time/time-utils";
@@ -114,6 +115,11 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   const { prompt, promptDialog } = usePrompt();
   const search = useLocation({ select: (location) => location.searchStr });
   const navigate = useNavigate();
+  const hash = useLocation({ select: location => location.hash });
+  const section = hash === "invite-users" || hash === "direct-user" ? hash : "accounts";
+  const [expanded, setExpanded] = useState<string>();
+  const [returnFocus, setReturnFocus] = useState<string>();
+  const actionToggle = useRef<HTMLButtonElement>(null);
   const filters = useMemo(() => readFilters(search), [search]);
   const [query, setQuery] = useState(filters.q ?? "");
   const [paging, setPaging] = useState<{ search: string; cursors: (string | null)[] } | null>(null);
@@ -131,6 +137,12 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   const shown = page?.items ?? [];
   const refresh = () => setRevision((value) => value + 1);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { setExpanded(undefined); setReturnFocus(undefined); }, [cursor, search]);
+  useEffect(() => {
+    if (!returnFocus || !visible) return;
+    if (expanded === returnFocus && document.activeElement === document.body) actionToggle.current?.focus();
+    setReturnFocus(undefined);
+  }, [visible, expanded, returnFocus]);
   const [signups, setSignups] = useState<SignupRequest[]>([]);
   const [links, setLinks] = useState<AccountLink[] | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null);
@@ -205,14 +217,15 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     return () => clearInterval(timer);
   }, [loadLinks]);
   useEffect(() => {
-    if (issued) issuedBox.current?.focus();
-  }, [issued]);
+    if (issued && section === "invite-users") issuedBox.current?.focus();
+  }, [issued, section]);
 
   async function send(path: string, method: "POST" | "PATCH", body: unknown, done: string) {
     setBusy(true);
     try {
       await request(path, csrf, { method, body: JSON.stringify(body) });
       report(done);
+      setReturnFocus(expanded);
       refresh();
       return true;
     } catch (error) {
@@ -227,6 +240,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     setBusy(true);
     try {
       const link = await request<Issued>("/api/v1/account-links", csrf, { method: "POST", body: JSON.stringify(body) });
+      if (section !== "invite-users") void navigate({ to: "/admin/users", hash: "invite-users", search: true });
       setIssued({ kind: link.kind, name: link.name ?? name, url: link.url, expiresAt: link.expiresAt });
       setCopied("");
       report(done);
@@ -351,6 +365,18 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     await send(`/api/v1/users/${encodeURIComponent(user.id)}`, "PATCH", { admin: next }, t(next ? "users.madeAdmin" : "users.removedAdmin"));
   }
 
+  async function setDeveloper(user: AdminUser) {
+    const next = !user.canDevelop;
+    if (!await confirm({
+      title: t("users.developerChange"),
+      body: <p><strong>{user.name}</strong> · {t(next ? "users.developerAddNote" : "users.developerRemoveNote")}</p>,
+      confirmLabel: t(next ? "users.allowDeveloper" : "users.removeDeveloper"),
+      tone: next ? "primary" : "danger",
+    })) return;
+    await send(`/api/v1/users/${encodeURIComponent(user.id)}`, "PATCH", { canDevelop: next },
+      t(next ? "users.developerGranted" : "users.developerRemoved"));
+  }
+
   async function setEnabled(user: AdminUser) {
     const next = !user.enabled;
     if (!next) {
@@ -430,7 +456,18 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   const recent = (links ?? []).filter(active).concat((links ?? []).filter((link) => !active(link)));
   return (
     <>
-      <div className="admin-users-directory">
+      <nav className="admin-views" aria-label={t("users.switchView")}>
+        <Link to="/admin/users" search={true} hash="" aria-current={section === "accounts" ? "page" : undefined}
+          activeOptions={{ includeHash: true, exact: true }} data-selected={section === "accounts"}>{t("users.accountList")}</Link>
+        <Link to="/admin/users" search={true} hash="invite-users" aria-current={section === "invite-users" ? "page" : undefined}
+          activeOptions={{ includeHash: true, exact: true }} data-selected={section === "invite-users"}>
+          {t("users.invitations")}
+          {signups.some(item => !item.linkId) && <Badge tone="warning">{signups.filter(item => !item.linkId).length}</Badge>}
+        </Link>
+        <Link to="/admin/users" search={true} hash="direct-user" aria-current={section === "direct-user" ? "page" : undefined}
+          activeOptions={{ includeHash: true, exact: true }} data-selected={section === "direct-user"}>{t("users.advanced")}</Link>
+      </nav>
+      {section === "accounts" && <div className="admin-users-directory">
         <Panel title={t("users.organizationTree")} className="admin-users-organizations">
           <div className="admin-org-scope" aria-label={t("users.organizationFilter")} role="group">
             <button className="admin-org-choice" type="button" aria-current={filters.organization === undefined || undefined} onClick={() => selectOrganization(undefined)}>
@@ -458,9 +495,11 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           actions={
             <div className="admin-users-actions">
               <Button size="sm" onClick={() => void exportDirectory()} disabled={exporting || !page || (shown.length === 0 && cursors.length === 1)}>
-                {t(exporting ? "users.exporting" : "users.exportCsv")}
+                <Download size={14} aria-hidden />{t(exporting ? "users.exporting" : "users.exportCsv")}
               </Button>
-              <a href="#invite-users" className="ui-button ui-button-primary ui-button-sm">{t("users.invite")}</a>
+              {available !== false && <Link to="/admin/users" search={true} hash="invite-users" className="ui-button ui-button-primary ui-button-sm">
+                <UserPlus size={14} aria-hidden />{t("users.invite")}
+              </Link>}
             </div>
           }
         >
@@ -488,6 +527,10 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
               <option value="enabled">{t("users.enabledStatus")}</option>
               <option value="disabled">{t("users.filters.disabled")}</option>
             </select>
+            {!!(filters.q || filters.status || filters.role || filters.organization) &&
+              <Button size="sm" variant="ghost" onClick={() => { setQuery(""); setPaging(null); void navigate({ to: "/admin/users" }); }}>
+                {t("users.clearFilters")}
+              </Button>}
           </form>
           {visible?.failed && (
             <Notice role="alert" tone="danger" actions={<Button size="sm" onClick={refresh}>{t("users.retryDirectory")}</Button>}>
@@ -498,52 +541,58 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           {page && (
             <>
               {shown.length === 0 && <p className="admin-users-muted">{t("users.noMatchingUsers")}</p>}
-              <ul className="user-accounts">
-                {shown.map((user) => (
-                  <li key={user.id} className="user-account">
-                    <div className="user-account-name">
-                      <strong>{user.name}</strong>
-                      <code>{user.id}</code>
-                      <span className="admin-users-muted">{user.primaryGroupName ?? t("users.unassigned")}</span>
+              {shown.length > 0 && <div className="account-columns account-head" aria-hidden="true">
+                <span>{t("users.personAndGroup")}</span><span>{t("users.roles")}</span>
+                <span>{t("users.state")}</span><span>{t("users.actions")}</span>
+              </div>}
+              <ul className="user-accounts directory-accounts">
+                {shown.map(user => (
+                  <li key={user.id} className="user-account" data-expanded={expanded === user.id}>
+                    <div className="account-columns">
+                      <div className="user-account-name">
+                        <span aria-hidden className="account-initial">{Array.from(user.name.trim())[0]}</span>
+                        <strong>{user.name}</strong>
+                        <span className="admin-users-muted">{user.primaryGroupName ?? t("users.unassigned")} · <code title={user.id}>{user.id}</code></span>
+                      </div>
+                      <div className="user-account-badges">
+                        {user.admin && <Badge tone="info">{t("users.admin")}</Badge>}
+                        {user.canDevelop && <Badge tone="neutral">{t("users.developer")}</Badge>}
+                        {!user.admin && !user.canDevelop && <span className="admin-users-muted">{t("users.memberRole")}</span>}
+                      </div>
+                      <div><Badge tone={user.enabled ? "success" : "danger"}>{t(user.enabled ? "users.enabledStatus" : "users.disabledBadge")}</Badge></div>
+                      <button type="button" className="ui-button ui-button-sm ui-button-ghost account-manage" aria-label={t("users.reviewUser", { name: user.name })}
+                        ref={expanded === user.id ? actionToggle : undefined}
+                        aria-expanded={expanded === user.id} aria-controls={expanded === user.id ? "account-operations" : undefined}
+                        onClick={() => setExpanded(expanded === user.id ? undefined : user.id)}>
+                        {t("users.manage")}<ChevronDown size={14} aria-hidden />
+                      </button>
                     </div>
-                    <div className="user-account-badges">
-                      {user.admin && <Badge tone="info">{t("users.admin")}</Badge>}
-                      {user.canDevelop && <Badge tone="neutral">{t("users.developer")}</Badge>}
-                      {!user.enabled && <Badge tone="danger">{t("users.disabledBadge")}</Badge>}
-                    </div>
-                    <div className="user-account-actions">
-                      <Button size="sm" disabled={busy} onClick={() => void rename(user)}>{t("users.rename")}</Button>
-                      <Button size="sm" disabled={busy} onClick={() => void setAdmin(user)}>
-                        {t(user.admin ? "users.removeAdmin" : "users.makeAdmin")}
-                      </Button>
-                      <Button
-                        size="sm"
-                        disabled={busy}
-                        onClick={() =>
-                          void send(
-                            `/api/v1/users/${encodeURIComponent(user.id)}`,
-                            "PATCH",
-                            { canDevelop: !user.canDevelop },
-                            t(user.canDevelop ? "users.developerRemoved" : "users.developerGranted"),
-                          )
-                        }
-                      >
-                        {t(user.canDevelop ? "users.removeDeveloper" : "users.allowDeveloper")}
-                      </Button>
-                      {available && user.enabled && (
-                        <Button size="sm" disabled={busy} onClick={() => void resetPassword(user)}>
+                    {expanded === user.id && <div className="account-operations" id="account-operations"
+                      onKeyDown={event => { if (event.key === "Escape") { actionToggle.current?.focus(); setExpanded(undefined); } }}>
+                      <div className="account-identity">{t("users.loginId")} <code>{user.id}</code></div>
+                      <div className="user-account-actions">
+                        <span>{t("users.roleAndName")}</span>
+                        <Button size="sm" disabled={busy} onClick={() => void rename(user)}>{t("users.rename")}</Button>
+                        <Button size="sm" disabled={busy} onClick={() => void setAdmin(user)}>
+                          {t(user.admin ? "users.removeAdmin" : "users.makeAdmin")}
+                        </Button>
+                        <Button size="sm" disabled={busy} onClick={() => void setDeveloper(user)}>
+                          {t(user.canDevelop ? "users.removeDeveloper" : "users.allowDeveloper")}
+                        </Button>
+                      </div>
+                      <div className="user-account-actions">
+                        <span>{t("users.security")}</span>
+                        {available && user.enabled && <Button size="sm" disabled={busy} onClick={() => void resetPassword(user)}>
                           {t("users.resetLink")}
-                        </Button>
-                      )}
-                      {user.enabled && user.id !== selfId && (
-                        <Button size="sm" disabled={busy} onClick={() => void signInAs(user)}>
+                        </Button>}
+                        {user.enabled && user.id !== selfId && <Button size="sm" disabled={busy} onClick={() => void signInAs(user)}>
                           {t("users.signInAs")}
+                        </Button>}
+                        <Button size="sm" disabled={busy} className={user.enabled ? "account-critical" : undefined} onClick={() => void setEnabled(user)}>
+                          {t(user.enabled ? "users.disable" : "users.enable")}
                         </Button>
-                      )}
-                      <Button size="sm" disabled={busy} onClick={() => void setEnabled(user)}>
-                        {t(user.enabled ? "users.disable" : "users.enable")}
-                      </Button>
-                    </div>
+                      </div>
+                    </div>}
                   </li>
                 ))}
               </ul>
@@ -567,7 +616,8 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
             </>
           )}
         </Panel>
-      </div>
+      </div>}
+      {section === "invite-users" && <div className="admin-invitations">
       {available && <Panel title={t("users.signupRequests")}>
         {signups.length === 0 ? <p>{t("users.noSignups")}</p> : <>
           <p>{t("users.signupDelivery")}</p>
@@ -679,7 +729,8 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           )}
         </Panel>
       </div>
-      <Panel title={t("users.directRegistration")}>
+      </div>}
+      {section === "direct-user" && <Panel title={t("users.directRegistration")}>
         <form className="grant-form user-form" onSubmit={register}>
           <Field label={t("users.loginId")} hint={t("users.loginIdHint")}>
             <input name="id" required pattern={SUBJECT} autoComplete="off" spellCheck={false} placeholder="00000000-0000-0000-0000-000000000000" />
@@ -699,7 +750,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
             </Button>
           </div>
         </form>
-      </Panel>
+      </Panel>}
       {dialog}
       {promptDialog}
     </>

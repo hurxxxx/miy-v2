@@ -6,7 +6,7 @@
   "navigation": {
     "categories": {
       "directory": "Users and organization",
-      "platform": "Platform",
+      "platform": "Apps and releases",
       "operations": "Operations"
     },
     "sections": {
@@ -20,6 +20,21 @@
       "databases": "Databases",
       "audit": "Audit",
       "support": "Support reports"
+    },
+    "tools": "Personal tools",
+    "location": "Current location",
+    "find": "Find pages and tasks",
+    "keywords": {
+      "overview": "overview home approvals incidents health",
+      "users": "accounts staff invite password reset signup requests suspend administrator developer roles CSV",
+      "organization": "department membership org chart",
+      "groups": "groups membership teams",
+      "apps": "apps access permissions registration requests approvals releases installation storage quota",
+      "deployments": "production release promotion deployment review acceptance",
+      "launcher": "launcher categories and order",
+      "databases": "DB archive backup restore verify purge jobs",
+      "audit": "history log changes actors",
+      "support": "errors incidents support reports triage"
     }
   },
   "databases": {
@@ -91,7 +106,32 @@
       "restore": "Restores the saved database. Only a matching live registration can regain access.",
       "purge": "Verifies recovery and removes this physical database. Its recovery copy is retained.",
       "delete_app": "Removes this registration, access and private files. Verified database recovery copies remain."
-    }
+    },
+    "sections": "Data management views",
+    "databaseId": "Database ID",
+    "owner": "Owner",
+    "search": "Search by name, app key, owner or ID",
+    "jobSearch": "Search by job ID, target or operation",
+    "open": "Details",
+    "close": "Close details",
+    "details": "View {{name}} details",
+    "allStates": "All statuses",
+    "noMatch": "No matches found.",
+    "reviewHint": "Select an operation to check availability and impact.",
+    "destructive": "Deletion",
+    "irreversible": "You cannot undo a deletion on this page.",
+    "request": "Submit {{action}}",
+    "target": "Target",
+    "updated": "Updated",
+    "recheck": "The target changed. Refresh the list and review again.",
+    "unknown": "Unspecified",
+    "detailsHeading": "Selection",
+    "lookup": "Checking target and status",
+    "jobsRecent": "Only the 30 latest jobs are shown.",
+    "refreshFailed": "Unable to verify the current inventory. Refresh before reviewing.",
+    "viewJobs": "View job status",
+    "reviewTitle": "Review {{action}}",
+    "checkJobs": "The submission could not be confirmed. Check recent jobs for this target."
   },
   "overview": {
     "loadFailed": "Could not load the administration overview.",
@@ -110,7 +150,25 @@
       "unexpected_stop": "Unexpected stop",
       "degraded": "Degraded",
       "unhealthy": "Unhealthy"
-    }
+    },
+    "review": "Review permissions",
+    "inspect": "Inspect runtime",
+    "shortcuts": "Common tasks",
+    "manageUser": "Manage users and roles",
+    "reviewReleases": "Review production releases",
+    "accessApps": "Set app access",
+    "checkDb": "Check databases",
+    "allClear": "No runtime issues reported.",
+    "noApprovals": "No release permissions awaiting review.",
+    "reload": "Refresh",
+    "asOf": "As of {{time}}",
+    "forBoth": "Items that need attention across test and production.",
+    "summary": "Work summary",
+    "queueIssue": "Runtime issues",
+    "queueRelease": "Release permissions",
+    "queueRegister": "App registrations",
+    "appTasks": "Review by app",
+    "registrationNote": "Review registrations before development begins."
   },
   "admin": {
     "adminRequired": "Administrator permission is required",
@@ -214,7 +272,39 @@
     },
     "version": "Version {{version}}",
     "release": "Release",
-    "lastOperation": "Latest runtime job"
+    "lastOperation": "Latest runtime job",
+    "scope": "Environment filter",
+    "allEnvironments": "All environments",
+    "sharedPolicy": "Change the company-wide policy in All environments.",
+    "filterAll": "Search apps by name, key or owner",
+    "allTypes": "All distributions",
+    "allUsage": "All access states",
+    "registerQueue": "Registrations",
+    "approveTitle": "Approve this app registration?",
+    "rejectTitle": "Reject this app registration?",
+    "registerImpact": "Production deployment and access are managed separately after registration.",
+    "inspectInstall": "Installation and permissions",
+    "inspectRuntime": "Runtime and storage",
+    "openControls": "Runtime controls",
+    "findInstance": "Search installations by name, key or owner",
+    "installationStates": "Installation status",
+    "showAll": "All installations",
+    "withIssues": "Needs attention",
+    "liveOnly": "Running",
+    "stateDisabled": "Disabled by company",
+    "noInstallMatches": "No matching installations.",
+    "viewSelected": "Selected installation",
+    "collapseRequests": "Collapse",
+    "filterInstalled": "Search installations by name, initials, key or owner",
+    "runtimeFilter": "Runtime status",
+    "runtimeStates": {
+      "all": "All runtime states",
+      "attention": "Needs attention",
+      "running": "Running",
+      "stopped": "Stopped"
+    },
+    "installed": "Installed",
+    "organizationList": "Organization apps"
   },
   "stewards": {
     "title": "App stewards",
@@ -262,7 +352,13 @@
       "notificationsWrite": "Send platform notifications",
       "clipboardWrite": "Write to the clipboard from the app screen",
       "fullscreen": "Full screen for the app screen"
-    }
+    },
+    "productionTitle": "Confirm production permission changes",
+    "productionBody": "Apply this selection to {{name}} in production.",
+    "productionConfirm": "Save production permissions",
+    "noSelection": "No permissions selected. Existing approvals will be removed.",
+    "connected": "Selected target",
+    "saved": "Permission review saved."
   },
   "users": {
     "failures": {
@@ -415,7 +511,24 @@
     "approveSignup": "Approve and issue link",
     "reissueSignup": "Reissue signup link",
     "rejectSignup": "Reject signup",
-    "signupRejected": "Signup request rejected."
+    "signupRejected": "Signup request rejected.",
+    "switchView": "Account views",
+    "accountList": "Accounts",
+    "invitations": "Requests and invitations",
+    "advanced": "Direct registration",
+    "reviewUser": "Manage {{name}}’s account",
+    "manage": "Manage",
+    "personAndGroup": "User and team",
+    "roles": "Roles",
+    "state": "Status",
+    "actions": "Actions",
+    "clearFilters": "Clear filters",
+    "developerChange": "Change developer role",
+    "developerAddNote": "Grant the developer role. App permissions are managed separately.",
+    "developerRemoveNote": "Remove the developer role. Review per-app grants in Apps and permissions.",
+    "roleAndName": "Roles and name",
+    "security": "Sign-in and account status",
+    "noPending": "No requests pending."
   },
   "groups": {
     "tree": "Organization chart",
@@ -570,7 +683,21 @@
     "groupRevoked": "Revoked the group permission.",
     "userGrants": "User permissions",
     "noUserGrants": "No permissions were given directly to users.",
-    "userRevoked": "Revoked the permission."
+    "userRevoked": "Revoked the permission.",
+    "admissionReview": "Change who can enter in {{environment}}?",
+    "admissionApply": "Change admission",
+    "admissionNote": "This changes who can use the app. Development and deployment permissions stay the same.",
+    "controlOn": "Allow this app for the company again?",
+    "controlOnBody": "The existing admission policy and grants will apply again in both environments.",
+    "recipientSearch": "Search by name, initials or ID",
+    "changeRecipient": "Change selection for {{name}}",
+    "grantReview": "Grant {{permission}} permission in {{environment}}?",
+    "revokeReview": "Revoke {{permission}} permission in {{environment}}?",
+    "confirmGrant": "Grant permission",
+    "confirmRevoke": "Revoke permission",
+    "before": "Current",
+    "after": "New",
+    "selectMore": "Show more"
   },
   "audit": {
     "actorLoadFailed": "Could not load the list of actors.",
@@ -579,7 +706,17 @@
       "group": "Groups and group permissions",
       "grant": "User permissions",
       "user": "User accounts and primary groups",
-      "app": "App admission and disabling"
+      "app": "App admission and disabling",
+      "signup": "Sign-ups",
+      "account_link": "Account links",
+      "dev": "Development jobs",
+      "database": "Databases",
+      "file": "Files & quotas",
+      "launcher": "Launcher settings",
+      "steward": "App stewards",
+      "support": "Support reports",
+      "delegation": "Delegations",
+      "app_call": "App calls"
     },
     "actions": {
       "group_created": "Group created",
@@ -605,7 +742,44 @@
       "app_admission_set": "Admission changed",
       "app_disabled": "App disabled",
       "app_enabled": "App enabled",
-      "user_profile_rename": "Renamed own display name"
+      "user_profile_rename": "Renamed own display name",
+      "user_sign_in_as": "Switched to user",
+      "user_password_reset": "Password reset",
+      "user_password_reset_uncertain": "Password reset outcome unknown",
+      "signup_approved": "Sign-up approved",
+      "signup_rejected": "Sign-up rejected",
+      "account_link_created": "Account link created",
+      "account_link_revoked": "Account link revoked",
+      "app_developer_settings": "App developer settings updated",
+      "app_deleted": "App registration deleted",
+      "dev_job_cancelled": "Development job cancelled",
+      "database_archive_requested": "Database archive requested",
+      "database_verify_requested": "Database verification requested",
+      "database_restore_requested": "Database restore requested",
+      "database_purge_requested": "Database purge requested",
+      "database_delete_app_requested": "App deletion requested",
+      "support_report_updated": "Support report updated",
+      "launcher_category_created": "Launcher category created",
+      "launcher_category_deleted": "Launcher category deleted",
+      "launcher_category_updated": "Launcher category updated",
+      "launcher_layout_set": "Launcher layout updated",
+      "steward_nominated": "App steward nominated",
+      "steward_applied": "App steward assigned",
+      "steward_recovery_requested": "App steward recovery requested",
+      "steward_blocked": "App steward assignment blocked",
+      "steward_issued": "App steward designation issued",
+      "file_attached": "File attached",
+      "file_cancel_requested": "File cancellation requested",
+      "file_cancelled": "File cancelled",
+      "file_detach_requested": "File detachment requested",
+      "file_detached": "File detached",
+      "file_quota_set": "File quota updated",
+      "file_ready": "File ready",
+      "file_reserved": "File storage reserved",
+      "file_expired": "File expired",
+      "delegation_created": "Delegation created",
+      "delegation_revoked": "Delegation revoked",
+      "app_call_rejected": "App call rejected"
     },
     "request": "Request {{method}} · {{status}}",
     "loadFailedWith": "Could not load the audit log: {{error}}",
@@ -622,7 +796,9 @@
     "at": "Time",
     "target": "Target",
     "system": "System",
-    "more": "Load more"
+    "more": "Load more",
+    "datesInvalid": "The start date is after the end date. Select a valid date range.",
+    "kindHint": "Action code"
   },
   "reports": {
     "thread": "Report thread ID",
@@ -649,7 +825,9 @@
     "resultTooLong": "The result can contain up to 32,000 characters.",
     "result": "Action result shared with the submitter",
     "save": "Save",
-    "more": "Load older reports"
+    "more": "Load older reports",
+    "findHint": "Choose a status and search. To find reports for one conversation, enter its thread ID.",
+    "count": "Showing {{total}} reports"
   },
   "fileQuota": {
     "title": "File storage limits",
@@ -662,5 +840,26 @@
     "maxFiles": "Maximum files",
     "save": "Save limits",
     "reset": "Use defaults"
+  },
+  "lists": {
+    "page": "{{from}}–{{to}} of {{total}}",
+    "empty": "No results",
+    "reset": "Reset filters",
+    "results": "{{shown}} of {{total}}",
+    "previous": "Previous page",
+    "next": "Next page",
+    "retry": "Try again",
+    "clearSearch": "Clear search"
+  },
+  "launcherEdit": {
+    "remove": "Delete the {{title}} category?",
+    "removeBody": "This removes the category from {{total}} apps. The apps and their permissions are preserved.",
+    "reload": "Reload the category layout?",
+    "discard": "Discard and refresh",
+    "categories": "{{total}} categories",
+    "assigned": "{{assigned}} of {{total}} apps categorized",
+    "remaining": "{{total}} uncategorized",
+    "unsaved": "Unsaved changes. Select Save layout to apply them.",
+    "guide": "Adding and deleting categories takes effect immediately. Save the layout after changing app assignments or order."
   }
 }

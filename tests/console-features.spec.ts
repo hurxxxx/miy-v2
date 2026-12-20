@@ -409,10 +409,10 @@ test("the overview can open the sixth approval and page runtime issues independe
   const runtime = card("실행 이상 설치");
   await expect(approvals.getByRole("link", { name: "업무 6" })).toHaveCount(0);
   await approvals.getByRole("button", { name: "다음 페이지" }).click();
-  await expect(approvals.getByRole("link", { name: "업무 6" })).toHaveAttribute("href", "/admin/apps/task-6/installations");
+  await expect(approvals.getByRole("link", { name: "업무 6" })).toHaveAttribute("href", "/admin/apps/task-6/installations?environment=dev");
   await expect(runtime.getByRole("link", { name: "업무 1" })).toBeVisible();
   await runtime.getByRole("button", { name: "다음 페이지" }).click();
-  await expect(runtime.getByRole("link", { name: "업무 6" })).toHaveAttribute("href", "/admin/apps/task-6/runtime");
+  await expect(runtime.getByRole("link", { name: "업무 6" })).toHaveAttribute("href", "/admin/apps/task-6/runtime?environment=dev");
   await approvals.getByRole("button", { name: "이전 페이지" }).click();
   await expect(approvals.getByRole("link", { name: "업무 1" })).toBeVisible();
   await expect(runtime.getByRole("link", { name: "업무 6" })).toBeVisible();
@@ -424,7 +424,7 @@ test("the console speaks English when the saved language is English", async ({ p
   await expect(page.getByRole("link", { name: "Users", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Installations awaiting release permissions" })).toBeVisible();
   await page.getByRole("link", { name: "장부", exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/apps\/ledger\/installations$/);
+  await expect(page).toHaveURL(/\/admin\/apps\/ledger\/installations\?environment=dev$/);
   await expect(page.getByText("2 awaiting approval")).toBeVisible();
 });
 
@@ -432,10 +432,13 @@ test("sign in as a user opens the chosen portal in a new tab with a one-time lin
   const { switches } = await open(page, { path: "/admin/users" });
   const panel = usersPanel(page);
   const rows = panel.locator(".user-account");
-  // Not for yourself, not for a disabled account.
+  // Check each expanded account. Hidden actions alone do not prove a restriction.
+  await rows.filter({ hasText: "관리자" }).getByRole("button", { name: /계정 관리/ }).click();
   await expect(rows.filter({ hasText: "관리자" }).getByRole("button", { name: "이 사용자로 로그인" })).toHaveCount(0);
+  await rows.filter({ hasText: "=SUM(1)" }).getByRole("button", { name: /계정 관리/ }).click();
   await expect(rows.filter({ hasText: "=SUM(1)" }).getByRole("button", { name: "이 사용자로 로그인" })).toHaveCount(0);
   await context.route("https://dev.example.test/**", (route) => route.fulfill({ contentType: "text/html", body: "<p>dev portal</p>" }));
+  await rows.filter({ hasText: "앨리스" }).getByRole("button", { name: /계정 관리/ }).click();
   await rows.filter({ hasText: "앨리스" }).getByRole("button", { name: "이 사용자로 로그인" }).click();
   const dialog = page.getByRole("dialog", { name: "앨리스(으)로 로그인" });
   await expect(dialog).toBeVisible();

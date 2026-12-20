@@ -564,7 +564,9 @@ test("recovery protects an icon-only category draft and clears it after creation
 test("the console category editor creates, renames, assigns, saves and deletes with the CSRF header", async ({ page }) => {
   const { sent } = await openConsole(page);
   const section = categorySection(page);
-  await expect(page.getByRole("heading", { name: "앱바 구성", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "포털 런처", exact: true })).toBeVisible();
+  await expect(section.getByRole("button", { name: "구성 저장" })).toBeDisabled();
+  await expect(section.getByText("전체 앱 3개 중 1개 분류")).toBeVisible();
   await expect(section.getByRole("button", { name: /^업무/ })).toHaveAttribute("aria-pressed", "true");
   await expect(section.getByRole("button", { name: "장부 · 카테고리에서 제거" })).toBeVisible();
 
@@ -585,7 +587,12 @@ test("the console category editor creates, renames, assigns, saves and deletes w
   await picker.getByRole("searchbox", { name: "아이콘 검색" }).fill("rocket");
   await picker.getByRole("radio", { name: "rocket", exact: true }).click();
   await expect(picker).toHaveCount(0);
+  const query = section.getByLabel("앱 검색");
+  await query.fill("ㅇㅋ");
+  await expect(section.getByRole("button", { name: /장부 · 이 카테고리로 이동/ })).toHaveCount(0);
   await section.getByRole("button", { name: "위키 · 이 카테고리에 추가" }).click();
+  await query.fill("");
+  await expect(section.getByText(/저장하지 않은 변경이 있습니다/)).toBeVisible();
   await section.getByRole("button", { name: "장부 · 이 카테고리로 이동" }).click();
   // The new category goes first.
   await section.getByRole("button", { name: "위로 이동", exact: true }).nth(1).click();
@@ -594,11 +601,13 @@ test("the console category editor creates, renames, assigns, saves and deletes w
 
   // Delete the emptied category after confirming.
   await section.getByRole("button", { name: /^업무/ }).click();
-  page.once("dialog", (dialog) => {
-    expect(dialog.message()).toContain("업무 카테고리를 삭제할까요?");
-    void dialog.accept();
-  });
   await section.getByRole("button", { name: "삭제", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "업무 카테고리를 삭제할까요?" });
+  await expect(dialog).toContainText("앱과 사용 권한은 그대로 유지됩니다");
+  await page.keyboard.press("Escape");
+  expect(sent.some(item => item.method === "DELETE")).toBe(false);
+  await section.getByRole("button", { name: "삭제", exact: true }).click();
+  await dialog.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(page.getByText("앱바 카테고리를 삭제했습니다.", { exact: true })).toBeVisible();
   await expect(section.getByRole("button", { name: /^업무/ })).toHaveCount(0);
 
@@ -647,7 +656,7 @@ test("the launcher and the category editor speak English when the saved language
 
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await openConsole(page, { locale: "en-US" });
-  await expect(page.getByRole("heading", { name: "App bar layout", exact: true })).toBeVisible();
+  await expect(page.locator("main h1")).toBeVisible();
   const section = categorySection(page, "Platform app bar categories");
   await expect(section.getByRole("button", { name: "Save layout" })).toBeVisible();
   await expect(section.getByRole("button", { name: "Add category" })).toBeVisible();

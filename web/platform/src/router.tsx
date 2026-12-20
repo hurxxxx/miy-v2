@@ -6,7 +6,7 @@ import { AppLibrary } from "./pages/AppLibrary";
 import { CliAppRegistration } from "./pages/CliAppRegistration";
 import { CliInstall } from "./pages/CliInstall";
 import { CliAuthorize, CliDeviceApprove } from "./pages/CliAuthorize";
-import { useSurface } from "./data/session";
+import { useSurface, useUser } from "./data/session";
 import { DeveloperSettings } from "./pages/DeveloperSettings";
 import { CliSessions } from "./pages/CliSessions";
 import { SettingsPage } from "./pages/settings/SettingsPage";
@@ -31,6 +31,12 @@ function SearchRoute() {
   return useSurface().surface === "console" ? <ManagedApps /> : <Search />;
 }
 function HomeRoute() {
+  const surface = useSurface().surface;
+  const user = useUser();
+  if (surface !== "console") return <Home />;
+  return user.admin ? <AdminRoute /> : <ManagedApps />;
+}
+function EnvironmentRoute() {
   return useSurface().surface === "console" ? <ManagedApps /> : <Home />;
 }
 
@@ -44,11 +50,20 @@ const root = createRootRoute({ component: Shell });
 const page = (path: string, component: () => ReactNode) =>
   createRoute({ getParentRoute: () => root, path, component });
 
-const adminAppPage = (path: "/admin/apps/$appId" | "/admin/apps/$appId/$tab") =>
+const adminAppPage = (path: "/admin/apps" | "/admin/apps/$appId" | "/admin/apps/$appId/$tab") =>
   createRoute({
     getParentRoute: () => root, path, component: AdminRoute,
-    validateSearch: (search): { environment?: "dev" | "prod" } =>
-      search.environment === "dev" || search.environment === "prod" ? { environment: search.environment } : {},
+    validateSearch: (search): {
+      environment?: "dev" | "prod"; q?: string; distribution?: string; usage?: string; appPage?: number;
+    } => ({
+      environment: search.environment === "dev" || search.environment === "prod" ? search.environment : undefined,
+      q: typeof search.q === "string" ? search.q.slice(0, 200) : undefined,
+      distribution: search.distribution === "default_official" || search.distribution === "optional_official" ||
+        search.distribution === "organization" ? search.distribution : undefined,
+      usage: search.usage === "allowed" || search.usage === "disabled" ? search.usage : undefined,
+      appPage: typeof search.appPage === "number" && Number.isSafeInteger(search.appPage) && search.appPage > 1
+        ? search.appPage : undefined,
+    }),
   });
 
 // Paths are a compatibility contract: environment URLs, legacy /apps, CLI approval and admin.
@@ -76,7 +91,7 @@ export const router = createRouter({
     page("/apps/$appId", AppRoute),
     page("/a/$appInstanceId/$", AppRoute),
     page("/a/$appInstanceId", AppRoute),
-    page("/environments/$environment", HomeRoute),
+    page("/environments/$environment", EnvironmentRoute),
     page("/environments/$environment/apps/$appId", AppRoute),
     page("/environments/$environment/apps/$appId/$", AppRoute),
     page("/developer/apps/$appInstanceId/settings", DeveloperSettings),
@@ -89,7 +104,7 @@ export const router = createRouter({
     page("/admin/users", AdminRoute),
     page("/admin/organization", AdminRoute),
     page("/admin/groups", AdminRoute),
-    page("/admin/apps", AdminRoute),
+    adminAppPage("/admin/apps"),
     page("/admin/deployments", AdminRoute),
     page("/admin/deployments/$appId", AdminRoute),
     adminAppPage("/admin/apps/$appId"),

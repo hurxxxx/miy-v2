@@ -15,7 +15,8 @@ import {
 } from "../data/launcher";
 import { LAUNCHER_ICON_KEYS, LAUNCHER_ICON_PICKER_GROUPS, launcherIconForKey } from "../layout/launcher-icons";
 import { LoadError } from "../components/LoadState";
-import { AppMark, monograms } from "../ui";
+import { matchesQuery } from "../components/ConsoleList";
+import { AppMark, Badge, monograms, useConfirm } from "../ui";
 import { IconPickerDialog, type IconPickerGroup } from "./IconPickerDialog";
 
 const fieldClassName =
@@ -35,6 +36,8 @@ type AdminLauncherApp = {
   appId: string;
   title: string;
   mark: string;
+  appKey?: string | null;
+  owner?: string | null;
 };
 
 function launcherIconPickerGroups(
@@ -73,6 +76,7 @@ function EmptyPanel({ title, description }: { title: string; description: string
 export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
   const { t, i18n } = useTranslation(["launcher", "shell", "common"]);
   const feedback = useFeedback();
+  const { dialog, confirm } = useConfirm();
   const [catalog, setCatalog] = useState<CatalogApp[]>([]);
   const [draftCategories, setDraftCategories] = useState<AdminLauncherCategory[]>([]);
   const [savedLayout, setSavedLayout] = useState("[]");
@@ -134,7 +138,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
   );
   const availableApps = useMemo<AdminLauncherApp[]>(() => {
     const marks = monograms(catalog.map((app) => ({ key: app.id, name: app.name })));
-    return catalog.map((app) => ({ appId: app.id, title: app.name, mark: marks.get(app.id) ?? "?" }));
+    return catalog.map((app) => ({ appId: app.id, title: app.name, appKey: app.appKey, owner: app.ownerSubject, mark: marks.get(app.id) ?? "?" }));
   }, [catalog]);
   const availableAppById = useMemo(() => {
     const items = new Map<string, AdminLauncherApp>();
@@ -158,6 +162,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
     }
     return items;
   }, [draftCategories]);
+  const assignedCount = availableApps.filter(app => assignedCategoryByAppId.has(app.appId)).length;
   const selectedCategory = useMemo(() => {
     if (draftCategories.length === 0) {
       return null;
@@ -196,11 +201,10 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
     if (!hasAppSearchQuery) {
       return selectedCategoryAssignableApps;
     }
-    return selectedCategoryAssignableApps.filter((app) => {
-      const assignedCategory = assignedCategoryByAppId.get(app.appId);
-      const searchableValues = [app.appId, app.title, assignedCategory?.title];
-      return searchableValues.some((value) => (value ?? "").toLowerCase().includes(normalizedAppSearchQuery));
-    });
+    const matches = matchesQuery(normalizedAppSearchQuery);
+    return selectedCategoryAssignableApps.filter(app =>
+      matches(app.appId, app.title, app.appKey, app.owner, assignedCategoryByAppId.get(app.appId)?.title),
+    );
   }, [assignedCategoryByAppId, hasAppSearchQuery, normalizedAppSearchQuery, selectedCategoryAssignableApps]);
   const unassignedAssignableApps = useMemo(
     () => filteredSelectedCategoryAssignableApps.filter((app) => !assignedCategoryByAppId.has(app.appId)),
@@ -281,15 +285,11 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
 
   const deleteCategory = useCallback(
     async (category: AdminLauncherCategory) => {
-      if (
-        !window.confirm(
-          t("launcher:admin.appBarCategoryDeleteConfirm", {
-            title: category.title,
-          }),
-        )
-      ) {
-        return;
-      }
+      if (!await confirm({
+        title: t("console:launcherEdit.remove", { title: category.title }),
+        body: t("console:launcherEdit.removeBody", { total: category.appIds.length }),
+        confirmLabel: t("common:actions.delete"), tone: "danger",
+      })) return;
       setSaving(true);
       try {
         const next = await deleteLauncherCategory(csrf, category.id);
@@ -302,7 +302,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
         setSaving(false);
       }
     },
-    [applyResponse, csrf, errorText, feedback, t],
+    [applyResponse, confirm, csrf, errorText, feedback, t],
   );
 
   const saveLayout = useCallback(async () => {
@@ -329,13 +329,12 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
 
   return (
     <>
-      <h2 className="page-section-title">{t("launcher:admin.appBarTab")}</h2>
-      {/* The console panels below expect a gap like the one between panels. */}
-      <section className="mb-4 space-y-3" data-build-reload-dirty={layoutEdited || categoryDraftEdited || appSearchQuery !== ""}>
-        <div className="flex flex-col gap-2 border-b border-app-border pb-2 lg:flex-row lg:items-center lg:justify-between">
+      {dialog}
+      <section className="launcher-layout mb-4 space-y-3" data-build-reload-dirty={layoutEdited || categoryDraftEdited || appSearchQuery !== ""}>
+        <div className="launcher-edit-head">
           <div className="min-w-0">
-            <h3 className="app-text-control text-app-ink">{t("launcher:admin.appBarTitle")}</h3>
-            <p className="app-text-caption mt-0.5 max-w-3xl text-app-ink/55">{t("launcher:admin.appBarDescription")}</p>
+            <h2>{t("launcher:admin.appBarTitle")}</h2>
+            <p className="app-text-caption mt-0.5 max-w-3xl">{t("launcher:admin.appBarDescription")}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <Tooltip content={t("launcher:admin.refresh")}>
@@ -344,20 +343,32 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                 className="inline-flex size-8 items-center justify-center rounded-md border border-app-border text-app-ink transition-colors hover:bg-app-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={loading || saving}
                 onClick={() => {
-                  if (!layoutEdited || window.confirm(t("launcher:admin.appBarDiscardLayout"))) void load();
+                  if (!layoutEdited) void load();
+                  else void confirm({
+                    title: t("console:launcherEdit.reload"), body: t("launcher:admin.appBarDiscardLayout"),
+                    confirmLabel: t("console:launcherEdit.discard"), tone: "danger",
+                  }).then(discard => { if (discard) void load(); });
                 }}
                 type="button"
               >
                 <RefreshCw size={14} />
               </button>
             </Tooltip>
-            <Button disabled={loading || saving || loadError !== null || !revision} onClick={() => void saveLayout()}>
+            <Button disabled={!layoutEdited || loading || saving || loadError !== null || !revision} onClick={() => void saveLayout()}>
               <Save size={15} />
               {t("launcher:admin.appBarSaveLayout")}
             </Button>
           </div>
         </div>
 
+        {!loading && !loadError && <div className="launcher-stats" aria-live="polite">
+          <Badge>{t("console:launcherEdit.categories", { total: draftCategories.length })}</Badge>
+          <span>{t("console:launcherEdit.assigned", { total: availableApps.length, assigned: assignedCount })}</span>
+          <Badge tone={assignedCount < availableApps.length ? "info" : "success"}>
+            {t("console:launcherEdit.remaining", { total: availableApps.length - assignedCount })}
+          </Badge>
+          <span>{t(layoutEdited ? "console:launcherEdit.unsaved" : "console:launcherEdit.guide")}</span>
+        </div>}
         {loadError ? (
           <LoadError message={loadError} onRetry={() => void load()} />
         ) : (
@@ -365,7 +376,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
             <div className="rounded-md border border-app-border bg-app-bg p-3">
               <div className="grid gap-3 lg:grid-cols-[minmax(260px,1fr)_auto_auto] lg:items-end">
                 <label className="space-y-1">
-                  <span className="app-text-caption text-app-ink/60">{t("launcher:admin.appBarNewCategoryTitle")}</span>
+                  <span className="app-text-caption">{t("launcher:admin.appBarNewCategoryTitle")}</span>
                   <input
                     className={fieldClassName}
                     disabled={saving}
@@ -380,12 +391,12 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                   label={t("launcher:admin.appBarCategoryIcon")}
                   onClick={() => setIconPickerTarget("new")}
                 />
-                <Button disabled={loading || saving || layoutEdited} onClick={() => void createCategory()}>
+                <Button disabled={loading || saving || layoutEdited || !newCategoryTitle.trim()} onClick={() => void createCategory()}>
                   <Plus size={15} />
                   {t("launcher:admin.appBarAddCategory")}
                 </Button>
               </div>
-              {layoutEdited && <p className="app-text-caption mt-2 text-app-ink/60">{t("launcher:admin.appBarSaveBeforeCategoryChange")}</p>}
+              {layoutEdited && <p className="app-text-caption mt-2">{t("launcher:admin.appBarSaveBeforeCategoryChange")}</p>}
             </div>
 
             {loading && draftCategories.length === 0 ? (
@@ -399,11 +410,11 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                 title={t("launcher:admin.appBarEmptyTitle")}
               />
             ) : (
-              <div className="grid gap-3 xl:grid-cols-[minmax(260px,340px)_minmax(0,1fr)]">
+              <div className="launcher-editor">
                 <aside className="min-w-0 self-start rounded-md border border-app-border bg-app-bg">
                   <div className="flex items-center justify-between gap-2 border-b border-app-border bg-app-surface-sidebar px-3 py-2">
-                    <h4 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarCategoriesList")}</h4>
-                    <span className="app-text-micro text-app-ink/45">{draftCategories.length}</span>
+                    <h3 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarCategoriesList")}</h3>
+                    <span className="app-text-micro">{draftCategories.length}</span>
                   </div>
                   <div className="divide-y divide-app-border">
                     {draftCategories.map((category, index) => {
@@ -435,7 +446,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                               <span className="app-text-body-sm block truncate font-medium text-app-ink">
                                 {category.title}
                               </span>
-                              <span className="app-text-micro block truncate text-app-ink/45">
+                              <span className="app-text-micro block truncate">
                                 {t("launcher:admin.appBarCategoryAppCount", {
                                   count: category.appIds.length,
                                 })}
@@ -480,7 +491,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                           {SelectedCategoryIcon ? <SelectedCategoryIcon size={18} /> : null}
                         </span>
                         <label className="space-y-1">
-                          <span className="app-text-caption text-app-ink/60">{t("launcher:admin.appBarCategoryTitle")}</span>
+                          <span className="app-text-caption">{t("launcher:admin.appBarCategoryTitle")}</span>
                           <input
                             aria-label={t("launcher:admin.appBarCategoryTitle")}
                             className={fieldClassName}
@@ -511,14 +522,14 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                           </button>
                         </Tooltip>
                       </div>
-                      <div className="grid gap-3 p-3 xl:grid-cols-[minmax(280px,0.8fr)_minmax(360px,1.2fr)]">
+                      <div className="launcher-app-columns">
                         <section className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <h4 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarSelectedApps")}</h4>
-                            <span className="app-text-micro text-app-ink/45">{selectedCategoryApps.length}</span>
+                            <h3 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarSelectedApps")}</h3>
+                            <span className="app-text-micro">{selectedCategoryApps.length}</span>
                           </div>
                           {selectedCategoryApps.length === 0 ? (
-                            <div className="app-text-caption rounded-md border border-dashed border-app-border bg-app-surface-sidebar px-3 py-6 text-center text-app-ink/50">
+                            <div className="app-text-caption rounded-md border border-dashed border-app-border bg-app-surface-sidebar px-3 py-6 text-center">
                               {t("launcher:admin.appBarNoSelectedApps")}
                             </div>
                           ) : (
@@ -539,8 +550,8 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                         </section>
                         <section className="space-y-2">
                           <div className="flex items-center justify-between gap-2">
-                            <h4 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarAvailableApps")}</h4>
-                            <span className="app-text-micro text-app-ink/45">
+                            <h3 className="app-text-caption font-medium text-app-ink">{t("launcher:admin.appBarAvailableApps")}</h3>
+                            <span className="app-text-micro">
                               {filteredSelectedCategoryAssignableApps.length}
                             </span>
                           </div>
@@ -552,7 +563,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                             value={appSearchQuery}
                           />
                           {filteredSelectedCategoryAssignableApps.length === 0 ? (
-                            <div className="app-text-caption rounded-md border border-dashed border-app-border bg-app-surface-sidebar px-3 py-6 text-center text-app-ink/50">
+                            <div className="app-text-caption rounded-md border border-dashed border-app-border bg-app-surface-sidebar px-3 py-6 text-center">
                               {t(
                                 hasAppSearchQuery
                                   ? "launcher:admin.appBarNoFilteredApps"
@@ -564,10 +575,10 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                               {unassignedAssignableApps.length > 0 ? (
                                 <section className="space-y-2">
                                   <div className="flex items-center justify-between gap-2">
-                                    <h5 className="app-text-micro font-medium text-app-ink/55">
+                                    <h4 className="app-text-micro font-medium">
                                       {t("launcher:admin.appBarUnassignedApps")}
-                                    </h5>
-                                    <span className="app-text-micro text-app-ink/40">{unassignedAssignableApps.length}</span>
+                                    </h4>
+                                    <span className="app-text-micro">{unassignedAssignableApps.length}</span>
                                   </div>
                                   <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                                     {unassignedAssignableApps.map((app) => (
@@ -587,10 +598,10 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                               {movableAssignableApps.length > 0 ? (
                                 <section className="space-y-2">
                                   <div className="flex items-center justify-between gap-2">
-                                    <h5 className="app-text-micro font-medium text-app-ink/55">
+                                    <h4 className="app-text-micro font-medium">
                                       {t("launcher:admin.appBarMoveFromOtherCategories")}
-                                    </h5>
-                                    <span className="app-text-micro text-app-ink/40">{movableAssignableApps.length}</span>
+                                    </h4>
+                                    <span className="app-text-micro">{movableAssignableApps.length}</span>
                                   </div>
                                   <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-3">
                                     {movableAssignableApps.map((app) => {
@@ -623,7 +634,7 @@ export function LauncherCategoriesAdmin({ csrf }: { csrf: string }) {
                       </div>
                     </>
                   ) : (
-                    <div className="app-text-caption p-6 text-center text-app-ink/55">
+                    <div className="app-text-caption p-6 text-center">
                       {t("launcher:admin.appBarNoCategorySelected")}
                     </div>
                   )}
@@ -667,7 +678,7 @@ function CategoryIconButton({
   const Icon = launcherIconForKey(iconKey);
   return (
     <div className="space-y-1">
-      <span className="app-text-caption text-app-ink/60">{label}</span>
+      <span className="app-text-caption">{label}</span>
       <Tooltip content={label}>
         <button
           aria-label={label}
@@ -706,6 +717,7 @@ function AdminAppCategoryItem({
     <Tooltip content={tooltip}>
       <button
         aria-label={`${app.title} · ${tooltip}`}
+        aria-description={app.owner ? (app.appKey ?? app.appId) + " · " + app.owner : app.appKey ?? app.appId}
         className={`flex min-h-11 min-w-0 items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
           variant === "selected"
             ? "border-app-accent/25 bg-app-accent/10 text-app-ink hover:border-app-accent/45"
@@ -718,7 +730,8 @@ function AdminAppCategoryItem({
         <AppMark mark={app.mark} colorKey={app.appId} size="sm" />
         <span className="min-w-0 flex-1">
           <span className="app-text-body-sm block truncate font-medium">{app.title}</span>
-          {detail ? <span className="app-text-micro block truncate text-app-ink/45">{detail}</span> : null}
+          {app.owner && <span className="launcher-app-owner">{app.appKey ?? app.appId} · {app.owner}</span>}
+          {detail ? <span className="app-text-micro block truncate">{detail}</span> : null}
         </span>
         <span
           className={`inline-flex size-6 shrink-0 items-center justify-center rounded-md border ${

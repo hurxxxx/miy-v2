@@ -36,8 +36,7 @@ test("admin signs in, sees an empty launcher, real directory data and survives r
   const rail = page.locator("#platform-navigation");
   const consolePage = await openNewTab(page, rail.getByRole("link", { name: "관리 콘솔", exact: true }));
   await consolePage.getByRole("button", { name: /관리자로 시작/ }).click();
-  await expect(consolePage.getByRole("heading", { name: "내가 관리하는 앱", exact: true })).toBeVisible();
-  await consolePage.locator("#platform-navigation").getByRole("link", { name: "플랫폼 관리", exact: true }).click();
+  await expect(consolePage).toHaveURL(/\/admin$/);
   await expect(consolePage.getByRole("heading", { name: "플랫폼 관리" })).toBeVisible();
   const adminNav = consolePage.getByRole("navigation", { name: "플랫폼 관리" });
   await expect(consolePage.getByRole("heading", { name: "앱 등록 승인 대기" })).toBeVisible();
@@ -107,6 +106,7 @@ test("the overview opens the registration queue and approval opens app access", 
   await expect(page).toHaveURL(/\/admin\/apps#registration-requests$/);
   const pending = page.locator(".registration-row").filter({ hasText: "등록 승인 검증 앱" });
   await pending.getByRole("button", { name: "승인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "승인", exact: true }).click();
   await expect(pending).toHaveCount(0);
   await page.getByRole("link", { name: "등록 승인 검증 앱", exact: true }).click();
   await expect(page).toHaveURL(/\/admin\/apps\/console-regression-app$/);
@@ -115,10 +115,11 @@ test("the overview opens the registration queue and approval opens app access", 
 
 test("admin grant form sends the session CSRF and shows the server's answer", async ({ page }) => {
   await signIn(page, /관리자로 시작/, "/admin/apps", "console");
+  await page.getByRole("button", { name: "등록 신청 보기" }).click();
   await page.getByText("앱 등록 전 개인 권한", { exact: true }).click();
   const user = page.getByRole("combobox", { name: "사용자", exact: true });
-  const aliceId = await user.getByRole("option", { name: /^alice \(/ }).getAttribute("value");
-  await user.selectOption({ value: aliceId! });
+  await user.fill("alice");
+  await page.getByRole("option", { name: /^alice \(/ }).click();
   await page.getByLabel("앱 ID").fill("missing-app");
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),

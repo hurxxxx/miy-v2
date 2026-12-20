@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { Command } from "../components/CommandPalette";
+import { adminSections } from "./admin-sections";
 import { runtimeAvailable } from "../data/installations";
 import { appLink, environmentPath } from "../lib/paths";
 import type { AppBarAppItem } from "./app-bar-model";
@@ -20,10 +21,20 @@ export function portalCommands({ directory, t, environment, isConsole, admin, ma
     { id: "settings", label: t("portal:commandPalette.settings"), run: () => go("/settings") },
   ];
   if (isConsole) {
-    if (admin) pages.push(
-      { id: "admin", label: t("portal:commandPalette.admin"), run: () => go("/admin") },
-      { id: "deployments", label: t("console:navigation.sections.deployments"), run: () => go("/admin/deployments") },
-    );
+    if (admin) {
+      // Console searches are navigation-only. No account data or mutating action in the palette.
+      pages.shift();
+      pages.unshift(...adminSections.map(({ id, to }) => ({
+        id: "admin-" + id,
+        label: id === "overview" ? t("portal:commandPalette.admin") : t(`console:navigation.sections.${id}`),
+        keywords: t(`console:navigation.keywords.${id}`),
+        run: () => go(to),
+      })));
+      for (const env of ["dev", "prod"] as const) pages.push({
+        id: "managed-" + env, label: t(`portal:shell.environments.${env}`),
+        keywords: t("portal:managedApps.title"), run: () => go(environmentPath(env)),
+      });
+    }
     return [...pages,
       { id: "cli-sessions", label: t("portal:commandPalette.cliSessions"), run: () => go("/cli/sessions") },
       { id: "cli-install", label: t("portal:shell.cliInstall"), run: () => go("/cli/install") },

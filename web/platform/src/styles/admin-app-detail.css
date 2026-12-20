@@ -1,5 +1,5 @@
 .admin-app-workspace .admin-workspace-content {
-  max-width: 62rem;
+  max-width: 80rem;
 }
 
 .app-detail-back {
@@ -42,12 +42,13 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--ui-space-4);
-  margin-bottom: var(--ui-space-4);
-  border-bottom: 1px solid var(--ui-color-border);
+  align-self: stretch;
 }
 
 .app-detail-tabs a {
-  padding: var(--ui-space-2) 0;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--ui-space-3) 0;
   border-bottom: 2px solid transparent;
   color: var(--ui-color-ink-muted);
   font-weight: 600;
@@ -55,13 +56,13 @@
 }
 
 .app-detail-tabs a.selected {
-  border-color: var(--ui-color-brand);
-  color: var(--ui-color-brand);
+  border-color: var(--portal-green);
+  color: var(--portal-green);
 }
 
 .app-detail-back:hover,
 .app-detail-tabs a:hover {
-  color: var(--ui-color-brand);
+  color: var(--portal-green);
   text-decoration: underline;
 }
 
@@ -82,7 +83,7 @@
 .official-install-guide summary {
   width: fit-content;
   cursor: pointer;
-  color: var(--ui-color-brand);
+  color: var(--portal-green);
 }
 
 .official-install-guide pre {
@@ -94,8 +95,83 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 900px) {
-  .admin-app-workspace > .admin-navigation {
-    display: none;
+.app-detail-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid var(--ui-color-border);
+  margin-bottom: 18px;
+}
+.app-scope-links {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 3px;
+  margin-bottom: 7px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: 9px;
+  background: var(--ui-color-surface);
+  a {
+    padding: 6px 13px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--portal-muted);
+    text-decoration: none;
+  }
+  a:hover { background: var(--ui-color-surface-subtle); }
+  a[aria-current="page"] { background: var(--portal-pale); color: var(--portal-green); }
+  .is-dev[aria-current="page"] { background: var(--ui-color-info-bg); color: var(--ui-color-info-text); }
+  .is-prod[aria-current="page"] { background: var(--ui-color-warning-bg); color: var(--ui-color-warning-text); }
+}
+.admin-installations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 28rem), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+  align-items: start;
+}
+.admin-installations .admin-installation {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  border-top: 3px solid var(--ui-color-info);
+  &.is-prod { border-top-color: var(--ui-color-warning); }
+  .console-scope { font-size: 14px; }
+  .app-card-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+}
+.installation-release, .approval-summary {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--ui-color-ink-muted);
+}
+.approval-summary { list-style: disc; padding-inline-start: 18px; }
+.permission-approval {
+  min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
+  > *, .permission-approval-row span { min-width: 0; overflow-wrap: anywhere; }
+  legend { flex-wrap: wrap; }
+  .permission-approval-row { align-items: baseline; }
+  .permission-approval-row code { color: var(--portal-muted); }
+  .permission-approval-target {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 7px 0 6px 21px;
+    font-size: 13px;
+    color: var(--ui-color-ink-muted);
+  }
+  .permission-approval-target select {
+    max-width: 100%;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--ui-color-border-strong);
+    background: var(--ui-color-surface);
+    color: var(--ui-color-ink);
+    border-radius: 7px;
+    padding: 8px 10px;
+    text-overflow: ellipsis;
   }
 }

@@ -175,7 +175,7 @@ test("a non-admin console user sees manageable apps, including disabled and unin
   ).toBeVisible();
 });
 
-test("console home lists uninstalled official apps and excludes removed test installations for its environment", async ({
+test("console environment lists uninstalled official apps and excludes removed test installations for its environment", async ({
   page,
 }) => {
   await setup(page, "console");
@@ -209,13 +209,16 @@ test("console home lists uninstalled official apps and excludes removed test ins
     } }),
   );
 
-  await page.goto("/");
+  await page.goto("/environments/dev");
+  await expect(page.getByRole("heading", { name: "테스트 환경 설치", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^공식 앱/ }).click();
   await expect(page.getByRole("heading", { name: "공식 앱", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=dev");
   await expect(page.getByText("미설치", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "테스트 환경 설치", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^조직 앱/ }).click();
   await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
   await expect(page.getByText(removed.name, { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: /^공식 앱/ }).click();
 
   await page.setViewportSize({ width: 360, height: 800 });
   const official = page.getByRole("region", { name: "공식 앱" });
@@ -224,6 +227,7 @@ test("console home lists uninstalled official apps and excludes removed test ins
 
   await page.goto("/environments/prod");
   await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();
+  await page.getByRole("button", { name: /^공식 앱/ }).click();
   await expect(official.getByRole("link")).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=prod");
 });
 
@@ -502,6 +506,9 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("target", "_blank");
   await choices.getByRole("link", { name: "내 업무 앱", exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod$/);
+  await page.locator(".portal-account .portal-menu-button").click();
+  await expect(page.locator(".portal-account").getByRole("link", { name: "관리 콘솔", exact: true }))
+    .toHaveAttribute("href", "https://console.example.test/admin");
   access = { dev: false, console: null, codexOrigin: null };
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "업무 홈", exact: true })).toBeVisible();

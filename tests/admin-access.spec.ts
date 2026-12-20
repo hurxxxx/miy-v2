@@ -453,13 +453,27 @@ test("the company switch asks first, and groups can receive use or develop but n
   await expect(panel.getByText("중지됨")).toBeVisible();
   expect(access.disabled).toBe(true);
 
-  await panel.getByLabel("운영 입장 대상").selectOption("all");
+  const admission = panel.getByLabel("운영 입장 대상");
+  await admission.selectOption("all");
+  const policy = page.getByRole("dialog", { name: "운영 입장 대상을 변경할까요?" });
+  await expect(policy).toContainText("장부");
+  await expect(policy).toContainText("변경 전 · 권한을 받은 사용자·그룹만");
+  await expect(policy).toContainText("변경 후 · 사용 중인 모든 사용자");
+  await page.keyboard.press("Escape");
+  expect(sent.some(s => s.path.endsWith("/admission"))).toBe(false);
+  await expect(admission).toHaveValue("selected");
+  await admission.selectOption("all");
+  await policy.getByRole("button", { name: "입장 대상 변경" }).click();
   await expect.poll(() => access.admission.prod).toBe("all");
 
-  const groupForm = panel.locator("form").filter({ has: page.getByRole("combobox", { name: "그룹", exact: true }) });
+  const groupForm = panel.locator(".app-access-grant-form").first();
   const groupSelect = groupForm.getByRole("combobox", { name: "그룹", exact: true });
-  await groupSelect.selectOption("g-hr");
-  await expect(groupSelect.locator("option[value=inactive]")).toHaveCount(0);
+  await expect(admission).toHaveValue("all");
+  await groupSelect.click();
+  await expect(groupForm.getByRole("option", { name: /본부/ })).toBeVisible();
+  await expect(groupForm.getByRole("option", { name: /비활성 그룹/ })).toHaveCount(0);
+  await groupSelect.fill("ㅂㅂ");
+  await groupForm.getByRole("option", { name: /본부/ }).click();
   const permission = groupForm.getByLabel("권한");
   await expect(permission.locator("option")).toHaveCount(2);
   await expect(permission.locator("option[value=deploy]")).toHaveCount(0);
@@ -476,13 +490,26 @@ test("the company switch asks first, and groups can receive use or develop but n
       enabled: true,
     },
   });
-  const userForm = panel.locator("form").filter({ has: page.getByRole("combobox", { name: "사용자", exact: true }) });
+  const userForm = panel.locator(".app-access-grant-form").last();
   const userSelect = userForm.getByRole("combobox", { name: "사용자", exact: true });
-  await expect(userSelect.getByRole("option", { name: "앨리스 (alice-other)", exact: true })).toHaveAttribute("value", "alice-other");
-  await userSelect.selectOption({ label: "앨리스 (alice)" });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await userSelect.evaluate(field => field.scrollIntoView({ block: "end" }));
+  await userSelect.click();
+  await userSelect.fill("ㅇㄹㅅ");
+  await expect(userForm.getByRole("listbox")).toBeInViewport({ ratio: 1 });
+  await expect(userForm.getByRole("option", { name: "앨리스 (alice-other)", exact: true })).toBeVisible();
+  await userForm.getByRole("option", { name: "앨리스 (alice)", exact: true }).click();
+  await expect(userForm.getByRole("button", { name: "앨리스 (alice) 선택 변경" })).toBeFocused();
   await userForm.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
   await userForm.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
   await userForm.getByRole("button", { name: "부여" }).click();
+  const grant = page.getByRole("dialog", { name: "운영 배포 권한을 부여할까요?" });
+  await expect(grant).toContainText("앨리스 (alice)");
+  await expect(grant).not.toContainText("alice-other");
+  await page.keyboard.press("Escape");
+  expect(sent.filter(s => s.path === "/api/v1/grants")).toHaveLength(0);
+  await userForm.getByRole("button", { name: "부여" }).click();
+  await grant.getByRole("button", { name: "권한 부여" }).click();
   const deploy = panel.getByRole("listitem").filter({ hasText: "앨리스 (alice) · 운영 · 배포" });
   await expect(deploy).toBeVisible();
   expect(sent.at(-1)).toMatchObject({
@@ -490,6 +517,7 @@ test("the company switch asks first, and groups can receive use or develop but n
     body: { appId: "ledger", userId: "alice", environment: "prod", permission: "deploy", enabled: true },
   });
   await deploy.getByRole("button", { name: "회수" }).click();
+  await page.getByRole("dialog", { name: "운영 배포 권한을 회수할까요?" }).getByRole("button", { name: "권한 회수" }).click();
   await expect(deploy).toHaveCount(0);
   await expect(panel.getByText("앨리스 (alice-other) · 운영 · 배포")).toBeVisible();
   expect(sent.at(-1)).toMatchObject({
@@ -653,6 +681,11 @@ test("late app access responses cannot replace the selected app or change its re
     await expect(panel.getByText("본부 · 테스트 · 개발")).toHaveCount(0);
     await expect(panel.getByText("본부 · 운영 · 사용")).toBeVisible();
     await panel.getByRole("button", { name: "회수", exact: true }).click();
+    const review = page.getByRole("dialog", { name: "운영 사용 권한을 회수할까요?" });
+    await expect(review).toContainText("다른 앱 · other");
+    await expect(review).toContainText("본부 (g-hr)");
+    expect(sent).toHaveLength(0);
+    await review.getByRole("button", { name: "권한 회수" }).click();
     await expect
       .poll(() => sent.at(-1))
       .toMatchObject({
@@ -735,6 +768,7 @@ for (const outcome of ["success", "failure"] as const) {
         has: page.getByRole("heading", { name: "앱 접근", exact: true }),
       });
       await panel.getByLabel("운영 입장 대상").selectOption("all");
+      await page.getByRole("dialog").getByRole("button", { name: "입장 대상 변경" }).click();
       await requested.promise;
       await page.getByRole("link", { name: /앱 카탈로그/ }).click();
       await page.getByRole("link", { name: "다른 앱", exact: true }).click();
@@ -770,6 +804,7 @@ test("a registration decision message stays on the app catalog", async ({ page }
 
   await page.goto("/admin/apps");
   await page.getByRole("button", { name: "승인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "승인", exact: true }).click();
   const message = page.getByRole("status").filter({ hasText: "앱 등록을 승인했습니다." });
   await expect(message).toBeVisible();
   await page.getByRole("link", { name: "장부", exact: true }).click();
@@ -850,6 +885,7 @@ test("an administrator registers a person, sets roles and suspends the account",
   const { sent } = await mock(page);
   await page.goto("/admin/users");
   const subject = "3f0e2c5a-9d1b-4c7e-8a55-0123456789ab";
+  await page.getByRole("link", { name: "직접 등록", exact: true }).click();
   const form = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "로그인 서버 계정 직접 등록", exact: true }) });
   await form.getByLabel("로그인 계정 ID").fill(subject);
   await form.getByLabel("표시 이름").fill("새 직원");
@@ -870,9 +906,11 @@ test("an administrator registers a person, sets roles and suspends the account",
   expect(Math.abs(idBox!.y - nameBox!.y)).toBeLessThan(2);
 
   const list = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 계정", exact: true }) });
+  await page.getByRole("link", { name: "계정 목록" }).click();
   const row = list.getByRole("listitem").filter({ hasText: "새 직원" });
   await expect(row).toContainText(subject);
   await expect(row.getByText("개발자 역할", { exact: true })).toBeVisible();
+  await row.getByRole("button", { name: /계정 관리/ }).click();
   await row.getByRole("button", { name: "이름 변경" }).click();
   const renameDialog = page.getByRole("dialog", { name: "사용자 이름 변경" });
   await renameDialog.getByPlaceholder("표시 이름").fill("갱신한 직원");
@@ -880,12 +918,14 @@ test("an administrator registers a person, sets roles and suspends the account",
   await expect(list.getByRole("listitem").filter({ hasText: subject })).toContainText("갱신한 직원");
   expect(sent.at(-1)).toMatchObject({ method: "PATCH", path: `/api/v1/users/${subject}`, body: { name: "갱신한 직원" } });
 
+  await page.getByRole("link", { name: "직접 등록", exact: true }).click();
   // The same ID again is refused by the server and explained.
   await form.getByLabel("로그인 계정 ID").fill(subject);
   await form.getByLabel("표시 이름").fill("중복");
   await form.getByRole("button", { name: "사용자 등록" }).click();
   await expect(page.getByRole("status")).toHaveText("이미 등록된 로그인 계정 ID입니다.");
 
+  await page.getByRole("link", { name: "계정 목록" }).click();
   const updatedRow = list.getByRole("listitem").filter({ hasText: "갱신한 직원" });
   await updatedRow.getByRole("button", { name: "관리자 지정" }).click();
   const dialog = page.getByRole("dialog");
@@ -899,6 +939,7 @@ test("an administrator registers a person, sets roles and suspends the account",
   await expect(updatedRow.getByText("관리자", { exact: true })).toBeVisible();
 
   await updatedRow.getByRole("button", { name: "개발자 역할 해제" }).click();
+  await dialog.getByRole("button", { name: "개발자 역할 해제" }).click();
   await expect(page.getByRole("status")).toHaveText("개발자 역할을 해제했습니다.");
   expect(sent.at(-1)).toMatchObject({ method: "PATCH", path: `/api/v1/users/${subject}`, body: { canDevelop: false } });
 
@@ -922,6 +963,7 @@ test("an administrator can turn a signup request into a one-time invitation", as
     } });
   });
   await page.goto("/admin/users");
+  await page.getByRole("link", { name: /가입 신청·초대/ }).click();
   const panel = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "회원가입 신청", exact: true }) });
   await expect(panel).toContainText("new@example.test");
   await panel.getByRole("button", { name: "승인 및 링크 발급" }).click();
@@ -935,6 +977,7 @@ test("an administrator issues an invitation and a reset link, sees each address 
   const { sent, links } = await mock(page);
   await page.goto("/admin/users");
   const panel = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 초대", exact: true }) });
+  await page.getByRole("link", { name: "사용자 초대", exact: true }).click();
   await expect(panel.getByText("사용 전 0건")).toBeVisible();
   await panel.getByLabel("이름").fill("새 팀원");
   await panel.getByLabel("개발자 역할").selectOption("true");
@@ -964,6 +1007,8 @@ test("an administrator issues an invitation and a reset link, sees each address 
 
   // A reset link is issued for one enabled account after a confirmation.
   const list = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 계정", exact: true }) });
+  await page.getByRole("link", { name: "계정 목록" }).click();
+  await list.getByRole("button", { name: "앨리스 계정 관리" }).click();
   const account = list.getByRole("listitem").filter({ hasText: "앨리스" });
   await account.getByRole("button", { name: "비밀번호 재설정 링크" }).click();
   const dialog = page.getByRole("dialog");
@@ -990,6 +1035,7 @@ test("an administrator issues an invitation and a reset link, sees each address 
   expect(links.items.map((item) => item.state)).toEqual(["pending", "revoked"]);
 
   // A suspended account is offered no reset link.
+  await page.getByRole("link", { name: "계정 목록" }).click();
   await account.getByRole("button", { name: "사용 중지" }).click();
   await dialog.getByRole("button", { name: "사용 중지" }).click();
   await expect(account.getByRole("button", { name: "사용 재개" })).toBeVisible();
@@ -1000,12 +1046,16 @@ test("a server without account links offers direct registration only", async ({ 
   const { links, sent } = await mock(page);
   links.available = false;
   await page.goto("/admin/users");
+  await page.getByRole("link", { name: /가입 신청·초대/ }).click();
   const panel = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 초대", exact: true }) });
   await expect(panel).toContainText("이 서버에는 계정 링크 발급이 설정되지 않았습니다");
   await expect(panel.getByRole("button", { name: "초대 링크 만들기" })).toHaveCount(0);
   const list = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "사용자 계정", exact: true }) });
+  await page.getByRole("link", { name: "계정 목록" }).click();
   await expect(list.getByRole("listitem").filter({ hasText: "앨리스" })).toBeVisible();
+  await list.getByRole("button", { name: "앨리스 계정 관리" }).click();
   await expect(list.getByRole("button", { name: "비밀번호 재설정 링크" })).toHaveCount(0);
+  await page.getByRole("link", { name: "직접 등록", exact: true }).click();
   await expect(page.getByRole("heading", { name: "로그인 서버 계정 직접 등록", exact: true })).toBeVisible();
   expect(sent.filter((item) => item.path === "/api/v1/account-links")).toEqual([]);
 });

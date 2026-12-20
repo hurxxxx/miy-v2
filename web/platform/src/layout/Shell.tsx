@@ -5,7 +5,7 @@ import type { TFunction } from "i18next";
 import { InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { useBrowserTitle, useSiteName } from "../data/site-brand";
-import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
+import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, consoleEntryPath, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
@@ -28,6 +28,8 @@ import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
 import { buildCategoryGroups } from "./app-bar-model";
+import { adminSection } from "./admin-sections";
+import { ConsoleHeader, ConsoleNavigation } from "./ConsoleNavigation";
 import { AccountMenu, DesktopNavigation, LibraryLink } from "./PortalNavigation";
 import { portalCatalog } from "./portal-catalog";
 import { portalCommands } from "./portal-commands";
@@ -294,7 +296,10 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
   const paletteKey = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
-  const openPalette = useCallback(() => setPopup("palette"), []);
+  const openPalette = useCallback(() => {
+    if (isConsole && document.querySelector('dialog[open], [role="dialog"][data-state="open"]')) return;
+    setPopup("palette");
+  }, [isConsole]);
   useCommandPaletteShortcut(openPalette);
   const routerHistory = useRouter().history;
   const commands = paletteOpen ? portalCommands({
@@ -371,8 +376,12 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     return () => document.removeEventListener("keydown", onKey);
   }, [menuOpen]);
   const activeApp = activeAppId ? apps.find((a) => a.appId === activeAppId) : undefined;
-  const heading = pathname === "/" && options.workspaceLauncher && options.surface === "portal"
-    ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole);
+  const area = pathEnvironment(pathname);
+  const adminDesk = isConsole && user.admin && (pathname === "/" || isAdminPath(pathname) || !!area);
+  const heading = adminDesk
+    ? area ? t(`shell.environments.${area}`) : t(`console:navigation.sections.${adminSection(pathname).id}`)
+    : pathname === "/" && options.workspaceLauncher && options.surface === "portal"
+      ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole);
   useBrowserTitle(options.surface, !isConsole && homeActive ? t("shell.home")
     : !isConsole && libraryActive ? t("desktop.library") : heading);
   const display = useAppDisplay(user.id, environment,
@@ -440,7 +449,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
     <Directory.Provider value={directory}>
-    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${display.desktop ? " portal-desktop" : ""}${isConsole ? " console-shell" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
+    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${display.desktop ? " portal-desktop" : ""}${isConsole ? " console-shell" : ""}${adminDesk ? " console-desk" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
       inert={tabMenuOpen || (display.desktop && paletteOpen)}
       data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
@@ -456,6 +465,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         onMouseLeave={() => setTooltip(null)}
         onBlur={() => setTooltip(null)}
       >
+        {adminDesk ? <ConsoleNavigation site={siteName} /> : <>
         <Link to="/" activeOptions={{ exact: true }} className="brand rail-brand" aria-label={t("shell.homeLabel")} title={siteName}>
           <span>{siteName}</span>
         </Link>
@@ -500,7 +510,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           )}
           {isConsole && <RailLink to="/cli/sessions" label={t("shell.myCliSessions")} icon={<KeyRound size={18} aria-hidden />} active={pathname === "/cli/sessions"} />}
           {!isConsole && <NewTabLink className="rail-item" aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
-            href={surfaceUrl(options.consoleOrigin, user.canManageConsole ? environmentPath(environment) : "/cli/sessions")}>
+            href={surfaceUrl(options.consoleOrigin, consoleEntryPath(user.canManageConsole, destinations.access?.console === "admin", environment))}>
             <span className="rail-icon"><SettingsIcon /></span><span className="rail-label">{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}</span>
           </NewTabLink>}
           {isConsole && <NewTabLink className="rail-item" aria-label={t("shell.portal")} href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
@@ -514,6 +524,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             active={pathname === "/cli/install"}
           />
         </nav>
+        </>}
       </aside>
       {!overview && menuOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       {!railHidden && tooltip && !launcherOpen && (
@@ -556,7 +567,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       )}
       <div className="workspace">
         <header className="shell-header">
-          {overview ? <>
+          {overview && adminDesk ? <ConsoleHeader shortcut={paletteKey} open={openPalette} /> : overview ? <>
             <DesktopNavigation environment={environment} count={appItems.length} home={homeActive} materials={materials}
               badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
               openPalette={openPalette} />
@@ -580,9 +591,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             </div>
           )}
           <div className="header-context">
-            {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
+            {!adminDesk && hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
             {desktopPortal && <LibraryLink environment={environment} count={appItems.length} inApp />}
-            {environmentBadge}
+            {!adminDesk && environmentBadge}
             {switcherHost}
             <span className="header-title-group">
               <p className="header-title">{heading}</p>

@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { request } from "@miy/sdk";
+import { request, type App } from "@miy/sdk";
+import { catalogPath, listCatalogApps } from "./launcher";
 
 type ReadState<T> = { path: string; data?: T; error?: Error; updatedAt?: number };
 
 /** Read only while the page or tab is mounted. Explicit refreshes supersede older reads. */
-export function useAdminAppRead<T>(path: string, intervalMs?: number) {
+type Loader<T> = (path: string, signal: AbortSignal) => Promise<T>;
+async function read<T>(path: string, signal: AbortSignal) {
+  return request<T>(path, undefined, { signal });
+}
+
+export function useAdminAppRead<T>(path: string, intervalMs?: number, loader: Loader<T> = read) {
   const [state, setState] = useState<ReadState<T>>({ path });
   const pending = useRef<AbortController | undefined>(undefined);
   const mounted = useRef(false);
@@ -14,7 +20,7 @@ export function useAdminAppRead<T>(path: string, intervalMs?: number) {
     const read = new AbortController();
     pending.current = read;
     try {
-      const data = await request<T>(path, undefined, { signal: read.signal });
+      const data = await loader(path, read.signal);
       if (!read.signal.aborted) setState({ path, data, updatedAt: Date.now() });
     } catch (error) {
       if (!read.signal.aborted) {
@@ -22,7 +28,7 @@ export function useAdminAppRead<T>(path: string, intervalMs?: number) {
         setState((current) => ({ ...(current.path === path ? current : { path }), error: reason }));
       }
     }
-  }, [path]);
+  }, [path, loader]);
 
   useEffect(() => {
     mounted.current = true;
@@ -42,4 +48,8 @@ export function useAdminAppRead<T>(path: string, intervalMs?: number) {
   }, [refresh, intervalMs]);
 
   return { ...(state.path === path ? state : { path }), refresh };
+}
+
+export function useConsoleCatalog() {
+  return useAdminAppRead<App[]>(catalogPath, undefined, listCatalogApps);
 }

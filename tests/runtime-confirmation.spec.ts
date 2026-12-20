@@ -68,6 +68,8 @@ async function harness(page: Page, holdPreflight = false) {
     return route.fulfill({ status: 404, json: {} });
   });
   await page.goto("/environments/prod");
+  await expect(page.getByRole("button", { name: "중지", exact: true })).toHaveCount(0);
+  await page.getByText("실행 관리", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "재시작", exact: true }),
   ).toBeVisible();
@@ -127,6 +129,7 @@ test("removal while confirming cancels the old operation before the installation
   state.app.runtimeStatus = "running";
   state.app.desiredState = "running";
   state.app.releaseId = "replacement-release";
+  await page.getByText("실행 관리", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "재시작", exact: true }),
   ).toBeVisible();
@@ -156,6 +159,7 @@ test("a late preflight cannot open a confirmation or submit after management per
   await expect.poll(state.installationReads).toBeGreaterThan(reads);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   state.app.canManage = true;
+  await page.getByText("실행 관리", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "재시작", exact: true }),
   ).toBeEnabled();
@@ -195,7 +199,7 @@ test("job completion preserves focus when the user has moved to another control"
     .getByRole("button", { name: "재시작", exact: true })
     .click();
   await expect.poll(state.jobReads).toBeGreaterThan(0);
-  const home = page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true });
+  const home = page.locator("#platform-navigation").getByRole("link", { name: "개요", exact: true });
   await home.focus();
   state.finishJob("succeeded");
   await expect(

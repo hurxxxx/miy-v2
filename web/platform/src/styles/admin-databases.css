@@ -1,0 +1,68 @@
+.db-view { display: grid; gap: 18px; align-items: start; }
+.db-view[data-inspecting="true"] { grid-template-columns: minmax(0, 1fr) clamp(305px, 27vw, 380px); }
+.db-table {
+  th:last-child, td:last-child { text-align: end; }
+  td:first-child { overflow-wrap: anywhere; }
+  strong { display: block; font-weight: 600; }
+  .db-date { font-size: 13px; font-variant-numeric: tabular-nums; }
+  .db-open { color: var(--portal-green); white-space: nowrap; padding-inline: 9px; }
+  tr[aria-current="true"] td { background: var(--portal-pale); }
+}
+#db-inspector {
+  min-width: 0;
+  position: sticky;
+  top: calc(var(--shell-header-height) + 16px);
+  max-height: calc(100dvh - var(--shell-header-height) - 36px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  p { margin: 8px 0; color: var(--portal-muted); font-size: 13px; }
+  dl {
+    margin: 16px 0;
+    border-block: 1px solid var(--portal-line);
+    padding-block: 12px;
+    font-size: 14px;
+  }
+  code { font-size: 12px; }
+  dt { color: var(--portal-muted); font-size: 12px; font-weight: 600; }
+  dt:not(:first-child) { margin-top: 12px; }
+  dd { margin: 3px 0 0; }
+  .db-close {
+    display: grid;
+    place-items: center;
+    background: none;
+    width: 30px;
+    height: 30px;
+    border: none;
+    cursor: pointer;
+    color: var(--portal-muted);
+    border-radius: 6px;
+    &:hover { background: var(--ui-color-surface-hover); }
+  }
+}
+.db-title, .db-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.db-title svg { color: var(--portal-green); }
+.db-danger {
+  margin-top: 16px;
+  border-top: 1px solid var(--portal-line);
+  padding-top: 14px;
+  summary { cursor: pointer; color: var(--ui-color-danger-text); font-size: 13px; }
+  summary svg { display: inline; margin-inline: 4px; vertical-align: text-bottom; }
+  .ui-button { color: var(--ui-color-danger-text); }
+}
+.db-review {
+  display: grid;
+  gap: 16px;
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+  code { font-size: 13px; }
+  .db-actions { justify-content: flex-end; }
+}
+@media (max-width: 1350px) {
+  .db-view[data-inspecting="true"] .db-date { display: none; }
+}
+@media (max-width: 1110px) {
+  .db-view[data-inspecting="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    #db-inspector { position: static; grid-row: 1; max-height: none; }
+  }
+}
