@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type Group } from "@miy/sdk";
-import { DirectoryPicker, type DirectoryOption, type DirectoryProvider } from "@miy/ui";
+import type { DirectoryOption, DirectoryProvider } from "@miy/ui";
+import { AdminDirectoryPicker } from "../components/AdminDirectoryPicker";
 import { Badge, Button, EmptyState, Field, Loading, Notice, Panel, useConfirm } from "../ui";
 import { AdminOrganizationTree } from "./AdminOrganizationTree";
 import { fetchAdminUsers } from "./admin-users-directory";
@@ -354,7 +355,7 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
             <>
               {group.active && (
                 <form className="access-toolbar" onSubmit={addMembers}>
-                  <DirectoryPicker
+                  <AdminDirectoryPicker
                     className="min-w-0 flex-1"
                     label={t(isOrg ? "groups.userToMakePrimary" : "groups.userToAdd")}
                     provider={provider}

@@ -368,15 +368,43 @@ test("an administrator creates a local group and manages its members", async ({ 
   await expect(page.getByRole("status")).toHaveText("비활성화했습니다.");
 });
 
+test("typing clears previous grant candidates before the next directory read", async ({ page }) => {
+  const { sent } = await mock(page);
+  await page.clock.install();
+  await page.goto("/admin/apps/ledger/access");
+  const form = page.locator(".app-access-grant-form").last();
+  const picker = form.getByRole("combobox", { name: "사용자", exact: true });
+  await picker.focus();
+  const options = form.getByRole("listbox").getByRole("option");
+  await expect(options).toHaveCount(2);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+  await picker.fill("alice");
+  await expect(options).toHaveCount(0);
+  await picker.press("ArrowDown");
+  await picker.press("Enter");
+  await expect(form.getByRole("button", { name: "부여" })).toBeDisabled();
+  await page.clock.runFor(350);
+  await expect(options).toHaveCount(1);
+  await expect(options).toHaveAccessibleName("앨리스 (alice)");
+  await page.clock.resume();
+  expect(sent).toHaveLength(0);
+});
+
 test("HR groups take members through the primary group, not manual membership", async ({ page }) => {
   const { sent, accounts } = await mock(page);
   accounts.push({ ...accounts[1], id: "alice-other" });
   await page.goto("/admin/organization?group=g-hr");
   const detail = page.getByRole("region", { name: "본부 구성원" });
   const picker = detail.getByRole("combobox", { name: "주 소속으로 지정할 사용자" });
+  await picker.click();
+  const candidates = detail.getByRole("option");
+  await expect(candidates).toHaveCount(3);
   await picker.fill("앨리스");
+  await expect(candidates).toHaveCount(2);
   await detail.getByRole("option", { name: "앨리스 (alice)", exact: true }).click();
+  await expect(detail.getByRole("button", { name: "앨리스 (alice) 선택 해제", exact: true })).toBeVisible();
   await detail.getByRole("option", { name: "앨리스 (alice-other)", exact: true }).click();
+  await expect(detail.getByRole("button", { name: "앨리스 (alice-other) 선택 해제", exact: true })).toBeVisible();
   await detail.getByRole("button", { name: "주 소속 지정" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("앨리스 (alice)");

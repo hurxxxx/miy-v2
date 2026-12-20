@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request } from "@miy/sdk";
-import { DirectoryPicker, type DirectoryOption, type DirectoryProvider } from "@miy/ui";
+import type { DirectoryOption, DirectoryProvider } from "@miy/ui";
+import { AdminDirectoryPicker } from "./AdminDirectoryPicker";
 import { useAdminAppRead } from "../data/admin-apps";
 import { fetchAdminUsers } from "../pages/admin-users-directory";
 import { Button, Field, Loading } from "../ui";
@@ -69,7 +70,7 @@ export function StewardAssignment({ installationId, csrf }: { installationId: st
       {view.data?.approved && !view.error && (
         <form className="grid gap-2" onSubmit={submit}>
           {assignment && <p>{t("stewards.recoveryPolicy")}</p>}
-          <DirectoryPicker label={t("stewards.person")} provider={users} kinds={["user"]}
+          <AdminDirectoryPicker label={t("stewards.person")} provider={users} kinds={["user"]}
             value={selected} onChange={(values) => select(values.slice(-1))} disabled={busy}
             labels={{ users: t("groups.users"), searchPlaceholder: t("groups.searchUsers"), loading: t("groups.loadingUsers"),
               unavailable: t("groups.usersLoadFailed"), noMatches: t("common:empty.noResults"), retry: t("common:actions.retry"),

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { request, type Environment, type Group } from "@miy/sdk";
-import { DirectoryPicker, useFeedback, type DirectoryProvider } from "@miy/ui";
+import { useFeedback, type DirectoryProvider } from "@miy/ui";
+import { AdminDirectoryPicker } from "../components/AdminDirectoryPicker";
 import { X } from "lucide-react";
 import { matchesQuery } from "../components/ConsoleList";
 import { LoadError } from "../components/LoadState";
@@ -108,7 +109,7 @@ function GrantRecipient({ kind, entries, value, onSelect, busy }: {
         onClick={() => change("")}>
         <span>{selected.name}{selected.description && " · " + selected.description}</span><X size={16} aria-hidden />
       </button>
-    </div> : <DirectoryPicker label={label} value={[]} onChange={picks => change(picks[0]?.id ?? "")}
+    </div> : <AdminDirectoryPicker label={label} value={[]} onChange={picks => change(picks[0]?.id ?? "")}
       provider={provider} kinds={[kind]} disabled={busy || !options.length}
       labels={{
         searchPlaceholder: t("access.recipientSearch"), noMatches: t("common:empty.noResults"),
