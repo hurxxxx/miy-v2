@@ -309,6 +309,7 @@ test("find and pin an app among 50, return after reload, and keep six rail short
   const tile = page.locator("#my-shortcuts .shortcut-tile").filter({ hasText: "Catalog 49" });
   await tile.getByRole("link", { name: "Catalog 49 열기" }).click();
   await expect(page).toHaveURL(/apps\/catalog-49/);
+  await expect(page.frameLocator("iframe.app-frame").getByLabel("문서 제목")).toHaveValue("저장된 제목");
   await expect(page.locator(".rail-apps .rail-item").filter({ hasText: "더 보기" })).toBeVisible();
   await expect(page.locator(".rail-apps .app-mark")).toHaveCount(7);
   await expect(page.locator(".rail-links").getByRole("link", { name: "Catalog 49" })).toHaveAccessibleDescription("열림");
