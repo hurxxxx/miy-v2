@@ -533,6 +533,7 @@ pub async fn principal(state: &State, token: &str) -> ApiResult<Principal> {
         crate::delegations::active(&state.pool, row.get("user_id"), id).await?;
     }
     Ok(Principal {
+        direct_browser: false,
         browser_purpose: None,
         preview_login: None,
         cli_session_id: Some(row.get("cli_session_id")),

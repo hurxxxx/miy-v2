@@ -79,9 +79,10 @@ fn defaults() -> Preferences {
 /// their own apps. Rows of apps they cannot open now stay stored but hidden.
 async fn current_pins(
     conn: &mut sqlx::PgConnection,
-    user: &str,
+    p: &Principal,
     env: &str,
 ) -> sqlx::Result<Vec<String>> {
+    let user = &p.id;
     let saved: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT FROM app_shortcut_lists WHERE user_id=$1 AND environment=$2)",
     )
@@ -89,7 +90,7 @@ async fn current_pins(
     .bind(env)
     .fetch_one(&mut *conn)
     .await?;
-    let allowed = crate::policy::may_use_sql("$1", "a.id", "i.environment");
+    let allowed = crate::policy::may_open_sql(p, env);
     let sql = if saved {
         format!(
             "SELECT a.id FROM app_shortcuts sc JOIN apps a USING(app_instance_id)
@@ -117,14 +118,14 @@ async fn current_pins(
 
 pub(crate) async fn read(
     pool: &PgPool,
-    user: &str,
+    p: &Principal,
     env: Option<&str>,
 ) -> sqlx::Result<Preferences> {
     let row = sqlx::query(
         "SELECT theme,locale,time_zone,date_format,job_title,pinned_panels \
          FROM user_preferences WHERE user_id=$1",
     )
-    .bind(user)
+    .bind(&p.id)
     .fetch_optional(pool)
     .await?;
     let mut prefs = row.map_or_else(defaults, |row| Preferences {
@@ -137,7 +138,7 @@ pub(crate) async fn read(
         pinned_panels: row.get("pinned_panels"),
     });
     if let Some(env) = env {
-        prefs.pinned_apps = current_pins(&mut *pool.acquire().await?, user, env).await?;
+        prefs.pinned_apps = current_pins(&mut *pool.acquire().await?, p, env).await?;
     }
     Ok(prefs)
 }
@@ -217,7 +218,7 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
     let reset = input.reset_app_shortcuts == Some(true);
     if input.pinned_apps.is_some() || input.app_pin.is_some() || reset {
         let env = env.ok_or_else(ApiError::forbidden)?;
-        let current = current_pins(&mut tx, &p.id, env).await?;
+        let current = current_pins(&mut tx, p, env).await?;
         if input
             .expected_pinned_apps
             .as_ref()
@@ -260,7 +261,7 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
             let inserted = sqlx::query(&format!("INSERT INTO app_shortcuts(user_id,environment,app_instance_id,position)
                 SELECT $1,i.environment,a.app_instance_id,p.ord FROM unnest($3::text[]) WITH ORDINALITY p(id,ord)
                 JOIN apps a ON a.id=p.id JOIN installations i ON i.app_id=a.id AND i.environment=$2
-                WHERE i.runtime_status<>'removed' AND {}", crate::policy::may_use_sql("$1","a.id","i.environment")))
+                WHERE i.runtime_status<>'removed' AND {}", crate::policy::may_open_sql(p, env)))
                 .bind(&p.id).bind(env).bind(&pins).execute(&mut *tx).await?;
             if inserted.rows_affected() != pins.len() as u64 {
                 return Err(ApiError::conflict("app_shortcuts_changed"));
@@ -353,7 +354,7 @@ pub async fn update(s: &State, p: &Principal, input: Update) -> ApiResult<Value>
     tx.commit().await?;
     Ok(json!({
         "name": name.unwrap_or(old_name),
-        "preferences": read(&s.pool, &p.id, env).await?,
+        "preferences": read(&s.pool, p, env).await?,
     }))
 }
 

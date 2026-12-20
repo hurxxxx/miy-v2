@@ -111,7 +111,7 @@ pub async fn list(state: &State, p: &Principal) -> ApiResult<LauncherCategoryPag
         let visible: Vec<String> = sqlx::query_scalar(&format!(
             "SELECT i.app_id FROM installations i
             WHERE i.environment=$2 AND i.runtime_status<>'removed' AND {}",
-            crate::policy::may_use_sql("$1", "i.app_id", "i.environment")
+            crate::policy::may_open_sql(p, env)
         ))
         .bind(&p.id)
         .bind(env)

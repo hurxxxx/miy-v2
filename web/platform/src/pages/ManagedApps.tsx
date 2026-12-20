@@ -196,10 +196,10 @@ export function ManagedApps() {
                           className="app-card-open"
                           href={surfaceUrl(
                             environment === "invalid" ? surface.portalOrigin : environmentOrigin(surface, environment),
-                            environmentPath(environment, app),
+                            app.inspectionOnly ? "/inspect/" + app.id : environmentPath(environment, app),
                           )}
                         >
-                          {t("managedApps.openInPortal")}
+                          {t(app.inspectionOnly ? "inspection.title" : "managedApps.openInPortal")}
                         </NewTabLink>
                       ) : (
                         <p className="ui-empty-inline">

@@ -223,6 +223,7 @@ async fn pages_and_events(
     let direct = crate::read_api::page(
         h.state,
         &auth::Principal {
+            direct_browser: false,
             browser_purpose: None,
             preview_login: None,
             cli_session_id: None,

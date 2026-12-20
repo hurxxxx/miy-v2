@@ -10,6 +10,7 @@ pub enum Access {
     Public,
     Shared,
     Portal,
+    PortalBrowser,
     ProductionPortalBrowser,
     Console,
     NonBrowser,
@@ -67,6 +68,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         {
             Access::ProductionPortalBrowser
         }
+        "/me/inspections/{id}/{release}" if *method == Method::POST => Access::PortalBrowser,
+        "/me/inspections/{id}/{release}/files/{file}" if read => Access::PortalBrowser,
         // A portal's own inbox; the environment follows the session's purpose.
         "/live"
         | "/me/recent-work"
@@ -216,7 +219,11 @@ pub fn allowed(
     // the shared identity read and dev app use; CLI and MCP bearers keep using the
     // published portal address, so every principal there is a dev-portal session.
     if purpose == BrowserPurpose::DevPortal {
-        return !bearer && matches!(access, Access::Public | Access::Shared | Access::Portal);
+        return !bearer
+            && matches!(
+                access,
+                Access::Public | Access::Shared | Access::Portal | Access::PortalBrowser
+            );
     }
     match access {
         Access::ResolveApp => false,
@@ -224,6 +231,7 @@ pub fn allowed(
         // The console never serves application-controlled active responses,
         // even when a client sends a bearer instead of browser credentials.
         Access::Portal => purpose == BrowserPurpose::Portal,
+        Access::PortalBrowser => purpose == BrowserPurpose::Portal && !bearer,
         Access::ProductionPortalBrowser => purpose == BrowserPurpose::Portal && !bearer,
         Access::Console => purpose == BrowserPurpose::Console || (bearer && !origin_present),
         Access::NonBrowser => bearer && !origin_present,
@@ -243,10 +251,12 @@ mod tests {
             for tail in source.split(".route(").skip(1) {
                 if let Some(literal) = tail.trim_start().strip_prefix('"') {
                     let route = literal.split('"').next().unwrap();
-                    assert!(
-                        access(route, &Method::GET).is_some(),
-                        "unclassified {route}"
-                    );
+                    let method = if route == "/me/inspections/{id}/{release}" {
+                        Method::POST
+                    } else {
+                        Method::GET
+                    };
+                    assert!(access(route, &method).is_some(), "unclassified {route}");
                 }
             }
         }
@@ -256,6 +266,31 @@ mod tests {
         );
         assert_eq!(access("/api/v1/cli/agent-setup", &Method::POST), None);
         assert_eq!(access("/api/v1/new-management-route", &Method::GET), None);
+    }
+
+    #[test]
+    fn inspection_is_portal_cookie_only() {
+        for (path, method) in [
+            ("/api/v1/me/inspections/{id}/{release}", Method::POST),
+            (
+                "/api/v1/me/inspections/{id}/{release}/files/{file}",
+                Method::GET,
+            ),
+        ] {
+            assert_eq!(access(path, &method), Some(Access::PortalBrowser));
+            assert!(access(path, &Method::DELETE).is_none());
+            for purpose in [
+                BrowserPurpose::DevPortal,
+                BrowserPurpose::Portal,
+                BrowserPurpose::Console,
+            ] {
+                let access = access(path, &method).unwrap();
+                assert_eq!(allowed(access, purpose, false, true), purpose.portal());
+                for origin in [false, true] {
+                    assert!(!allowed(access, purpose, true, origin));
+                }
+            }
+        }
     }
 
     #[test]

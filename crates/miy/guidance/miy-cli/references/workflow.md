@@ -416,6 +416,23 @@ Use `app status --environment dev` to inspect the running release and its relati
 
 Platform administrators can inspect a nomination with `app status --environment dev --stewards`. The current roster is owned by the app. Use `--roster-path /roles` for an app that documents that GET endpoint and allows your CLI identity to read it. Use `permissions get --environment dev` for approval state. For an unsupported manifest permission, consult the portal release notes and update the global CLI before updating the project. The first CLI supporting platform:stewards:claim is 0.22.0.
 
+## Portal administrator view
+
+A system administrator signed in personally to a portal can inspect records and completed files of that portal's installations, including apps with a restricted audience. The core reads the installation's own database and storage and records access in the audit log. No new SDK or app endpoint is needed. This capability is unavailable to CLI, MCP, delegated, switched-user, app and preview credentials. Keep each app's normal ACLs and installation stewards in place. Never turn a platform role into a business owner, skip permission checks, or add writes for support.
+
+On the portal, `canInspect` offers read-only access. `inspectionOnly` means the app opens in that view. `canOpen` alone does not authorize an app frame, app API, approval or mutation. The core verifies access again on each request. Each environment is independent.
+
+For new business tables, add plain display names in a new numbered SQL migration when useful. The viewer recognizes these optional PostgreSQL comments on ordinary tables and supported scalar columns in the app schema. Preserve existing meaningful comments. Do not edit applied migrations.
+
+```sql
+COMMENT ON TABLE expenses IS 'miy:label 지출 신청서';
+COMMENT ON COLUMN expenses.subject IS 'miy:label 신청 제목';
+COMMENT ON COLUMN expenses.internal_payload IS 'miy:hidden';
+COMMENT ON TABLE transient_cache IS 'miy:hidden';
+```
+
+Keep credentials out of business data, metadata, logs and attachments. Exclude private implementation fields and tables with `miy:hidden`. The core filters recognizable credential names and skips unsupported types, views and tables with forced row security. Administrators can inspect all rows of eligible tables even when ordinary application users see only some rows. Keep the normal application policies intact. Automatic filtering cannot identify arbitrary secrets embedded in free text or files. When testing the normal app, verify permissions with an ordinary user. Only a human administrator can verify the separate portal view.
+
 ## App instances and agent sessions
 
 A manifest key belongs to its owner. Several users can independently develop `inventory`. `miy app list` reports the immutable `appInstanceId`, `appKey` and `ownerSubject`. Use `miy --app-instance UUID app bind` to select a shared or official app. Keep the project binding in its ignored `.miy` directory. To deliberately create a fresh instance after permanent deletion, enter the most recently retired UUID with `app register --previous-app-instance-id UUID`.

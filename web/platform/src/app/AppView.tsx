@@ -51,7 +51,10 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
   const routeBase = parts[1] === "environments" ? parts.slice(0, 5).join("/") : parts.slice(0, 3).join("/");
   const base = requested ? environmentPath(environment, requested) : "";
   const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
-  const available = requested && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
+  // Catalog admission and frame admission differ. In particular a direct
+  // app link for a read-only administrator must never start a frame.
+  const viewer = requested?.canInspect && (requested.inspectionOnly || !runtimeAvailable(requested));
+  const available = requested && !viewer && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [limit, setLimit] = useState<{ id: string; href: string; from: string }>();
   const refused = limit && installs.items?.find(app => app.id === limit.id && runtimeAvailable(app));
@@ -64,8 +67,9 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
   const locationRef = useRef(href);
   locationRef.current = href;
   useLayoutEffect(() => {
-    if (canonicalize) router.history.replace(base + href.slice(routeBase.length), location.state);
-  }, [canonicalize, base, href, routeBase, router, location.state]);
+    if (viewer && requested) router.history.replace("/inspect/" + requested.id);
+    else if (canonicalize) router.history.replace(base + href.slice(routeBase.length), location.state);
+  }, [canonicalize, base, href, routeBase, router, location.state, viewer, requested]);
   useLayoutEffect(() => {
     if (!appId) {
       lastPage.current = href;
@@ -83,7 +87,7 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
     setTabs(old => {
       const next = old.filter(tab => {
         const current = installs.items!.find(a => a.id === tab.app.id);
-        const keep = current && runtimeAvailable(current) &&
+        const keep = current && !current.inspectionOnly && runtimeAvailable(current) &&
           (tab.admitted || current.id === requested?.id);
         if (!keep) paths.delete(environmentPath(environment, tab.app));
         return keep;
@@ -187,12 +191,12 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
         const tab = opened.find(entry => entry.app.id === id);
         if (tab) close(tab, limit.href);
       }} />}
-    {appId && !available && (installs.items === null
+    {appId && !available && !viewer && (installs.items === null
       ? installs.status === "error" ? <Panel title={t("appView.loadFailedTitle")}><Button onClick={() => void installs.refresh()}>{t("common:actions.retry")}</Button></Panel> : <Loading />
       : <Panel title={t(!requested ? "appView.noAccessTitle" : requested.ui.contractVersion !== UI_CONTRACT ? "appView.unsupportedTitle" : "appView.notRunningTitle")} />)}
     {tabs.map(tab => {
       const current = installs.items?.find(a => a.id === tab.app.id);
-      if (!current || !runtimeAvailable(current)) return null;
+      if (!current || current.inspectionOnly || !runtimeAvailable(current)) return null;
       const canonical = environmentPath(environment, tab.app);
       const shown = active === current.id || (!active && selected === tab);
       const saved = paths.get(canonical) ?? tab.basePath;

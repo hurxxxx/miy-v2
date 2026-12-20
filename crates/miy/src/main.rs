@@ -114,6 +114,8 @@ mod home;
 mod http;
 mod identity;
 #[cfg(feature = "server")]
+mod inspection;
+#[cfg(feature = "server")]
 mod installation_stewards;
 #[cfg(all(test, feature = "server"))]
 mod integration;

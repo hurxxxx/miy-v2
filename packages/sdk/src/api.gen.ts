@@ -330,9 +330,11 @@ export interface Installation {
   appId: string;
   appInstanceId?: string | null;
   appKey?: string | null;
+  /** Offers the core's read-only administrator viewer in the matching portal. */
+  canInspect?: boolean;
   /** Runtime management read on this installation. */
   canManage: boolean;
-  /** Use: open the app now (0.7.0 servers: runtime management list only). */
+  /** The portal can open this app, including in administrator inspection mode. */
   canOpen: boolean;
   /** A promotion request on the app's prod environment would be admitted. */
   canPromote: boolean;
@@ -349,6 +351,8 @@ export interface Installation {
   iconKey?: string | null;
   id: string;
   imageId: string | null;
+  /** Only the core viewer is available. Do not start the app or its panels. */
+  inspectionOnly?: boolean;
   kind: InstallationKind;
   /** The latest runtime job of this app and environment. */
   lastOperation: LastOperation | null;

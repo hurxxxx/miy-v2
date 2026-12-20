@@ -696,6 +696,7 @@
   "audit": {
     "actorLoadFailed": "행위자 목록을 불러오지 못했습니다.",
     "kinds": {
+      "inspection": "관리자 조회",
       "all": "전체",
       "group": "그룹·그룹 권한",
       "grant": "사용자 권한",
@@ -753,6 +754,12 @@
       "database_purge_requested": "DB 삭제 요청",
       "database_delete_app_requested": "앱 등록 삭제 요청",
       "support_report_updated": "지원 신고 처리",
+      "inspection_open": "관리자 조회 열기",
+      "inspection_rows": "앱 자료 목록 조회",
+      "inspection_field": "앱 항목 펼쳐 보기",
+      "inspection_record": "앱 자료 상세 조회",
+      "inspection_files": "앱 파일 목록 조회",
+      "inspection_download": "앱 파일 다운로드",
       "launcher_category_created": "런처 카테고리 생성",
       "launcher_category_deleted": "런처 카테고리 삭제",
       "launcher_category_updated": "런처 카테고리 수정",

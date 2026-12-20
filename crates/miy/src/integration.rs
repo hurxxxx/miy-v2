@@ -134,6 +134,7 @@ async fn real_database_isolation_migrations_and_crash_recovery() -> Result<()> {
         artifacts: std::env::var("MIY_ARTIFACTS")?.into(),
     };
     let actor = auth::Principal {
+        direct_browser: false,
         browser_purpose: None,
         preview_login: None,
         cli_session_id: None,

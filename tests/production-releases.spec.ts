@@ -539,3 +539,14 @@ test("lost access to an open review clears sensitive results and disables confir
   await expect(review(page)).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });
+
+test("a restricted production installation has a portal inspection link and explains read-only access", async ({ page }) => {
+  const { state } = await mock(page);
+  Object.assign(state.prod!, { canOpen: true, canInspect: true, inspectionOnly: true });
+  await page.goto(detail);
+  const link = page.getByRole("link", { name: "운영 자료 조회" });
+  await expect(link.first()).toHaveAttribute("href", "https://portal.example.test/inspect/" + state.prod!.id);
+  await expect(page.getByText(/시스템 관리자는 운영 자료와 파일을/).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "운영 앱 열기" })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
+});

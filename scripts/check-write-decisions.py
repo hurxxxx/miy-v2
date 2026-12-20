@@ -57,6 +57,7 @@ TRANSACTIONS = {
     ("development.rs", "close"): "own",
     ("app_frames.rs", "close"): "own",
     ("job_api.rs", "events"): "snapshot",
+    ("inspection/data.rs", "begin"): "snapshot",
     ("official_catalog.rs", "sync"): "host-catalog",
     ("server_build.rs", "logs"): "snapshot",
     ("server_build.rs", "append_log"): "worker",

@@ -11,6 +11,7 @@ fn api<T>(result: ApiResult<T>) -> Result<T> {
 }
 fn principal(parent: Uuid) -> Principal {
     Principal {
+        direct_browser: false,
         browser_purpose: None,
         id: "developer".into(),
         preview_login: None,

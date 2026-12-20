@@ -23,7 +23,7 @@ import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
 import { AppMark, Badge, Button, Loading, Panel } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
-import { Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
+import { ShieldCheck, Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
 import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
@@ -266,7 +266,9 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const navigation = useRef<HTMLElement>(null);
   const pathname = location.pathname;
   const parts = pathname.split("/");
-  const activeAppId = parts[1] === "environments" && parts[3] === "apps"
+  const inspecting = parts[1] === "inspect";
+  const activeAppId = inspecting ? installations.items?.find(a => a.id === parts[2] && a.environment === environment && a.canInspect)?.appId
+    : parts[1] === "environments" && parts[3] === "apps"
     ? parts[4]
     : parts[1] === "apps" ? parts[2] : parts[1] === "a" ? installations.items?.find(a => "appInstanceId" in a && a.appInstanceId === parts[2] && a.environment === environment)?.appId : undefined;
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -385,7 +387,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   useBrowserTitle(options.surface, !isConsole && homeActive ? t("shell.home")
     : !isConsole && libraryActive ? t("desktop.library") : heading);
   const display = useAppDisplay(user.id, environment,
-    !isConsole && activeApp && runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT ? activeApp.id : undefined);
+    !isConsole && activeApp && (inspecting || (runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT)) ? activeApp.id : undefined);
   const fullButton = useRef<HTMLButtonElement>(null);
   const [tabHost, setTabHost] = useState<HTMLDivElement | null>(null);
   const railHidden = display.layout === "hidden";
@@ -602,6 +604,11 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           </div>
           {!isConsole && display.desktop && (
             <div className="app-display-actions">
+              {!inspecting && activeApp?.canInspect && !activeApp.inspectionOnly &&
+                <Link className="inspection-entry" to="/inspect/$installationId" params={{ installationId: activeApp.id }}
+                  title={t("inspection.openFor", { name: activeApp.name })}>
+                  <ShieldCheck size={16} aria-hidden /><span>{t("inspection.title")}</span>
+                </Link>}
               <button type="button" aria-label={t("appDisplay.search") + " " + paletteKey} aria-keyshortcuts="Control+k Meta+k"
                 title={t("appDisplay.search") + " (" + paletteKey + ")"} onClick={openPalette}>
                 <Search size={17} aria-hidden /><kbd aria-hidden>{paletteKey}</kbd>

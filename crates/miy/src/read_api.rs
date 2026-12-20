@@ -360,8 +360,14 @@ async fn page_for(
         ),
         _ => return Err(ApiError::bad("invalid_list_kind")),
     };
+    let installed =
+        if kind == "installations" && p.browser_purpose.is_some_and(BrowserPurpose::portal) {
+            " AND t.runtime_status<>'removed'"
+        } else {
+            ""
+        };
     let sql = format!(
-        "SELECT {key} AS key,{view} AS value FROM {source} WHERE {permission} AND {key}>$3 AND ($4::text IS NULL OR {app}=$4) AND ($5::text IS NULL OR {env}=$5) AND ($6::text IS NULL OR {request}=$6) ORDER BY {key} LIMIT $7"
+        "SELECT {key} AS key,{view} AS value FROM {source} WHERE {permission}{installed} AND {key}>$3 AND ($4::text IS NULL OR {app}=$4) AND ($5::text IS NULL OR {env}=$5) AND ($6::text IS NULL OR {request}=$6) ORDER BY {key} LIMIT $7"
     );
     let q_app = q.app_id.clone();
     let mut query = sqlx::query(&sql)
@@ -389,10 +395,12 @@ async fn page_for(
                 _ => {
                     // Console app details include installations the user manages,
                     // including disabled apps and prod without a use grant. Public
-                    // portal/non-browser installation lists retain their Use scope.
+                    // portal catalog includes read-only entries for direct administrators.
                     let action =
                         if kind == "jobs" || p.browser_purpose == Some(BrowserPurpose::Console) {
                             AppAction::Observe
+                        } else if kind == "installations" {
+                            AppAction::Open
                         } else {
                             AppAction::Use
                         };

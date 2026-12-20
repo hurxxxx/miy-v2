@@ -128,9 +128,15 @@ pub struct Installation {
     /// The company switch stops use of this app (0.7.0 servers: runtime management list only).
     #[serde(default)]
     pub app_disabled: bool,
-    /// Use: open the app now (0.7.0 servers: runtime management list only).
+    /// The portal can open this app, including in administrator inspection mode.
     #[serde(default)]
     pub can_open: bool,
+    /// Offers the core's read-only administrator viewer in the matching portal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_inspect: bool,
+    /// Only the core viewer is available. Do not start the app or its panels.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inspection_only: bool,
     /// Runtime management read on this installation.
     pub can_manage: bool,
     /// A promotion request on the app's prod environment would be admitted.

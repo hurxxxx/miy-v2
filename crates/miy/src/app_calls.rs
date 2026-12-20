@@ -164,6 +164,7 @@ pub async fn authenticate(s: &State, token: &str) -> ApiResult<(Principal, Conte
     .await?
     .ok_or_else(ApiError::unauthorized)?;
     let p = Principal {
+        direct_browser: false,
         browser_purpose: None,
         id: row.get("user_id"),
         preview_login: None,

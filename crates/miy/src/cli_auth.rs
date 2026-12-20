@@ -82,6 +82,7 @@ pub async fn principal(s: &State, token: &str) -> ApiResult<Principal> {
     .ok_or_else(ApiError::unauthorized)?;
     crate::auth_sessions::ensure_active(&s.pool, &user).await?;
     Ok(Principal {
+        direct_browser: false,
         browser_purpose: None,
         preview_login: None,
         cli_session_id: None,

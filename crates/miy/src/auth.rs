@@ -18,6 +18,9 @@ use url::Url;
 
 #[derive(Clone, Debug)]
 pub struct Principal {
+    /// Verified OIDC cookie for the user in person. Never set for user switching,
+    /// app frames, test logins or any programmatic credential.
+    pub direct_browser: bool,
     pub browser_purpose: Option<BrowserPurpose>,
     pub preview_login: Option<uuid::Uuid>,
     pub cli_session_id: Option<uuid::Uuid>,
@@ -26,6 +29,24 @@ pub struct Principal {
     pub scopes: Vec<String>,
     pub csrf: Option<String>,
     pub development: bool,
+}
+
+impl Principal {
+    pub fn verified_browser(&self) -> bool {
+        self.direct_browser
+            && self.browser_purpose.is_some()
+            && self.csrf.is_some()
+            && !self.development
+            && self.preview_login.is_none()
+            && self.cli_session_id.is_none()
+            && self.delegation_id.is_none()
+    }
+
+    pub fn direct_portal(&self, env: &str) -> bool {
+        self.verified_browser()
+            && self.browser_purpose.and_then(BrowserPurpose::environment) == Some(env)
+            && self.scopes.iter().any(|s| s == "miy.dev")
+    }
 }
 
 /// Set by a fixed core listener, never by Host, forwarded headers or app input.
@@ -355,6 +376,7 @@ impl Auth {
             return Err(ApiError::forbidden());
         }
         Ok(Principal {
+            direct_browser: false,
             browser_purpose: None,
             preview_login: None,
             cli_session_id: None,
@@ -549,6 +571,7 @@ impl Auth {
                 .execute(&state.pool)
                 .await?;
             return Ok(Principal {
+                direct_browser: false,
                 browser_purpose: Some(purpose),
                 preview_login: None,
                 cli_session_id: None,
@@ -615,6 +638,7 @@ impl Auth {
         .await?;
         tx.commit().await?;
         Ok(Principal {
+            direct_browser: issuer.is_none(),
             browser_purpose: Some(purpose),
             preview_login: None,
             cli_session_id: None,
@@ -770,3 +794,7 @@ mod user_agent_tests {
         assert_eq!(super::user_agent(&headers).map(|v| v.len()), Some(512));
     }
 }
+
+#[cfg(test)]
+#[path = "inspection_regression.rs"]
+mod inspection_regression;

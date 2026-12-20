@@ -944,8 +944,17 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
                 // can check the installation, confirmation, deployment state and permissions.
                 let release = Uuid::new_v4();
                 let installation = Uuid::new_v4();
-                sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id) VALUES($1,'published-cli-app','0.1.0',repeat('b',64),'{}','sha256:'||repeat('b',64))")
-                    .bind(release).execute(&mut *tx).await?;
+                // The development-context check reads the installed manifest to
+                // resolve release permissions, just as it does after a real build.
+                let manifest = json!({
+                    "contractVersion":"miy.app/v1alpha1", "id":"published-cli-app",
+                    "name":"Published CLI", "version":"0.1.0", "runtime":{"profile":"rust-web-v1"},
+                    "ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
+                    "resources":{"database":"postgresql"}, "migrations":{"directory":"migrations"},
+                    "requestedPermissions":[]
+                });
+                sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id) VALUES($1,'published-cli-app','0.1.0',repeat('b',64),$2,'sha256:'||repeat('b',64))")
+                    .bind(release).bind(manifest).execute(&mut *tx).await?;
                 sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_image) VALUES($1,'published-cli-app','dev',$2,'ready','running','running','sha256:'||repeat('b',64))")
                     .bind(installation).bind(release).execute(&mut *tx).await?;
                 sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='complete',installation_id=$2,release_id=$3 WHERE id=$1")

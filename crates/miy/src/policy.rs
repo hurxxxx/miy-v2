@@ -29,6 +29,10 @@ pub enum AppAction {
     /// Open and use an installation. The company switch stops this for everyone,
     /// administrators included, except developers in dev so the app can be repaired.
     Use,
+    /// Portal catalog and navigation only. Never authorizes execution of app code.
+    Open,
+    /// Read installation data through the audited, core-owned portal viewer.
+    Inspect,
     /// Change development state (releases, installations). Prod is administrator-only;
     /// delegated credentials never write here.
     Develop,
@@ -113,8 +117,10 @@ pub enum Delegation {
 /// Display values that mirror the decisions a request would get.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Flags {
-    /// [`AppAction::Use`] on this installation.
+    /// The portal can open this installation in at least one mode.
     pub can_open: bool,
+    pub can_inspect: bool,
+    pub inspection_only: bool,
     /// [`AppAction::Manage`] with `read` on this installation: runtime management
     /// information (acceptance records, job details) under this credential.
     pub can_manage: bool,
@@ -128,6 +134,7 @@ pub struct Flags {
 #[derive(Clone, Debug)]
 pub struct Facts {
     pub user: Option<User>,
+    pub direct_browser: bool,
     /// Portal credentials cannot exercise management authority, including an
     /// administrator's implicit grants. Their dev preview convenience is retained.
     pub browser_purpose: Option<BrowserPurpose>,
@@ -171,6 +178,7 @@ impl Facts {
         }
         let mut facts = Self::read(connection, &p.id, app, p.delegation_id).await?;
         facts.browser_purpose = p.browser_purpose;
+        facts.direct_browser = p.verified_browser();
         facts.dev_scope = p.scopes.iter().any(|scope| scope == "miy.dev");
         Ok(facts)
     }
@@ -213,6 +221,7 @@ impl Facts {
             .await?;
         let mut facts = Self {
             user: None,
+            direct_browser: false,
             browser_purpose: None,
             dev_scope: false,
             delegation: if delegation.is_some() {
@@ -338,7 +347,7 @@ impl Facts {
             Some(BrowserPurpose::Portal | BrowserPurpose::DevPortal) => {
                 return ENVIRONMENTS
                     .iter()
-                    .any(|env| self.decide(app, env, AppAction::Use).is_ok());
+                    .any(|env| self.decide(app, env, AppAction::Open).is_ok());
             }
             Some(BrowserPurpose::Console) => {
                 return ENVIRONMENTS.iter().any(|env| {
@@ -363,11 +372,26 @@ impl Facts {
         // This one check covers app APIs, UI assets, directory, connections, lists and
         // `canOpen`. Non-browser credentials keep both environments.
         if let Some(purpose) = self.browser_purpose.filter(|p| p.portal())
-            && (action != AppAction::Use || purpose.environment() != Some(env))
+            && (!matches!(
+                action,
+                AppAction::Use | AppAction::Open | AppAction::Inspect
+            ) || purpose.environment() != Some(env))
         {
             return Err(Denial::Forbidden);
         }
         match action {
+            AppAction::Open => {
+                if self.decide(app, env, AppAction::Inspect).is_ok() {
+                    return Ok(());
+                }
+                self.decide(app, env, AppAction::Use)
+            }
+            AppAction::Inspect => {
+                if self.browser_purpose.and_then(BrowserPurpose::environment) != Some(env) {
+                    return Err(Denial::Forbidden);
+                }
+                self.inspect_as_admin(app)
+            }
             AppAction::Use => {
                 let user = self.active()?;
                 self.delegated(app, env, Action::Read)?;
@@ -425,9 +449,33 @@ impl Facts {
         }
     }
 
+    fn inspect_as_admin(&self, app: &str) -> Result<(), Denial> {
+        if !self.active()?.admin
+            || !self.direct_browser
+            || !self.dev_scope
+            || !matches!(self.delegation, Delegation::None)
+        {
+            return Err(Denial::Forbidden);
+        }
+        if self.disabled.contains(app) {
+            return Err(Denial::AppDisabled);
+        }
+        Ok(())
+    }
+
     pub fn flags(&self, app: &str, env: &str) -> Flags {
+        // A console link describes the target portal. The console's own cookie
+        // never passes Inspect. Its destination rechecks its own actor and role.
+        let can_inspect = if self.browser_purpose == Some(BrowserPurpose::Console) {
+            ENVIRONMENTS.contains(&env) && self.inspect_as_admin(app).is_ok()
+        } else {
+            self.decide(app, env, AppAction::Inspect).is_ok()
+        };
+        let can_use = self.decide(app, env, AppAction::Use).is_ok();
         Flags {
-            can_open: self.decide(app, env, AppAction::Use).is_ok(),
+            can_open: can_use || can_inspect,
+            can_inspect,
+            inspection_only: can_inspect && !can_use,
             can_manage: self
                 .decide(app, env, AppAction::Manage(Action::Read))
                 .is_ok(),
@@ -445,6 +493,20 @@ impl Facts {
             .filter(|(app, env)| self.decide(app, env, action).is_ok())
             .map(|(app, env)| (app.clone(), env.to_owned()))
             .unzip()
+    }
+}
+
+/// Shortcuts and launcher categories navigate to installations aliased as i. Do not broaden may_use_sql, also used
+/// for business notifications and by callers without an interactive session.
+pub fn may_open_sql(p: &Principal, env: &str) -> String {
+    let ordinary = may_use_sql("$1", "i.app_id", "i.environment");
+    if p.direct_portal(env) {
+        format!(
+            "({ordinary} OR (EXISTS(SELECT FROM users WHERE id=$1 AND enabled AND admin)
+            AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=i.app_id AND disabled)))"
+        )
+    } else {
+        ordinary
     }
 }
 
@@ -765,6 +827,7 @@ mod tests {
                 enabled: true,
                 admin,
             }),
+            direct_browser: false,
             browser_purpose: None,
             dev_scope: true,
             delegation: Delegation::None,
@@ -799,6 +862,53 @@ mod tests {
         develop: false,
         deploy: true,
     };
+
+    #[test]
+    fn only_a_direct_admin_in_the_matching_portal_can_inspect() {
+        let mut actor = facts(true, NONE, false);
+        for (purpose, here, other) in [
+            (BrowserPurpose::Portal, "prod", "dev"),
+            (BrowserPurpose::DevPortal, "dev", "prod"),
+        ] {
+            actor.browser_purpose = Some(purpose);
+            actor.direct_browser = false;
+            assert!(actor.decide("app", here, AppAction::Inspect).is_err());
+            actor.direct_browser = true;
+            assert!(actor.decide("app", here, AppAction::Inspect).is_ok());
+            assert!(actor.decide("app", other, AppAction::Inspect).is_err());
+            assert!(actor.decide("app", here, AppAction::Open).is_ok());
+            assert!(actor.sees_app("app"));
+            assert!(actor.flags("app", here).can_inspect);
+            assert_eq!(actor.flags("app", here).inspection_only, here == "prod");
+            assert_eq!(
+                actor.decide("app", here, AppAction::Use).is_ok(),
+                here == "dev"
+            );
+            assert!(actor.decide("app", here, AppAction::Observe).is_err());
+            for mut denied in [
+                facts(false, DEPLOY, false),
+                facts(false, DEVELOP, false),
+                facts(false, USE, false),
+                facts(true, USE, true),
+            ] {
+                denied.browser_purpose = Some(purpose);
+                denied.direct_browser = true;
+                assert!(denied.decide("app", here, AppAction::Inspect).is_err());
+            }
+            let mut delegated = actor.clone();
+            delegated.delegation = Delegation::Inactive;
+            assert!(delegated.decide("app", here, AppAction::Inspect).is_err());
+            actor.user.as_mut().unwrap().enabled = false;
+            assert!(actor.decide("app", here, AppAction::Inspect).is_err());
+            actor.user.as_mut().unwrap().enabled = true;
+        }
+        actor.browser_purpose = Some(BrowserPurpose::Console);
+        assert!(actor.flags("app", "prod").inspection_only);
+        assert!(actor.decide("app", "prod", AppAction::Inspect).is_err());
+        actor.browser_purpose = None;
+        assert!(!actor.flags("app", "prod").can_open);
+        assert!(actor.decide("app", "prod", AppAction::Inspect).is_err());
+    }
 
     #[test]
     fn use_requires_explicit_prod_admission_even_for_admin() {
@@ -1062,6 +1172,7 @@ mod tests {
                         for disabled in [false, true] {
                             all.push(Facts {
                                 user,
+                                direct_browser: false,
                                 browser_purpose: None,
                                 dev_scope,
                                 delegation: delegation.clone(),

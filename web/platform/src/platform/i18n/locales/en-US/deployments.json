@@ -209,6 +209,8 @@
   "currentDev": "Current development version is {{name}} {{version}}.",
   "afterDeploy": "Production access and permissions",
   "approved": "Approved",
+  "inspectProd": "Inspect production data",
+  "inspectionOnly": "System administrators can inspect production records and files in read-only mode. Using the app itself requires app access.",
   "noSelfGrant": "This administrator account has no production access. Managing and opening an app require separate permissions.",
   "approvedCount": "{{approved}} of {{total}} requested permissions are approved.",
   "awaitApproval": "{{count}} permission requests still need review in production.",

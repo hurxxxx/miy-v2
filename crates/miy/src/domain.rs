@@ -91,7 +91,7 @@ pub async fn me(state: &State, p: &Principal) -> ApiResult<Value> {
         .collect();
     let preferences = crate::preferences::read(
         &state.pool,
-        &p.id,
+        p,
         p.browser_purpose.and_then(|purpose| purpose.environment()),
     )
     .await?;
@@ -300,6 +300,15 @@ pub(crate) fn installation_view(
     let mut item: crate::api_contract::Installation = serde_json::from_value(row)?;
     let flags = facts.flags(&item.app_id, item.environment.as_str());
     item.can_open = flags.can_open;
+    item.can_inspect = flags.can_inspect;
+    item.inspection_only = flags.inspection_only;
+    if item.runtime_status == "removed" {
+        item.can_inspect = false;
+        item.can_open &= !item.inspection_only;
+        item.inspection_only = false;
+    } else if item.inspection_only {
+        item.panels.clear();
+    }
     item.can_manage = flags.can_manage;
     item.can_promote = flags.can_promote;
     if !flags.can_manage {
@@ -682,6 +691,7 @@ mod tests {
                 enabled: true,
                 admin: true,
             }),
+            direct_browser: false,
             browser_purpose: Some(BrowserPurpose::Portal),
             dev_scope: true,
             delegation: policy::Delegation::None,

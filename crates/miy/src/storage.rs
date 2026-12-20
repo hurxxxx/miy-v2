@@ -1354,6 +1354,40 @@ pub(crate) async fn serve_download(
     if metadata.reference != reference {
         return Err(ApiError::not_found());
     }
+    stream_download(s, &row, metadata, headers, slot).await
+}
+
+// The inspection handler has authorized this exact installation, release and
+// browser session. Only completed files are eligible. Reuse the same storage
+// path checks, streaming budget, single range and safe attachment headers.
+pub(super) async fn inspection_download(
+    s: &State,
+    installation: Uuid,
+    file: Uuid,
+    headers: &HeaderMap,
+) -> ApiResult<Response> {
+    let slot = DOWNLOADS
+        .try_acquire()
+        .map_err(|_| ApiError::unavailable("file_download_busy"))?;
+    let row = sqlx::query("SELECT * FROM app_files WHERE installation_id=$1 AND id=$2 AND status IN ('ready','attached')")
+        .bind(installation).bind(file).fetch_optional(&s.pool).await?.ok_or_else(ApiError::not_found)?;
+    let mut response = stream_download(s, &row, file_row(&row)?, headers, slot).await?;
+    response.headers_mut().insert(
+        header::CONTENT_TYPE,
+        "application/octet-stream".parse().unwrap(),
+    );
+    Ok(response)
+}
+
+async fn stream_download(
+    s: &State,
+    row: &PgRow,
+    metadata: StoredFile,
+    headers: &HeaderMap,
+    slot: SemaphorePermit<'static>,
+) -> ApiResult<Response> {
+    let installation = metadata.installation_id;
+    let file = metadata.id;
     if row.get::<Option<DateTime<Utc>>, _>("corrupt_at").is_some() {
         return Err(ApiError::conflict("file_corrupt"));
     }

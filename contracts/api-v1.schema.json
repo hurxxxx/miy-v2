@@ -1086,13 +1086,17 @@
             "null"
           ]
         },
+        "canInspect": {
+          "description": "Offers the core's read-only administrator viewer in the matching portal.",
+          "type": "boolean"
+        },
         "canManage": {
           "description": "Runtime management read on this installation.",
           "type": "boolean"
         },
         "canOpen": {
           "default": false,
-          "description": "Use: open the app now (0.7.0 servers: runtime management list only).",
+          "description": "The portal can open this app, including in administrator inspection mode.",
           "type": "boolean"
         },
         "canPromote": {
@@ -1147,6 +1151,10 @@
             "string",
             "null"
           ]
+        },
+        "inspectionOnly": {
+          "description": "Only the core viewer is available. Do not start the app or its panels.",
+          "type": "boolean"
         },
         "kind": {
           "$ref": "#/$defs/InstallationKind"

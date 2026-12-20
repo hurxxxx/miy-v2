@@ -964,6 +964,7 @@ fn principal(user: String, purpose: &str, development: bool) -> ApiResult<Princi
         _ => return Err(ApiError::forbidden()),
     };
     Ok(Principal {
+        direct_browser: false,
         browser_purpose: Some(browser_purpose),
         preview_login: None,
         cli_session_id: None,

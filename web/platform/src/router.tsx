@@ -40,6 +40,12 @@ function EnvironmentRoute() {
   return useSurface().surface === "console" ? <ManagedApps /> : <Home />;
 }
 
+const Inspection = lazy(() => import("./inspection/Inspection"));
+function InspectionRoute() {
+  if (useSurface().surface === "console") return <HomeRoute />;
+  return <Suspense fallback={<Loading />}><Inspection /></Suspense>;
+}
+
 const Materials = lazy(() => import("./materials/Materials"));
 function MaterialsRoute() {
   if (useSurface().surface !== "portal") return <HomeRoute />;
@@ -87,6 +93,7 @@ export const router = createRouter({
     page("/materials/$materialId", MaterialsRoute),
     page("/environments/$environment/library", () =>
       useSurface().surface === "console" ? <ManagedApps /> : <AppLibrary />),
+    page("/inspect/$installationId", InspectionRoute),
     page("/apps/$appId/$", AppRoute),
     page("/apps/$appId", AppRoute),
     page("/a/$appInstanceId/$", AppRoute),

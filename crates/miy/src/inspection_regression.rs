@@ -1,0 +1,524 @@
+//! Only scripts/test-inspection.py starts the throwaway PostgreSQL database.
+//! Real session middleware, app credentials, read-only connections, file bytes,
+//! policies and audit. Only the provider's introspection response is stubbed.
+use super::{Auth, BrowserPurpose, Discovery, encrypt, random};
+use crate::{State, contract::hash};
+use anyhow::{Result, ensure};
+use axum::{Form, Json, Router, routing::post};
+use reqwest::{Client, Method, RequestBuilder, Response};
+use serde_json::{Value, json};
+use sqlx::{Connection, Executor, PgConnection, PgPool, postgres::PgConnectOptions};
+use std::{collections::HashMap, sync::Arc};
+use tokio::net::TcpListener;
+use uuid::Uuid;
+
+async fn listen(router: Router) -> Result<String> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let origin = format!("http://{}", listener.local_addr()?);
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok(origin)
+}
+async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
+    let stub = listen(Router::new().route(
+        "/introspect",
+        post(|Form(data): Form<HashMap<String, String>>| async move {
+            Json(json!({"active":true,"sub":data["token"]}))
+        }),
+    ))
+    .await?;
+    let auth = Auth {
+        origin: "https://portal.example.test".into(),
+        console_origin: "https://console.example.test".into(),
+        dev_portal_origin: "https://dev.example.test".into(),
+        issuer: stub.clone(),
+        development_origin: String::new(),
+        development_login: false,
+        web_secret: random(),
+        resource_secret: random(),
+        accounts: None,
+        codex_launcher: None,
+        jwks: serde_json::from_value(json!({"keys":[]}))?,
+        client: Client::new(),
+        frames: crate::app_frames::Config::parse(
+            "https://app-{key}.example.test",
+            None,
+            false,
+            "https",
+            &[
+                "https://portal.example.test",
+                "https://console.example.test",
+                "https://dev.example.test",
+            ],
+        )?,
+        discovery: Discovery {
+            issuer: stub.clone(),
+            introspection_endpoint: format!("{stub}/introspect"),
+            authorization_endpoint: stub.clone(),
+            token_endpoint: stub.clone(),
+            jwks_uri: stub.clone(),
+            end_session_endpoint: stub,
+        },
+    };
+    Ok(State {
+        pool,
+        auth: Arc::new(auth),
+        artifacts: root.into(),
+    })
+}
+
+struct Browser {
+    origin: String,
+    url: String,
+    cookie: String,
+    csrf: String,
+}
+impl Browser {
+    async fn new(
+        s: &State,
+        user: &str,
+        purpose: BrowserPurpose,
+        issuer: Option<&str>,
+    ) -> Result<Self> {
+        let key = random();
+        let csrf = random();
+        sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,impersonator_user_id)
+            VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',$6,$7)")
+            .bind(hash(&key)).bind(user).bind(encrypt(user)?).bind(encrypt(&random())?).bind(&csrf)
+            .bind(purpose.as_str()).bind(issuer).execute(&s.pool).await?;
+        Ok(Self {
+            origin: s.auth.browser_origin(purpose).into(),
+            url: listen(crate::http::router_for(s.clone(), purpose)).await?,
+            cookie: format!("{}={}", s.auth.cookie_name(purpose, "session"), key),
+            csrf,
+        })
+    }
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        Client::new()
+            .request(method, format!("{}/api/v1{path}", self.url))
+            .header("cookie", &self.cookie)
+            .header("Origin", &self.origin)
+            .header("sec-fetch-site", "same-origin")
+            .header("x-miy-csrf", &self.csrf)
+    }
+    async fn post(&self, path: &str, input: Value, expected: u16) -> Result<Value> {
+        let response = self.request(Method::POST, path).json(&input).send().await?;
+        status(&response, expected)?;
+        if expected == 200 {
+            return Ok(response.json().await?);
+        }
+        Ok(Value::Null)
+    }
+    async fn list(&self) -> Result<Value> {
+        let response = self.request(Method::GET, "/installations").send().await?;
+        status(&response, 200)?;
+        Ok(response.json().await?)
+    }
+}
+#[track_caller]
+fn status(r: &Response, expected: u16) -> Result<()> {
+    ensure!(
+        r.status().as_u16() == expected,
+        "unexpected HTTP {}, wanted {expected}",
+        r.status().as_u16()
+    );
+    Ok(())
+}
+
+async fn install(pool: &PgPool, release: Uuid, env: &str) -> Result<(Uuid, PgConnection)> {
+    let id = Uuid::new_v4();
+    let resource = Uuid::new_v4(); // local dev may predate installation
+    let db = format!("miy_app_{}", resource.simple());
+    let owner = format!("miy_o_{}", resource.simple());
+    let runtime = format!("miy_r_{}", resource.simple());
+    let password = random();
+    let migration = format!("miy_m_{}", resource.simple());
+    let migration_password = random();
+    pool.execute(format!("CREATE DATABASE {db}").as_str())
+        .await?;
+    pool.execute(format!("CREATE ROLE {owner} NOLOGIN").as_str())
+        .await?;
+    pool.execute(format!("CREATE ROLE {migration} LOGIN PASSWORD '{migration_password}'; GRANT {owner} TO {migration}").as_str()).await?;
+    pool.execute(format!("CREATE ROLE {runtime} LOGIN PASSWORD '{password}'").as_str())
+        .await?;
+    let mut conn =
+        PgConnection::connect_with(&pool.connect_options().as_ref().clone().database(&db)).await?;
+    conn.execute(format!("CREATE SCHEMA app AUTHORIZATION {owner};
+        GRANT USAGE ON SCHEMA app TO {runtime};
+        SET ROLE {owner};
+        CREATE TABLE app.items(id integer PRIMARY KEY,title text,document jsonb,password_hash text,private_value text,updated_at timestamptz,amount numeric,raw bytea,notes text,extra text);
+        COMMENT ON TABLE app.items IS 'miy:label 시험 자료';
+        COMMENT ON COLUMN app.items.title IS 'miy:label 제목';
+        COMMENT ON COLUMN app.items.private_value IS 'miy:hidden';
+        INSERT INTO app.items SELECT x,'{env} row '||x,jsonb_build_object('title','visible','nested',jsonb_build_object('apiKey','blocked')), 'blocked','blocked',now(),13.51,'abc'::bytea,repeat('가',65536)||'끝',jsonb_build_object('apiKey','unsearchable')::text FROM generate_series(1,26) x;
+        CREATE TABLE app.tokens(token text);
+        CREATE TABLE app.hidden(value text);
+        COMMENT ON TABLE app.hidden IS 'miy:hidden';
+        CREATE VIEW app.hidden_view AS SELECT * FROM app.items;
+        CREATE TABLE app.\"odd\"\";name\"(\"col\"\";name\" text);
+        INSERT INTO app.\"odd\"\";name\" VALUES ('quoted');
+        CREATE TABLE app.restricted(id integer, name text, token text);
+        INSERT INTO app.restricted VALUES (1, '{env} first', 'blocked'), (2, '{env} second','blocked');
+        ALTER TABLE app.restricted ENABLE ROW LEVEL SECURITY;
+        CREATE POLICY one ON app.restricted USING (id=1);
+        CREATE TABLE app.forced(id integer);
+        ALTER TABLE app.forced ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE app.forced FORCE ROW LEVEL SECURITY;
+        GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA app TO {runtime};
+        CREATE TABLE app.no_grant(id integer);
+        ALTER TABLE app.no_grant ENABLE ROW LEVEL SECURITY;
+        RESET ROLE").as_str()).await?;
+    sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_port,runtime_secret)
+        VALUES($1,'viewer',$2,$3,'ready','running','running',$4,$5)")
+        .bind(id).bind(env).bind(release).bind(if env=="dev"{19101}else{19102}).bind(encrypt(&random())?).execute(pool).await?;
+    sqlx::query("INSERT INTO db_resources(id,installation_id,app_id,environment,database_name,owner_role,migration_role,runtime_role,migration_secret,runtime_secret,status)
+        VALUES($1,$2,'viewer',$3,$4,$5,$6,$7,$8,$9,'ready')")
+        .bind(resource).bind(id).bind(env).bind(db).bind(owner)
+        .bind(migration).bind(&runtime)
+        .bind(encrypt(&migration_password)?).bind(encrypt(&password)?).execute(pool).await?;
+    conn.execute(format!("SET ROLE {runtime}").as_str()).await?;
+    let visible: i64 = sqlx::query_scalar("SELECT count(*) FROM app.restricted")
+        .fetch_one(&mut conn)
+        .await?;
+    ensure!(visible == 1);
+    conn.execute("RESET ROLE").await?;
+    Ok((id, conn))
+}
+
+#[tokio::test]
+#[ignore = "requires a fresh PostgreSQL container started by scripts/test-inspection.py"]
+async fn administrator_viewer() -> Result<()> {
+    use BrowserPurpose::*;
+    let opts = PgConnectOptions::new()
+        .host("127.0.0.1")
+        .port(std::env::var("MIY_INSPECTION_TEST_PORT")?.parse()?)
+        .username("postgres")
+        .database("miy_inspection_test")
+        .password(&std::env::var("POSTGRES_PASSWORD")?);
+    let pool = PgPool::connect_with(opts).await?;
+    let empty: bool = sqlx::query_scalar(
+        "SELECT current_database()='miy_inspection_test' AND to_regclass('public.users') IS NULL",
+    )
+    .fetch_one(&pool)
+    .await?;
+    ensure!(empty, "requires a disposable empty database");
+    sqlx::migrate!("../../migrations/core").run(&pool).await?;
+    let temp = tempfile::tempdir()?;
+    let s = fixture(pool.clone(), temp.path()).await?;
+    let release = Uuid::new_v4();
+    pool.execute("INSERT INTO users(id,name,admin) VALUES('chief','Admin',true),('peer','Peer',true),('deploy','Deployer',false),('member','Member',false);
+        INSERT INTO apps(id,name) VALUES('viewer','Viewer');
+        INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','viewer','prod','deploy'),('member','viewer','prod','use')").await?;
+    let manifest = json!({"contractVersion":"miy.app/v1alpha1","id":"viewer","name":"Viewer","version":"1.0.0",
+        "runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"viewer.js","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
+        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":[]});
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,'viewer','1.0.0',$2,$3)").bind(release).bind(hash("viewer")).bind(manifest).execute(&pool).await?;
+    let (prod, mut app) = install(&pool, release, "prod").await?;
+    let (dev, _dev) = install(&pool, release, "dev").await?;
+    let path = format!("/me/inspections/{prod}/{release}");
+    let dev_path = format!("/me/inspections/{dev}/{release}");
+    let portal = Browser::new(&s, "chief", Portal, None).await?;
+    let developer = Browser::new(&s, "chief", DevPortal, None).await?;
+    let console = Browser::new(&s, "chief", Console, None).await?;
+    let deploy = Browser::new(&s, "deploy", Portal, None).await?;
+    let member = Browser::new(&s, "member", Portal, None).await?;
+    let switched = Browser::new(&s, "chief", Portal, Some("peer")).await?;
+    let visible = portal.list().await?;
+    ensure!(
+        visible.as_array().unwrap().len() == 1
+            && visible[0]["canOpen"] == true
+            && visible[0]["canInspect"] == true
+            && visible[0]["inspectionOnly"] == true
+            && visible[0]["canManage"] == false
+    );
+    ensure!(deploy.list().await? == json!([]) && switched.list().await? == json!([]));
+    ensure!(member.list().await?[0].get("canInspect").is_none());
+    ensure!(developer.list().await?[0]["canInspect"] == true);
+    let overview = json!({"view":"overview"});
+    let pin = portal
+        .request(Method::PATCH, "/me/preferences")
+        .json(&json!({"appPin":{"id":"viewer","pinned":true}}))
+        .send()
+        .await?;
+    status(&pin, 200)?;
+    ensure!(pin.json::<Value>().await?["preferences"]["pinnedApps"] == json!(["viewer"]));
+    let switched_me: Value = switched
+        .request(Method::GET, "/me")
+        .send()
+        .await?
+        .json()
+        .await?;
+    ensure!(switched_me["preferences"]["pinnedApps"] == json!([]));
+    for browser in [&console, &developer, &deploy, &member, &switched] {
+        browser.post(&path, overview.clone(), 403).await?;
+    }
+    portal.post(&dev_path, overview.clone(), 403).await?;
+    portal
+        .post(
+            &format!("/me/inspections/{prod}/{}", Uuid::new_v4()),
+            overview.clone(),
+            403,
+        )
+        .await?;
+    status(
+        &Client::new()
+            .post(format!("{}/api/v1{path}", portal.url))
+            .bearer_auth(random())
+            .json(&overview)
+            .send()
+            .await?,
+        403,
+    )?;
+    status(
+        &Client::new()
+            .post(format!("{}/api/v1{path}", portal.url))
+            .header("cookie", &portal.cookie)
+            .header("origin", &portal.origin)
+            .json(&overview)
+            .send()
+            .await?,
+        403,
+    )?;
+    portal
+        .post("/app-frames", json!({"installationId":prod}), 403)
+        .await?;
+    member
+        .post("/app-frames", json!({"installationId":prod}), 200)
+        .await?;
+    let tables = portal.post(&path, overview.clone(), 200).await?["tables"].clone();
+    ensure!(
+        tables.as_array().is_some_and(|v| v.len() == 3),
+        "expected two ordinary tables and one policy table"
+    );
+    ensure!(tables[0]["name"] == "items" && tables[0]["label"] == "시험 자료");
+    let table = tables[0]["id"].clone();
+    let rows = json!({"view":"rows","table":table});
+    let page = portal.post(&path, rows.clone(), 200).await?;
+    ensure!(page["items"].as_array().unwrap().len() == 25 && page["more"] == true);
+    ensure!(page["hidden"] == 2 && page["columns"][1]["label"] == "제목");
+    ensure!(page.to_string().contains("prod row") && !page.to_string().contains("blocked"));
+    let record = json!({"view":"record","table":table,"row":page["items"][0]["row"]});
+    ensure!(
+        portal.post(&path, record.clone(), 200).await?["items"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    );
+    let locator = page["items"][0]["row"].clone();
+    for (column, expected) in [(4, 404), (5, 404), (8, 200), (99, 404)] {
+        let result = portal
+            .post(
+                &path,
+                json!({"view":"field","table":table,"row":locator,"column":column,"part":0}),
+                expected,
+            )
+            .await?;
+        if column == 8 {
+            ensure!(result["content"] == "616263");
+        }
+    }
+    let doc = portal
+        .post(
+            &path,
+            json!({"view":"field","table":table,"row":locator,"column":3,"part":0}),
+            200,
+        )
+        .await?;
+    ensure!(doc.to_string().contains("visible") && !doc.to_string().contains("blocked"));
+    let part = portal
+        .post(
+            &path,
+            json!({"view":"field","table":table,"row":locator,"column":9,"part":4}),
+            200,
+        )
+        .await?;
+    ensure!(part["content"] == "끝" && part["more"] == false);
+    let masked = portal
+        .post(
+            &path,
+            json!({"view":"field","table":table,"row":locator,"column":10,"part":0}),
+            200,
+        )
+        .await?;
+    ensure!(!masked.to_string().contains("unsearchable"));
+    let hidden_query = portal
+        .post(
+            &path,
+            json!({"view":"rows","table":table,"query":"unsearchable"}),
+            200,
+        )
+        .await?;
+    ensure!(hidden_query["items"] == json!([]));
+    let last = portal
+        .post(&path, json!({"view":"rows","table":table,"page":1}), 200)
+        .await?;
+    ensure!(last["items"].as_array().unwrap().len() == 1 && last["more"] == false);
+    let filtered = portal
+        .post(
+            &path,
+            json!({"view":"rows","table":table,"query":"row 21"}),
+            200,
+        )
+        .await?;
+    ensure!(filtered["items"].as_array().unwrap().len() == 1);
+    let odd = portal
+        .post(&path, json!({"view":"rows","table":tables[1]["id"]}), 200)
+        .await?;
+    ensure!(odd["items"][0]["values"][0] == "quoted");
+    // Only a catalog-approved non-forced policy table uses its own database
+    // owner's read-only session. An app's normal user still sees just one row.
+    ensure!(tables[2]["name"] == "restricted");
+    let restricted = json!({"view":"rows","table":tables[2]["id"]});
+    let both = portal.post(&path, restricted.clone(), 200).await?;
+    ensure!(
+        both["items"]
+            .as_array()
+            .is_some_and(|items| items.len() == 2)
+    );
+    ensure!(both["hidden"] == 1 && !both.to_string().contains("blocked"));
+    ensure!(both.to_string().contains("prod first") && both.to_string().contains("prod second"));
+    for name in ["forced", "no_grant", "hidden", "hidden_view"] {
+        let oid: i64 = sqlx::query_scalar("SELECT to_regclass('app.' || $1)::oid::bigint")
+            .bind(name)
+            .fetch_one(&mut app)
+            .await?;
+        portal
+            .post(&path, json!({"view":"rows","table":oid}), 404)
+            .await?;
+    }
+    app.execute("ALTER TABLE app.restricted FORCE ROW LEVEL SECURITY")
+        .await?;
+    portal.post(&path, restricted.clone(), 404).await?;
+    app.execute("ALTER TABLE app.restricted NO FORCE ROW LEVEL SECURITY")
+        .await?;
+    let runtime: String =
+        sqlx::query_scalar("SELECT runtime_role FROM db_resources WHERE installation_id=$1")
+            .bind(prod)
+            .fetch_one(&pool)
+            .await?;
+    app.execute(format!("SET ROLE {runtime}").as_str()).await?;
+    let still_visible: i64 = sqlx::query_scalar("SELECT count(*) FROM app.restricted")
+        .fetch_one(&mut app)
+        .await?;
+    ensure!(still_visible == 1);
+    app.execute("RESET ROLE").await?;
+    portal
+        .post(&path, json!({"view":"rows","table":999999}), 404)
+        .await?;
+    let dev_table =
+        developer.post(&dev_path, overview.clone(), 200).await?["tables"][0]["id"].clone();
+    let dev_rows = developer
+        .post(&dev_path, json!({"view":"rows","table":dev_table}), 200)
+        .await?;
+    ensure!(dev_rows.to_string().contains("dev row") && !dev_rows.to_string().contains("prod row"));
+
+    // Legacy files are read without invoking the app's access callback. A
+    // same-site frame and a file id belonging to another installation fail.
+    let file = Uuid::new_v4();
+    let bytes = b"fixture-content";
+    let directory = temp.path().join(".files").join(prod.to_string());
+    tokio::fs::create_dir_all(&directory).await?;
+    tokio::fs::write(directory.join(format!("{file}.blob")), bytes).await?;
+    sqlx::query("INSERT INTO app_files(id,installation_id,request_id,created_by,input_hash,name,mime,size,sha256,status,received)
+        VALUES($1,$2,$3,'chief','fixture','attachment.html','text/html',$4,$5,'ready',$4)")
+        .bind(file).bind(prod).bind(Uuid::new_v4()).bind(bytes.len() as i64).bind(hash(bytes)).execute(&pool).await?;
+    let files = portal
+        .post(&path, json!({"view":"files","query":"attachment"}), 200)
+        .await?;
+    ensure!(files["items"].as_array().unwrap().len() == 1);
+    let download = format!("{path}/files/{file}");
+    status(&member.request(Method::GET, &download).send().await?, 403)?;
+    status(
+        &developer
+            .request(Method::GET, &format!("{dev_path}/files/{file}"))
+            .send()
+            .await?,
+        404,
+    )?;
+    status(
+        &Client::new()
+            .get(format!("{}/api/v1{download}", portal.url))
+            .header("cookie", &portal.cookie)
+            .header("sec-fetch-site", "same-site")
+            .send()
+            .await?,
+        403,
+    )?;
+    let r = portal
+        .request(Method::GET, &download)
+        .header("range", "bytes=0-6")
+        .send()
+        .await?;
+    status(&r, 206)?;
+    ensure!(
+        r.headers()["content-type"] == "application/octet-stream"
+            && r.headers()["x-content-type-options"] == "nosniff"
+            && r.headers()["cache-control"] == "no-store"
+            && r.headers()["content-disposition"]
+                .to_str()?
+                .starts_with("attachment")
+    );
+    ensure!(r.bytes().await?.as_ref() == b"fixture");
+    let audited:i64=sqlx::query_scalar("SELECT count(DISTINCT action) FROM audit WHERE actor='chief' AND starts_with(action,'inspection.')")
+        .fetch_one(&pool).await?;
+    ensure!(audited == 6);
+    let safe:bool=sqlx::query_scalar("SELECT NOT EXISTS(SELECT FROM audit WHERE target LIKE '%row 21%' OR target LIKE '%attachment.html%')").fetch_one(&pool).await?;
+    ensure!(safe);
+    pool.execute(
+        "ALTER TABLE audit ADD CONSTRAINT no_disclosure CHECK(action<>'inspection.rows') NOT VALID",
+    )
+    .await?;
+    portal.post(&path, rows.clone(), 500).await?;
+    pool.execute("ALTER TABLE audit DROP CONSTRAINT no_disclosure")
+        .await?;
+    pool.execute(
+        "INSERT INTO app_controls(app_id,disabled,changed_by) VALUES('viewer',true,'chief')",
+    )
+    .await?;
+    portal.post(&path, rows.clone(), 403).await?;
+    ensure!(portal.list().await? == json!([]));
+    pool.execute("UPDATE app_controls SET disabled=false")
+        .await?;
+    pool.execute("UPDATE installations SET runtime_status='removed' WHERE environment='prod'")
+        .await?;
+    portal.post(&path, overview.clone(), 403).await?;
+    ensure!(portal.list().await? == json!([]));
+    pool.execute("UPDATE installations SET runtime_status='running' WHERE environment='prod'")
+        .await?;
+    // The direct administrator who also has a personal grant can switch modes.
+    pool.execute("INSERT INTO grants(user_id,app_id,environment,permission) VALUES('chief','viewer','prod','use')").await?;
+    let both = portal.list().await?;
+    ensure!(both[0]["canInspect"] == true && both[0].get("inspectionOnly").is_none());
+    portal
+        .post("/app-frames", json!({"installationId":prod}), 200)
+        .await?;
+    // Move the original row. The old locator must not open a different row.
+    app.execute("UPDATE app.items SET title='updated'").await?;
+    portal.post(&path, record, 404).await?;
+    // Hold a relation lock long enough for the reader to pass its first
+    // check. Revoke the role before the viewer is about to disclose data.
+    app.execute("BEGIN; LOCK TABLE app.items IN ACCESS EXCLUSIVE MODE")
+        .await?;
+    let request = portal.request(Method::POST, &path).json(&rows);
+    let pending = tokio::spawn(async move { request.send().await });
+    let mut waiting = false;
+    for _ in 0..60 {
+        waiting=sqlx::query_scalar("SELECT EXISTS(SELECT FROM pg_stat_activity WHERE application_name='miy-inspection' AND wait_event_type='Lock')")
+            .fetch_one(&pool).await?;
+        if waiting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    ensure!(waiting, "expected app reader to wait on fixture");
+    pool.execute("UPDATE users SET admin=false WHERE id='chief'")
+        .await?;
+    app.execute("ROLLBACK").await?;
+    status(&pending.await??, 403)?;
+    portal.post(&path, rows, 403).await?;
+    status(&portal.request(Method::GET, &download).send().await?, 403)?;
+    ensure!(portal.list().await?[0].get("canInspect").is_none());
+    Ok(())
+}

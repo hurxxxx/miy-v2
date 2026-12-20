@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.6.11";
+pub const GUIDANCE_VERSION: &str = "1.6.12";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
@@ -328,6 +328,20 @@ pub fn operation(root: &Path) -> Result<OperationLock> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn administrator_view_guidance_reaches_both_harnesses_and_the_manual() {
+        let files = super::files();
+        for path in [
+            "docs/CLI-REFERENCE.md",
+            ".agents/skills/miy-cli/references/workflow.md",
+            ".claude/skills/miy-cli/references/workflow.md",
+        ] {
+            for marker in ["miy:label", "miy:hidden", "inspectionOnly", "canInspect"] {
+                assert!(files[path].contains(marker));
+            }
+        }
+        assert!(include_str!("agent-setup.txt").contains("miy:hidden"));
+    }
     #[test]
     fn update_notes_match_the_shipped_cli_and_bundle() {
         let guide = super::update_guide();

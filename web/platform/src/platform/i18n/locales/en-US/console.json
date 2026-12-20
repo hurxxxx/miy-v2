@@ -706,6 +706,7 @@
   "audit": {
     "actorLoadFailed": "Could not load the list of actors.",
     "kinds": {
+      "inspection": "Admin view",
       "all": "All",
       "group": "Groups and group permissions",
       "grant": "User permissions",
@@ -763,6 +764,12 @@
       "database_purge_requested": "Database purge requested",
       "database_delete_app_requested": "App deletion requested",
       "support_report_updated": "Support report updated",
+      "inspection_open": "Opened admin view",
+      "inspection_rows": "Viewed app records",
+      "inspection_field": "Viewed a field segment",
+      "inspection_record": "Viewed a record",
+      "inspection_files": "Listed app files",
+      "inspection_download": "Downloaded an app file",
       "launcher_category_created": "Launcher category created",
       "launcher_category_deleted": "Launcher category deleted",
       "launcher_category_updated": "Launcher category updated",

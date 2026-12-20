@@ -372,8 +372,8 @@ function InstallationView({
           ) : (
             <>
               {app.canOpen ? (
-                <NewTabLink href={surfaceUrl(environmentOrigin(surface, app.environment), environmentPath(app.environment, app))}>
-                  {t("admin.openInPortal")}
+                <NewTabLink href={surfaceUrl(environmentOrigin(surface, app.environment), app.inspectionOnly ? "/inspect/" + app.id : environmentPath(app.environment, app))}>
+                  {app.inspectionOnly ? t("portal:inspection.title") : t("admin.openInPortal")}
                 </NewTabLink>
               ) : (
                 <p className="ui-empty-inline">{t(app.appDisabled ? "admin.disabledCannotOpen" : "admin.cannotOpen")}</p>

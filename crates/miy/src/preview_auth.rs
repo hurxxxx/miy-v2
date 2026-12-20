@@ -64,6 +64,7 @@ fn host(row: &PgRow) -> Principal {
         id: row.get("host_user"),
         cli_session_id: row.get("cli_session"),
         delegation_id: row.get("delegation"),
+        direct_browser: false,
         browser_purpose: None,
         preview_login: None,
         scopes: vec!["miy.read".into(), "miy.dev".into()],

@@ -74,6 +74,7 @@ fn suite(name: &str, result: Result<Vec<String>>, evidence: Value) {
 }
 fn actor(id: &str) -> auth::Principal {
     auth::Principal {
+        direct_browser: false,
         browser_purpose: None,
         preview_login: None,
         cli_session_id: None,

@@ -70,7 +70,8 @@ export function portalCatalog(apps: Installation[], user: User, t: TFunction<"po
     const iconKey = appIconKey(app);
     const suggestedGroup = defaultGroup([...normalized, ...matches.map(match => match.key)], iconKey,
       app.environment === "dev" && !!app.devVisibility);
-    const subtitle = !runtimeAvailable(app) ? t("portal:shortcuts.unavailable")
+    const subtitle = app.canInspect && (app.inspectionOnly || !runtimeAvailable(app)) ? t("portal:inspection.only")
+      : !runtimeAvailable(app) ? t("portal:shortcuts.unavailable")
       : app.environment === "dev" && app.devVisibility
         ? t(app.devVisibility === "shared" ? "home.sharedDevApp" : "home.privateDevApp")
         : app.manifestName && app.manifestName !== app.name ? app.manifestName

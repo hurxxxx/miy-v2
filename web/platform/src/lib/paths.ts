@@ -112,6 +112,7 @@ export function loginReturnPath(target: string | null, origin: string, surface: 
     }
     if (surface === "portal" && /^\/materials(?:\/[A-Za-z0-9_-]{1,100})?\/?$/.test(url.pathname))
       return url.pathname + url.search + url.hash;
+    if (/^\/inspect\/[0-9a-f-]{36}$/.test(url.pathname)) return url.pathname;
     if (surface === "dev_portal" && previewReturnPath(url.pathname)) return url.pathname;
     const environment = surface === "portal" ? "prod" : "dev";
     const requested = pathEnvironment(url.pathname);

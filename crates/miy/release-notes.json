@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.29.1",
+      "bundleVersion": "0.18.3",
+      "rustSdkVersion": "0.7.1",
+      "date": "2026-12-20",
+      "ko": {
+        "change": "시스템 관리자가 포털에서 앱 자료와 첨부파일을 읽기 전용으로 확인할 수 있습니다. CLI와 MCP 개발 지침에 표와 열의 표시 이름, 조회 제외 방법을 추가했습니다.",
+        "action": "기존 앱은 재배포 없이 조회할 수 있습니다. 최신 개발 지침이 필요하면 CLI를 업데이트하고 프로젝트에서 miy app setup을 실행하세요."
+      },
+      "en": {
+        "change": "System administrators can inspect app records and files in the portal. CLI and MCP guidance now explains how to label or hide tables and columns in this read-only view.",
+        "action": "Existing apps work without redeployment. To refresh the development guidance, update the CLI and run miy app setup in the project."
+      }
+    },
+    {
       "cliVersion": "0.29.0",
       "bundleVersion": "0.18.3",
       "rustSdkVersion": "0.7.1",

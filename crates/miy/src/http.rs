@@ -191,6 +191,17 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/me/workspaces",
             axum::routing::get(crate::workspaces::list).layer(middleware::map_response(no_store)),
         )
+        .route(
+            "/me/inspections/{id}/{release}",
+            axum::routing::post(crate::inspection::read)
+                .layer(axum::extract::DefaultBodyLimit::max(4096))
+                .layer(middleware::map_response(no_store)),
+        )
+        .route(
+            "/me/inspections/{id}/{release}/files/{file}",
+            axum::routing::get(crate::inspection::download)
+                .layer(middleware::map_response(no_store)),
+        )
         .route("/me/materials", axum::routing::get(crate::materials::list))
         .route(
             "/me/materials/{id}/{part}",

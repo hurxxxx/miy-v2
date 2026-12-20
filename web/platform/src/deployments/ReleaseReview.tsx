@@ -46,6 +46,9 @@ export function ReleaseReview({ uuid, csrf, back, requested }: {
 function OpenApp({ row }: { row: Installation }) {
   const { t } = useTranslation("deployments");
   const surface = useSurface();
+  if (row.inspectionOnly) return <NewTabLink href={surfaceUrl(environmentOrigin(surface, row.environment), "/inspect/" + row.id)}>
+    {t("inspectProd")}
+  </NewTabLink>;
   if (!row.canOpen || !running(row)) return null;
   return <NewTabLink href={surfaceUrl(environmentOrigin(surface, row.environment), environmentPath(row.environment, row))}>
     {t(row.environment === "dev" ? "openDev" : "openProd")}
@@ -171,6 +174,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
       <ArrowRight aria-hidden="true" size={20} />
       <Version row={dev} kind="dev" />
     </div>
+    {(prod?.inspectionOnly || (!prod && dev.canInspect)) && <Notice tone="info">{t("inspectionOnly")}</Notice>}
     <div className="release-columns">
       <div className="release-column">
         <Evidence dev={dev} csrf={csrf} refresh={refresh} disabled={!canView || sending} allowRecord={retest && !healthy} />
@@ -205,7 +209,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
               <CheckCircle2 size={23} />
               <strong>{t(completed ? "deployed" : "current", { version: dev.version })}</strong>
               <p>{t("next")}</p>
-              {prod && prod.canOpen && <span>{t("canOpenProd")}</span>}
+              {prod?.canOpen && !prod.inspectionOnly && <span>{t("canOpenProd")}</span>}
             </div> :
             <>
               {failed && <Notice role="alert" tone="danger">
