@@ -1,5 +1,6 @@
 // Live unauthenticated login plus isolated client interactions using the built UI.
 import { chromium } from "@playwright/test";
+import { checkSignIn } from "./check-sso.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -17,6 +18,7 @@ const browser = await chromium.launch({
   args: ["--no-sandbox"],
 });
 try {
+  await checkSignIn(browser, dist);
   const page = await browser.newPage();
   if (consoleOrigin && !process.argv.includes("--fixtures-only")) {
     await page.goto(consoleOrigin);
@@ -510,7 +512,7 @@ try {
     };
     return route.fulfill({json:actions[path.slice(5)]});
   });
-  await page.goto("https://approval-test.invalid/");
+  await page.goto("https://approval-test.invalid/?login=checked");
   const login = page.getByRole("link", { name: `${siteName} 계정으로 로그인` });
   await login.waitFor();
   assert.equal(await login.getAttribute("href"), "/auth/login");

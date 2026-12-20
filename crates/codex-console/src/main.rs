@@ -114,9 +114,43 @@ async fn subject(s: &App, h: &HeaderMap) -> Result<String, ErrCode> {
     }
     Ok(id)
 }
-async fn login(State(s): State<Shared>) -> Result<Response, ErrCode> {
+const SESSION_TTL: i64 = 8 * 60 * 60;
+const SIGNED_OUT: &str = "__Host-codex-signed-out";
+
+// A silent check in a new tab must not replace an interactive login or a
+// concurrent check. The opaque state is verified against the browser in flows.
+fn flow_cookie(state: &str) -> String {
+    if state.starts_with("sso.") {
+        format!("__Host-codexflow-{}", hash(state))
+    } else {
+        "__Host-codexflow".into()
+    }
+}
+
+#[derive(Deserialize)]
+struct LoginOptions {
+    prompt: Option<String>,
+}
+
+async fn login(
+    State(s): State<Shared>,
+    h: HeaderMap,
+    Query(options): Query<LoginOptions>,
+) -> Result<Response, ErrCode> {
+    let checking = match options.prompt.as_deref() {
+        None => false,
+        Some("none") => true,
+        Some(_) => return Err((StatusCode::BAD_REQUEST, "invalid_prompt")),
+    };
+    if checking && cookie(&h, SIGNED_OUT).is_some() {
+        return Ok(Redirect::to("/?login=signed-out").into_response());
+    }
     let browser = random();
-    let state = random();
+    let state = if checking {
+        format!("sso.{}", random())
+    } else {
+        random()
+    };
     let verifier = random();
     sqlx::query("DELETE FROM flows WHERE expires<=?")
         .bind(now())
@@ -144,21 +178,27 @@ async fn login(State(s): State<Shared>) -> Result<Response, ErrCode> {
             "code_challenge",
             &URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())),
         );
+    if checking {
+        url.query_pairs_mut().append_pair("prompt", "none");
+    }
     let mut r = Redirect::to(url.as_str()).into_response();
-    set_cookie(&mut r, "__Host-codexflow", &browser, 300);
+    set_cookie(&mut r, &flow_cookie(&state), &browser, 300);
     Ok(r)
 }
 #[derive(Deserialize)]
 struct Callback {
     code: Option<String>,
     state: String,
+    error: Option<String>,
 }
 async fn callback(
     State(s): State<Shared>,
     h: HeaderMap,
     Query(q): Query<Callback>,
 ) -> Result<Response, ErrCode> {
-    let browser = cookie(&h, "__Host-codexflow").ok_or_else(denied)?;
+    let checking = q.state.starts_with("sso.");
+    let cookie_name = flow_cookie(&q.state);
+    let browser = cookie(&h, &cookie_name).ok_or_else(denied)?;
     let verifier: String = sqlx::query_scalar(
         "DELETE FROM flows WHERE browser=? AND state=? AND expires>? RETURNING verifier",
     )
@@ -169,7 +209,44 @@ async fn callback(
     .await
     .map_err(internal)?
     .ok_or_else(denied)?;
-    let code = q.code.ok_or_else(denied)?;
+    // A cancelled check is a normal anonymous landing only after consuming
+    // this browser's exact one-time flow. Never retry from the callback.
+    let mut r = match (q.code, q.error.as_deref()) {
+        _ if checking && cookie(&h, SIGNED_OUT).is_some() => {
+            Redirect::to("/?login=signed-out").into_response()
+        }
+        (
+            None,
+            Some(
+                "login_required"
+                | "interaction_required"
+                | "account_selection_required"
+                | "consent_required",
+            ),
+        ) if checking => Redirect::to("/?login=checked").into_response(),
+        (Some(code), None) if !code.is_empty() => match exchange(&s, &code, &verifier).await {
+            Ok(session) => {
+                let mut r = Redirect::to("/?login=checked").into_response();
+                set_cookie(&mut r, "__Host-miycodex", &session, SESSION_TTL);
+                if !checking {
+                    set_cookie(&mut r, SIGNED_OUT, "", 0);
+                }
+                r
+            }
+            Err((StatusCode::FORBIDDEN, _)) if checking => {
+                Redirect::to("/?login=denied").into_response()
+            }
+            Err(_) if checking => Redirect::to("/?login=failed").into_response(),
+            Err(error) => return Err(error),
+        },
+        _ if checking => Redirect::to("/?login=failed").into_response(),
+        _ => return Err(denied()),
+    };
+    set_cookie(&mut r, &cookie_name, "", 0);
+    Ok(r)
+}
+
+async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode> {
     let base = format!("{}/protocol/openid-connect", s.cfg.issuer);
     let token: Value = s
         .client
@@ -178,8 +255,8 @@ async fn callback(
             ("grant_type", "authorization_code"),
             ("client_id", &s.cfg.client_id),
             ("redirect_uri", &format!("{}/auth/callback", s.cfg.origin)),
-            ("code", &code),
-            ("code_verifier", &verifier),
+            ("code", code),
+            ("code_verifier", verifier),
         ])
         .send()
         .await
@@ -202,7 +279,7 @@ async fn callback(
         .await
         .map_err(internal)?;
     let id = user["sub"].as_str().ok_or_else(denied)?;
-    if !allowed(&s, id).await? {
+    if !allowed(s, id).await? {
         return Err(denied());
     }
     let session = random();
@@ -214,14 +291,11 @@ async fn callback(
     sqlx::query("INSERT INTO sessions VALUES(?,?,?)")
         .bind(hash(&session))
         .bind(id)
-        .bind(now() + 28800)
+        .bind(now() + SESSION_TTL)
         .execute(&s.db)
         .await
         .map_err(internal)?;
-    let mut r = Redirect::to("/").into_response();
-    set_cookie(&mut r, "__Host-codexflow", "", 0);
-    set_cookie(&mut r, "__Host-miycodex", &session, 28800);
-    Ok(r)
+    Ok(session)
 }
 fn same_origin(s: &App, h: &HeaderMap) -> Result<(), ErrCode> {
     if h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(s.cfg.origin.as_str()) {
@@ -240,6 +314,9 @@ async fn logout(State(s): State<Shared>, h: HeaderMap) -> Result<Response, ErrCo
     }
     let mut r = Json(json!({"ok":true})).into_response();
     set_cookie(&mut r, "__Host-miycodex", "", 0);
+    // A local logout must survive a reload even if the MIY IdP is still
+    // signed in. This marker can only suppress a check, never grant access.
+    set_cookie(&mut r, SIGNED_OUT, &random(), SESSION_TTL);
     Ok(r)
 }
 // Only the gateway knows which authenticated browser a pairing belongs to.
@@ -626,8 +703,9 @@ mod tests {
     use super::*;
     use sqlx::sqlite::SqlitePoolOptions;
 
-    #[tokio::test]
-    async fn browser_cookie_allowlist_and_callback_state_are_independent() -> Result<()> {
+    mod sso;
+
+    async fn test_app(issuer: &str) -> Result<(Shared, PathBuf, String, String)> {
         let folder = std::env::temp_dir().join(format!("miy-codex-test-{}", Uuid::new_v4()));
         std::fs::create_dir(&folder)?;
         let allowlist = folder.join("allow.json");
@@ -637,9 +715,9 @@ mod tests {
         let app = Arc::new(App {
             cfg: Config {
                 origin: "https://codex.example".into(),
-                issuer: "https://id.example".into(),
+                issuer: issuer.into(),
                 client_id: "test-client".into(),
-                allowlist: allowlist.clone(),
+                allowlist,
                 local_owner: alice.clone(),
                 state: folder.join("web"),
                 runtime_socket: folder.join("unused"),
@@ -653,6 +731,12 @@ mod tests {
             enrollment: Default::default(),
         });
         sqlx::raw_sql("CREATE TABLE sessions(token TEXT PRIMARY KEY, subject TEXT, expires INTEGER); CREATE TABLE flows(browser TEXT,state TEXT,verifier TEXT,expires INTEGER);").execute(&app.db).await?;
+        Ok((app, folder, alice, bob))
+    }
+
+    #[tokio::test]
+    async fn browser_cookie_allowlist_and_callback_state_are_independent() -> Result<()> {
+        let (app, folder, alice, bob) = test_app("https://id.example").await?;
         let mut headers = HeaderMap::new();
         for who in [&alice, &bob] {
             let token = random();
@@ -665,7 +749,7 @@ mod tests {
             headers.insert(header::COOKIE, format!("__Host-miycodex={token}").parse()?);
             assert_eq!(&subject(&app, &headers).await.unwrap(), who);
         }
-        std::fs::write(&allowlist, serde_json::to_vec(&[&alice])?)?;
+        std::fs::write(&app.cfg.allowlist, serde_json::to_vec(&[&alice])?)?;
         assert_eq!(subject(&app, &headers).await.unwrap_err(), denied());
         headers.insert(header::ORIGIN, "https://another.example".parse()?);
         assert_eq!(same_origin(&app, &headers), Err(denied()));
@@ -692,6 +776,7 @@ mod tests {
                     headers.clone(),
                     Query(Callback {
                         code: None,
+                        error: None,
                         state: returned
                     })
                 )

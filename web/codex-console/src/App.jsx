@@ -501,11 +501,30 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Only the initial home read can start a top-level SSO check. Background
+    // requests must never navigate away from drafts, approvals or a live run.
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("login");
+    if (result !== null) {
+      url.searchParams.delete("login");
+      history.replaceState(history.state, "", url);
+    }
     refresh()
       .then((h) => {
         if (!h.rooms.some((r) => r.id === roomId)) setRoomId(h.rooms[0]?.id || "");
       })
-      .catch((e) => (authErrors.includes(e.message) ? onAuth(e) : setAccess("error:" + e.message)));
+      .catch((e) => {
+        if (e.status === 401 && e.message === "login_required") {
+          if (result === null && window.top === window.self) {
+            window.location.replace("/auth/login?prompt=none");
+            return;
+          }
+          if (result === "denied") return setAccess("access_denied");
+          if (result === "failed") return setAccess("error:로그인 상태를 확인하지 못했습니다. 직접 로그인해 주세요.");
+        }
+        if (authErrors.includes(e.message)) onAuth(e);
+        else setAccess("error:" + e.message);
+      });
   }, []);
   useEffect(() => {
     if (!home) return;
@@ -977,7 +996,7 @@ export function App() {
             } catch {
               /* The server session is already closed. */
             }
-            location.replace("/");
+            location.replace("/?login=signed-out");
           })
         }
       />
@@ -1505,6 +1524,15 @@ function Welcome({ home, onNew, onConnectMiy }) {
 
 function Login({ access }) {
   const siteName = useSiteName();
+  if (!access) {
+    return (
+      <main className="login">
+        <p className="mute" role="status">
+          <Loader2 size={16} className="spin" aria-hidden /> {siteName} 로그인 확인 중
+        </p>
+      </main>
+    );
+  }
   const denied = access === "access_denied";
   const error = access.startsWith("error:") ? access.slice(6) : "";
   return (
