@@ -5,6 +5,8 @@
 
 [첫 앱 실습](PORTAL-MATERIALS.md)을 변경하면 웹 검사에 포함된 [실습과 참고 자료 테스트](../tests/portal-materials.spec.ts)를 실행한다. [개인 인증과 실습 상태 조회](../crates/miy/src/materials/tutorial.rs)를 바꾼 경우 Rust·격리 HTTP 경계 검사와 CLI 승인 화면도 확인한다. 실제 앱 검증은 개인용 실습 키를 사용하고, 로컬 미리보기에서 저장한 행을 개발 배포 후 다시 확인한다. 운영 검토 초안은 복사까지만 검사한다. [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md), [코딩 에이전트 과정과 탭 제목](releases/portal-agent-tutorial-2026-12-20.md)에 확인 범위를 기록한다. 프롬프트를 바꾸면 두 도구의 복사 결과, 수동 과정의 독립성, 만료·권한 회수·릴리스 변경 시 동작을 함께 검사한다.
 
+[관리자 콘솔](RUNNING.md#관리자-콘솔에서-작업-찾기)을 바꾸면 웹 검사에 포함된 [탐색·검색·승인·DB](../tests/admin-workspace.spec.ts), [계정·그룹·권한](../tests/admin-access.spec.ts), [운영 승격](../tests/production-releases.spec.ts), [런처](../tests/launcher.spec.ts)와 [출처 경계](../tests/surface-boundaries.spec.ts)를 확인한다. 실제 콘솔의 읽기 확인과 모의 응답으로 수행한 변경 검사를 구분해 기록한다. 운영 배포 화면 확인에는 실제 승격 요청이 필요하지 않다.
+
 검사는 필요한 환경에 따라 네 층으로 나뉜다. 위층일수록 가볍고 안전하다.
 
 | 층 | 명령 | 필요한 것 | 안전 범위 |

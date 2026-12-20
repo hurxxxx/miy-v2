@@ -9,7 +9,7 @@
 
 업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex 또는 Claude Code에 보낼 다섯 가지 요청으로 MIY 설정부터 개인용 개발 배포와 운영 신청서 초안까지 실습한다. [수동 설정](https://portal.miy.works/materials?mode=manual)의 진도는 별도로 남는다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-agent-tutorial-2026-12-20.md)을 확인한다.
 
-일반 업무 앱의 [콘솔 운영 배포](RUNNING.md#관리-콘솔에서-업무-앱을-운영에-배포하기)를 웹 소스에 구현했다. 관리자는 개발 릴리스별 검증 기록과 운영 영향을 검토하고 승격한 뒤 설치 상태와 권한을 확인할 수 있다. [화면 검증 기록](releases/admin-app-promotion-2026-12-19.md)에 검증 범위를 남겼다. 공개 웹 반영과 이 화면을 통한 실제 앱 승격은 아직 진행하지 않았다.
+[관리자 콘솔](https://console.miy.works/)에서 승인 대기와 실행 이상을 먼저 확인하고 사용자·조직, 앱·배포, 운영 도구로 이동한다. 일반 업무 앱의 [운영 배포 화면](RUNNING.md#관리-콘솔에서-업무-앱을-운영에-배포하기)에서 개발 릴리스별 검증 기록과 운영 영향을 검토하고 승격한 뒤 설치 상태와 권한을 확인할 수 있다. [승격 기능 검사](releases/admin-app-promotion-2026-12-19.md)와 [콘솔 개편·웹 배포 기록](releases/miy-works-admin-console-2026-12-20.md)에 검증 범위를 남겼다. 이 화면을 통한 실제 업무 앱 승격은 아직 검증하지 않았다.
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
@@ -72,7 +72,7 @@ miy.works 공유 플랫폼 0.20.0에 앱 탭 유지(계정당 프레임 10개), 
 | --- | --- | --- |
 | 앱 개발·배포 기본 흐름 | CLI/MCP, 프로젝트 생성, native preview·서버 dev DB, 원격 빌드, dev 배포, 승인한 동일 산출물의 prod 승격, 실행 제어·DB 보존 | 사용 계약은 [RUNNING](RUNNING.md). 모든 OS·새 서버·독립 반복 인수와 구분 |
 | 기본 화면·접근 권한 | 이전 구현 기반 UI-1~5, G1~G3, 등록 승인·회사 사용 중지, 사용자 위임·설치/릴리스 연결 승인, A1 기본 감사 | UI-1~5는 아래 공통 UI U1~U6 완료가 아님. 앱 내부 ACL은 아래 공통 업무 기능, 플랫폼 상세 감사는 후속 |
-| P1 플랫폼 관리자 콘솔 포팅 | 개요, 사용자·조직도·권한 그룹, 앱·권한, 포털 런처, 감사·지원 신고를 콘솔 하위 경로로 분리했다. 사용자 디렉터리의 서버 검색·소속 필터·페이지와 조직 이동 경합 보호를 구현했다. | [기능·책임 대응](COMMON-FEATURE-SCOPE.md#관리-콘솔) · [격리 검증](releases/admin-console-port-2026-11-23.md) · [miy.works 배포와 OIDC 브라우저 점검](releases/miy-works-0.17.0-2026-11-22-deployment.json). 관리자 업무 흐름 전체의 실사용 인수는 대기 |
+| P1 플랫폼 관리자 콘솔 포팅 | 개요, 사용자·조직도·권한 그룹, 앱·권한, 운영 배포, 포털 런처, 데이터베이스, 감사·지원 신고를 콘솔 하위 경로로 분리했다. 사용자 디렉터리의 서버 검색·소속 필터·페이지와 조직 이동 경합 보호를 구현했다. | [기능·책임 대응](COMMON-FEATURE-SCOPE.md#관리-콘솔) · [관리 화면과 운영 배포 검증](releases/miy-works-admin-console-2026-12-20.md) · [격리 검증](releases/admin-console-port-2026-11-23.md) · [miy.works 배포와 OIDC 브라우저 점검](releases/miy-works-0.17.0-2026-11-22-deployment.json). 관리자 업무 흐름 전체의 실사용 인수는 대기 |
 | 포팅 앱 SDK 0.13.0 이행 | 앱 이동·표시 설정에서 런타임 메서드를 유지하는 계약을 7개 앱 SDK에 반영했다. 플래너·메신저·PMS·게시판·드라이브의 화면 동작을 후속 보완했다. | [앱별 검증](releases/app-navigation-port-review-2026-11-23.md) · [메신저·PMS 0.1.1 반영](releases/miy-works-0.18.0-2026-11-23-deployment.json). 이번 후속 변경의 서버 반영과 문서·화이트보드 편집기·협업 인수는 대기 |
 | 하루 변경 리뷰 후속 | 고정 카탈로그로 리허설·가져오기·보존 검증, 콘솔 앱 접근·카탈로그 메시지 범위 수정, 관리자 조회 설명·포털 403 검사, 앱 호출의 승인 거절 코드 통일, 드라이브의 일시 정지된 다운로드 재시도, PMS 날짜 표시·선택지 충돌 보완 | 소스와 로컬 기능 검증 완료. [실행 기록](releases/daily-change-review-fixes-2026-11-23-validation.json)에 격리 회귀의 기능 통과와 정리 단계 실패를 각각 기록했다. 게시와 실제 인수는 [검증과 반영 대기](#검증과-반영-대기)에서 추적 |
 | 사용·관리 경계와 앱 프레임 | prod/dev 포털·콘솔 및 세션 분리, 콘솔 CLI 승인, prod Use/관리 분리, 설치별 출처 프레임·브리지·릴리스 결합·입력 보호 | 경계·프레임 구현과 필수 격리 실증·개발 서버 반영 완료. [APP-BOUNDARIES](APP-BOUNDARIES.md)·[APP-FRAMES](APP-FRAMES.md)의 잔여 인수는 아래에서 추적 |

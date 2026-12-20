@@ -17,6 +17,7 @@
 | 변경 후 무엇을 검사하나 | [CHECKS](CHECKS.md) | 영역별 최소 명령·실행 환경·판정 범위 |
 | 포털·콘솔·로그인 경계 | [APP-BOUNDARIES](APP-BOUNDARIES.md) | 세 출처·세션·보안 범위·BV 인수 |
 | 업무 앱 화면과 브리지 | [APP-FRAMES](APP-FRAMES.md) | 설치별 출처·프레임 인증·브리지·배치·FV 인수 |
+| 관리자 콘솔에서 승인·계정 관리·운영 배포는 어떻게 하나 | [업무별 메뉴 찾기](RUNNING.md#관리자-콘솔에서-작업-찾기) · [운영 배포](RUNNING.md#관리-콘솔에서-업무-앱을-운영에-배포하기) | 개요와 작업 검색, 환경별 권한 검토, 검증 기록과 운영 승격, [배포 전후 검증](releases/miy-works-admin-console-2026-12-20.md) |
 | 업무 포털 관리자 튜토리얼 | [PORTAL-MATERIALS](PORTAL-MATERIALS.md) | Codex·Claude Code 프롬프트와 수동 설정, 개발 배포 검증과 운영 신청서 초안, 참고 자료 찾기·교체 |
 | 앱 접근·위임·공통 업무 ACL | [CORE-PERMISSIONS](CORE-PERMISSIONS.md) | 권한 행렬·현재 집행·앱 소유 ACL과 작은 첨부 계약 |
 | 계정 발급·비밀번호 변경과 분실 | [ACCOUNTS](ACCOUNTS.md) | 초대·재설정 링크, 본인 비밀번호 변경, 로그인 서버 연동과 로그인 보호 |
