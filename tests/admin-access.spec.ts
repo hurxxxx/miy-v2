@@ -983,7 +983,7 @@ test("an administrator issues an invitation and a reset link, sees each address 
   await panel.getByLabel("개발자 역할").selectOption("true");
   await panel.getByLabel("링크 유효 기간").selectOption("72");
   await panel.getByRole("button", { name: "초대 링크 만들기" }).click();
-  await expect(page.getByRole("status").first()).toHaveText("초대 링크를 만들었습니다. 아래 주소를 초대할 사람에게 전달하세요.");
+  await expect(page.getByRole("status").first()).toHaveText("초대 링크를 만들었습니다. 초대할 사람에게만 전달하세요.");
   expect(sent.at(-1)).toMatchObject({
     method: "POST",
     path: "/api/v1/account-links",
@@ -1028,11 +1028,24 @@ test("an administrator issues an invitation and a reset link, sees each address 
   await expect(reset).toContainText("주소를 가진 사람이 비밀번호를 바꿀 수 있으니");
 
   await row.getByRole("button", { name: "링크 취소" }).click();
+  const revoke = page.getByRole("dialog", { name: "이 링크를 취소할까요?" });
+  await expect(revoke).toContainText("새 팀원");
+  await expect(revoke).not.toContainText("/join#");
+  await page.keyboard.press("Escape");
+  expect(sent.some(item => item.path.endsWith("/revoke"))).toBe(false);
+  await row.getByRole("button", { name: "링크 취소" }).click();
+  await revoke.getByRole("button", { name: "링크 취소하기" }).click();
   await expect(page.getByRole("status").first()).toHaveText("링크를 취소했습니다.");
   expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/v1/account-links/link-1/revoke", csrf: "fixture-csrf" });
   await expect(row.getByText("취소됨", { exact: true })).toBeVisible();
   await expect(row.getByRole("button", { name: "링크 취소" })).toHaveCount(0);
   expect(links.items.map((item) => item.state)).toEqual(["pending", "revoked"]);
+
+  await expect(reset).toBeVisible();
+  await page.getByRole("link", { name: "계정 목록" }).click();
+  await page.getByRole("link", { name: /가입 신청·초대/ }).click();
+  await expect(panel).toBeVisible();
+  await expect(reset).toHaveCount(0);
 
   // A suspended account is offered no reset link.
   await page.getByRole("link", { name: "계정 목록" }).click();
@@ -1040,6 +1053,19 @@ test("an administrator issues an invitation and a reset link, sees each address 
   await dialog.getByRole("button", { name: "사용 중지" }).click();
   await expect(account.getByRole("button", { name: "사용 재개" })).toBeVisible();
   await expect(account.getByRole("button", { name: "비밀번호 재설정 링크" })).toHaveCount(0);
+});
+
+test("a failed account link read offers retry without claiming invitations are unavailable", async ({ page }) => {
+  const { sent } = await mock(page);
+  await page.route("**/api/v1/account-links", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto("/admin/users#invite-users");
+  const error = page.getByRole("alert").filter({ hasText: "가입 신청과 계정 링크를 불러오지 못했습니다" });
+  await expect(error).toBeVisible();
+  await expect(page.getByText(/이 서버에는 계정 링크 발급이 설정되지/)).toHaveCount(0);
+  await error.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(page.getByRole("button", { name: "초대 링크 만들기" })).toBeVisible();
+  await expect(error).toHaveCount(0);
+  expect(sent).toHaveLength(0);
 });
 
 test("a server without account links offers direct registration only", async ({ page }) => {
@@ -1055,7 +1081,8 @@ test("a server without account links offers direct registration only", async ({ 
   await expect(list.getByRole("listitem").filter({ hasText: "앨리스" })).toBeVisible();
   await list.getByRole("button", { name: "앨리스 계정 관리" }).click();
   await expect(list.getByRole("button", { name: "비밀번호 재설정 링크" })).toHaveCount(0);
-  await page.getByRole("link", { name: "직접 등록", exact: true }).click();
+  await page.getByRole("link", { name: /가입 신청·초대/ }).click();
+  await panel.getByRole("link", { name: "직접 등록", exact: true }).click();
   await expect(page.getByRole("heading", { name: "로그인 서버 계정 직접 등록", exact: true })).toBeVisible();
   expect(sent.filter((item) => item.path === "/api/v1/account-links")).toEqual([]);
 });

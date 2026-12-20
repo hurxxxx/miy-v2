@@ -31,7 +31,7 @@ type AccountLink = {
   completedAt: string | null;
 };
 type SignupRequest = { id: string; name: string; email: string; createdAt: string; linkId: string | null };
-type Issued = { kind: LinkKind; name: string | null; url: string; expiresAt: string };
+type Issued = { id: string; kind: LinkKind; name: string | null; url: string; expiresAt: string };
 
 const SUBJECT = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const states: Record<LinkState, Tone> = {
@@ -146,6 +146,8 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   const [signups, setSignups] = useState<SignupRequest[]>([]);
   const [links, setLinks] = useState<AccountLink[] | null>(null);
   const [available, setAvailable] = useState<boolean | null>(null);
+  const [linksFailed, setLinksFailed] = useState(false);
+  const linkRequest = useRef<AbortController | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [copied, setCopied] = useState("");
   const issuedBox = useRef<HTMLDivElement>(null);
@@ -200,22 +202,43 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   }
 
   const loadLinks = useCallback(async () => {
+    linkRequest.current?.abort();
+    const controller = new AbortController();
+    linkRequest.current = controller;
+    const { signal } = controller;
     try {
-      const data = await request<{ available: boolean; links: AccountLink[]; signupRequests?: SignupRequest[] }>("/api/v1/account-links");
+      const data = await request<{ available: boolean; links: AccountLink[]; signupRequests?: SignupRequest[] }>(
+        "/api/v1/account-links", undefined, { signal },
+      );
+      if (signal.aborted) return;
+      if (typeof data.available !== "boolean" || !Array.isArray(data.links)) throw new Error();
+      setLinksFailed(false);
       setSignups(data.signupRequests ?? []);
       setLinks(data.links);
       setAvailable(data.available);
+      setIssued(current => current && data.links.some(link => link.id === current.id && link.state !== "pending") ? null : current);
     } catch {
-      // An older server has no account links; the direct registration below still works.
-      setLinks([]);
-      setAvailable(false);
+      if (signal.aborted) return;
+      setLinksFailed(true);
+      setSignups([]);
+      setLinks(null);
+      setAvailable(null);
     }
   }, []);
   useEffect(() => {
     void loadLinks();
     const timer = setInterval(() => void loadLinks(), 15000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      linkRequest.current?.abort();
+    };
   }, [loadLinks]);
+  useEffect(() => {
+    if (section !== "invite-users") {
+      setIssued(null);
+      setCopied("");
+    }
+  }, [section]);
   useEffect(() => {
     if (issued && section === "invite-users") issuedBox.current?.focus();
   }, [issued, section]);
@@ -240,8 +263,9 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     setBusy(true);
     try {
       const link = await request<Issued>("/api/v1/account-links", csrf, { method: "POST", body: JSON.stringify(body) });
+      if (linkRequest.current?.signal.aborted) return false;
       if (section !== "invite-users") void navigate({ to: "/admin/users", hash: "invite-users", search: true });
-      setIssued({ kind: link.kind, name: link.name ?? name, url: link.url, expiresAt: link.expiresAt });
+      setIssued({ ...link, name: link.name ?? name });
       setCopied("");
       report(done);
       void loadLinks();
@@ -291,9 +315,19 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
   }
 
   async function revoke(link: AccountLink) {
+    if (!await confirm({
+      title: t("users.revokeTitle"),
+      body: <>
+        <p><strong>{link.name ?? link.userId ?? t("users.noName")}</strong> · {t(link.kind === "invitation" ? "users.kindInvitation" : "users.kindReset")}</p>
+        <p>{t("users.expiresAt", { when: when(link.expiresAt) })}</p>
+        <p>{t("users.revokeEffect")}</p>
+      </>,
+      confirmLabel: t("users.revokeAction"), tone: "danger",
+    })) return;
     setBusy(true);
     try {
       await request(`/api/v1/account-links/${encodeURIComponent(link.id)}/revoke`, csrf, { method: "POST" });
+      setIssued(current => current?.id === link.id ? null : current);
       report(t("users.linkRevoked"));
     } catch (error) {
       report(failure(t, error));
@@ -467,6 +501,10 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
         <Link to="/admin/users" search={true} hash="direct-user" aria-current={section === "direct-user" ? "page" : undefined}
           activeOptions={{ includeHash: true, exact: true }} data-selected={section === "direct-user"}>{t("users.advanced")}</Link>
       </nav>
+      {linksFailed && section !== "direct-user" && <Notice tone="warning" role="alert"
+        actions={<Button size="sm" onClick={() => void loadLinks()}>{t("users.retryDirectory")}</Button>}>
+        {t("users.linksLoadFailed")}
+      </Notice>}
       {section === "accounts" && <div className="admin-users-directory">
         <Panel title={t("users.organizationTree")} className="admin-users-organizations">
           <div className="admin-org-scope" aria-label={t("users.organizationFilter")} role="group">
@@ -639,13 +677,13 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           </li>)}</ul>
         </>}
       </Panel>}
-      <div id="invite-users">
+      {(!linksFailed || issued) && <div id="invite-users">
         <Panel
           title={t("users.invite")}
           className="account-links"
           actions={links && <Badge tone="neutral">{t("users.unusedLinks", { count: links.filter((link) => link.state === "pending").length })}</Badge>}
         >
-          {available === null ? (
+          {linksFailed ? null : available === null ? (
             <Loading />
           ) : available ? (
             <form className="grant-form user-form" onSubmit={invite}>
@@ -673,7 +711,9 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
               </div>
             </form>
           ) : (
-            <Notice tone="warning">{t("users.linksUnavailable")}</Notice>
+            <Notice tone="warning" actions={<Link to="/admin/users" search={true} hash="direct-user">{t("users.advanced")}</Link>}>
+              {t("users.linksUnavailable")}
+            </Notice>
           )}
           {issued && (
             <div className="account-link-issued" role="group" aria-label={t("users.issuedLink")} tabIndex={-1} ref={issuedBox}>
@@ -728,7 +768,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
             </ul>
           )}
         </Panel>
-      </div>
+      </div>}
       </div>}
       {section === "direct-user" && <Panel title={t("users.directRegistration")}>
         <form className="grant-form user-form" onSubmit={register}>
