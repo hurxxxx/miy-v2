@@ -133,7 +133,7 @@ test("long connection labels never overlap or intercept the other environment's 
   await page.goto("/admin/apps/ledger/installations");
   const selects = page.locator(".permission-approval select");
   await expect(selects).toHaveCount(2);
-  for (const width of [1024, 1280, 1366, 1440, 1536, 1920]) {
+  for (const width of [1024, 1280, 1366, 1440, 1536, 1920, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await selects.first().selectOption(instance);
     for (const control of await selects.all()) {
@@ -141,13 +141,15 @@ test("long connection labels never overlap or intercept the other environment's 
       const dimensions = await control.evaluate(el => {
         const bounds = el.getBoundingClientRect();
         const parent = el.closest(".ui-panel")!.getBoundingClientRect();
+        const title = el.closest("fieldset")!.querySelector("legend")!.getBoundingClientRect();
         return {
+          titleFits: title.left >= parent.left && title.right <= parent.right && title.width > 0,
           fits: bounds.left >= parent.left && bounds.right <= parent.right && bounds.width > 90,
           hits: document.elementFromPoint(bounds.right - 10, bounds.top + bounds.height / 2) === el,
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         };
       });
-      expect(dimensions, String(width)).toEqual({ fits: true, hits: true, overflow: false });
+      expect(dimensions, String(width)).toEqual({ titleFits: true, fits: true, hits: true, overflow: false });
     }
   }
 });

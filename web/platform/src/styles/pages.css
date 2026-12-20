@@ -634,7 +634,10 @@
 }
 .permission-approval legend {
   float: left;
-  width: 100%;
+  /* WebKit can keep the old percentage width when a fieldset moves into a narrower column. */
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
   margin-bottom: var(--ui-space-2);
   font-weight: 600;
   display: flex;

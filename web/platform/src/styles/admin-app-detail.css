@@ -152,7 +152,6 @@
   min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr);
   > *, .permission-approval-row span { min-width: 0; overflow-wrap: anywhere; }
-  legend { flex-wrap: wrap; }
   .permission-approval-row { align-items: baseline; }
   .permission-approval-row code { color: var(--portal-muted); }
   .permission-approval-target {
