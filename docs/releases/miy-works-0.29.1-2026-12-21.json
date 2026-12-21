@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 1,
+  "version": "0.29.1",
+  "bundleVersion": "0.18.3",
+  "sourceCommit": "6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.7.1",
+  "guidanceVersion": "1.6.12",
+  "component": {
+    "name": "ui",
+    "version": "2.1.2",
+    "sha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+  },
+  "recordedAtUtc": "2026-12-21T00:23:32Z",
+  "cliReleaseRun": 50697763997,
+  "windowsInstallerRun": 50699796366,
+  "workflowSource": "6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0",
+  "serverSource": "6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0",
+  "portalSource": "6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0",
+  "publication": {
+    "cli": "https://portal.miy.works/cli/install#cli-setup",
+    "installer": "https://portal.miy.works/cli/installers/6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0/MiySetup-0.29.1-windows-x64.exe",
+    "cliWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50697763997",
+    "windowsWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50699796366",
+    "githubRelease": "NOT_RUN",
+    "aggregateDigest": "sha256:90d7a2f7cd0c48972d895cf014a3c513beeb119c077107cc5e9e5c8ed698d927",
+    "installerArtifactDigest": "sha256:f63879b52cb1f59184760504f9672898061f281bdcd65f2accf9635ed8ab1bff",
+    "stagingRunsPerPackage": 2
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "8aa4e61d0dd1081fb11f11c37700d2cac6bf41666def9d41bc2f184aaf03fef3",
+  "archives": [
+    {
+      "binarySha256": "f79409c1d440a0a440740c582b327633aaf65498856d2e269303ba4f4289fab3",
+      "file": "miy-0.29.1-aarch64-apple-darwin.tar.gz",
+      "sha256": "4b9fb328398a6338e7cb9e19a49d5f3fd6f3ac74edcf84a8f29818af3976464c"
+    },
+    {
+      "binarySha256": "ec2bd8a0fa7a1099cc9a896ee4fb5f1b04cb6755eb05242cacbe5566bf3bfe73",
+      "file": "miy-0.29.1-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "f3d0c356df8cd4a575c22dfc9c6e150128549dacb3608b57079438b6b872ce8b"
+    },
+    {
+      "binarySha256": "dfdf5d5d5420027afe9684893d63e7f1df2a20ade35c8d4b2ad0fceb770de74c",
+      "file": "miy-0.29.1-x86_64-apple-darwin.tar.gz",
+      "sha256": "ba0f2d9b6e498a48f8a4fbe56cb07a13d93e9cb09240781cc9f230056c3b36ad"
+    },
+    {
+      "binarySha256": "927e0da49ddea0a48de78540efedb0d501f7f7fa963e350581cebf4a87ed64a9",
+      "file": "miy-0.29.1-x86_64-pc-windows-msvc.zip",
+      "sha256": "cba611d31dfcf40693f3bd1fc35ff93a992307fad78d1ab8c2860ff29cbe3022"
+    },
+    {
+      "binarySha256": "8aa4e61d0dd1081fb11f11c37700d2cac6bf41666def9d41bc2f184aaf03fef3",
+      "file": "miy-0.29.1-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "251bbb06a500cdf6f1ee6a94119edad49895b41317f17a3cda8f98aa04133f75"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.29.1-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "c1c5304b1f9c5dbd5b5e5907b26deeb7f735a4ae8231a895b2d6d26f3765c7d7",
+      "configSha256": "c39c7fde001a759a4414e57bbc13ebb27760a12d85028b38ad3a4601a9e37539"
+    },
+    {
+      "file": "miy-db-tunnel-0.29.1-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "9b41a19578e656b8582aeb3e74c61b226b69c6e3a0f8de33f02c6f9d0038e50a",
+      "configSha256": "f2c7794a3ec052d4be28c637980ad3cff05c3298aa8618894ac083d81a1f5dad"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.29.1-windows-x64.exe",
+    "bytes": 8187392,
+    "sha256": "8944f0eb01532bf2b1674586abb7bd735cc1faff0c7bbb8a6f1ddb84d410bbac",
+    "nativeRunner": "windows-2022",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 47,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker"
+    ],
+    "serverBinarySha256": "cb6b81120a8d2bf070ac773ebac052fe7d2009b77a1aad64755842d1c047645f",
+    "portalIndexSha256": "529c012cae55f93b55c50c2027208e9ba9d6ba564eb0580fd254501935dce327",
+    "portalChecks": [
+      {
+        "origin": "console.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/admin",
+          "/admin/users",
+          "/admin/organization",
+          "/admin/groups",
+          "/admin/apps",
+          "/admin/launcher",
+          "/admin/audit",
+          "/admin/deployments",
+          "/admin/databases",
+          "/admin/support",
+          "/environments/dev",
+          "/environments/prod",
+          "/cli/install"
+        ]
+      },
+      {
+        "origin": "portal.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/environments/prod",
+          "/cli/install",
+          "/materials",
+          "/environments/prod/library",
+          "/inspect/00000000-0000-0000-0000-000000000000"
+        ]
+      },
+      {
+        "origin": "dev.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/environments/dev",
+          "/environments/dev/library",
+          "/cli/install",
+          "/inspect/00000000-0000-0000-0000-000000000000"
+        ]
+      }
+    ],
+    "runningDev": 12,
+    "runningProd": 6,
+    "productionReleasesUnchanged": true,
+    "webCodexCliUnchanged": "0.28.1",
+    "rolesAndGrantsUnchanged": true,
+    "appDatabaseBindingsUnchanged": true,
+    "completedFileInventoryUnchanged": true
+  },
+  "backup": {
+    "backup": "20261221T000120Z",
+    "verified": true,
+    "schema": 47,
+    "tables": 68,
+    "coreMismatched": 0,
+    "otherDumpCatalogs": 48
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/admin-inspection-0291-20261220T234545Z",
+  "verification": {
+    "report": "miy-works-admin-inspection-2026-12-20.md",
+    "webPassed": 377,
+    "rustConfigurations": [
+      {
+        "passed": 329,
+        "failed": 0,
+        "ignored": 11
+      },
+      {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "passed": 193,
+        "failed": 0,
+        "ignored": 2
+      },
+      {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "passed": 1,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "httpObservations": {
+      "migration": 3,
+      "runtime": 53,
+      "operations": 5,
+      "cli": 7,
+      "boundary": 20,
+      "auth": 10,
+      "accounts": 12,
+      "permissions": 29,
+      "frames": 19,
+      "delegation": 10
+    },
+    "portal": {
+      "prod": {
+        "visible": 6,
+        "inspected": 6,
+        "tables": 105,
+        "tablesRead": 19,
+        "filesLists": 6,
+        "inspectionOnly": 1,
+        "frames": 0,
+        "loggedOut": true
+      },
+      "dev": {
+        "visible": 12,
+        "inspected": 12,
+        "tables": 131,
+        "tablesRead": 23,
+        "filesLists": 12,
+        "inspectionOnly": 0,
+        "frames": 0,
+        "loggedOut": true
+      },
+      "consoleLink": true,
+      "auditFilter": true,
+      "observedAuditKinds": [
+        "inspection.files",
+        "inspection.open",
+        "inspection.record",
+        "inspection.rows"
+      ],
+      "priorVisible": 5
+    },
+    "cliDownloadAndChecksumPairs": 7,
+    "linuxFreshInstall": "PASS",
+    "linuxUpdate": "PASS",
+    "projectMcpWorkflow": "PASS",
+    "isolatedRestore": "PASS"
+  },
+  "notRun": [
+    "Windows 11 and macOS end-user acceptance",
+    "GitHub Release",
+    "Host-incompatible Compose stack checks",
+    "Live rollback",
+    "Business app promotion or account permission changes"
+  ]
+}

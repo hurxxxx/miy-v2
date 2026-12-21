@@ -41,7 +41,30 @@
 - PASS. 개인 CLI의 출력·설치·빌드·복구·MCP·지침 갱신을 다시 검사했다. `cargo build --locked --release -p miy`로 서버를 빌드했다.
 - PASS. `python3 scripts/check-doc-links.py`로 272개 문서의 상대 링크 1,865개를 확인했다. `scripts/check-static.sh scripts`에서 아래의 서버 설정 검사만 제외하고 모든 명령을 통과했다.
 
+## 2026-12-21 UTC 배포와 실측
+
+코어·워커, 포털·개발 포털·관리 콘솔과 개인 CLI의 소스는 `6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0`이다. [게시 파일별 해시와 검사 결과](miy-works-0.29.1-2026-12-21.json)에 빌드 출처, 이전 버전 복구 자료의 위치와 각 검사의 범위를 기록했다. 실제 업무 자료는 기록하지 않았다.
+
+| 결과 | 검사와 확인한 범위 |
+| --- | --- |
+| FAIL (중단) → PASS | 중단됐던 `MIY_MEASURE_TAB_COST=1 bash scripts/check-static.sh web`의 전체 재실행을 마쳤다. 80 + 238 + 23 + 35 + 1개로 총 377개가 통과했다. 앱 탭을 1개, 5개, 10개 열어 둔 상태로 각각 300초를 측정했다. |
+| PASS | 행 보안 변경 후 `python3 scripts/runtime-regression/run.py`의 168개 관찰과 임시 자원 정리를 확인했다. `python3 scripts/check-development-database.py`와 `python3 scripts/check-server-builds.py --legacy-cli …`의 개발 DB 검사와 서버 빌드 회귀 검사 17개 묶음도 통과했다. |
+| PASS | [네이티브 CLI 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/50697763997)와 [Windows 설치기 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/50699796366)의 소스와 산출물 해시를 대조했다. Windows Server 2022의 설치기 검사 24개가 통과했다. CLI와 설치기를 각각 두 번 준비해 같은 게시 파일을 재사용하는지도 확인했다. |
+| PASS | `systemctl start miy-prod-online-backup.service`로 생성한 변경 전 백업의 코어 DB를 별도로 복원해 68개 표를 대조했다. 차이는 0건이었다. 다른 DB 덤프 48개는 복원 목록을 검사했다. 코어와 CLI 원본, 다운로드 인덱스, 웹 파일을 보존하고 별도 사본에서 복구 절차를 시험했다. |
+| PASS | 진행 중인 작업이 없는 상태에서 `miy-prod-serve`와 `miy-prod-worker`를 재시작하고 정적 웹을 교체했다. 00:19:39 UTC에 적용을 기록했다. 두 프로세스의 실행 파일과 빌드 해시가 일치했다. `GET /api/health`는 정상이고 schema 47을 유지했다. 세 HTTPS 출처에서 각각 117개 파일의 해시와 총 22개 추가 화면 경로를 확인했다. |
+| PASS | `python3 scripts/check-cli-downloads.py --origin https://portal.miy.works --expected-commit 6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0`으로 CLI 5종과 터널 이미지 2종을 검증했다. Windows EXE·ZIP·체크섬과 PowerShell 안내도 대조했다. 포털의 설치 스크립트로 Linux에서 신규 설치, 0.29.0에서 갱신, 반복 설치와 PATH를 확인했다. |
+| PASS | 실서버의 개인 CLI에 남아 있던 이전 버전 알림 캐시를 갱신하고 `miy --version`과 포털의 0.29.1을 대조했다. 임시 기존 프로젝트에서 `miy app setup`을 실행한 뒤 Codex·Claude Code 안내와 프로젝트 MCP의 `miy://guides/workflow`가 1.6.12를 사용하며 관리자 조회 도구를 제공하지 않는 것을 확인했다. 웹 Codex 전용 CLI 0.28.1은 그대로다. |
+| PASS | 게시 이후 `python3 scripts/check-api-compat.py --refresh 0.29.1 6ad7e4c20a69925e4a7e09dc5c33ea7053e309b0`으로 게시 계약을 갱신했다. `check-api-compat.py`의 타입 69개, `check-cli-version.py --candidate`, `node scripts/api-types.mjs --check`, `test-cli-version.py` 8개, `test-api-compat.py` 12개, `check-write-decisions.py`와 `check-doc-links.py`가 통과했다. 최종 문서를 포함한 사본에서 호스트와 맞지 않는 서버 설정 검사 1개를 제외하고 `check-static.sh scripts`를 다시 통과했다. 272개 문서의 상대 링크 1,869개가 유효했다. |
+
+### 관리자 본인 세션으로 확인한 결과
+
+- PASS. 배포 전 Chromium으로 로그인해 [운영 전체 앱](https://portal.miy.works/environments/prod/library)에서 실행 중인 6개 중 5개가 보이고 사용 권한이 없는 대상이 빠지는 현상을 재현했다. 배포 후 같은 계정에서 **6개 모두** 보였다. 대상 앱의 이름을 클릭하거나 기존 앱 주소를 열면 조회 전용 화면으로 이동했다. 별도 사용 권한이 있는 앱에서도 방패 버튼으로 들어갈 수 있다.
+- FAIL → PASS. 첫 개발 포털 검사는 설치 목록에 남아 있는 제거 이력도 모두 활성 설치라고 가정해 중단됐다. 제거된 16개에 조회 권한이 없고 다른 환경 항목도 없음을 별도로 검증하도록 고쳤다. [개발 전체 앱](https://dev.miy.works/environments/dev/library)에서 실행 중인 **12개 모두** 표시되고 각 타일에 관리자 조회 진입점이 있었다. 일반 업무 화면으로 돌아가는 링크도 확인했다.
+- PASS. 실제 포털에서 운영 6개와 개발 12개 전체의 표 목록과 파일 목록을 열었다. 대상 앱은 두 환경에서 각각 14개 표 전체의 첫 페이지와 행 상세를 확인했다. 이 중 각 2개 표에는 소유자에게 강제하지 않는 행 단위 정책이 적용돼 있다. 다른 앱은 표가 있을 때 첫 표의 첫 페이지를 확인했다. 운영 19건, 개발 23건의 표 조회가 모두 성공했다. 모든 행과 파일 내용을 내려받는 검사는 하지 않았다.
+- PASS. 관리자 조회에서 업무 앱 프레임 또는 업무 쓰기 요청은 0건이었다. 콘솔에서 대상 포털로 연결하는 링크와 [감사 기록](https://console.miy.works/admin/audit)의 관리자 조회 필터를 확인했다. 실서버에서 확인한 이벤트는 개요·표·행 상세·파일 목록이다. 긴 필드와 실제 다운로드 검사는 합성 자료로 수행했다. 각 포털과 관리 콘솔의 시험 세션은 로그아웃 후 인증이 거부됨을 확인했다.
+- PASS. 배포 전후의 계정·그룹·직접 및 유효 권한, 앱 사용 중지 상태, 설치·릴리스·실행 컨테이너, DB 연결과 저장 완료 파일 목록을 대조했다. 변경이 없고 운영 6개, 개발 12개가 정상 상태였다. 관리자 조회 감사 이벤트가 추가됐다.
+
 ## 검사 범위 밖
 
 - NOT_RUN. 이 호스트에서 사용할 수 없는 별도 Compose 프로젝트를 전제로 한 `scripts/check-server-config.py`, `stack-ui.sh`와 이전 서버의 코어 교체 도구는 실행하지 않는다. 설정 검사 하나를 제외한 `check-static.sh scripts`의 개별 명령을 임시 사본에서 검사한다.
-- NOT_RUN. 실제 업무 앱의 재배포·승격이나 사용자별 권한·계정 변경, 실제 업무 자료 수정·삭제는 이번 변경에 포함하지 않는다. 실사용자 PC에서의 Windows·macOS 인수와 GitHub 정식 릴리스도 별개다.
+- NOT_RUN. 실제 업무 앱의 재배포·승격이나 사용자별 권한·계정 변경, 실제 업무 자료 수정·삭제와 실서버 되돌리기는 이번 변경에 포함하지 않는다. 실사용자 PC에서의 Windows·macOS 인수와 GitHub 정식 릴리스도 별개다.
