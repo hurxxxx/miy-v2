@@ -8,11 +8,11 @@
       "date": "2026-12-21",
       "ko": {
         "change": "시스템 관리자와 배포 관리자가 개발·운영 포털에서 모든 활성 앱을 직접 실행할 수 있습니다. 앱 소유자는 자기 앱에서 소유자로 확인되며, 새 Rust SDK는 등록 소유자에게 앱 내부의 모든 정의된 권한을 허용합니다. 마이크·카메라·화면 공유 등 브라우저 기능 22개는 앱이 선언하면 개발·운영에서 자동 허용됩니다.",
-        "action": "앱 실행에는 재배포가 필요 없습니다. 기존 앱에 소유자 권한을 적용할 때는 CLI 업데이트 후 miy app upgrade를 실행하고, 자체 권한 검사는 Identity::is_app_owner()를 반영해 테스트한 뒤 배포하세요. 녹음은 manifest.json에 frame:microphone을 추가하세요. 기존 프로젝트는 최신 CLI로 miy app setup을 실행하고 MCP를 다시 시작하세요. 브라우저와 운영체제의 동의가 필요합니다."
+        "action": "앱 실행에는 재배포가 필요 없습니다. 녹음은 manifest.json에 frame:microphone을 추가하고 브라우저와 운영체제에서 허용하세요. 새 전역 CLI로 miy app check --harness-only를 실행하세요. 이전 번들은 작업을 검토하고 커밋한 뒤 miy app upgrade를, 같은 번들의 도구만 갱신할 때는 miy app setup을 실행하고 MCP를 다시 시작하세요. 자체 권한 검사는 Identity::is_app_owner()를 반영하세요. 변경한 앱은 테스트 후 배포하세요."
       },
       "en": {
         "change": "System administrators and deployment managers can run enabled apps in both portals. The Rust SDK recognizes the registered owner and allows all declared actions in that app. Both portals automatically delegate 22 declared browser features, including the microphone, camera and screen sharing.",
-        "action": "Launching apps needs no redeployment. For owner permissions in existing apps, update the CLI, run miy app upgrade, integrate Identity::is_app_owner() with custom access checks, then test and deploy. For recording, declare frame:microphone in manifest.json. Update existing projects with miy app setup and restart MCP. Browser and OS consent still apply."
+        "action": "No redeployment is needed to launch an app. For recording, declare frame:microphone in manifest.json and allow access in the browser and OS. Run miy app check --harness-only with the updated global CLI. Review and commit work before miy app upgrade for an older SDK bundle. Use miy app setup for tooling changes on a matching bundle. Restart MCP after updating. Integrate Identity::is_app_owner() with custom access checks. Test and deploy changed apps."
       }
     },
     {

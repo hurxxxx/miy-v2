@@ -45,7 +45,11 @@ SHARED_INPUTS = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tscon
 
 
 def inputs(target):
-    return SHARED_INPUTS + [TARGETS[target][1]]
+    paths = SHARED_INPUTS + [TARGETS[target][1]]
+    if target == 'platform':
+        # CliInstall.tsx bundles these notes directly from the CLI crate.
+        paths.append('crates/miy/release-notes.json')
+    return paths
 
 
 def require(condition, message):

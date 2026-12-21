@@ -355,6 +355,12 @@ if(previous){
  }
  const old=join(out,'previous');run(previous,['app','init',old,'--id','upgrade-probe','--name','Previous bundle']);
  const oldLock=JSON.parse(readFileSync(join(old,'miy.bundle.json')));
+ // A recording app may already declare microphone access before updating its CLI.
+ // The global check must still identify the correct upgrade path and preserve the declaration.
+ const recordPath=join(old,'manifest.json');
+ const recording=JSON.parse(readFileSync(recordPath));
+ recording.requestedPermissions=[...new Set([...(recording.requestedPermissions ?? []),'frame:microphone'])];
+ writeFileSync(recordPath,JSON.stringify(recording,null,2)+'\n');
  writeFileSync(join(old,'src/main.rs'),readFileSync(join(old,'src/main.rs'),'utf8')+'\n// business change must survive upgrade\n');
  writeFileSync(join(old,'migrations/0002_preserved.sql'),'-- existing applied bytes\r\nCREATE TABLE app.preserved(id integer);\r\n');
  mkdirSync(join(old,'platform-components/custom'),{recursive:true});writeFileSync(join(old,'platform-components/custom/source.ts'),'export const business = "preserve";\n');
@@ -385,6 +391,8 @@ if(previous){
  assert(updatedCargo.some(row=>row.name==='miy-app-sdk'&&!row.source&&row.version===sdkVersion),'SDK lock version must match the upgraded protected SDK');
  for(const [path,expected]of Object.entries(bundle.protectedFiles))assert.equal(hash(join(old,path)),expected,path);
  assert.equal(run(join(old,'.miy-tools/miy'+suffix),['--version'],old),`miy ${summary.cliVersion}\n`);await mcp(old);
+ const localAfterUpgrade=run(join(old,'.miy-tools/miy'+suffix),['--output','json','app','check','--harness-only'],old);
+ assert.equal(JSON.parse(localAfterUpgrade).data.guidance.upgradeRequired,false);
  const backup=resolve(old,upgraded.backup||upgraded.transaction?.backup);
  assert(existsSync(join(backup,'manifest.json')));
  ok(`explicit ${oldLock.bundleVersion} → ${bundle.bundleVersion} upgrade preserves business, CRLF SQL, components and existing dependency versions; SDK lock migration is explicit and conflicts preserve old executable`);
