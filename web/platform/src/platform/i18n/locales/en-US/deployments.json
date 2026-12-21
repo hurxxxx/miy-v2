@@ -142,13 +142,14 @@
     "groups": "Production access is assigned to {{groups}} groups."
   },
   "permissions": "Platform permissions",
-  "permissionHint": "Development approvals stay in development. Review new permissions after deployment.",
+  "permissionHint": "Development decisions stay in development. New browser features are automatic and may still need user consent. Review other new requests in production.",
   "noPermissions": "No platform permissions to review.",
   "permissionsState": {
     "added": "New request",
     "kept": "Approval kept",
     "excluded": "Not approved",
-    "removed": "No longer requested"
+    "removed": "No longer requested",
+    "automatic": "Automatic"
   },
   "sequence": "Deployment steps",
   "changes": {
@@ -212,7 +213,7 @@
   "inspectProd": "Inspect production data",
   "inspectDev": "Inspect development data",
   "roleAccess": "System administrators, deployment managers and this app’s owner can use the app without being added to the audience.",
-  "approvedCount": "{{approved}} of {{total}} requested permissions are approved.",
+  "approvedCount": "{{approved}} of {{total}} requested permissions are available.",
   "awaitApproval": "{{count}} permission requests still need review in production.",
   "policyUnavailable": "Production access and approval details are unavailable. Refresh or open the settings.",
   "checkActual": "The job has finished. Check the deployed release and health in the runtime details.",

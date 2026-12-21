@@ -265,8 +265,60 @@ async fn interactive_roles(
         .bind(encrypt(&secret)?)
         .execute(pool)
         .await?;
-    pool.execute("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets)
-        SELECT id,release_id,1,'[\"platform:directory:read\"]','chief','{}' FROM installations WHERE app_id='viewer'").await?;
+    let console = Browser::new(s, "chief", Console, None).await?;
+    // The same release initially delegates both devices in both portals, even
+    // with no review. A saved choice is specific to its installation.
+    for (browser, id, keep) in [
+        (admin, prod, "frame:camera"),
+        (&owner_dev, dev, "frame:microphone"),
+    ] {
+        let url = format!("/installations/{id}/permissions");
+        let answer = console.request(Method::GET, &url).send().await?;
+        status(&answer, 200)?;
+        let review = answer.json::<Value>().await?;
+        ensure!(
+            review["automaticPermissions"] == json!(["frame:microphone", "frame:camera"])
+                && review["approvedPermissions"] == json!([])
+                && review["unreviewedPermissions"] == json!(["platform:directory:read"])
+                && review["history"] == json!([])
+                && review["revision"] == 0
+        );
+        let ticket = browser
+            .post("/app-frames", json!({"installationId":id}), 200)
+            .await?;
+        ensure!(ticket["allow"] == json!(["camera", "microphone"]));
+        let live = open_from_launch(&client, &frames, &browser.origin, &ticket).await?;
+        let response = live
+            .request(Method::POST, "/_miy/api/probe")
+            .json(&json!({"test":true}))
+            .send()
+            .await?;
+        status(&response, 200)?;
+        let claims = capture.lock().unwrap().pop().unwrap();
+        ensure!(claims["delegation_token"].is_null());
+        let choice = json!({"releaseId":review["releaseId"],"expectedRevision":0,
+            "permissions":["platform:directory:read",keep]});
+        let saved = console
+            .request(Method::PUT, &url)
+            .json(&choice)
+            .send()
+            .await?;
+        status(&saved, 200)?;
+        let saved = saved.json::<Value>().await?;
+        ensure!(
+            saved["automaticPermissions"] == json!([])
+                && saved["unreviewedPermissions"] == json!([])
+        );
+        let recheck = browser
+            .request(Method::GET, &format!("/app-frames/{}", live.id))
+            .send()
+            .await?;
+        status(&recheck, 200)?;
+        ensure!(
+            recheck.json::<Value>().await?["allow"]
+                == json!([keep.strip_prefix("frame:").unwrap()])
+        );
+    }
     let mut remaining = None;
     for (person, subject, installation, other) in [
         (admin, "chief", prod, dev),
@@ -305,6 +357,12 @@ async fn interactive_roles(
         let ticket = person
             .post("/app-frames", json!({"installationId":installation}), 200)
             .await?;
+        let allowed = if installation == prod {
+            "camera"
+        } else {
+            "microphone"
+        };
+        ensure!(ticket["allow"] == json!([allowed]));
         let opened = open_from_launch(&client, &frames, &person.origin, &ticket).await?;
         let response = opened
             .request(Method::POST, "/_miy/api/probe")
@@ -403,7 +461,7 @@ async fn administrator_viewer() -> Result<()> {
         INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','assigned','prod','deploy'),('member','viewer','prod','use')").await?;
     let manifest = json!({"contractVersion":"miy.app/v1alpha1","id":"viewer","name":"Viewer","version":"1.0.0",
         "runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"viewer.js","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
-        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":["platform:directory:read"]});
+        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":["platform:directory:read","frame:microphone","frame:camera"]});
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,'viewer','1.0.0',$2,$3)").bind(release).bind(hash("viewer")).bind(manifest).execute(&pool).await?;
     let (prod, mut app) = install(&pool, release, "prod").await?;
     let (dev, _dev) = install(&pool, release, "dev").await?;

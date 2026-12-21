@@ -432,8 +432,7 @@ pub async fn launch_code(
         .await?
         .commit()
         .await?;
-    // Device features only as the release requested and an administrator
-    // approved them (docs/APP-FRAMES.md 3.5); nothing by default.
+    // Only supported features declared by this release and not blocked here.
     let allow = device_features(&s, input.installation_id, release).await?;
     Ok(Json(AppFrameLaunch {
         frame_id,
@@ -450,15 +449,7 @@ pub async fn launch_code(
 /// Keep the launch, the frame document and active permission checks in sync.
 /// Management details and other installation permissions never go to the frame.
 async fn device_features(s: &State, installation: Uuid, release: Uuid) -> ApiResult<Vec<String>> {
-    let effective = crate::permissions::effective(&s.pool, installation, release).await?;
-    Ok(effective
-        .iter()
-        .filter_map(|permission| match permission.as_str() {
-            "frame:clipboard-write" => Some("clipboard-write".to_owned()),
-            "frame:fullscreen" => Some("fullscreen".to_owned()),
-            _ => None,
-        })
-        .collect())
+    crate::permissions::browser_features(&s.pool, installation, release).await
 }
 
 /// GET /api/v1/app-frames/{id}. The portal alone can discard a document whose
@@ -1757,11 +1748,11 @@ fn device_policy(allow: &[String]) -> String {
             "()"
         }
     };
-    format!(
-        "fullscreen={}, clipboard-write={}, camera=(), microphone=()",
-        rule("fullscreen"),
-        rule("clipboard-write")
-    )
+    crate::contract::FRAME_FEATURES
+        .lines()
+        .map(|feature| format!("{feature}={}", rule(feature)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// The frame document: the built runtime page with the bootstrap JSON added, or a
@@ -1904,19 +1895,37 @@ async fn renew(
 #[cfg(test)]
 mod tests {
     #[test]
-    fn frame_device_policy_only_delegates_approved_features_to_self() {
+    fn frame_device_policy_only_delegates_named_features_to_self() {
+        let empty = super::device_policy(&[]);
+        let policy = super::device_policy(&[
+            "camera".into(),
+            "fullscreen".into(),
+            "microphone".into(),
+            "usb *".into(),
+            "display-capture, geolocation".into(),
+        ]);
+        for feature in crate::contract::FRAME_FEATURES.lines() {
+            let scope = if matches!(feature, "camera" | "fullscreen" | "microphone") {
+                "(self)"
+            } else {
+                "()"
+            };
+            assert!(
+                empty
+                    .split(", ")
+                    .any(|rule| rule == format!("{feature}=()"))
+            );
+            assert!(
+                policy
+                    .split(", ")
+                    .any(|rule| rule == format!("{feature}={scope}"))
+            );
+        }
         assert_eq!(
-            super::device_policy(&[]),
-            "fullscreen=(), clipboard-write=(), camera=(), microphone=()"
+            policy.split(", ").count(),
+            crate::contract::FRAME_FEATURES.lines().count()
         );
-        assert_eq!(
-            super::device_policy(&["camera".into(), "fullscreen".into()]),
-            "fullscreen=(self), clipboard-write=(), camera=(), microphone=()"
-        );
-        assert_eq!(
-            super::device_policy(&["clipboard-write".into()]),
-            "fullscreen=(), clipboard-write=(self), camera=(), microphone=()"
-        );
+        assert!(!policy.contains('*'));
     }
 
     use super::*;

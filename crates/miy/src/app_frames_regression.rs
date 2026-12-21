@@ -1602,7 +1602,7 @@ pub async fn run(
     passed.push("installation stewards: console nomination, direct nominee-only proof, active roster blocks recovery, acknowledgement retries and separate app admission".into());
 
     frame_permissions(&mut h, &suffix).await?;
-    passed.push("frame launches list as delegated browser features only the release's requested frame permissions an administrator approved".into());
+    passed.push("frame launches delegate only declared browser features, respect explicit exclusions and do not grant backend access".into());
 
     frame_limit(&mut h, &suffix).await?;
     passed.push("ten account-wide slots include pending openings; concurrent launches preserve existing frames and only the issuing portal can release its slot".into());
@@ -1900,12 +1900,18 @@ async fn download_links(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
     Ok(())
 }
 
-/// Device features (M-follow-up, docs/APP-FRAMES.md 3.5): the launch lists
-/// only the release's requested and approved `frame:*` permissions.
+/// Declared browser features start enabled, stay scoped to the frame origin
+/// and can still be blocked independently of backend permissions.
 async fn frame_permissions(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
     let requested = vec![
         "frame:clipboard-write".to_owned(),
         "frame:fullscreen".to_owned(),
+        "frame:microphone".to_owned(),
+        "frame:camera".to_owned(),
+        "frame:display-capture".to_owned(),
+        "frame:geolocation".to_owned(),
+        "platform:directory:read".to_owned(),
+        "platform:files:write".to_owned(),
     ];
     let app = h.app(&format!("frame-allow-{suffix}"), &requested).await?;
     let user = h.user().await?;
@@ -1925,6 +1931,43 @@ async fn frame_permissions(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
     .await?
     .json()
     .await?;
+    ensure!(
+        before["allow"]
+            == json!([
+                "camera",
+                "clipboard-write",
+                "display-capture",
+                "fullscreen",
+                "geolocation",
+                "microphone"
+            ])
+    );
+    ensure!(
+        crate::permissions::effective(&h.state.pool, app.installation, app.release)
+            .await
+            .is_ok_and(|permissions| permissions.is_empty())
+    );
+    let document = status(
+        submit_launch(
+            h.client,
+            h.address,
+            before["frameOrigin"].as_str().unwrap(),
+            Some(&portal.origin),
+            before["code"].as_str().unwrap(),
+        )
+        .await?,
+        200,
+    )
+    .await?;
+    let policy = document.headers()["permissions-policy"].to_str()?;
+    for feature in ["microphone", "camera", "display-capture", "geolocation"] {
+        ensure!(
+            policy
+                .split(", ")
+                .any(|rule| rule == format!("{feature}=(self)"))
+        );
+    }
+    ensure!(policy.contains("clipboard-read=()") && !policy.contains('*'));
     h.approve(&app, &requested[..1]).await?;
     let after: Value = status(
         launch_code(
@@ -1941,8 +1984,8 @@ async fn frame_permissions(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
     .json()
     .await?;
     ensure!(
-        before["allow"] == json!([]) && after["allow"] == json!(["clipboard-write"]),
-        "the frame launch must delegate only approved browser features"
+        after["allow"] == json!(["clipboard-write"]),
+        "an explicit exclusion must override the browser feature default"
     );
     let frame = h.open(&portal, &app).await?;
     let features = |session: &PortalSession| {

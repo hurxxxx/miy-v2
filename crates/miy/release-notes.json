@@ -7,12 +7,12 @@
       "rustSdkVersion": "0.8.0",
       "date": "2026-12-21",
       "ko": {
-        "change": "시스템 관리자와 배포 관리자가 개발·운영 포털에서 모든 활성 앱을 직접 실행할 수 있습니다. 앱 소유자는 자기 앱에서 소유자로 확인되며, 새 Rust SDK는 등록 소유자에게 앱 내부의 모든 정의된 권한을 허용합니다.",
-        "action": "앱 실행에는 재배포가 필요 없습니다. 기존 앱에 소유자 권한을 적용할 때는 CLI 업데이트 후 miy app upgrade를 실행하고, 자체 권한 검사는 Identity::is_app_owner()를 반영해 테스트한 뒤 배포하세요."
+        "change": "시스템 관리자와 배포 관리자가 개발·운영 포털에서 모든 활성 앱을 직접 실행할 수 있습니다. 앱 소유자는 자기 앱에서 소유자로 확인되며, 새 Rust SDK는 등록 소유자에게 앱 내부의 모든 정의된 권한을 허용합니다. 마이크·카메라·화면 공유 등 브라우저 기능 22개는 앱이 선언하면 개발·운영에서 자동 허용됩니다.",
+        "action": "앱 실행에는 재배포가 필요 없습니다. 기존 앱에 소유자 권한을 적용할 때는 CLI 업데이트 후 miy app upgrade를 실행하고, 자체 권한 검사는 Identity::is_app_owner()를 반영해 테스트한 뒤 배포하세요. 녹음은 manifest.json에 frame:microphone을 추가하세요. 기존 프로젝트는 최신 CLI로 miy app setup을 실행하고 MCP를 다시 시작하세요. 브라우저와 운영체제의 동의가 필요합니다."
       },
       "en": {
-        "change": "System administrators and deployment managers can run enabled apps in both portals. The Rust SDK recognizes the registered owner and allows all declared actions in that app.",
-        "action": "Launching apps needs no redeployment. For owner permissions in existing apps, update the CLI, run miy app upgrade, integrate Identity::is_app_owner() with custom access checks, then test and deploy."
+        "change": "System administrators and deployment managers can run enabled apps in both portals. The Rust SDK recognizes the registered owner and allows all declared actions in that app. Both portals automatically delegate 22 declared browser features, including the microphone, camera and screen sharing.",
+        "action": "Launching apps needs no redeployment. For owner permissions in existing apps, update the CLI, run miy app upgrade, integrate Identity::is_app_owner() with custom access checks, then test and deploy. For recording, declare frame:microphone in manifest.json. Update existing projects with miy app setup and restart MCP. Browser and OS consent still apply."
       }
     },
     {

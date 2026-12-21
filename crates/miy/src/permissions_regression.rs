@@ -580,6 +580,7 @@ pub async fn run(
     let next_release = Uuid::new_v4();
     let mut next_permissions = a_permissions[..3].to_vec();
     next_permissions.push(format!("app:{}:write", c.app));
+    next_permissions.push("frame:microphone".into());
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'2.0.0',artifact_hash,jsonb_set(jsonb_set(manifest,'{version}','\"2.0.0\"'::jsonb),'{requestedPermissions}',$2) FROM releases WHERE id=$3")
         .bind(next_release).bind(json!(next_permissions)).bind(a.release).execute(&state.pool).await?;
     ensure!(
@@ -594,6 +595,7 @@ pub async fn run(
     let advanced = h.read(&admin, &a, next_release).await?;
     ensure!(
         advanced["unreviewedPermissions"] == json!([format!("app:{}:write", c.app)])
+            && advanced["automaticPermissions"] == json!(["frame:microphone"])
             && advanced["history"][0]["inheritedFromReleaseId"] == json!(a.release)
             && advanced["history"][0]["actor"].is_null()
             && advanced["approvedPermissions"]
@@ -1466,6 +1468,24 @@ async fn admin_overview(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
         "an intentional stop was reported as an issue"
     );
 
+    // A browser-only release is usable without adding a review to the queue.
+    let device = h
+        .app(
+            format!("overview-device-{suffix}"),
+            "dev",
+            &["frame:microphone".into()],
+        )
+        .await?;
+    sqlx::query("UPDATE releases SET image_id=$2 WHERE id=$1")
+        .bind(device.release)
+        .bind(format!("sha256:{}", hash(&device.app)))
+        .execute(&h.state.pool)
+        .await?;
+    let permissions = h.read(&admin, &device, device.release).await?;
+    ensure!(
+        permissions["automaticPermissions"] == json!(["frame:microphone"])
+            && permissions["unreviewedPermissions"] == json!([])
+    );
     let mut fixtures = Vec::new();
     for index in 0..6 {
         let key = format!("overview-page-{suffix}-{index}");

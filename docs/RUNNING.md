@@ -392,6 +392,31 @@ miy job retry FAILED_JOB_UUID
 
 개인에게 등록된 앱 하나의 운영 배포 권한을 주면 그 사람은 모든 앱을 사용할 수 있는 배포 관리자가 된다. 실제 배포와 제어는 권한을 받은 앱에서만 가능하다. 마지막 운영 배포 권한을 회수하면 배포 관리자로서 추가된 사용 권한도 사라진다. [권한별 차이](CORE-PERMISSIONS.md#앱-실행과-소유자-권한)를 확인한다.
 
+## 앱에서 마이크와 카메라 사용하기
+
+녹음 앱에는 `manifest.json`의 `requestedPermissions` 배열에 `frame:microphone`을 추가한다. 카메라도 쓰는 앱만 `frame:camera`를 추가한다. 기존 항목은 유지한다.
+
+```json
+{
+  "requestedPermissions": ["database", "frame:microphone"]
+}
+```
+
+1. [CLI 갱신](#cli-업데이트와-mcp-갱신) 후 프로젝트에서 최신 전역 `miy app setup`을 실행하고 코딩 에이전트의 프로젝트 MCP를 다시 시작한다. CLI와 코어가 모두 0.30.0 이상인지 확인한다. 이전 CLI도 빌드 전에 `unsupported_permission`을 반환할 수 있다.
+2. 녹음 시작을 누르면 `navigator.mediaDevices.getUserMedia({ audio: true })`로 요청하고 `MediaRecorder`로 녹음한다. 녹음 중임을 표시하고 정지·취소·오류·화면 종료 때 모든 트랙을 `stop()`으로 해제한다. 사용자 거부, 장치 부재, 지원하지 않는 브라우저를 구분해 안내한다.
+3. 로컬에서는 localhost 또는 HTTPS에서 확인한다. 변경을 커밋하고 개발에 배포한 뒤 개발 포털에서 다시 연다. 운영은 같은 릴리스를 승격하면 된다. 앱이 선언한 브라우저 기능은 각 환경에서 자동 허용된다. 사용자에게 브라우저·운영체제에서 허용할지 선택하게 한다. [화면 공유](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)는 매번 사용자가 공유 대상을 고른다.
+4. 관리자 콘솔의 **앱·권한 → 해당 앱 → 설치**에서 **자동 허용**을 확인한다. 선택을 풀고 저장하면 그 환경에서 차단된다. 허용 목록을 줄이면 열린 앱이 종료될 수 있으므로 편집 내용을 먼저 저장한다. `miy permissions get --environment dev`에서 자동 허용은 `automaticPermissions`, 명시 승인은 `approvedPermissions`, 검토할 항목은 `unreviewedPermissions`로 확인한다. 파일 저장·조회는 별도로 필요한 플랫폼 권한을 요청한다.
+
+| 목적 | 선언할 수 있는 항목 |
+| --- | --- |
+| 녹음·촬영·화면 공유·위치 | `frame:microphone` · `frame:camera` · `frame:display-capture` · `frame:geolocation` |
+| 클립보드·전체 화면 | `frame:clipboard-read` · `frame:clipboard-write` · `frame:fullscreen` |
+| 미디어·음성 처리 | `frame:speaker-selection` · `frame:autoplay` · `frame:picture-in-picture` · `frame:screen-wake-lock` · `frame:on-device-speech-recognition` |
+| 글꼴·화면 배치 | `frame:local-fonts` · `frame:window-management` |
+| 주변 장치·센서 | `frame:usb` · `frame:serial` · `frame:hid` · `frame:midi` · `frame:gamepad` · `frame:accelerometer` · `frame:gyroscope` · `frame:magnetometer` |
+
+브라우저와 기기에 따라 일부 항목만 동작한다. [지원 목록](../crates/miy/src/frame-features.txt)에 있는 이름만 하나씩 사용한다. `frame:*`은 허용되지 않는다. [프레임의 위임 방식과 회수](APP-FRAMES.md#35-헤더와-iframe-속성)를 참고한다.
+
 ## 앱 소유자 권한 적용하기
 
 포털의 앱 실행은 기존 앱도 즉시 사용할 수 있다. 기존 앱 내부의 별도 권한 검사는 앱 소스를 갱신하고 배포해야 바뀐다.

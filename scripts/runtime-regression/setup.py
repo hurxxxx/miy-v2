@@ -59,6 +59,8 @@ for label,version,sqls,manifest_app in variants:
     path=ROOT/'images'/label
     (path/'miy/ui').mkdir(parents=True);(path/'miy/migrations').mkdir()
     manifest={'contractVersion':'miy.app/v1alpha1','id':manifest_app,'name':'Runtime audit probe','version':version,'runtime':{'profile':'rust-web-v1'},'ui':{'delivery':'module','moduleEntry':'mf-manifest.json','moduleExport':'./AppRoot','contractVersion':'miy.ui/v1alpha1'},'resources':{'database':'postgresql'},'migrations':{'directory':'migrations'},'requestedPermissions':['database']}
+    if label == 'v2':
+        manifest['requestedPermissions'].extend(['frame:microphone', 'frame:camera'])
     (path/'miy/manifest.json').write_text(json.dumps(manifest))
     (path/'miy/build.json').write_text(json.dumps({'sourceCommit':commit,'appId':manifest_app,'version':version,'bundleVersion':'0.6.1'}))
     (path/'miy/ui/mf-manifest.json').write_text(json.dumps({'metaData':{'remoteEntry':{'type':'module','name':'entry.js'}},'exposes':[{'path':'./AppRoot'}]}))

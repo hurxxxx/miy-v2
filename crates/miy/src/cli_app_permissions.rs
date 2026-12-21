@@ -31,8 +31,12 @@ pub(crate) fn report(requested: &[String], context: &Value) -> Value {
     }
     let installed = match context.get("installation") {
         Some(Value::Null) if context["permissionReview"].is_null() => {
-            return json!({"status":"dev_deployment_required","approved":false,"needsDeployment":local,
-                "next":["Preview can start. Build and deploy the requested permissions to dev with authorization, then ask an administrator to review that installation."]});
+            let next = if local.iter().all(|p| contract::frame_feature(p).is_some()) {
+                "Preview can start. Deploy the declared browser features to dev with authorization. Browser consent still applies."
+            } else {
+                "Preview can start. Build and deploy the requested permissions to dev with authorization, then ask an administrator to review the non-browser permissions."
+            };
+            return json!({"status":"dev_deployment_required","approved":false,"needsDeployment":local, "next":[next]});
         }
         Some(v) if v.is_object() => v,
         _ => return unknown(),
@@ -70,7 +74,7 @@ pub(crate) fn report(requested: &[String], context: &Value) -> Value {
     }
     let mut next = Vec::new();
     if !deploy.is_empty() {
-        next.push("Include the new requests in a dev build and deploy it with authorization before review.");
+        next.push("Include the new requests in an authorized dev deployment. Browser features are automatic unless explicitly blocked. Other external permissions require review.");
     }
     if !review_needed.is_empty() || !denied.is_empty() {
         next.push("Check permissions get --environment dev. An administrator reviews external access for the current dev installation and release.");
@@ -155,7 +159,26 @@ mod tests {
             report(std::slice::from_ref(&read), &empty)["status"],
             "dev_deployment_required"
         );
-        let ctx = context();
+        let mic = "frame:microphone".to_owned();
+        let first = report(std::slice::from_ref(&mic), &empty);
+        assert!(!first["next"].to_string().contains("administrator"));
+        let mut ctx = context();
+        ctx["permissionReview"]["requestedPermissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(mic));
+        assert_eq!(
+            report(std::slice::from_ref(&mic), &ctx)["status"],
+            "not_approved"
+        );
+        ctx["permissionReview"]["effectivePermissions"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!(mic));
+        assert_eq!(
+            report(std::slice::from_ref(&mic), &ctx)["status"],
+            "approved"
+        );
         assert_eq!(
             report(std::slice::from_ref(&read), &ctx)["status"],
             "approved"

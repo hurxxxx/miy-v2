@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, request } from "@miy/sdk";
+import {
+  availablePermissions, browserPermissionLabels, isBrowserPermission, validAutomaticPermissions,
+} from "../app/browser-permissions";
 import { StewardAssignment } from "./StewardAssignment";
 import { Badge, Button, useConfirm } from "../ui";
 
@@ -12,6 +15,7 @@ type Approval = {
   connectionTargets?: Record<string, string>;
   connectionCandidates?: { appKey: string; appInstanceId: string; ownerSubject: string | null; ownerName?: string | null; name: string }[];
   approvedPermissions: string[];
+  automaticPermissions?: string[];
   unreviewedPermissions?: string[];
   revision: number;
   approvedAt: string | null;
@@ -27,8 +31,7 @@ export const permissionLabels: Record<string, string> = {
   "platform:files:write": "filesWrite",
   "platform:stewards:claim": "stewardsClaim",
   "platform:notifications:write": "notificationsWrite",
-  "frame:clipboard-write": "clipboardWrite",
-  "frame:fullscreen": "fullscreen",
+  ...browserPermissionLabels,
 };
 
 const strings = (value: unknown): value is string[] =>
@@ -43,6 +46,7 @@ function checked(value: unknown, installationId: string, releaseId: string): App
       approval.connectionCandidates.some(item => !item || !item.appInstanceId || !item.appKey))) ||
     !strings(approval.requestedPermissions) ||
     !strings(approval.approvedPermissions) ||
+    !validAutomaticPermissions(approval.automaticPermissions, approval.requestedPermissions) ||
     (approval.unreviewedPermissions !== undefined && !strings(approval.unreviewedPermissions)) ||
     typeof approval.revision !== "number" || !Number.isSafeInteger(approval.revision) || approval.revision < 0
   )
@@ -52,8 +56,9 @@ function checked(value: unknown, installationId: string, releaseId: string): App
 
 /** Requested platform permissions not yet approved for the installation's release. */
 export function pendingPermissions(approval: Approval) {
+  const available = availablePermissions(approval);
   return approval.requestedPermissions.filter(
-    (permission) => external(permission) && !approval.approvedPermissions.includes(permission),
+    (permission) => external(permission) && !available.includes(permission),
   );
 }
 
@@ -89,7 +94,7 @@ export function PermissionApproval({
     (next: Approval) => {
       setApproval(next);
       setTargets(next.connectionTargets ?? {});
-      setSelected(next.approvedPermissions.filter(external));
+      setSelected(availablePermissions(next).filter(external));
       onChange?.(pendingPermissions(next).length);
     },
     [onChange],
@@ -119,13 +124,14 @@ export function PermissionApproval({
   const requested = approval.requestedPermissions.filter(external);
   if (requested.length === 0)
     return <p className="ui-empty-inline">{t("permissionApproval.none")}</p>;
+  const available = availablePermissions(approval).filter(external);
   const pending = pendingPermissions(approval);
   const unreviewedCount = approval.unreviewedPermissions?.length ?? (approval.revision === 0 ? pending.length : 0);
   const unreviewed = unreviewedCount > 0;
   const changed =
-    selected.length !== approval.approvedPermissions.filter(external).length ||
+    selected.length !== available.length ||
     selected.some((permission) =>
-      !approval.approvedPermissions.includes(permission) || targets[permission] !== approval.connectionTargets?.[permission],
+      !available.includes(permission) || targets[permission] !== approval.connectionTargets?.[permission],
     );
   const candidatesFor = (permission: string) =>
     approval.connectionCandidates?.filter((app) => app.appKey === permission.split(":")[1]) ?? [];
@@ -198,10 +204,13 @@ export function PermissionApproval({
             {t(unreviewed ? "permissionApproval.pending" : "permissionApproval.reviewedWithExcluded", { count: unreviewed ? unreviewedCount : pending.length })}
           </Badge>
         ) : (
-          <Badge tone="success">{t("permissionApproval.approved")}</Badge>
+          <Badge tone="success">
+            {t(approval.automaticPermissions?.length ? "permissionApproval.available" : "permissionApproval.approved")}
+          </Badge>
         )}
       </legend>
       <p className="app-card-meta">{t("permissionApproval.scope")}</p>
+      {requested.some(isBrowserPermission) && <p className="app-card-meta">{t("permissionApproval.devices")}</p>}
       {requested.map((permission) => (
         <div key={permission}>
           <label className="permission-approval-row">
@@ -218,6 +227,8 @@ export function PermissionApproval({
             <span>
               {permissionLabels[permission] ? t(`permissionApproval.labels.${permissionLabels[permission]}`) : permission}
               <code>{permission}</code>
+              {approval.automaticPermissions?.includes(permission) &&
+                <Badge tone="success">{t("permissionApproval.automatic")}</Badge>}
             </span>
           </label>
           {permission.startsWith("app:") && (

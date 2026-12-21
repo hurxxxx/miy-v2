@@ -36,7 +36,7 @@ const connectionApps = [
   { appKey: "inventory", name: "재고", ownerName: "민수", ownerSubject: "minsu", appInstanceId: "41b5a74e-a096-4407-8df2-77de5a99aa19" },
 ];
 
-async function open(page: Page, options: { connection?: boolean; stewards?: boolean; locale?: string; conflict?: boolean; inherited?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
+async function open(page: Page, options: { devices?: boolean; connection?: boolean; stewards?: boolean; locale?: string; conflict?: boolean; inherited?: boolean; path?: string; extraUsers?: number; pagedOverview?: boolean } = {}) {
   await mockSurface(page, "console");
   const puts: unknown[] = [];
   const switches: { user: string; body: unknown; csrf: string | null }[] = [];
@@ -50,6 +50,7 @@ async function open(page: Page, options: { connection?: boolean; stewards?: bool
     installationId: installation.id,
     releaseId: installation.releaseId,
     requestedPermissions: ["database", "platform:directory:read", "platform:files:read"],
+    automaticPermissions: options.devices ? ["frame:microphone", "frame:camera"] : [],
     approvedPermissions: options.inherited ? ["platform:directory:read"] : [],
     unreviewedPermissions: options.inherited ? ["platform:files:read"] : ["platform:directory:read", "platform:files:read"],
     revision: options.inherited ? 1 : 0,
@@ -59,6 +60,7 @@ async function open(page: Page, options: { connection?: boolean; stewards?: bool
   };
   const nominations: unknown[] = [];
   let assignment: { id: string; subjectName: string; subjectId: string; status: string; enabled: boolean; reason: string | null } | null = null;
+  approval.requestedPermissions.push(...approval.automaticPermissions);
   if (options.connection) approval.requestedPermissions.push("app:inventory:read");
   if (options.stewards) {
     approval.requestedPermissions.push("platform:stewards:claim");
@@ -89,7 +91,7 @@ async function open(page: Page, options: { connection?: boolean; stewards?: bool
         const body = request.postDataJSON() as { permissions: string[]; expectedRevision: number; connectionTargets?: Record<string, string> };
         puts.push({ body, csrf: request.headers()["x-miy-csrf"] });
         if (options.conflict) return route.fulfill({ status: 409, json: { error: { code: "permission_revision_changed" } } });
-        approval = { ...approval, connectionTargets: body.connectionTargets ?? {}, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
+        approval = { ...approval, automaticPermissions: [], connectionTargets: body.connectionTargets ?? {}, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
       }
       return route.fulfill({ json: approval });
     }
@@ -342,6 +344,24 @@ test("a removed official runtime retains its release and shows redeployment guid
   await expect(page.getByText(/런타임은 제거됐고 DB는 보존/)).toBeVisible();
   await expect(page.getByText(installation.releaseId, { exact: true })).toBeVisible();
   await expect(page.getByText(/official-apps.py install/)).toHaveCount(0);
+});
+
+test("declared devices start available and remain separately revocable", async ({ page }) => {
+  const { puts } = await open(page, { path: "/admin/apps/ledger/installations", devices: true });
+  const group = page.locator(".permission-approval");
+  const mic = group.getByRole("checkbox", { name: /마이크로 녹음/ });
+  const camera = group.getByRole("checkbox", { name: /카메라로 촬영/ });
+  await expect(group.getByText("승인 대기 2개")).toBeVisible();
+  await expect(group.getByText("자동 허용", { exact: true })).toHaveCount(2);
+  await expect(mic).toBeChecked();
+  await expect(camera).toBeChecked();
+  await expect(group.getByRole("checkbox", { name: /플랫폼 파일 읽기/ })).not.toBeChecked();
+  await mic.uncheck();
+  await group.getByRole("button", { name: "선택한 대로 저장" }).click();
+  await expect(group.getByText("자동 허용", { exact: true })).toHaveCount(0);
+  await expect(mic).not.toBeChecked();
+  await expect(camera).toBeChecked();
+  expect(puts).toEqual([{ body: { releaseId: installation.releaseId, expectedRevision: 0, permissions: ["frame:camera"] }, csrf: "console-csrf" }]);
 });
 
 test("a new release lists only added permissions as awaiting review", async ({ page }) => {

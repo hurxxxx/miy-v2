@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Check, Database, KeyRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { availablePermissions } from "../app/browser-permissions";
 import { permissionLabels } from "../components/PermissionApproval";
 import { Badge, Loading, Notice, type Tone } from "../ui";
 import { productionPolicy, type Audience, type Review } from "./review";
 import type { Pair } from "./releases";
 
 const tones: Record<Review["permissions"][number]["status"], Tone> = {
-  added: "warning", kept: "success", excluded: "neutral", removed: "neutral",
+  automatic: "success", added: "warning", kept: "success", excluded: "neutral", removed: "neutral",
 };
 
 export function AudienceSummary({ audience }: { audience: Audience }) {
@@ -39,7 +40,8 @@ export function ProductionReadiness({ pair, revision }: { pair: Pair; revision: 
   if (!current?.approval) return <Notice tone="warning">{t("policyUnavailable")}</Notice>;
   const { approval, audience } = current;
   const permissions = approval.requestedPermissions.filter(name => name !== "database");
-  const approved = permissions.filter(name => approval.approvedPermissions.includes(name));
+  const available = availablePermissions(approval);
+  const approved = permissions.filter(name => available.includes(name));
   const pending = permissions.filter(name => !approved.includes(name) &&
     (approval.unreviewedPermissions?.includes(name) ?? approval.revision === 0));
   return <section className="release-panel release-impact">
@@ -60,7 +62,8 @@ export function ProductionReadiness({ pair, revision }: { pair: Pair; revision: 
         {!!permissions.length && <ul>
           {permissions.map(name => <li key={name}>
             <PermissionName name={name} />
-            {approved.includes(name) ? <Badge tone="success">{t("approved")}</Badge> :
+            {approval.automaticPermissions?.includes(name) ? <Badge tone="success">{t("permissionsState.automatic")}</Badge> :
+              approved.includes(name) ? <Badge tone="success">{t("approved")}</Badge> :
               pending.includes(name) ? <Badge tone="warning">{t("pendingReview")}</Badge> :
                 <Badge tone="neutral">{t("permissionsState.excluded")}</Badge>}
           </li>)}

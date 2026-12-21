@@ -69,7 +69,8 @@ pub async fn read(
                 EXISTS (
                     SELECT 1
                     FROM jsonb_array_elements_text(r.manifest->'requestedPermissions') AS wanted(permission)
-                    WHERE wanted.permission <> 'database' AND (ap.release_id IS NULL
+                    WHERE wanted.permission <> 'database' AND wanted.permission <> ALL($4::text[])
+                        AND (ap.release_id IS NULL
                         OR (ap.reviewed_permissions IS NOT NULL AND NOT ap.reviewed_permissions ? wanted.permission))
                 ) AS awaiting_approval,
                 CASE
@@ -105,6 +106,7 @@ pub async fn read(
     .bind(approval_boundary)
     .bind(runtime_boundary)
     .bind(PAGE_SIZE as i64 + 1)
+    .bind(crate::contract::FRAME_FEATURES.lines().map(|name| format!("frame:{name}")).collect::<Vec<_>>())
     .fetch_one(&state.pool)
     .await?;
     let mut summary: AdminOverviewResponse = serde_json::from_value(summary)?;

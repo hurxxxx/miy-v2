@@ -669,7 +669,7 @@ pub(crate) fn pack_source(root: &Path, archive: &Path) -> Result<crate::source_a
     crate::source_archive::pack(root, archive).map_err(|error| {
         let code = error.to_string();
         if code=="unsupported_permission" {
-            return CliError::new(Category::Environment,"unsupported_permission","Check the manifest permission and upgrade the CLI from your portal installer. platform:stewards:claim requires CLI 0.22.0 or newer.").with_recovery("miy",&["describe","--topic","updates"]).into();
+            return crate::app_cli::unsupported_permission().into();
         }
         let category = if matches!(code.as_str(), "commit_source_before_building" | "source_changed_during_archive") { Category::Conflict } else { Category::Environment };
         CliError::new(category, crate::cli_error::safe_code(&code).unwrap_or("invalid_build_source"),

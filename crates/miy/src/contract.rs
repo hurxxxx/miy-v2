@@ -184,6 +184,15 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     }
     Ok(())
 }
+/// The only device directives MIY can delegate. Never interpolate a manifest
+/// string into a policy header or interpret an arbitrary frame:* permission.
+pub const FRAME_FEATURES: &str = include_str!("frame-features.txt");
+
+pub fn frame_feature(permission: &str) -> Option<&'static str> {
+    let name = permission.strip_prefix("frame:")?;
+    FRAME_FEATURES.lines().find(|&known| known == name)
+}
+
 pub fn valid_permission(p: &str) -> bool {
     if matches!(
         p,
@@ -193,9 +202,8 @@ pub fn valid_permission(p: &str) -> bool {
             | "platform:files:write"
             | "platform:notifications:write"
             | "platform:stewards:claim"
-            | "frame:clipboard-write"
-            | "frame:fullscreen"
-    ) {
+    ) || frame_feature(p).is_some()
+    {
         return true;
     }
     let parts: Vec<_> = p.split(':').collect();
@@ -204,6 +212,42 @@ pub fn valid_permission(p: &str) -> bool {
         && valid_id(parts[1])
         && matches!(parts[2], "read" | "write")
 }
+#[test]
+fn browser_features_are_named_individually() {
+    let mut seen = std::collections::HashSet::new();
+    for feature in FRAME_FEATURES.lines() {
+        assert!(valid_id(feature) && seen.insert(feature));
+        let wanted = format!("frame:{feature}");
+        assert!(valid_permission(&wanted));
+        assert_eq!(frame_feature(&wanted), Some(feature));
+    }
+    for p in [
+        "frame:microphone",
+        "frame:camera",
+        "frame:display-capture",
+        "frame:geolocation",
+    ] {
+        assert!(valid_permission(p));
+    }
+    for invalid in [
+        "frame:",
+        "frame:*",
+        "frame:usb:*",
+        "frame:camera *",
+        "frame:camera; microphone",
+        "frame:microphone\n",
+        "frame:local-network-access",
+        "frame:unknown",
+        "microphone",
+        "frame:CAMERA",
+        "platform:camera",
+        "frame:database",
+    ] {
+        assert!(!valid_permission(invalid), "{invalid}");
+    }
+    assert_eq!(frame_feature("platform:files:read"), None);
+}
+
 pub fn hash(s: impl AsRef<[u8]>) -> String {
     hex::encode(Sha256::digest(s.as_ref()))
 }

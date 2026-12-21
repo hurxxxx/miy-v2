@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 #[derive(Subcommand)]
 pub enum PermissionCommand {
-    /// Read requested/approved external permissions and the revision before changing them.
+    /// Read requested, automatic and approved permissions and the revision before changes.
     Get {
         #[arg(
             long,
@@ -25,7 +25,7 @@ pub enum PermissionCommand {
         #[arg(long)]
         release: Option<Uuid>,
     },
-    /// Replace approvals for exactly one release, using a reviewed JSON input and revision.
+    /// Replace a release selection at its revision. Omitted automatic browser features are blocked.
     Set {
         #[arg(long)]
         installation: Uuid,

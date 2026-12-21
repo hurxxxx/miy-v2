@@ -1,4 +1,5 @@
 import { request, type Installation } from "@miy/sdk";
+import { isBrowserPermission, validAutomaticPermissions } from "../app/browser-permissions";
 import { instancePath, releaseStatus, type Pair } from "./releases";
 
 type Snapshot = {
@@ -33,6 +34,7 @@ type PermissionReview = {
   releaseId: string;
   requestedPermissions: string[];
   approvedPermissions: string[];
+  automaticPermissions?: string[];
   unreviewedPermissions?: string[];
   revision: number;
 };
@@ -56,7 +58,7 @@ export type Review = {
   plan: Plan;
   schema: "new" | "different" | "same" | "unknown";
   audience: Audience;
-  permissions: { name: string; status: "added" | "kept" | "excluded" | "removed" }[];
+  permissions: { name: string; status: "automatic" | "added" | "kept" | "excluded" | "removed" }[];
   blocked?: string;
   signature: string;
 };
@@ -121,6 +123,7 @@ export async function productionPolicy({ dev, prod }: Pair, signal?: AbortSignal
   if (access.appId !== dev.appId || access.disabled !== false || !["all", "selected"].includes(access.admission?.prod) ||
       !Array.isArray(access.userGrants) || !Array.isArray(access.groupGrants) ||
       (prod && (!approval || !verifies(approval, prod) || !strings(approval.approvedPermissions) ||
+        !validAutomaticPermissions(approval.automaticPermissions, approval.requestedPermissions) ||
         (approval.unreviewedPermissions !== undefined && !strings(approval.unreviewedPermissions))))) {
     throw new Error("state_changed");
   }
@@ -161,8 +164,10 @@ export async function readReview(pair: Pair, csrf: string, signal?: AbortSignal)
   const requested = context.permissionReview.requestedPermissions;
   const permissions: Review["permissions"] = [...new Set([...requested, ...previously])]
     .filter(name => name !== "database").map(name => ({
-      name, status: !requested.includes(name) ? "removed" : !previously.includes(name) ? "added" :
-        approval?.approvedPermissions.includes(name) ? "kept" : "excluded",
+      name, status: !requested.includes(name) ? "removed" :
+        (approval?.automaticPermissions?.includes(name) || (!previously.includes(name) && isBrowserPermission(name))) ?
+          "automatic" : !previously.includes(name) ? "added" :
+            approval?.approvedPermissions.includes(name) ? "kept" : "excluded",
     }));
   const blocked = ["busy", "owned"].includes(context.preview?.status) ? "active_dev_session" :
     context.preview?.status !== "available" ? "database_not_ready" :

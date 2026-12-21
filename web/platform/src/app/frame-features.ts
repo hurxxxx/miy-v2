@@ -1,11 +1,13 @@
 import type { AppFrameLaunch } from "@miy/sdk";
 
-const DELEGABLE = new Set(["clipboard-write", "fullscreen"]);
+import { isBrowserPermission } from "./browser-permissions";
+
 const CHECK_MS = 10_000;
 const RETRY_WINDOW_MS = 60_000;
 
 function devices(launch: AppFrameLaunch) {
-  return (launch.allow ?? []).filter(feature => DELEGABLE.has(feature));
+  const allowed = Array.isArray(launch.allow) ? launch.allow : [];
+  return [...new Set(allowed.filter(feature => typeof feature === "string" && isBrowserPermission("frame:" + feature)))];
 }
 
 /** Only Core-approved browser features, bound to this exact frame origin. */

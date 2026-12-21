@@ -191,6 +191,17 @@ pub(crate) fn output(program: &str, args: &[&str]) -> Result<String> {
     );
     Ok(String::from_utf8(out.stdout)?.trim().to_string())
 }
+pub(crate) fn unsupported_permission() -> CliError {
+    let names = contract::FRAME_FEATURES
+        .lines()
+        .map(|name| format!("frame:{name}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    CliError::new(Category::Environment, "unsupported_permission", format!(
+        "Check manifest.json requestedPermissions. Use individual supported names, never frame:*. Browser features on CLI and Core 0.30.0+: {names}. Update the CLI from your portal and run miy app setup. platform:stewards:claim requires CLI 0.22.0 or newer."
+    )).with_recovery("miy", &["describe", "--topic", "updates"])
+}
+
 pub(crate) fn manifest() -> Result<Manifest> {
     let m: Manifest = serde_json::from_slice(&std::fs::read("manifest.json").map_err(|_| {
         CliError::new(
@@ -206,8 +217,13 @@ pub(crate) fn manifest() -> Result<Manifest> {
             "manifest.json must match the application manifest schema.",
         )
     })?;
-    contract::validate(&m)
-        .map_err(|message| CliError::new(Category::Environment, "invalid_manifest", message))?;
+    contract::validate(&m).map_err(|message| {
+        if message == "unsupported_permission" {
+            unsupported_permission()
+        } else {
+            CliError::new(Category::Environment, "invalid_manifest", message)
+        }
+    })?;
     Ok(m)
 }
 pub(crate) fn session() -> Result<Session> {

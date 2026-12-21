@@ -70,12 +70,12 @@ pub async fn requested(
 
 /// Resolve the installation decision in one read, including any still-existing
 /// app bindings. The effective set is always limited by the immutable release.
-async fn decision(
+async fn decision<'a>(
     pool: &sqlx::PgPool,
     installation: Uuid,
     release: Uuid,
-    requested: &[String],
-) -> ApiResult<(Vec<String>, Option<sqlx::postgres::PgRow>)> {
+    requested: &'a [String],
+) -> ApiResult<(Vec<String>, Review<'a>)> {
     let current = sqlx::query(
         "SELECT revision, reviewed_permissions,
                 ARRAY(SELECT p FROM jsonb_array_elements_text(c.permissions) p
@@ -93,7 +93,11 @@ async fn decision(
         .map(|row| row.get("permissions"))
         .unwrap_or_default();
     allowed.retain(|permission| requested.contains(permission));
-    Ok((allowed, current))
+    let review = review_state(requested, current.as_ref());
+    allowed.extend(review.automatic.iter().copied().cloned());
+    allowed.sort_unstable();
+    allowed.dedup();
+    Ok((allowed, review))
 }
 
 /// Every use re-intersects the immutable manifest with the current approval.
@@ -103,24 +107,54 @@ pub async fn effective(
     release: Uuid,
 ) -> ApiResult<Vec<String>> {
     let requested = requested(pool, installation, release).await?;
-    Ok(decision(pool, installation, release, &requested).await?.0)
+    let (mut permissions, _) = decision(pool, installation, release, &requested).await?;
+    // A browser directive never authorizes a backend call or mints a call token.
+    permissions.retain(|p| crate::contract::frame_feature(p).is_none());
+    Ok(permissions)
 }
 
-fn unreviewed<'a>(
+pub(crate) async fn browser_features(
+    pool: &sqlx::PgPool,
+    installation: Uuid,
+    release: Uuid,
+) -> ApiResult<Vec<String>> {
+    let requested = requested(pool, installation, release).await?;
+    let (allowed, _) = decision(pool, installation, release, &requested).await?;
+    Ok(allowed
+        .iter()
+        .filter_map(|p| crate::contract::frame_feature(p).map(str::to_owned))
+        .collect())
+}
+
+struct Review<'a> {
+    revision: i64,
+    automatic: Vec<&'a String>,
+    unreviewed: Vec<&'a String>,
+}
+
+// A saved choice covers the entire manifest, including unchecked features.
+// An inherited choice covers only the permissions carried into this release.
+// A new browser declaration is available without giving any other permission
+// or fabricating an administrator approval or a row in the audit history.
+fn review_state<'a>(
     requested: &'a [String],
     current: Option<&sqlx::postgres::PgRow>,
-) -> Vec<&'a String> {
-    let Some(current) = current else {
-        return requested.iter().collect();
-    };
-    // NULL means the administrator reviewed the complete manifest. An
-    // inherited decision can instead describe only the previous subset.
-    let Some(reviewed) =
-        current.get::<Option<sqlx::types::Json<Vec<String>>>, _>("reviewed_permissions")
-    else {
-        return vec![];
-    };
-    requested.iter().filter(|p| !reviewed.contains(p)).collect()
+) -> Review<'a> {
+    let reviewed = current
+        .map(|row| row.get::<Option<sqlx::types::Json<Vec<String>>>, _>("reviewed_permissions"));
+    let (automatic, unreviewed) = requested
+        .iter()
+        .filter(|permission| match &reviewed {
+            None => true,
+            Some(None) => false,
+            Some(Some(subset)) => !subset.contains(permission),
+        })
+        .partition(|p| crate::contract::frame_feature(p).is_some());
+    Review {
+        revision: current.map_or(0, |r| r.get("revision")),
+        automatic,
+        unreviewed,
+    }
 }
 
 /// The caller has already checked Observe for this development installation.
@@ -131,13 +165,14 @@ pub(crate) async fn development_review(
 ) -> ApiResult<Value> {
     let (id, release) = (installation.installation_id, installation.release_id);
     let requested = requested(pool, id, release).await?;
-    let (effective, current) = decision(pool, id, release, &requested).await?;
+    let (effective, review) = decision(pool, id, release, &requested).await?;
     Ok(json!({
         "installationId": id, "releaseId": release,
-        "revision": current.as_ref().map(|r|r.get::<i64,_>("revision")).unwrap_or(0),
+        "revision": review.revision,
+        "automaticPermissions": review.automatic,
         "requestedPermissions": requested,
         "effectivePermissions": effective,
-        "unreviewedPermissions": unreviewed(&requested, current.as_ref())
+        "unreviewedPermissions": review.unreviewed
     }))
 }
 
@@ -230,12 +265,13 @@ async fn record(
     } else {
         vec![]
     };
-    let unreviewed = unreviewed(&requested, current.as_ref());
+    let review = review_state(&requested, current.as_ref());
     Ok(
-        json!({"connectionCandidates":candidates,"unreviewedPermissions":unreviewed,"installationId":installation,"releaseId":release,"requestedPermissions":requested,
+        json!({"connectionCandidates":candidates,"unreviewedPermissions":review.unreviewed,
+        "automaticPermissions":review.automatic,"installationId":installation,"releaseId":release,"requestedPermissions":requested,
         "connectionTargets":current.as_ref().map(|r|r.get::<Value,_>("connection_targets")).unwrap_or_else(||json!({})),
         "approvedPermissions":current.as_ref().map(|r|r.get::<Value,_>("permissions")).unwrap_or_else(||json!([])),
-        "revision":current.as_ref().map(|r|r.get::<i64,_>("revision")).unwrap_or(0),
+        "revision":review.revision,
         "approvedBy":current.as_ref().map(|r|r.get::<String,_>("approved_by")),
         "approvedAt":current.as_ref().map(|r|r.get::<chrono::DateTime<chrono::Utc>,_>("approved_at")),"history":history}),
     )
@@ -357,6 +393,27 @@ pub async fn put(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn automatic_access_is_exclusive_to_declared_browser_features() {
+        let requested = [
+            "frame:microphone".to_owned(),
+            "platform:files:read".to_owned(),
+            "app:tasks:write".to_owned(),
+            "platform:directory:read".to_owned(),
+            "platform:stewards:claim".to_owned(),
+            "frame:*".to_owned(),
+        ];
+        let initial = review_state(&requested, None);
+        assert_eq!(initial.automatic, vec![&requested[0]]);
+        assert_eq!(
+            initial.unreviewed,
+            requested[1..].iter().collect::<Vec<_>>()
+        );
+        assert_eq!(initial.revision, 0);
+        assert!(approved_subset(&requested, &["frame:camera".into()]).is_err());
+        assert!(approved_subset(&requested, &["frame:*".into()]).is_err());
+    }
+
     #[test]
     fn approvals_are_explicit_external_subsets() {
         let requested = vec!["platform:directory:read".into(), "app:other:read".into()];

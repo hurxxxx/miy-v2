@@ -16,7 +16,7 @@ async function signIn(page: Page, label: RegExp, path?: string, surface: Surface
   const origin = { portal: origins.portalOrigin, dev_portal: origins.devPortalOrigin, console: origins.consoleOrigin }[surface];
   await page.goto(origin + "/");
   await page.getByRole("button", { name: label }).click();
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /계정 메뉴$/ })).toBeVisible();
   if (path) await page.goto(origin + path);
 }
 
@@ -53,7 +53,7 @@ test("admin signs in, sees an empty launcher, real directory data and survives r
   await expect(consolePage).toHaveURL(/\/environments\/prod$/);
   await expect(consolePage.getByRole("heading", { name: "내가 관리하는 앱", exact: true })).toBeVisible();
   const portalPage = await openNewTab(consolePage, consolePage.getByRole("link", { name: "업무 포털", exact: true }));
-  await expect(portalPage.getByRole("heading", { name: "운영 앱", exact: true })).toBeVisible();
+  await expect(portalPage.getByRole("heading", { name: "업무 홈", exact: true })).toBeVisible();
   await portalPage.close();
   await consolePage.close();
 });
@@ -91,25 +91,28 @@ test("organization changes appear in the linked user directory and audit", async
   expect(listingReads).toHaveLength(0);
 });
 
-test("the overview opens the registration queue and approval opens app access", async ({ page }) => {
+test("a new owner registration is already approved and the catalog opens access by instance", async ({ page }) => {
   await signIn(page, /관리자로 시작/, "/admin", "console");
   const { consoleOrigin } = await serverOrigins(page);
-  const { csrf } = await (await page.request.get(consoleOrigin + "/api/v1/me")).json();
+  const { csrf, id } = await (await page.request.get(consoleOrigin + "/api/v1/me")).json();
   const registration = await page.request.post(consoleOrigin + "/api/v1/app-registrations", {
-    data: { id: "console-regression-app", name: "등록 승인 검증 앱" },
+    data: { appKey: "console-regression-app", name: "소유자 확인 앱" },
     headers: { origin: consoleOrigin, "x-miy-csrf": csrf },
   });
   expect(registration.ok()).toBeTruthy();
+  const registered = await registration.json();
+  expect(registered).toMatchObject({
+    appKey: "console-regression-app", status: "approved", ownerSubject: id, requestedBy: id, devVisibility: "private",
+  });
+  expect(registered.appInstanceId).toMatch(/^[0-9a-f-]{36}$/);
   await page.reload();
   await expect(page.getByRole("heading", { name: "앱 등록 승인 대기" })).toBeVisible();
   await page.getByRole("link", { name: "등록 신청 보기" }).click();
   await expect(page).toHaveURL(/\/admin\/apps#registration-requests$/);
-  const pending = page.locator(".registration-row").filter({ hasText: "등록 승인 검증 앱" });
-  await pending.getByRole("button", { name: "승인", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "승인", exact: true }).click();
-  await expect(pending).toHaveCount(0);
-  await page.getByRole("link", { name: "등록 승인 검증 앱", exact: true }).click();
-  await expect(page).toHaveURL(/\/admin\/apps\/console-regression-app$/);
+  await expect(page.locator(".registration-row").filter({ hasText: registered.name })).toHaveCount(0);
+  await page.getByRole("link", { name: registered.name, exact: true }).click();
+  await expect(page).toHaveURL(consoleOrigin + "/admin/apps/" + registered.appInstanceId);
+  await expect(page.getByRole("heading", { name: registered.name, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "앱 접근", exact: true })).toBeVisible();
 });
 
@@ -121,14 +124,23 @@ test("admin grant form sends the session CSRF and shows the server's answer", as
   await user.fill("alice");
   await page.getByRole("option", { name: /^alice \(/ }).click();
   await page.getByLabel("앱 ID").fill("missing-app");
+  await page.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
+  await page.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
+  await page.getByRole("button", { name: "권한 적용" }).click();
+  const dialog = page.getByRole("dialog", { name: "운영 배포 권한을 부여할까요?" });
+  await expect(dialog).toContainText("비공개 개발 앱을 포함해 모든 개발·운영 앱");
+  await expect(dialog).toContainText("선택한 앱에만");
   const [response] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),
-    page.getByRole("button", { name: "권한 적용" }).click(),
+    dialog.getByRole("button", { name: "권한 부여" }).click(),
   ]);
   expect(response.request().headers()["x-miy-csrf"]).toBeTruthy();
-  // Unknown app: the server, not the UI, decides; the answer is shown either way.
-  await expect(page.locator("p[role=status]")).toHaveText(response.ok() ? "권한을 변경했습니다." : /Error: /);
-  test.info().annotations.push({ type: "grant-status", description: String(response.status()) });
+  expect(response.request().postDataJSON()).toMatchObject({
+    appId: "missing-app", environment: "prod", permission: "deploy", enabled: true,
+  });
+  // A pre-registration grant is inactive until the app exists.
+  expect(response.status()).toBe(200);
+  await expect(page.locator("p[role=status]")).toHaveText("권한을 변경했습니다.");
 });
 
 test("a regular user gets only what the server allows", async ({ page }) => {
@@ -137,7 +149,7 @@ test("a regular user gets only what the server allows", async ({ page }) => {
   await page.goto("/admin/apps/absent/access");
   await expect(page).toHaveURL((await serverOrigins(page)).consoleOrigin + "/admin/apps/absent/access");
   await page.getByRole("button", { name: /사용자 A/ }).click();
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /계정 메뉴$/ })).toBeVisible();
   await page.goto((await serverOrigins(page)).consoleOrigin + "/admin");
   await expect(page.getByRole("heading", { name: "관리자 권한이 필요합니다" })).toBeVisible();
   const origins = await serverOrigins(page);
@@ -186,6 +198,7 @@ test("CLI device approval completes end to end through the new shell", async ({ 
 
 test("logout ends the server session and returns to the login screen", async ({ page }) => {
   await signIn(page, /개발자/);
+  await page.getByRole("button", { name: /계정 메뉴$/ }).click();
   await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/auth/logout") && r.status() === 200),
     page.getByRole("button", { name: "로그아웃" }).click(),
@@ -235,6 +248,7 @@ test("anonymous reports persist once, stay private and support administrator tri
     expect((await client.post(origins.consoleOrigin + endpoint, { data: input })).status()).toBe(403);
     await signIn(page, /사용자 A/, "/admin", "console");
     expect((await page.request.get(origins.consoleOrigin + endpoint)).status()).toBe(403);
+    await page.getByRole("button", { name: /계정 메뉴$/ }).click();
     await page.getByRole("button", { name: "로그아웃" }).click();
     await expect(page.getByRole("heading", { name: "로그인", exact: true })).toBeVisible();
     await signIn(page, /관리자로 시작/, "/admin/support", "console");

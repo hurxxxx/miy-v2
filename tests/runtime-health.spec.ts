@@ -3,9 +3,13 @@ import { test, expect, type Page } from "@playwright/test";
 import type { Installation } from "../packages/sdk/src/index";
 import { openNewTab } from "./new-tab";
 import { mockFrames, type FrameApi, type FrameMockOptions } from "./frame-mock";
+import { browserPermissionLabels } from "../web/platform/src/app/browser-permissions";
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
+
+// Exercise media APIs without accessing any system audio or camera hardware.
+test.use({ channel: "chromium", launchOptions: { args: ["--use-fake-device-for-media-stream"] } });
 
 test("service health changes independently from process controls", async ({
   page,
@@ -202,6 +206,76 @@ async function reopenFrame(page: Page, decision: "accept" | "dismiss", message =
   await dialog[decision]();
   await click;
 }
+
+test("the browser permission list matches the CLI and core and binds only the app origin", async ({ page }) => {
+  const features = (await readFile("crates/miy/src/frame-features.txt", "utf8")).trim().split("\n");
+  expect(Object.keys(browserPermissionLabels).sort()).toEqual(features.map(name => "frame:" + name).sort());
+  await appHarness(page, { allow: features });
+  const origin = await app(page).getByLabel("문서 제목").evaluate(node => new URL(node.ownerDocument.URL).origin);
+  expect(origin).not.toBe(new URL(page.url()).origin);
+  await expect(page.locator("iframe.app-frame")).toHaveAttribute("allow", features.map(name => name + " " + origin).join("; "));
+});
+
+test.describe("browser device delegation", () => {
+  test("microphone recording and camera work inside the app, then stop on withdrawal", async ({ page, context }) => {
+    await context.grantPermissions(["microphone", "camera", "geolocation"]);
+    await context.setGeolocation({ latitude: 37.55, longitude: 127.01 });
+    const allow = ["microphone", "camera", "display-capture", "geolocation"];
+    await appHarness(page, { allow });
+    const tag = page.locator("iframe.app-frame");
+    const original = await (await tag.elementHandle()).contentFrame();
+    const captured = await app(page).getByLabel("문서 제목").evaluate(async node => {
+      const doc = node.ownerDocument;
+      const policy = (doc as Document & { featurePolicy: { allowsFeature: (s: string) => boolean } }).featurePolicy;
+      const devices = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      const audio = new MediaRecorder(new MediaStream(devices.getAudioTracks()));
+      const bytes = await new Promise<number>((resolve, reject) => {
+        audio.ondataavailable = e => { if (e.data.size > 0) resolve(e.data.size); };
+        audio.onerror = reject;
+        audio.start(150);
+      });
+      audio.stop();
+      const location = await new Promise<boolean>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(pos => resolve(pos.coords.latitude === 37.55), reject));
+      // Leave a microphone track open so removing the actual frame is necessary.
+      const [video] = devices.getVideoTracks();
+      return {
+        bytes, location, camera: video.readyState === "live" && (video.getSettings().width ?? 0) > 0,
+        display: policy.allowsFeature("display-capture"),
+        clipboard: policy.allowsFeature("clipboard-read"),
+      };
+    });
+    expect(captured).toMatchObject({ location: true, camera: true, display: true, clipboard: false });
+    expect(captured.bytes).toBeGreaterThan(0);
+    allow.shift();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(tag).toHaveCount(0);
+    expect(original?.isDetached()).toBe(true);
+    await page.getByRole("button", { name: "다시 열기" }).click();
+    await expect(app(page).getByLabel("문서 제목")).toBeVisible();
+    const denial = await app(page).getByLabel("문서 제목").evaluate(async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(track => track.stop());
+        return "allowed";
+      } catch (error) { return (error as DOMException).name; }
+    });
+    expect(denial).toBe("NotAllowedError");
+  });
+
+  test("delegation alone cannot override browser refusal", async ({ page, context }) => {
+    await context.grantPermissions([]);
+    await appHarness(page, { allow: ["microphone", "camera"] });
+    const denial = await app(page).getByLabel("문서 제목").evaluate(async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+        stream.getTracks().forEach(track => track.stop());
+        return "allowed";
+      } catch (error) { return (error as DOMException).name; }
+    });
+    expect(denial).toBe("NotAllowedError");
+  });
+});
 
 test("browser permissions are withdrawn from an already running document", async ({ page }) => {
   await page.clock.install();
@@ -694,7 +768,7 @@ test("approved frame features reach the iframe allow list and portalUrl names th
     return route.fulfill({ json: { title: "저장된 제목" } });
   });
   // A feature outside the platform's list never reaches the attribute.
-  await mockFrames(page, () => [uploadApp], () => ({ json: { title: "저장된 제목" } }), { allow: ["clipboard-write", "camera"] });
+  await mockFrames(page, () => [uploadApp], () => ({ json: { title: "저장된 제목" } }), { allow: ["clipboard-write", "unknown", "microphone *", "camera; usb *", "clipboard-write"] });
   await page.goto("/environments/dev/apps/upload-app");
   const frame = page.frameLocator("iframe.app-frame");
   await expect(frame.getByLabel("문서 제목")).toHaveValue("저장된 제목");

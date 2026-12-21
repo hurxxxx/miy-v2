@@ -48,7 +48,7 @@ async function mcp(cwd){
   }
   const contract=JSON.parse(bundled.get('miy://contracts/v1alpha1'));
   const accessGuide=bundled.get('miy://guides/workflow');
-  for(const term of ['is_app_owner()', 'deployment managers', 'canInspect', 'inspectionOnly'])
+  for(const term of ['is_app_owner()', 'deployment managers', 'canInspect', 'inspectionOnly', 'frame:microphone', 'frame:camera', 'automaticPermissions'])
     assert(accessGuide.includes(term), 'MCP workflow missing '+term);
   assert.equal(contract.guidance,bundled.get('miy://guides/sdk'));
   assert(contract.guidance.startsWith('# MIY application bundle '+contract.bundleVersion+'\n'));
@@ -89,6 +89,11 @@ assert.equal(lock.cliVersion,summary.cliVersion);assert.equal(lock.bundleVersion
 const currentGuidance = app(['check', '--harness-only'], fresh).guidance;
 for (const file of ['AGENTS.md', 'docs/CONTRACT.md', '.agents/skills/miy-app/SKILL.md', '.claude/skills/miy-app/SKILL.md'])
   assert(readFileSync(join(fresh, file), 'utf8').includes('is_app_owner()'), file);
+for (const file of ['docs/CONTRACT.md', '.agents/skills/miy-cli/references/workflow.md', '.claude/skills/miy-cli/references/workflow.md']) {
+  const text = readFileSync(join(fresh, file), 'utf8');
+  for (const permission of readFileSync(join(root, 'crates/miy/src/frame-features.txt'), 'utf8').trim().split('\n'))
+    assert(text.includes('`frame:' + permission + '`'), file + ' missing browser feature ' + permission);
+}
 const apiGuide = cli(['describe', '--topic', 'harness'], fresh);
 const apiTopic = cli(['describe', '--topic', 'api'], fresh);
 assert(summary.topics.some(({topic}) => topic === 'api'));
@@ -128,6 +133,21 @@ assert.equal(apiGuide.apiGuidance, readFileSync(join(fresh, apiGuide.apiGuide), 
 assert.equal(apiGuide.guidanceVersion, lock.guidanceVersion);
 assert.match(apiGuide.guide, /delegation_unavailable/);
 assert.match(apiGuide.apiGuidance, /\.routes\(routes!\(get_note\)\)/);
+const manifestPath = join(fresh, 'manifest.json');
+const originalManifest = readFileSync(manifestPath, 'utf8');
+try {
+  const manifest = JSON.parse(originalManifest);
+  const frames = readFileSync(join(root, 'crates/miy/src/frame-features.txt'), 'utf8').trim().split('\n').map(name => 'frame:' + name);
+  manifest.requestedPermissions = ['database', ...frames];
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  app(['check', '--harness-only'], fresh);
+  manifest.requestedPermissions = ['database', 'frame:*'];
+  writeFileSync(manifestPath, JSON.stringify(manifest));
+  fails(['app','check','--harness-only'], fresh, CLI_EXIT.environment, /unsupported_permission/);
+  ok('CLI accepts individual browser features and rejects blanket delegation');
+} finally {
+  writeFileSync(manifestPath, originalManifest);
+}
 const apiSource = join(fresh, 'src/api.rs');
 const cleanSource = readFileSync(apiSource, 'utf8');
 try {

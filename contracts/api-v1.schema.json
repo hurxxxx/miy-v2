@@ -287,7 +287,7 @@
       "properties": {
         "allow": {
           "default": [],
-          "description": "Browser features the portal delegates to this frame (iframe `allow`):\n`clipboard-write`, `fullscreen`, from the release's approved `frame:*`\npermissions (docs/APP-FRAMES.md 3.5).",
+          "description": "Browser features for this frame origin, such as microphone or camera.\nOnly supported frame:* declarations still allowed for the installation\nare delegated. Browser and user consent still apply (docs/APP-FRAMES.md).",
           "items": {
             "type": "string"
           },

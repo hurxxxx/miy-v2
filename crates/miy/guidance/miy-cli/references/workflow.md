@@ -416,6 +416,18 @@ Use `app status --environment dev` to inspect the running release and its relati
 
 Platform administrators can inspect a nomination with `app status --environment dev --stewards`. The current roster is owned by the app. Use `--roster-path /roles` for an app that documents that GET endpoint and allows your CLI identity to read it. Use `permissions get --environment dev` for approval state. For an unsupported manifest permission, consult the portal release notes and update the global CLI before updating the project. The first CLI supporting platform:stewards:claim is 0.22.0.
 
+## Browser permissions
+
+In `manifest.json`, add only the individual browser features the app uses to `requestedPermissions`. For voice notes add `"frame:microphone"`. Keep `"database"` and any unrelated declarations. CLI and Core 0.30.0+ enable these features automatically for the declaring dev or prod release. No initial administrator approval is needed. An explicit exclusion in that installation takes precedence. Never request a wildcard. These permissions grant no server data, Storage, notification or app-to-app rights.
+
+- Capture, location and clipboard access include `frame:microphone`, `frame:camera`, `frame:display-capture`, `frame:geolocation`, `frame:clipboard-read`, `frame:clipboard-write`.
+- Display and media controls include `frame:fullscreen`, `frame:speaker-selection`, `frame:autoplay`, `frame:picture-in-picture`, `frame:screen-wake-lock`, `frame:on-device-speech-recognition`, `frame:local-fonts`, `frame:window-management`.
+- Peripherals and sensors include `frame:usb`, `frame:serial`, `frame:hid`, `frame:midi`, `frame:gamepad`, `frame:accelerometer`, `frame:gyroscope`, `frame:magnetometer`.
+
+Start capture from a visible user action. For audio use `navigator.mediaDevices.getUserMedia({ audio: true })`, then `MediaRecorder`. Provide a recording indicator and Stop action. Release every track on stop, cancellation, error and unmount. Handle unsupported browsers, denied consent and missing devices. Screen sharing uses `getDisplayMedia` and a new selection each time. Test on HTTPS or localhost, then in the actual portal frame after deployment. Reopen after access changes. Browsers and operating systems can still deny requests.
+
+If `unsupported_permission` occurs, check the manifest spelling and update both the global and project CLI (`miy app setup` with the updated global executable, then restart project MCP). Ask the administrator to check the Core version if the server still refuses the build. `permissions get` reports `automaticPermissions` separately from manually approved permissions. A permissions update replaces the entire selection, so keep every still-wanted automatic feature in the submitted list. Do not include user media in troubleshooting output.
+
 ## Portal access and app owners
 
 System administrators and users with production deploy permission for any registered app can run all enabled apps in both portals, including private dev apps. They exercise ordinary business actions. The right to promote an app still requires deployment authority for that app. Do not treat a successful administrator test as proof of staff access. Verify the selected users or groups separately.

@@ -478,9 +478,9 @@ pub struct AppFrameLaunch {
     pub launch_url: String,
     pub code: String,
     pub expires_at: DateTime<Utc>,
-    /// Browser features the portal delegates to this frame (iframe `allow`):
-    /// `clipboard-write`, `fullscreen`, from the release's approved `frame:*`
-    /// permissions (docs/APP-FRAMES.md 3.5).
+    /// Browser features for this frame origin, such as microphone or camera.
+    /// Only supported frame:* declarations still allowed for the installation
+    /// are delegated. Browser and user consent still apply (docs/APP-FRAMES.md).
     #[serde(default)]
     pub allow: Vec<String>,
 }

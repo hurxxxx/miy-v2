@@ -89,7 +89,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
       database: { databaseId: id(5001), schemaGeneration: 4, schemaFingerprint: "e".repeat(64), status: "ready" },
       preview: { status: state.preview }, installation: snapshot(dev),
       permissionReview: { installationId: dev.id, releaseId: dev.releaseId, revision: 3,
-        requestedPermissions: ["platform:directory:read", "platform:files:write", "platform:files:read"] },
+        requestedPermissions: ["platform:directory:read", "platform:files:write", "platform:files:read", "frame:microphone"] },
     });
     if (path === "/api/v1/users" || path === "/api/v1/groups") return reply([]);
     if (path === root + "/access" || path === "/api/v1/apps/" + dev.appId + "/access") return reply({
@@ -99,8 +99,8 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
       expect(url.searchParams.get("releaseId")).toBe(prod.releaseId);
       if (prod.releaseId === dev.releaseId) return reply({ installationId: prod.id,
         releaseId: prod.releaseId, revision: 3, requestedPermissions: [
-          "platform:directory:read", "platform:files:write", "platform:files:read",
-        ], approvedPermissions: ["platform:directory:read"], unreviewedPermissions: ["platform:files:write"],
+          "platform:directory:read", "platform:files:write", "platform:files:read", "frame:microphone",
+        ], automaticPermissions: ["frame:microphone"], approvedPermissions: ["platform:directory:read"], unreviewedPermissions: ["platform:files:write"],
       });
       return reply({ installationId: prod.id, releaseId: prod.releaseId, revision: state.revision,
         requestedPermissions: ["platform:directory:read", "platform:files:read", "frame:clipboard-write"],
@@ -182,6 +182,8 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(page.locator(".console-breadcrumb .is-dev")).toHaveCount(0);
   await expect(page.getByText("새 요청", { exact: true })).toHaveCount(1);
   await expect(page.getByText("승인 유지", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("자동 허용", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("마이크로 녹음", { exact: true })).toBeVisible();
   await expect(page.getByText("미승인", { exact: true })).toHaveCount(1);
   await expect(page.getByText("요청 종료", { exact: true })).toHaveCount(1);
   await expect(page.getByText(/DB 변경 이력이 다릅니다/)).toBeVisible();
@@ -218,6 +220,7 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(review(page)).toHaveCount(0);
   await expect(page.getByRole("link", {name:"운영 권한 승인"})).toHaveAttribute("href", /installations.*environment=prod/);
   await expect(page.getByText(/검토가 필요한 권한이 1건/)).toBeVisible();
+  await expect(page.getByText("자동 허용", { exact: true })).toHaveCount(1);
   await expect(page.getByText("검토 필요", { exact: true })).toHaveCount(1);
   await expect(page.getByText("미승인", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "실행 상태 확인" })).toHaveAttribute("href", /runtime.*environment=prod/);

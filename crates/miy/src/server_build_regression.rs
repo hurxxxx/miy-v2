@@ -597,7 +597,7 @@ async fn lease_for_registration(h: &Harness, actor: &Actor, registration: &Value
     let input = json!({"idempotencyKey":"workspace-trial","manifest":{"contractVersion":"miy.app/v1alpha1",
         "id":registration["appKey"],"name":"Member app","version":"0.1.0","runtime":{"profile":"rust-web-v1"},
         "ui":{"delivery":"module","moduleEntry":"mf-manifest.json","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
-        "migrations":{"directory":"migrations"},"resources":{"database":"postgresql"},"requestedPermissions":["database"]},
+        "migrations":{"directory":"migrations"},"resources":{"database":"postgresql"},"requestedPermissions":["database","frame:microphone","frame:camera"]},
         "migrations":[{"name":"0001_inventory.sql","sql":"CREATE TABLE quantities (quantity integer NOT NULL);"}]});
     let create = |bearer: String| {
         h.client
