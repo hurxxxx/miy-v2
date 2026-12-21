@@ -143,9 +143,10 @@ pub async fn recent(
         .and_then(|purpose| purpose.environment())
         .ok_or_else(ApiError::forbidden)?;
     let allowed = policy::may_use_sql("$1", "i.app_id", "i.environment");
+    let recent = policy::may_open_sql(&p, env);
     let apps: Vec<Uuid> = sqlx::query_scalar(&format!(
         "SELECT i.id FROM recent_app_opens v JOIN installations i ON i.id=v.installation_id
-        WHERE v.user_id=$1 AND i.environment=$2 AND i.runtime_status<>'removed' AND {allowed}
+        WHERE v.user_id=$1 AND i.environment=$2 AND i.runtime_status<>'removed' AND {recent}
         ORDER BY v.opened_at DESC,i.id LIMIT 6"
     ))
     .bind(&p.id)

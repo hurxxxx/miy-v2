@@ -264,7 +264,7 @@ export function NewWorkspaceDialog({ onClose, onCreate, lookup, listApps, miyCon
             <legend>누가 개발 앱을 테스트하나요?</legend>
             <label><span><input type="radio" name="devVisibility" value="private" required
               checked={visibility === "private"} onChange={() => setVisibility("private")} /> 개인용</span>
-              <small>나와 기존 권한자만 dev에서 사용할 수 있습니다.</small>
+              <small>나와 기존 권한자, 시스템 관리자와 배포 관리자가 개발 포털에서 사용할 수 있습니다.</small>
             </label>
             <label><span><input type="radio" name="devVisibility" value="shared"
               checked={visibility === "shared"} onChange={() => setVisibility("shared")} /> 공용</span>

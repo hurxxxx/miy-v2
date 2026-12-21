@@ -604,7 +604,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           </div>
           {!isConsole && display.desktop && (
             <div className="app-display-actions">
-              {!inspecting && activeApp?.canInspect && !activeApp.inspectionOnly &&
+              {!inspecting && activeApp?.canInspect && runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT &&
                 <Link className="inspection-entry" to="/inspect/$installationId" params={{ installationId: activeApp.id }}
                   title={t("inspection.openFor", { name: activeApp.name })}>
                   <ShieldCheck size={16} aria-hidden /><span>{t("inspection.title")}</span>

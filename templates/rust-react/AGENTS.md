@@ -7,6 +7,7 @@ Read docs/CONTRACT.md and query miy_app MCP get_contract, get_cli_help and searc
 Backend business code is src/; React entry is web/src/AppRoot.tsx; SQL migrations are migrations/.
 The local sdk/ directory is a versioned platform development bundle. Do not modify SDKs, the Dockerfile, CLI executable, or contract version to bypass checks.
 Use `miy_app_sdk::Identity` from Axum Extension for the verified caller; never trust a user ID or admin flag from a request body.
+Grant the registered app owner full in-app actions via verified `identity.is_app_owner()` (Rust SDK 0.8+), including list and detail access. Keep normal permission checks for everyone else. Portal administrators and deployment managers can run private apps without becoming their owners.
 Use `runtime.api()`, `runtime.apiBlob()` and `runtime.navigate()` in the UI. The UI runs in its own frame origin: no history API, no `window.parent`/`top` access, no hardcoded host URLs or credentials in code.
 Keep startup reads and the shared layout stable across internal routes. Follow the navigation lifecycle in docs/CONTRACT.md and verify it in preview.
 Use the app DB only. Do not connect to the core DB or another app DB. Never run migrations in the application process; the platform runner applies them.

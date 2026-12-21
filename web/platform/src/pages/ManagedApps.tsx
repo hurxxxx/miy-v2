@@ -5,10 +5,10 @@ import { Link, useLocation } from "@tanstack/react-router";
 import { ListSearch, matchesQuery, useConsolePage } from "../components/ConsoleList";
 import { useConsoleCatalog } from "../data/admin-apps";
 import { distributionLabelKeys, useManagedInstallations } from "../data/installations";
-import { useSurface, useUser } from "../data/session";
-import { currentEnvironment, environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
+import { useUser } from "../data/session";
+import { currentEnvironment } from "../lib/paths";
 import { LoadError, StaleNotice } from "../components/LoadState";
-import { NewTabLink } from "../components/NewTabLink";
+import { PortalAppLinks } from "../components/PortalAppLinks";
 import { DevJobs } from "../components/DevJobs";
 import { ReviewLink } from "../deployments/ReviewLink";
 import { RecordAcceptance } from "../deployments/Acceptance";
@@ -29,7 +29,6 @@ import "../styles/managed-apps.css";
 export function ManagedApps() {
   const { t } = useTranslation("portal");
   const user = useUser();
-  const surface = useSurface();
   const managed = useManagedInstallations();
   const environment = currentEnvironment(useLocation().pathname);
   const { data: catalog, error: catalogError, refresh: loadCatalog } = useConsoleCatalog();
@@ -191,21 +190,8 @@ export function ManagedApps() {
                           </Link>}
                         </div>
                       )}
-                      {app.canOpen ? (
-                        <NewTabLink
-                          className="app-card-open"
-                          href={surfaceUrl(
-                            environment === "invalid" ? surface.portalOrigin : environmentOrigin(surface, environment),
-                            app.inspectionOnly ? "/inspect/" + app.id : environmentPath(environment, app),
-                          )}
-                        >
-                          {t(app.inspectionOnly ? "inspection.title" : "managedApps.openInPortal")}
-                        </NewTabLink>
-                      ) : (
-                        <p className="ui-empty-inline">
-                          {t(app.appDisabled ? "managedApps.disabledNotice" : "managedApps.cannotOpen")}
-                        </p>
-                      )}
+                      <PortalAppLinks app={app} primaryClass="app-card-open" label={t("managedApps.openInPortal")}
+                        unavailable={t(app.appDisabled ? "managedApps.disabledNotice" : "managedApps.cannotOpen")} />
                     </div>
                     {app.kind === "docker_app" && app.canManage && (user.admin ? (
                       <ControlDisclosure name={app.name}>

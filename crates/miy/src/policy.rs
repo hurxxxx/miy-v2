@@ -129,12 +129,28 @@ pub struct Flags {
     pub can_promote: bool,
 }
 
+// Only individual production deploy grants on registered apps qualify. A
+// preassigned grant for a nonexistent key does not establish a deployment role.
+// Keep this independent of the app filter used for a single authorization.
+const HAS_DEPLOYMENT_ROLE: &str = "EXISTS(SELECT 1 FROM grants dg
+    JOIN apps registered ON registered.id=dg.app_id
+    WHERE dg.user_id=u.id AND dg.environment='prod' AND dg.permission='deploy')";
+
+#[derive(Clone, Debug, Default)]
+pub struct PortalAccess {
+    deployment_manager: bool,
+    owned: HashSet<String>,
+    // Verified via the stored session of an actual frame, not its subject alone.
+    frame: Option<(String, String)>,
+}
+
 /// What the decisions read about one principal. Loading keeps the rows the principal
 /// can reach; decisions never query.
 #[derive(Clone, Debug)]
 pub struct Facts {
     pub user: Option<User>,
     pub direct_browser: bool,
+    pub portal: PortalAccess,
     /// Portal credentials cannot exercise management authority, including an
     /// administrator's implicit grants. Their dev preview convenience is retained.
     pub browser_purpose: Option<BrowserPurpose>,
@@ -176,7 +192,7 @@ impl Facts {
                     .await?;
             }
         }
-        let mut facts = Self::read(connection, &p.id, app, p.delegation_id).await?;
+        let mut facts = Self::read(connection, &p.id, app, p.delegation_id, p.frame_id()).await?;
         facts.browser_purpose = p.browser_purpose;
         facts.direct_browser = p.verified_browser();
         facts.dev_scope = p.scopes.iter().any(|scope| scope == "miy.dev");
@@ -191,7 +207,7 @@ impl Facts {
         app: Option<&str>,
         delegation: Option<Uuid>,
     ) -> Result<Self, sqlx::Error> {
-        Self::read(&mut *pool.acquire().await?, actor, app, delegation).await
+        Self::read(&mut *pool.acquire().await?, actor, app, delegation, None).await
     }
 
     async fn read(
@@ -199,28 +215,46 @@ impl Facts {
         actor: &str,
         app: Option<&str>,
         delegation: Option<Uuid>,
+        frame: Option<Uuid>,
     ) -> Result<Self, sqlx::Error> {
         // One SELECT, including delegation liveness, means one MVCC snapshot even
         // outside a transaction. Never combine an old enabled/admin flag with a new
         // grant, or an old grant with a newly enabled app or delegation.
         let query = format!(
             "WITH active_delegation AS ({}) \
-             SELECT u.enabled,u.admin, \
+             SELECT u.enabled,u.admin, {HAS_DEPLOYMENT_ROLE} AS deployment_manager,
+             ARRAY(SELECT a.id FROM apps a WHERE a.owner_subject=u.id AND ($3::text IS NULL OR a.id=$3)) AS owned,
+             frame.app_id AS frame_app,frame.environment AS frame_environment, \
              (SELECT COALESCE(jsonb_agg(jsonb_build_array(g.app_id,g.environment,g.permission)), '[]'::jsonb) \
               FROM effective_grants g WHERE g.user_id=$2 AND ($3::text IS NULL OR g.app_id=$3)) AS grants, \
              ARRAY(SELECT c.app_id FROM app_controls c WHERE c.disabled AND ($3::text IS NULL OR c.app_id=$3)) AS disabled, \
              d.id AS delegation_id,d.user_id,d.name,d.app_id,d.app_key,d.app_instance_id,d.environment,d.actions,d.expires_at \
-             FROM users u LEFT JOIN active_delegation d ON true WHERE u.id=$2",
+             FROM users u LEFT JOIN active_delegation d ON true
+             LEFT JOIN (
+                 SELECT f.user_id,i.app_id,i.environment
+                 FROM app_frame_sessions f
+                 JOIN sessions s ON s.id_hash=f.parent_session_hash AND s.user_id=f.user_id
+                    AND s.browser_purpose=f.browser_purpose AND s.impersonator_user_id IS NULL
+                 JOIN installations i ON i.id=f.installation_id AND i.release_id=f.release_id
+                    AND i.environment=f.environment AND i.runtime_status<>'removed'
+                 WHERE f.id=$4 AND f.revoked_at IS NULL AND f.expires_at>clock_timestamp()
+                   AND s.created_at>clock_timestamp()-interval '8 hours'
+                   AND ((f.browser_purpose='portal' AND i.environment='prod')
+                     OR (f.browser_purpose='dev_portal' AND i.environment='dev'))
+                   AND NOT EXISTS(SELECT FROM password_resets r WHERE r.user_id=f.user_id)
+             ) frame ON frame.user_id=u.id WHERE u.id=$2",
             delegations::ACTIVE
         );
         let row = sqlx::query(&query)
             .bind(delegation)
             .bind(actor)
             .bind(app)
+            .bind(frame)
             .fetch_optional(connection)
             .await?;
         let mut facts = Self {
             user: None,
+            portal: PortalAccess::default(),
             direct_browser: false,
             browser_purpose: None,
             dev_scope: false,
@@ -239,6 +273,16 @@ impl Facts {
             enabled: row.try_get("enabled")?,
             admin: row.try_get("admin")?,
         });
+        facts.portal = PortalAccess {
+            deployment_manager: row.try_get("deployment_manager")?,
+            owned: row
+                .try_get::<Vec<String>, _>("owned")?
+                .into_iter()
+                .collect(),
+            frame: row
+                .try_get::<Option<String>, _>("frame_app")?
+                .zip(row.try_get("frame_environment")?),
+        };
         let sqlx::types::Json(grants): sqlx::types::Json<Vec<(String, String, String)>> =
             row.try_get("grants")?;
         for (app, environment, permission) in grants {
@@ -404,7 +448,7 @@ impl Facts {
                         Err(Denial::AppDisabled)
                     };
                 }
-                if dev_preview || grants.use_ {
+                if dev_preview || grants.use_ || self.portal_use(app, env) {
                     Ok(())
                 } else {
                     Err(Denial::Forbidden)
@@ -449,6 +493,36 @@ impl Facts {
         }
     }
 
+    // Roles admit the person to ordinary business screens. The console can
+    // show the destination but cannot use this as a credential for app APIs.
+    fn personal_portal(&self, env: &str) -> bool {
+        self.direct_browser
+            && self.dev_scope
+            && self.browser_purpose.and_then(BrowserPurpose::environment) == Some(env)
+    }
+
+    fn role_allows_app(&self, app: &str) -> bool {
+        self.enabled_user().is_some_and(|user| {
+            user.admin || self.portal.deployment_manager || self.portal.owned.contains(app)
+        }) && matches!(self.delegation, Delegation::None)
+            && !self.disabled.contains(app)
+    }
+
+    fn portal_use(&self, app: &str, env: &str) -> bool {
+        let own_frame = self
+            .portal
+            .frame
+            .as_ref()
+            .is_some_and(|(id, environment)| id == app && environment == env);
+        (self.personal_portal(env) || own_frame) && self.role_allows_app(app)
+    }
+
+    /// A registered owner in their own verified portal/frame. System and
+    /// deployment roles alone never translate into ownership of another app.
+    pub fn app_owner(&self, app: &str, env: &str) -> bool {
+        self.portal.owned.contains(app) && self.portal_use(app, env)
+    }
+
     fn inspect_as_admin(&self, app: &str) -> Result<(), Denial> {
         if !self.active()?.admin
             || !self.direct_browser
@@ -471,7 +545,12 @@ impl Facts {
         } else {
             self.decide(app, env, AppAction::Inspect).is_ok()
         };
-        let can_use = self.decide(app, env, AppAction::Use).is_ok();
+        let can_use = self.decide(app, env, AppAction::Use).is_ok()
+            || (self.browser_purpose == Some(BrowserPurpose::Console)
+                && self.direct_browser
+                && self.dev_scope
+                && ENVIRONMENTS.contains(&env)
+                && self.role_allows_app(app));
         Flags {
             can_open: can_use || can_inspect,
             can_inspect,
@@ -502,7 +581,9 @@ pub fn may_open_sql(p: &Principal, env: &str) -> String {
     let ordinary = may_use_sql("$1", "i.app_id", "i.environment");
     if p.direct_portal(env) {
         format!(
-            "({ordinary} OR (EXISTS(SELECT FROM users WHERE id=$1 AND enabled AND admin)
+            "({ordinary} OR (EXISTS(SELECT FROM users u WHERE u.id=$1 AND u.enabled AND
+             (u.admin OR {HAS_DEPLOYMENT_ROLE}
+              OR EXISTS(SELECT FROM apps a WHERE a.id=i.app_id AND a.owner_subject=u.id)))
             AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=i.app_id AND disabled)))"
         )
     } else {
@@ -510,8 +591,7 @@ pub fn may_open_sql(p: &Principal, env: &str) -> String {
     }
 }
 
-/// SQL condition that `user` may Use `app` in `env` now: [`Facts::decide`] with
-/// [`AppAction::Use`] for an undelegated credential, over many people at once
+/// Admission outside an interactive portal, over many people at once
 /// (notification recipients and inbox filtering). The arguments are SQL
 /// expressions (columns or `$n` parameters); keep this and `decide` in step.
 pub fn may_use_sql(user: &str, app: &str, env: &str) -> String {
@@ -823,6 +903,10 @@ mod tests {
 
     fn facts(admin: bool, grants: Grants, disabled: bool) -> Facts {
         Facts {
+            portal: PortalAccess {
+                deployment_manager: grants.deploy,
+                ..Default::default()
+            },
             user: Some(User {
                 enabled: true,
                 admin,
@@ -879,11 +963,9 @@ mod tests {
             assert!(actor.decide("app", here, AppAction::Open).is_ok());
             assert!(actor.sees_app("app"));
             assert!(actor.flags("app", here).can_inspect);
-            assert_eq!(actor.flags("app", here).inspection_only, here == "prod");
-            assert_eq!(
-                actor.decide("app", here, AppAction::Use).is_ok(),
-                here == "dev"
-            );
+            assert!(!actor.flags("app", here).inspection_only);
+            assert!(actor.decide("app", here, AppAction::Use).is_ok());
+            assert!(!actor.app_owner("app", here));
             assert!(actor.decide("app", here, AppAction::Observe).is_err());
             for mut denied in [
                 facts(false, DEPLOY, false),
@@ -903,7 +985,9 @@ mod tests {
             actor.user.as_mut().unwrap().enabled = true;
         }
         actor.browser_purpose = Some(BrowserPurpose::Console);
-        assert!(actor.flags("app", "prod").inspection_only);
+        assert!(!actor.flags("app", "prod").inspection_only);
+        assert!(actor.flags("app", "prod").can_open);
+        assert!(actor.decide("app", "prod", AppAction::Use).is_err());
         assert!(actor.decide("app", "prod", AppAction::Inspect).is_err());
         actor.browser_purpose = None;
         assert!(!actor.flags("app", "prod").can_open);
@@ -911,7 +995,71 @@ mod tests {
     }
 
     #[test]
-    fn use_requires_explicit_prod_admission_even_for_admin() {
+    fn interactive_roles_apply_to_both_portals_and_the_current_frame_only() {
+        for (purpose, env, other) in [
+            (BrowserPurpose::Portal, "prod", "dev"),
+            (BrowserPurpose::DevPortal, "dev", "prod"),
+        ] {
+            let mut owner = facts(false, NONE, false);
+            owner.portal.owned.insert("other".into());
+            for (mut actor, owns, inspects) in [
+                (owner, true, false),
+                (facts(false, DEPLOY, false), false, false),
+                (facts(true, NONE, false), false, true),
+            ] {
+                actor.direct_browser = true;
+                actor.browser_purpose = Some(purpose);
+                let allowed = actor.flags("other", env);
+                assert!(
+                    allowed.can_open
+                        && !allowed.inspection_only
+                        && !allowed.can_manage
+                        && !allowed.can_promote
+                );
+                assert_eq!(allowed.can_inspect, inspects);
+                assert!(actor.decide("other", env, AppAction::Use).is_ok());
+                assert_eq!(actor.app_owner("other", env), owns);
+                assert_eq!(actor.flags("third", env).can_open, !owns);
+                assert!(!actor.app_owner("third", env));
+                assert!(actor.decide("other", other, AppAction::Use).is_err());
+                // A console may show a link, never an implicit permission to
+                // execute APIs. Deployment remains scoped to its granted app.
+                actor.browser_purpose = Some(BrowserPurpose::Console);
+                assert!(actor.flags("other", env).can_open);
+                assert!(actor.decide("other", "prod", AppAction::Use).is_err());
+                assert_eq!(actor.flags("other", env).can_promote, inspects);
+                actor.browser_purpose = Some(purpose);
+                actor.direct_browser = false;
+                assert!(actor.decide("other", "prod", AppAction::Use).is_err());
+                actor.dev_scope = false;
+                actor.portal.frame = Some(("other".into(), env.into()));
+                assert!(actor.decide("other", env, AppAction::Use).is_ok());
+                assert_eq!(actor.app_owner("other", env), owns);
+                assert!(actor.decide("other", env, AppAction::Inspect).is_err());
+                actor.browser_purpose = None;
+                // Continuations retain the original frame only. Existing dev
+                // preview grants are covered separately.
+                assert!(actor.decide("other", env, AppAction::Use).is_ok());
+                assert!(actor.decide("third", "prod", AppAction::Use).is_err());
+                assert!(!actor.app_owner("other", other));
+                actor.disabled.insert("other".into());
+                assert!(!actor.app_owner("other", env));
+                if env == "prod" || !inspects {
+                    assert_eq!(
+                        actor.decide("other", env, AppAction::Use),
+                        Err(Denial::AppDisabled)
+                    );
+                }
+                actor.disabled.clear();
+                actor.user.as_mut().unwrap().enabled = false;
+                assert!(actor.decide("other", env, AppAction::Use).is_err());
+                assert!(!actor.app_owner("other", env));
+            }
+        }
+    }
+
+    #[test]
+    fn credentials_without_a_personal_portal_require_explicit_prod_admission() {
         assert!(
             facts(false, USE, false)
                 .decide("app", "prod", AppAction::Use)
@@ -1172,6 +1320,7 @@ mod tests {
                         for disabled in [false, true] {
                             all.push(Facts {
                                 user,
+                                portal: PortalAccess::default(),
                                 direct_browser: false,
                                 browser_purpose: None,
                                 dev_scope,

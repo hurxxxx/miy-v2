@@ -634,7 +634,7 @@ git commit -m 'Initialize setup check application'
 
 **공통 API까지 사용할 서버:** 기본 ping은 앱→Core HTTPS 호출을 하지 않는다. 따라서 디렉터리 조회나 파일 기능을 사용하는 시험 앱에서도 한 번 호출하고, 해당 설치의 컨테이너 DNS·공개 포털 포트 접근·TLS 신뢰를 확인한다. 앱 네트워크의 주소 대역은 `docker network ls --filter name=miy-runtime-` 후 해당 이름을 넣은 `docker network inspect --format '{{json .IPAM.Config}}' NETWORK_NAME`으로 확인할 수 있다. 컨테이너 전체 inspect에는 비밀 환경이 포함될 수 있으므로 공유하지 않는다. 사설 CA 배치는 앞서 밝힌 SDK 전달 미구현 때문에 이 인수를 통과한 것으로 기록하지 않는다.
 
-등록 승인은 요청자에게 `develop@dev`를 부여한다. prod 사용/배포는 별도 권한이며 이 설치 검사는 자동으로 prod에 승격하지 않는다. 일반 사용자를 시험하려면 관리자 CLI에서 `miy user list`로 ID를 확인하고 `miy --app setup-check grant set --user USER_ID --permission use --environment dev` 후 그 계정으로 dev 포털에 접속한다.
+등록 승인은 요청자에게 `develop@dev`를 부여한다. 본인 포털의 [역할별 실행](CORE-PERMISSIONS.md#앱-실행과-소유자-권한)과 운영 배포는 별도로 판정한다. 이 설치 검사는 자동으로 prod에 승격하지 않는다. 일반 사용자를 시험하려면 관리자 CLI에서 `miy user list`로 ID를 확인하고 `miy --app setup-check grant set --user USER_ID --permission use --environment dev` 후 그 계정으로 dev 포털에 접속한다.
 
 ## 10. 개발 PC용 CLI 다운로드 게시 — 선택
 

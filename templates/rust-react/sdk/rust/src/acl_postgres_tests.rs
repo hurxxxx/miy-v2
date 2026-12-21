@@ -101,6 +101,7 @@ fn identity(user: &str, environment: &str, installation: &str, admin: bool) -> I
     Identity {
         user_id: user.into(),
         admin,
+        app_owner: false,
         context: crate::InvocationContext {
             installation_id: installation.into(),
             release_id: RELEASE.into(),
@@ -400,6 +401,72 @@ async fn postgres_acl_end_to_end() {
             .unwrap()
             .resources
             .is_empty()
+    );
+    // Registration ownership is distinct from resource ownership and from
+    // the platform admin bit. It is limited to declared actions in this DB.
+    let mut app_owner = identity("recipient", "dev", INSTALLATION, false);
+    app_owner.app_owner = true;
+    assert!(app_owner.is_app_owner());
+    acl.require(&app_owner, &key("a-hidden"), "read")
+        .await
+        .unwrap();
+    let mut owner_tx = pool.begin().await.unwrap();
+    acl.require_in(&mut owner_tx, &app_owner, &key("a-hidden"), "write")
+        .await
+        .unwrap();
+    assert!(
+        app_owner
+            .is_installation_steward_in(&mut owner_tx)
+            .await
+            .unwrap()
+    );
+    owner_tx.rollback().await.unwrap();
+    assert!(
+        acl.sharing(&app_owner, &key("c-hidden"))
+            .await
+            .unwrap()
+            .can_manage
+    );
+    assert_eq!(
+        acl.list_resources(&app_owner, "projects", MANAGE, 10, None)
+            .await
+            .unwrap()
+            .resources
+            .len(),
+        4
+    );
+    assert!(
+        acl.require(&app_owner, &key("a-hidden"), "missing")
+            .await
+            .is_err()
+    );
+    assert!(
+        acl.list_resources(&app_owner, "projects", "missing", 10, None)
+            .await
+            .unwrap()
+            .resources
+            .is_empty()
+    );
+    let mut other = app_owner.clone();
+    other.context.installation_id = OTHER_INSTALLATION.into();
+    assert!(acl.require(&other, &key("a-hidden"), "read").await.is_err());
+    assert!(
+        acl.list_resources(&other, "projects", "read", 10, None)
+            .await
+            .unwrap()
+            .resources
+            .is_empty()
+    );
+    let mut other = app_owner.clone();
+    other.context.environment = Some("prod".into());
+    assert!(
+        acl.require(&other, &key("a-hidden"), "write")
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM app.miy_installation_stewards").await,
+        0
     );
     // Fresh Core groups, not token claims or cached selections, control access.
     let before = state.lock().unwrap().requests;

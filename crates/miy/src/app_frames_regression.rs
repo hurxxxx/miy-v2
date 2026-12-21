@@ -143,13 +143,22 @@ pub(crate) async fn open<'a>(
     .await?
     .json()
     .await?;
+    open_from_launch(client, address, &portal.origin, &launch).await
+}
+
+pub(crate) async fn open_from_launch<'a>(
+    client: &'a Client,
+    address: &str,
+    portal_origin: &str,
+    launch: &Value,
+) -> Result<FrameClient<'a>> {
     let origin = launch["frameOrigin"]
         .as_str()
         .context("launch without frame origin")?
         .to_owned();
     let code = launch["code"].as_str().context("launch without code")?;
     let page = status(
-        submit_launch(client, address, &origin, Some(&portal.origin), code).await?,
+        submit_launch(client, address, &origin, Some(portal_origin), code).await?,
         200,
     )
     .await?;
@@ -182,6 +191,13 @@ struct Backend {
     secret: String,
     capture: Arc<Mutex<Vec<Value>>>,
 }
+pub(crate) fn probe_router(secret: String, capture: Arc<Mutex<Vec<Value>>>) -> Router {
+    Router::new()
+        .route("/api/live", axum::routing::get(live_echo))
+        .route("/api/{*path}", any(probe))
+        .with_state(Backend { secret, capture })
+}
+
 async fn probe(
     S(backend): S<Backend>,
     Path(path): Path<String>,
@@ -412,13 +428,7 @@ impl Harness<'_> {
         let capture = Arc::new(Mutex::new(Vec::new()));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let port = i32::from(listener.local_addr()?.port());
-        let router = Router::new()
-            .route("/api/live", axum::routing::get(live_echo))
-            .route("/api/{*path}", any(probe))
-            .with_state(Backend {
-                secret: secret.clone(),
-                capture: capture.clone(),
-            });
+        let router = probe_router(secret.clone(), capture.clone());
         self.backends.push(tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;
         }));

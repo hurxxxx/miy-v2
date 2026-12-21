@@ -64,7 +64,7 @@ fn host(row: &PgRow) -> Principal {
         id: row.get("host_user"),
         cli_session_id: row.get("cli_session"),
         delegation_id: row.get("delegation"),
-        direct_browser: false,
+        browser_source: None,
         browser_purpose: None,
         preview_login: None,
         scopes: vec!["miy.read".into(), "miy.dev".into()],
@@ -82,7 +82,11 @@ async fn check_access(s: &State, row: &PgRow, viewer: &Principal) -> ApiResult<(
         return Err(ApiError::forbidden());
     }
     crate::connections::require_host(s, &host(row), app).await?;
-    policy::require(s, viewer, app, "dev", AppAction::Use).await?;
+    // A local preview has its own admission checks. Do not reuse a
+    // deployment manager's interactive access to the hosted dev portal.
+    let mut preview = viewer.clone();
+    preview.browser_source = None;
+    policy::require(s, &preview, app, "dev", AppAction::Use).await?;
     // Before deployment only developers (including platform admins) may open this scope.
     let installed: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM installations WHERE app_id=$1 AND environment='dev')",
@@ -211,14 +215,23 @@ pub async fn recheck(s: &State, p: &Principal, app: &str) -> ApiResult<()> {
 }
 
 pub async fn viewer(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResult<Json<Value>> {
-    if p.preview_login.is_none() {
-        return Err(ApiError::forbidden());
-    }
-    let name: String = sqlx::query_scalar("SELECT name FROM users WHERE id=$1 AND enabled")
+    let login = p.preview_login.ok_or_else(ApiError::forbidden)?;
+    // A direct owner can test owner features on their own preview. Never
+    // sign owner access for a switched viewer or another developer's host.
+    let (name, owner): (String, bool) = sqlx::query_as(
+        "SELECT u.name,COALESCE(a.owner_subject=u.id AND l.host_user=u.id AND l.delegation IS NULL,false)
+         FROM users u JOIN preview_browser_logins l ON l.id=$2
+         JOIN apps a ON a.id=l.app_id
+         WHERE u.id=$1 AND u.enabled AND l.expires_at>clock_timestamp()"
+    )
         .bind(&p.id)
+        .bind(login)
         .fetch_optional(&s.pool)
         .await?
         .ok_or_else(ApiError::forbidden)?;
-    // App frames never receive platform administrator authority.
-    Ok(Json(json!({"id":p.id,"name":name,"admin":false})))
+    let mut user = json!({"id":p.id,"name":name,"admin":false});
+    if owner && p.browser_source == Some(crate::auth::BrowserSource::Direct) {
+        user["appOwner"] = json!(true);
+    }
+    Ok(Json(user))
 }

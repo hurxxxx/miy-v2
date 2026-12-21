@@ -403,7 +403,7 @@ pub(crate) async fn register(
         use std::io::Write;
         loop {
             eprint!(
-                "Who can test the dev app? Enter private (you and existing authorized users) or shared (all signed-in staff): "
+                "Who can test the dev app? Enter private (you, system administrators, deployment managers and existing authorized users) or shared (all signed-in staff): "
             );
             std::io::stderr().flush()?;
             let mut answer = String::new();

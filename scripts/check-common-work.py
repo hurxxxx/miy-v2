@@ -49,10 +49,11 @@ def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
     return subprocess.run(args, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
 
 
-def jwt(secret: str, installation: str, release: str, actor: str, proof: str, environment: str = "dev") -> str:
+def jwt(secret: str, installation: str, release: str, actor: str, proof: str, environment: str,
+        *, app_owner: bool = False) -> str:
     encode = lambda value: base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).decode().rstrip("=")
     header = encode({"alg": "HS256", "typ": "JWT"})
-    claims = encode({"sub": actor, "admin": False, "installation_id": installation,
+    claims = encode({"sub": actor, "admin": False, **({"app_owner": True} if app_owner else {}), "installation_id": installation,
                      "release_id": release, "iss": "miy", "aud": "miy-app", "exp": int(time.time()) + 30,
                      "environment": environment, "callers": [], "effective_permissions": ["platform:directory:read", "platform:files:read", "platform:files:write"], "delegation_token": proof})
     signature = base64.urlsafe_b64encode(hmac.new(secret.encode(), f"{header}.{claims}".encode(), hashlib.sha256).digest()).decode().rstrip("=")
@@ -276,7 +277,9 @@ def main() -> int:
     password, secret = secrets.token_urlsafe(36), secrets.token_urlsafe(36)
     migration_password, runtime_password = secrets.token_urlsafe(36), secrets.token_urlsafe(36)
     installation, release = uid(), uid()
-    actors = ["fixture-owner", "fixture-member"]
+    # The resource creator and the registered app owner are different users.
+    actors = ["fixture-owner", "fixture-member", "fixture-app-owner"]
+    owner, member, app_owner = actors
     fixture = CoreFixture(installation, actors)
     result = {"status": "FAIL", "scope": "real common-work HTTP app and PostgreSQL; Core directory/Storage fixture",
               "productionTouched": False, "checks": [], "notRun": ["real Core Storage (separate permission suite)", "browser UI", "CLI scaffold/registry network", "production deployment"]}
@@ -394,7 +397,8 @@ ALTER ROLE fixture_runtime IN DATABASE common_work SET search_path=app;
                         connection = http.client.HTTPConnection("127.0.0.1", appport, timeout=25)
                         headers = {}
                         if actor:
-                            headers["X-Miy-Identity"] = jwt(secret, inst or installation, release, actor, fixture.proof(actor), env)
+                            headers["X-Miy-Identity"] = jwt(secret, inst or installation, release, actor,
+                                                            fixture.proof(actor), env, app_owner=actor == app_owner)
                         data = raw
                         if value is not None:
                             data = json.dumps(value, ensure_ascii=False).encode()
@@ -416,7 +420,6 @@ ALTER ROLE fixture_runtime IN DATABASE common_work SET search_path=app;
                         except OSError:
                             require(time.monotonic() < deadline, "common_work_app_readiness_timeout")
                             time.sleep(0.1)
-                    owner, member = actors
                     project, task = uid(), uid()
                     base = f"/api/projects/{project}"
                     request(None, "GET", "/api/projects", expected=401)
@@ -427,16 +430,22 @@ ALTER ROLE fixture_runtime IN DATABASE common_work SET search_path=app;
                     request(member, "GET", base + "/tasks", expected=403)
                     check("unsigned backend requests and unshared list/detail/task are denied")
 
-                    def share(extra: list[dict]):
-                        snapshot = request(owner, "GET", base + "/sharing")[0]
+                    def share(extra: list[dict], actor: str = owner):
+                        snapshot = request(actor, "GET", base + "/sharing")[0]
                         request_id = uid()
                         entries = [{"subject": {"kind": "user", "id": owner}, "role": "owner"}] + extra
                         value = {"expectedRevision": snapshot["revision"], "requestId": request_id, "entries": entries}
-                        changed = request(owner, "PUT", base + "/sharing", value)[0]
-                        require(request(owner, "GET", base + f"/sharing/results/{request_id}")[0] == changed, "sharing_result_lookup_changed")
+                        changed = request(actor, "PUT", base + "/sharing", value)[0]
+                        require(request(actor, "GET", base + f"/sharing/results/{request_id}")[0] == changed, "sharing_result_lookup_changed")
                         return value
 
-                    share([{"subject": {"kind": "user", "id": member}, "role": "viewer"}])
+                    require(len(request(app_owner, "GET", "/api/projects")[0]["projects"]) == 1, "owner_project_missing")
+                    request(app_owner, "GET", base)
+                    request(app_owner, "PATCH", base + f"/tasks/{task}", {"completed": True})
+                    require(request(owner, "GET", base + f"/tasks/{task}")[0]["completed"], "owner_update_missing")
+                    request(app_owner, "PATCH", base + f"/tasks/{task}", {"completed": False})
+                    share([{"subject": {"kind": "user", "id": member}, "role": "viewer"}], app_owner)
+                    check("signed app owner lists and edits an unshared project and changes its ACL without taking ownership")
                     require(len(request(member, "GET", "/api/projects")[0]["projects"]) == 1, "shared_project_missing")
                     request(member, "GET", base)
                     request(member, "GET", base + f"/tasks/{task}")
@@ -484,6 +493,10 @@ ALTER ROLE fixture_runtime IN DATABASE common_work SET search_path=app;
                         request(member, "GET", path, expected=403)
                     request(member, "PATCH", base + f"/tasks/{task}", {"completed": False}, 403)
                     check("sharing revocation immediately removes list/detail/task/file reads and writes")
+                    require(request(app_owner, "GET", content_path)[0] == payload, "owner_attachment_mismatch")
+                    request(app_owner, "GET", base, expected=403, env="prod")
+                    request(app_owner, "GET", base, expected=401, inst=uid())
+                    check("app owner can read attached bytes in this installation only")
                     with fixture.lock:
                         fixture.members[member] = [fixture.group]
                     share([{"subject": {"kind": "group", "id": fixture.group}, "role": "viewer"}])

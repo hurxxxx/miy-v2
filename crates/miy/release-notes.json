@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.30.0",
+      "bundleVersion": "0.19.0",
+      "rustSdkVersion": "0.8.0",
+      "date": "2026-12-21",
+      "ko": {
+        "change": "시스템 관리자와 배포 관리자가 개발·운영 포털에서 모든 활성 앱을 직접 실행할 수 있습니다. 앱 소유자는 자기 앱에서 소유자로 확인되며, 새 Rust SDK는 등록 소유자에게 앱 내부의 모든 정의된 권한을 허용합니다.",
+        "action": "앱 실행에는 재배포가 필요 없습니다. 기존 앱에 소유자 권한을 적용할 때는 CLI 업데이트 후 miy app upgrade를 실행하고, 자체 권한 검사는 Identity::is_app_owner()를 반영해 테스트한 뒤 배포하세요."
+      },
+      "en": {
+        "change": "System administrators and deployment managers can run enabled apps in both portals. The Rust SDK recognizes the registered owner and allows all declared actions in that app.",
+        "action": "Launching apps needs no redeployment. For owner permissions in existing apps, update the CLI, run miy app upgrade, integrate Identity::is_app_owner() with custom access checks, then test and deploy."
+      }
+    },
+    {
       "cliVersion": "0.29.1",
       "bundleVersion": "0.18.3",
       "rustSdkVersion": "0.7.1",

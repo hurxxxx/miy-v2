@@ -32,7 +32,7 @@ function Viewer({ app }: { app: Installation }) {
   const path = "/api/v1/me/inspections/" + app.id + "/" + app.releaseId;
   const { data, error } = useRead<Catalog>(path, { view: "overview" }, attempt);
   const ordinary = useTabPath(app.environment, app);
-  const canUse = !app.inspectionOnly && runtimeAvailable(app) && app.ui.contractVersion === UI_CONTRACT;
+  const canUse = runtimeAvailable(app) && app.ui.contractVersion === UI_CONTRACT;
   return (
     <section className="inspection" aria-label={t("inspection.openFor", { name: app.name })}>
       <header className="inspect-heading">

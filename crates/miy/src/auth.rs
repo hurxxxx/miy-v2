@@ -16,11 +16,17 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use url::Url;
 
+/// Set only by the session verifier, the frame gateway or a stored continuation.
+/// A frame must prove its live, unswitched parent and can use only its own app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowserSource {
+    Direct,
+    Frame(uuid::Uuid),
+}
+
 #[derive(Clone, Debug)]
 pub struct Principal {
-    /// Verified OIDC cookie for the user in person. Never set for user switching,
-    /// app frames, test logins or any programmatic credential.
-    pub direct_browser: bool,
+    pub browser_source: Option<BrowserSource>,
     pub browser_purpose: Option<BrowserPurpose>,
     pub preview_login: Option<uuid::Uuid>,
     pub cli_session_id: Option<uuid::Uuid>,
@@ -33,13 +39,28 @@ pub struct Principal {
 
 impl Principal {
     pub fn verified_browser(&self) -> bool {
-        self.direct_browser
+        self.browser_source == Some(BrowserSource::Direct)
             && self.browser_purpose.is_some()
             && self.csrf.is_some()
             && !self.development
             && self.preview_login.is_none()
             && self.cli_session_id.is_none()
             && self.delegation_id.is_none()
+    }
+
+    pub fn frame_id(&self) -> Option<uuid::Uuid> {
+        match self.browser_source {
+            Some(BrowserSource::Frame(id))
+                if !self.development
+                    && self.csrf.is_none()
+                    && self.preview_login.is_none()
+                    && self.cli_session_id.is_none()
+                    && self.delegation_id.is_none() =>
+            {
+                Some(id)
+            }
+            _ => None,
+        }
     }
 
     pub fn direct_portal(&self, env: &str) -> bool {
@@ -376,7 +397,7 @@ impl Auth {
             return Err(ApiError::forbidden());
         }
         Ok(Principal {
-            direct_browser: false,
+            browser_source: None,
             browser_purpose: None,
             preview_login: None,
             cli_session_id: None,
@@ -571,7 +592,7 @@ impl Auth {
                 .execute(&state.pool)
                 .await?;
             return Ok(Principal {
-                direct_browser: false,
+                browser_source: None,
                 browser_purpose: Some(purpose),
                 preview_login: None,
                 cli_session_id: None,
@@ -638,7 +659,7 @@ impl Auth {
         .await?;
         tx.commit().await?;
         Ok(Principal {
-            direct_browser: issuer.is_none(),
+            browser_source: issuer.is_none().then_some(BrowserSource::Direct),
             browser_purpose: Some(purpose),
             preview_login: None,
             cli_session_id: None,

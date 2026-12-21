@@ -186,6 +186,197 @@ async fn install(pool: &PgPool, release: Uuid, env: &str) -> Result<(Uuid, PgCon
     Ok((id, conn))
 }
 
+// Test the preview subject recheck through its real bearer-only route.
+// A portal launch entitlement alone must never unlock a local preview.
+async fn preview_roles(s: &State) -> Result<()> {
+    let server = listen(crate::http::router(s.clone())).await?;
+    let client = Client::new();
+    s.pool
+        .execute(
+            "INSERT INTO grants(user_id,app_id,environment,permission)
+        VALUES('owner','viewer','dev','develop')",
+        )
+        .await?;
+    for (host, subject, issuer, expected, owner) in [
+        ("owner", "owner", None, 200, true),
+        ("chief", "owner", None, 200, false),
+        ("owner", "owner", Some("chief"), 200, false),
+        ("owner", "deploy", None, 403, false),
+    ] {
+        let session = Browser::new(s, subject, BrowserPurpose::DevPortal, issuer).await?;
+        let parent = hash(session.cookie.split_once('=').unwrap().1);
+        let cli = Uuid::new_v4();
+        let instance = Uuid::new_v4();
+        let proof = format!("{}{}", crate::preview_auth::PREFIX, random());
+        sqlx::query("INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES($1,$2,$3,'Preview role test')")
+            .bind(cli).bind(host).bind(Uuid::new_v4()).execute(&s.pool).await?;
+        sqlx::query("INSERT INTO preview_browser_logins(app_id,instance_id,host_user,cli_session,port,state,challenge,grant_hash,session_hash,development)
+            VALUES('viewer',$1,$2,$3,23456,'test','test',$4,$5,false)")
+            .bind(instance).bind(host).bind(cli).bind(hash(&proof)).bind(parent).execute(&s.pool).await?;
+        let response = client
+            .get(format!(
+                "{server}/api/v1/preview/apps/viewer/browser/viewer"
+            ))
+            .bearer_auth(&proof)
+            .header("x-miy-preview-instance", instance.to_string())
+            .send()
+            .await?;
+        status(&response, expected)?;
+        if expected == 200 {
+            let user: Value = response.json().await?;
+            ensure!(
+                user["id"] == subject
+                    && user["admin"] == false
+                    && (user["appOwner"] == true) == owner
+            );
+        }
+    }
+    s.pool
+        .execute("DELETE FROM grants WHERE user_id='owner' AND permission='develop'")
+        .await?;
+    Ok(())
+}
+
+// Real OIDC-shaped sessions, frames, a signed app backend and a disposable
+// database. A deployer whose only deployment grant is on another registered
+// app must be able to test normal writes here, without a promotion grant here.
+async fn interactive_roles(
+    s: &State,
+    prod: Uuid,
+    dev: Uuid,
+    admin: &Browser,
+    manager: &Browser,
+) -> Result<()> {
+    use crate::app_frames_regression::{open_from_launch, probe_router};
+    use BrowserPurpose::*;
+    let pool = &s.pool;
+    let owner = Browser::new(s, "owner", Portal, None).await?;
+    let owner_dev = Browser::new(s, "owner", DevPortal, None).await?;
+    let manager_dev = Browser::new(s, "deploy", DevPortal, None).await?;
+    let stranger = Browser::new(s, "stranger", Portal, None).await?;
+    let client = Client::new();
+    let frames = listen(crate::app_frames::router(s.clone())).await?;
+    let capture = Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let secret = random();
+    let server = listen(probe_router(secret.clone(), capture.clone())).await?;
+    let port: i32 = server.rsplit_once(':').unwrap().1.parse()?;
+    sqlx::query("UPDATE installations SET runtime_port=$1,runtime_secret=$2 WHERE app_id='viewer'")
+        .bind(port)
+        .bind(encrypt(&secret)?)
+        .execute(pool)
+        .await?;
+    pool.execute("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets)
+        SELECT id,release_id,1,'[\"platform:directory:read\"]','chief','{}' FROM installations WHERE app_id='viewer'").await?;
+    let mut remaining = None;
+    for (person, subject, installation, other) in [
+        (admin, "chief", prod, dev),
+        (&owner, "owner", prod, dev),
+        (&owner_dev, "owner", dev, prod),
+        (&manager_dev, "deploy", dev, prod),
+        (manager, "deploy", prod, dev),
+    ] {
+        let env = if installation == prod { "prod" } else { "dev" };
+        let list = person.list().await?;
+        ensure!(list.as_array().is_some_and(|x| x.len() == 1));
+        let item = &list[0];
+        ensure!(
+            item["canOpen"] == true
+                && item.get("inspectionOnly").is_none()
+                && item["environment"] == env
+        );
+        ensure!((item["canInspect"] == true) == (subject == "chief"));
+        ensure!(item["canManage"] == false && item["canPromote"] == false);
+        let page: Value = person
+            .request(
+                Method::GET,
+                &format!("/installations?environment={env}&appId=viewer&limit=2"),
+            )
+            .send()
+            .await?
+            .json()
+            .await?;
+        ensure!(
+            page["installations"][0]["id"] == installation.to_string(),
+            "filtered list hid app"
+        );
+        person
+            .post("/app-frames", json!({"installationId":other}), 403)
+            .await?;
+        let ticket = person
+            .post("/app-frames", json!({"installationId":installation}), 200)
+            .await?;
+        let opened = open_from_launch(&client, &frames, &person.origin, &ticket).await?;
+        let response = opened
+            .request(Method::POST, "/_miy/api/probe")
+            .json(&json!({"test":true}))
+            .send()
+            .await?;
+        status(&response, 200)?;
+        ensure!(response.json::<Value>().await?["verified"] == true);
+        let claims = capture.lock().unwrap().pop().unwrap();
+        ensure!(claims["admin"] == false && claims["sub"] == subject);
+        ensure!((claims["app_owner"] == true) == (subject == "owner"));
+        ensure!(claims["environment"] == env);
+        let proof = claims["delegation_token"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("missing continuation"))?;
+        let (actor, ctx) = crate::app_calls::authenticate(s, proof)
+            .await
+            .map_err(|_| anyhow::anyhow!("continuation denied"))?;
+        ensure!(actor.frame_id() == Some(opened.id));
+        ensure!(ctx.installation_id == installation && ctx.release_id == opened.release);
+        ensure!(
+            crate::policy::require(s, &actor, "assigned", "prod", crate::policy::AppAction::Use)
+                .await
+                .is_err()
+        );
+        if subject == "deploy" && installation == prod {
+            remaining = Some((opened, proof.to_owned()));
+        }
+    }
+    ensure!(stranger.list().await? == json!([]));
+    stranger
+        .post("/app-frames", json!({"installationId":prod}), 403)
+        .await?;
+    for subject in ["owner", "deploy"] {
+        let acting = Browser::new(s, subject, Portal, Some("chief")).await?;
+        ensure!(acting.list().await? == json!([]));
+        acting
+            .post("/app-frames", json!({"installationId":prod}), 403)
+            .await?;
+    }
+    let (opened, proof) = remaining.unwrap();
+    // One of two grants is enough. A pre-grant for an unregistered app and
+    // a dev grant alone do not preserve the cross-app role.
+    pool.execute(
+        "INSERT INTO apps(id,name) VALUES('second','Second');
+        INSERT INTO grants(user_id,app_id,environment,permission)
+        VALUES('deploy','second','prod','deploy'),('deploy','pending','prod','deploy'),
+              ('deploy','assigned','dev','deploy')",
+    )
+    .await?;
+    pool.execute("DELETE FROM grants WHERE user_id='deploy' AND app_id='second'")
+        .await?;
+    ensure!(manager.list().await?[0]["canOpen"] == true);
+    ensure!(crate::app_calls::authenticate(s, &proof).await.is_ok());
+    pool.execute(
+        "DELETE FROM grants WHERE user_id='deploy' AND app_id='assigned' AND environment='prod' AND permission='deploy'",
+    )
+    .await?;
+    ensure!(manager.list().await? == json!([]) && manager_dev.list().await? == json!([]));
+    status(
+        &opened
+            .request(Method::POST, "/_miy/api/probe")
+            .send()
+            .await?,
+        403,
+    )?;
+    ensure!(crate::app_calls::authenticate(s, &proof).await.is_err());
+    ensure!(capture.lock().unwrap().is_empty());
+    pool.execute("INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','assigned','prod','deploy')").await?;
+    Ok(())
+}
+
 #[tokio::test]
 #[ignore = "requires a fresh PostgreSQL container started by scripts/test-inspection.py"]
 async fn administrator_viewer() -> Result<()> {
@@ -207,12 +398,12 @@ async fn administrator_viewer() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let s = fixture(pool.clone(), temp.path()).await?;
     let release = Uuid::new_v4();
-    pool.execute("INSERT INTO users(id,name,admin) VALUES('chief','Admin',true),('peer','Peer',true),('deploy','Deployer',false),('member','Member',false);
-        INSERT INTO apps(id,name) VALUES('viewer','Viewer');
-        INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','viewer','prod','deploy'),('member','viewer','prod','use')").await?;
+    pool.execute("INSERT INTO users(id,name,admin) VALUES('chief','Admin',true),('peer','Peer',true),('deploy','Deployer',false),('member','Member',false),('owner','Owner',false),('stranger','Stranger',false);
+        INSERT INTO apps(id,name,owner_subject) VALUES('viewer','Viewer','owner'),('assigned','Assigned',NULL);
+        INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','assigned','prod','deploy'),('member','viewer','prod','use')").await?;
     let manifest = json!({"contractVersion":"miy.app/v1alpha1","id":"viewer","name":"Viewer","version":"1.0.0",
         "runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"viewer.js","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
-        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":[]});
+        "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":["platform:directory:read"]});
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,'viewer','1.0.0',$2,$3)").bind(release).bind(hash("viewer")).bind(manifest).execute(&pool).await?;
     let (prod, mut app) = install(&pool, release, "prod").await?;
     let (dev, _dev) = install(&pool, release, "dev").await?;
@@ -229,10 +420,12 @@ async fn administrator_viewer() -> Result<()> {
         visible.as_array().unwrap().len() == 1
             && visible[0]["canOpen"] == true
             && visible[0]["canInspect"] == true
-            && visible[0]["inspectionOnly"] == true
+            && visible[0].get("inspectionOnly").is_none()
             && visible[0]["canManage"] == false
     );
-    ensure!(deploy.list().await? == json!([]) && switched.list().await? == json!([]));
+    ensure!(switched.list().await? == json!([]));
+    interactive_roles(&s, prod, dev, &portal, &deploy).await?;
+    preview_roles(&s).await?;
     ensure!(member.list().await?[0].get("canInspect").is_none());
     ensure!(developer.list().await?[0]["canInspect"] == true);
     let overview = json!({"view":"overview"});
@@ -280,7 +473,7 @@ async fn administrator_viewer() -> Result<()> {
             .await?,
         403,
     )?;
-    portal
+    switched
         .post("/app-frames", json!({"installationId":prod}), 403)
         .await?;
     member

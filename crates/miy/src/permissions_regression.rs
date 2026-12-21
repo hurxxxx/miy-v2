@@ -2998,8 +2998,12 @@ async fn policy_snapshot(
     let change = async {
         tokio::time::timeout(Duration::from_secs(8), async {
             loop {
+                // pg_stat_activity.query may truncate long policy statements.
+                // Observe both blocked readers on the relation itself.
                 let waiting: i64 = sqlx::query_scalar(
-                    "SELECT count(*) FROM pg_stat_activity WHERE pid<>$1 AND $1=ANY(pg_blocking_pids(pid)) AND query LIKE '%effective_grants%'",
+                    "SELECT count(DISTINCT pid) FROM pg_locks
+                     WHERE locktype='relation' AND relation='grants'::regclass
+                       AND NOT granted AND mode='AccessShareLock' AND $1=ANY(pg_blocking_pids(pid))",
                 )
                 .bind(blocker)
                 .fetch_one(&h.state.pool)

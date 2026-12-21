@@ -271,7 +271,7 @@ mod tests {
             }
         }
         let p = Principal {
-            direct_browser: false,
+            browser_source: None,
             browser_purpose: Some(BrowserPurpose::Portal),
             preview_login: None,
             cli_session_id: None,

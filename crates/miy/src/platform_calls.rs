@@ -154,6 +154,7 @@ pub async fn call(
         release_id,
         &secret,
         &IdentityContext {
+            app_owner: false,
             environment: env.clone(),
             callers: vec![],
             effective_permissions: vec![],

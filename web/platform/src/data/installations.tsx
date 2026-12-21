@@ -107,7 +107,8 @@ export function useManagedInstallations(intervalMs = 3000) {
 }
 
 export function runtimeAvailable(app: Installation) {
-  return app.kind !== "docker_app" || app.runtimeStatus === "running";
+  // Inspection is a separate destination. It cannot satisfy an app launch.
+  return !app.inspectionOnly && (app.kind !== "docker_app" || app.runtimeStatus === "running");
 }
 
 export function installationsIn(items: Installation[] | null, environment: string) {

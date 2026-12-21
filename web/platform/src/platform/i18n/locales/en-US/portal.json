@@ -764,7 +764,7 @@
     "id": "App ID",
     "name": "App name",
     "audience": "Who can test this dev deployment?",
-    "private": "Private · you and existing authorized users",
+    "private": "Private · you, system administrators, deployment managers and authorized users",
     "shared": "Shared · all signed-in staff",
     "submit": "Register dev app",
     "done": "Registered {{id}}. Run miy app register in the matching project with the same account, then deploy to dev.",
@@ -1180,7 +1180,7 @@
     "settingsTitle": "{{name}} settings",
     "settingsLead": "The app owner chooses the development test audience and the icon. Each employee chooses what appears on their own home.",
     "privateAudienceTitle": "Private",
-    "privateAudienceHelp": "Only the owner and people given access can open it in development.",
+    "privateAudienceHelp": "The owner, system administrators, deployment managers and people with development or usage access to this app can open it in the development portal.",
     "sharedAudienceTitle": "Shared",
     "sharedAudienceHelp": "All signed-in employees can find and open it in development's All apps. It appears on the home of those who add it as a shortcut.",
     "iconPreview": "This is how employees see it on their home and menu."

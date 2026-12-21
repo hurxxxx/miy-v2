@@ -22,11 +22,15 @@ async fn no_audit(_: &mut PgConnection, _: &str) -> Result<(), sqlx::Error> {
 }
 
 impl Identity {
-    /// Check the verified user inside the transaction that changes app administrators.
+    /// The verified app owner can manage this installation without a separate
+    /// nomination. Do not create or replace an appointed steward's record.
     pub async fn is_installation_steward_in(
         &self,
         conn: &mut PgConnection,
     ) -> Result<bool, CallError> {
+        if self.is_app_owner() {
+            return Ok(true);
+        }
         let id: Option<String> = sqlx::query_scalar(
             "SELECT user_id FROM app.miy_installation_stewards
             WHERE installation_id=$1::uuid AND environment=$2 AND user_id=$3 FOR SHARE",

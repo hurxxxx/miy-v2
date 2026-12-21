@@ -221,7 +221,7 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(page.getByText("검토 필요", { exact: true })).toHaveCount(1);
   await expect(page.getByText("미승인", { exact: true })).toHaveCount(1);
   await expect(page.getByRole("link", { name: "실행 상태 확인" })).toHaveAttribute("href", /runtime.*environment=prod/);
-  await expect(page.getByText(/현재 관리자 계정은 이 운영 앱을 열 수 없습니다/)).toBeVisible();
+  await expect(page.getByText(/배포 관리자, 이 앱의 소유자는 따로 지정하지 않아도/)).toBeVisible();
   await snap(page, "done");
 });
 
@@ -258,7 +258,7 @@ test("records real checks for a first release without auto-deploying or granting
     checks: [{ scope: "신청서 저장", actor: "직원", result: "passed", evidence: "신청서를 작성하고 임시 저장 목록에서 다시 열었습니다." },
       { scope: "타 부서 승인", actor: "부서장", result: "not_run", evidence: "결재자 테스트 계정 준비 중" }] }]);
   expect(state.writes).toHaveLength(0);
-  await expect(page.getByText(/운영 사용자가 아직 없습니다/)).toBeVisible();
+  await expect(page.getByText(/별도로 지정한 운영 사용자나 그룹이 없습니다/)).toBeVisible();
   await expect(page.getByText(/새 운영 DB에 앱의 마이그레이션/)).toBeVisible();
   await expect(page.getByText(/미실행 검사가 1건/)).toBeVisible();
   await review(page).click();
@@ -540,13 +540,24 @@ test("lost access to an open review clears sensitive results and disables confir
   expect(state.writes).toHaveLength(0);
 });
 
-test("a restricted production installation has a portal inspection link and explains read-only access", async ({ page }) => {
+test("release review separates launch and administrator inspection for both environments", async ({ page }) => {
+  const { state } = await mock(page);
+  for (const row of [state.dev, state.prod!]) Object.assign(row, { canOpen: true, canInspect: true, inspectionOnly: false });
+  await page.goto(detail);
+  for (const [env, origin, row] of [["운영", "portal", state.prod!], ["개발", "dev-portal", state.dev]] as const) {
+    const base = "https://" + origin + ".example.test";
+    await expect(page.getByRole("link", { name: env + " 앱 열기" })).toHaveAttribute("href", base + "/a/" + row.appInstanceId);
+    await expect(page.getByRole("link", { name: env + " 자료 조회" })).toHaveAttribute("href", base + "/inspect/" + row.id);
+  }
+  expect(state.writes).toHaveLength(0);
+});
+
+test("an inspection-only installation never offers a launch action", async ({ page }) => {
   const { state } = await mock(page);
   Object.assign(state.prod!, { canOpen: true, canInspect: true, inspectionOnly: true });
   await page.goto(detail);
   const link = page.getByRole("link", { name: "운영 자료 조회" });
   await expect(link.first()).toHaveAttribute("href", "https://portal.example.test/inspect/" + state.prod!.id);
-  await expect(page.getByText(/시스템 관리자는 운영 자료와 파일을/).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "운영 앱 열기" })).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });

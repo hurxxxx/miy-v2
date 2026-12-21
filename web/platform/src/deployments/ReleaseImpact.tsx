@@ -14,7 +14,10 @@ export function AudienceSummary({ audience }: { audience: Audience }) {
   const { t } = useTranslation("deployments");
   const scope = audience.mode !== "selected" ? audience.mode :
     !audience.users ? "groups" : !audience.groups ? "users" : "selected";
-  return <p>{t("audiences." + scope, { users: audience.users, groups: audience.groups })}</p>;
+  return <>
+    <p>{t("audiences." + scope, { users: audience.users, groups: audience.groups })}</p>
+    {audience.mode !== "all" && <p>{t("roleAccess")}</p>}
+  </>;
 }
 
 type Policy = Awaited<ReturnType<typeof productionPolicy>>;
@@ -46,7 +49,6 @@ export function ProductionReadiness({ pair, revision }: { pair: Pair; revision: 
       <div>
         <h3>{t("audience")}</h3>
         <AudienceSummary audience={audience} />
-        {!pair.prod?.canOpen && audience.mode !== "none" && <p>{t("noSelfGrant")}</p>}
       </div>
     </div>
     <div>

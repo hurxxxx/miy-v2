@@ -470,6 +470,7 @@
       gap: 8px;
       font-size: 13px;
       .managed-release { margin: 0; justify-content: end; }
+      .portal-app-links { justify-content: end; }
       .app-card-open { margin-top: 0; padding: 6px 11px; }
       .ui-empty-inline { max-width: 205px; margin: 0; text-align: end; font-size: 13px; }
     }

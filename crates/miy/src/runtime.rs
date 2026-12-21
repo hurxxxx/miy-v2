@@ -1499,7 +1499,7 @@ pub(crate) async fn app_target(
     if let Some(preview) = preview {
         crate::connections::recheck_preview(state, p, preview, id).await?;
     }
-    let inst = domain::installation(state, p, id).await?;
+    let (inst, app_owner) = domain::installation_access(state, p, id).await?;
     if inst.get::<String, _>("runtime_status") != "running"
         || inst.get::<String, _>("desired_state") != "running"
     {
@@ -1541,7 +1541,7 @@ pub(crate) async fn app_target(
     // A continuation hop authenticates without a browser purpose. Carry the
     // original credential instead: a portal-originated chain is never admin.
     let forward = parts.extensions.get::<crate::app_calls::ForwardContext>();
-    let context = crate::app_calls::identity(
+    let mut context = crate::app_calls::identity(
         state,
         p,
         &inst,
@@ -1550,6 +1550,10 @@ pub(crate) async fn app_target(
         preview.is_none(),
     )
     .await?;
+    // Only the original, verified app frame. An app calling a second app,
+    // a preview callback or a platform request never inherits owner authority.
+    context.app_owner =
+        app_owner && p.frame_id().is_some() && preview.is_none() && context.callers.is_empty();
     let browser_chain = p.browser_purpose.is_some()
         || forward.is_some_and(|f| crate::app_calls::browser_origin(&f.0));
     let token = crate::identity::sign_identity_context(

@@ -1,4 +1,4 @@
-//! miy runtime SDK v0.4.0. Verified user context and bounded core-mediated calls.
+//! miy runtime SDK for MIY applications. Verified user context and bounded core-mediated calls.
 use axum::{
     Json, Router,
     extract::Request,
@@ -59,6 +59,7 @@ pub struct Identity {
     pub user_id: String,
     pub admin: bool,
     pub context: InvocationContext,
+    app_owner: bool,
     delegation_token: Option<String>,
 }
 impl std::fmt::Debug for Identity {
@@ -78,6 +79,8 @@ impl std::fmt::Debug for Identity {
 struct Claims {
     sub: String,
     admin: bool,
+    #[serde(default)]
+    app_owner: bool,
     installation_id: String,
     release_id: String,
     #[serde(default)]
@@ -114,6 +117,11 @@ fn verify_identity(
         || claims.release_id != release
         || claims.sub.is_empty()
         || claims.callers.len() > 8
+        || (claims.app_owner
+            && (claims.admin
+                || claims.platform
+                || !claims.callers.is_empty()
+                || claims.environment.is_none()))
         || claims
             .environment
             .as_deref()
@@ -125,6 +133,7 @@ fn verify_identity(
     Some(Identity {
         user_id: claims.sub,
         admin: claims.admin,
+        app_owner: claims.app_owner,
         context: InvocationContext {
             installation_id: claims.installation_id,
             release_id: claims.release_id,
@@ -363,6 +372,12 @@ fn app_suffix(app: &str, path: &str) -> Result<String, CallError> {
 }
 
 impl Identity {
+    /// The registered owner running their own app. This does not grant access
+    /// to another installation or a platform administration API.
+    pub fn is_app_owner(&self) -> bool {
+        self.app_owner
+    }
+
     /// Sensitive short-lived bearer proof. Do not return it to the browser,
     /// persist it, log it, or substitute the installation's HS256 identity JWT.
     pub fn delegation_token(&self) -> Option<&str> {
@@ -627,6 +642,32 @@ mod tests {
             "platform/files?ok=1#fragment",
         ] {
             assert!(preview_url("http://127.0.0.1", suffix).is_err());
+        }
+    }
+
+    #[test]
+    fn app_ownership_is_verified_and_separate_from_platform_roles() {
+        let mut value = claims();
+        value["environment"] = json!("prod");
+        let verify =
+            |v: &serde_json::Value| verify_identity(&signed(v), SECRET, INSTALLATION, RELEASE);
+        assert!(!verify(&value).unwrap().is_app_owner());
+        value["app_owner"] = json!(true);
+        let owner = verify(&value).unwrap();
+        assert!(owner.is_app_owner());
+        assert!(!owner.admin);
+        for (key, conflicting) in [
+            ("platform", json!(true)),
+            ("admin", json!(true)),
+            ("environment", json!(null)),
+            (
+                "callers",
+                json!([{"app_id":"source","installation_id":INSTALLATION,"release_id":RELEASE}]),
+            ),
+        ] {
+            let mut invalid = value.clone();
+            invalid[key] = conflicting;
+            assert!(verify(&invalid).is_none());
         }
     }
 

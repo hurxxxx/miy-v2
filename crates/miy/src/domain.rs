@@ -277,6 +277,12 @@ async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiRe
     let mut out = Vec::new();
     for row in rows {
         let item = installation_view(row, &facts)?;
+        if !managed
+            && item.runtime_status == "removed"
+            && p.browser_purpose.is_some_and(BrowserPurpose::portal)
+        {
+            continue;
+        }
         if (managed && item.can_manage) || (!managed && item.can_open) {
             out.push(item);
         }
@@ -326,14 +332,24 @@ pub async fn installation(
     p: &Principal,
     id: Uuid,
 ) -> ApiResult<sqlx::postgres::PgRow> {
+    Ok(installation_access(state, p, id).await?.0)
+}
+
+/// Use and the app-local owner claim must be based on the same user and scope.
+pub(crate) async fn installation_access(
+    state: &State,
+    p: &Principal,
+    id: Uuid,
+) -> ApiResult<(sqlx::postgres::PgRow, bool)> {
     let row = sqlx::query("SELECT * FROM installations WHERE id=$1")
         .bind(id)
         .fetch_optional(&state.pool)
         .await?
         .ok_or_else(ApiError::not_found)?;
     let (app, env): (String, String) = (row.get("app_id"), row.get("environment"));
-    policy::require(state, p, &app, &env, AppAction::Use).await?;
-    Ok(row)
+    let facts = policy::Facts::load(&state.pool, p, Some(&app)).await?;
+    facts.decide(&app, &env, AppAction::Use)?;
+    Ok((row, facts.app_owner(&app, &env)))
 }
 #[derive(Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -687,6 +703,7 @@ mod tests {
             "panels":[{"id":"todos","title":"할 일","path":"/widgets/todos"}],
         });
         let mut facts = policy::Facts {
+            portal: policy::PortalAccess::default(),
             user: Some(policy::User {
                 enabled: true,
                 admin: true,

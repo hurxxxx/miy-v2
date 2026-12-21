@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown, PanelsTopLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useRouter } from "@tanstack/react-router";
+import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { UI_CONTRACT, createNavigationGuards, type Installation } from "@miy/sdk";
 import { DropdownMenu, type DropdownItem } from "@miy/ui";
 import { usePortalDirectory } from "../layout/portal-directory";
@@ -51,10 +51,8 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
   const routeBase = parts[1] === "environments" ? parts.slice(0, 5).join("/") : parts.slice(0, 3).join("/");
   const base = requested ? environmentPath(environment, requested) : "";
   const canonicalize = requested && base.startsWith("/a/") && base !== routeBase;
-  // Catalog admission and frame admission differ. In particular a direct
-  // app link for a read-only administrator must never start a frame.
-  const viewer = requested?.canInspect && (requested.inspectionOnly || !runtimeAvailable(requested));
-  const available = requested && !viewer && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
+  // App URLs never navigate to the administrator's record viewer.
+  const available = requested && runtimeAvailable(requested) && requested.ui.contractVersion === UI_CONTRACT;
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [limit, setLimit] = useState<{ id: string; href: string; from: string }>();
   const refused = limit && installs.items?.find(app => app.id === limit.id && runtimeAvailable(app));
@@ -67,9 +65,8 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
   const locationRef = useRef(href);
   locationRef.current = href;
   useLayoutEffect(() => {
-    if (viewer && requested) router.history.replace("/inspect/" + requested.id);
-    else if (canonicalize) router.history.replace(base + href.slice(routeBase.length), location.state);
-  }, [canonicalize, base, href, routeBase, router, location.state, viewer, requested]);
+    if (canonicalize) router.history.replace(base + href.slice(routeBase.length), location.state);
+  }, [canonicalize, base, href, routeBase, router, location.state]);
   useLayoutEffect(() => {
     if (!appId) {
       lastPage.current = href;
@@ -87,7 +84,7 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
     setTabs(old => {
       const next = old.filter(tab => {
         const current = installs.items!.find(a => a.id === tab.app.id);
-        const keep = current && !current.inspectionOnly && runtimeAvailable(current) &&
+        const keep = current && runtimeAvailable(current) &&
           (tab.admitted || current.id === requested?.id);
         if (!keep) paths.delete(environmentPath(environment, tab.app));
         return keep;
@@ -191,12 +188,18 @@ export function AppView({ environment, paths, onPanelOpened, switcher, onOpened 
         const tab = opened.find(entry => entry.app.id === id);
         if (tab) close(tab, limit.href);
       }} />}
-    {appId && !available && !viewer && (installs.items === null
+    {appId && !available && (installs.items === null
       ? installs.status === "error" ? <Panel title={t("appView.loadFailedTitle")}><Button onClick={() => void installs.refresh()}>{t("common:actions.retry")}</Button></Panel> : <Loading />
-      : <Panel title={t(!requested ? "appView.noAccessTitle" : requested.ui.contractVersion !== UI_CONTRACT ? "appView.unsupportedTitle" : "appView.notRunningTitle")} />)}
+      : <Panel title={t(!requested || requested.inspectionOnly ? "appView.noAccessTitle" :
+        requested.ui.contractVersion !== UI_CONTRACT ? "appView.unsupportedTitle" : "appView.notRunningTitle")}>
+        {requested?.canInspect && <Link className="ui-button ui-button-sm ui-button-secondary"
+          to="/inspect/$installationId" params={{ installationId: requested.id }}>
+          {t("inspection.openFor", { name: requested.name })}
+        </Link>}
+      </Panel>)}
     {tabs.map(tab => {
       const current = installs.items?.find(a => a.id === tab.app.id);
-      if (!current || current.inspectionOnly || !runtimeAvailable(current)) return null;
+      if (!current || !runtimeAvailable(current)) return null;
       const canonical = environmentPath(environment, tab.app);
       const shown = active === current.id || (!active && selected === tab);
       const saved = paths.get(canonical) ?? tab.basePath;

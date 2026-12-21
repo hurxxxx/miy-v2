@@ -45,18 +45,20 @@ function userLabel(user: DirectoryUser) {
 
 function GrantScope({ individual = false, environment }: { individual?: boolean; environment?: Environment }) {
   const { t } = useTranslation("console");
+  const [selected, setSelected] = useState<Environment>("dev");
+  const scope = environment ?? selected;
   return (
     <>
       <Field label={t("admin.environment")}>
-        <select name="environment" key={environment} defaultValue={environment ?? "dev"}>
+        <select name="environment" value={scope} onChange={event => setSelected(event.target.value as Environment)}>
           {(environment ? [environment] : environments).map((environment) => (
             <option value={environment} key={environment}>{t(`environments.${environment}`)}</option>
           ))}
         </select>
       </Field>
       <Field label={t("admin.permission")}>
-        <select name="permission">
-          {(individual ? individualPermissions : groupPermissions).map((permission) => (
+        <select name="permission" key={scope}>
+          {(individual && scope === "prod" ? individualPermissions : groupPermissions).map((permission) => (
             <option value={permission} key={permission}>
               {t(`${individual ? "admin" : "access"}.permissions.${permission}`)}
             </option>
@@ -129,7 +131,12 @@ function useGrantReview() {
       title: t(enabled ? "access.grantReview" : "access.revokeReview", {
         environment: t(`environments.${environment}`), permission: t(`access.permissions.${permission}`),
       }),
-      body: <><p><strong>{app}</strong></p><p>{recipient}</p></>,
+      body: <>
+        <p><strong>{app}</strong></p>
+        <p>{recipient}</p>
+        {environment === "prod" && permission === "deploy" &&
+          <p>{t(enabled ? "access.deployImpact" : "access.revokeDeployImpact")}</p>}
+      </>,
       confirmLabel: t(enabled ? "access.confirmGrant" : "access.confirmRevoke"),
       tone: enabled ? "primary" : "danger",
     });
@@ -322,6 +329,7 @@ export function AppAccessAdmin({
           </Field>
         ))}
       </div>
+      <p className="app-access-grant-note">{t("access.admissionNote")}</p>
       <section className="app-access-section">
         <h3>{t("access.groupGrants")}</h3>
         {groups.error && <LoadError message={t("access.groupsLoadFailed")} onRetry={groups.refresh} />}

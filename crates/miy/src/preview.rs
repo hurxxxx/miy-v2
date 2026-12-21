@@ -1232,6 +1232,7 @@ fn signed(s: &Preview, browser: &Browser, user: &Value) -> ApiResult<String> {
         s.release,
         &s.secret,
         s.sessions.continuation(browser)?,
+        user["appOwner"] == true,
     )
 }
 fn identity_for(s: &Preview, req: &Request) -> ApiResult<String> {

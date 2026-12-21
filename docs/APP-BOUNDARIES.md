@@ -37,12 +37,12 @@ AB ID는 참조를 유지한다. 이전 iframe 설계나 보안 후보의 검사
 | AB-02 | 단일 IP·사설 CA HTTPS. 외부 도메인·내부 DNS·추가 IP 불필수. 기존 포털 주소·포트 유지 가능 | 단일 IP HTTPS·실제 Keycloak/CLI 인수 PASS, Windows 별도 |
 | AB-03 | portal/dev_portal/console 브라우저 용도와 경로·환경을 서버가 검사. device CLI 승인은 콘솔만, legacy 시작·승인·교환은 410. 기존 인증·위임·토큰 수명 재사용 | 세 출처 소스·격리 검사와 2026-11-09 운영 반영. 외부 인수 별도 |
 | AB-04 | 업무 앱 UI는 설치별 출처 iframe에서 실행. 앱 코드는 포털·다른 앱의 문서·세션에 접근하지 못하고 다른 앱 API는 승인 연결로만 호출. 같은 사이트 쿠키 간섭·프로세스 분리는 주장하지 않음 | 2026-11-10 채택, 소스 구현·격리 검증(APP-FRAMES FV), 2026-11-12 운영 반영([배포 기록](releases/app-frames-2026-11-12-deployment.json)) |
-| AB-05 | prod 사용과 관리 분리, 운영 기록은 관리 권한. dev 개발 미리보기 편의·앱 내부 ACL 독립 유지 | 정책 소스 구현·격리 검사 PASS, 2026-11-07 운영 반영. 외부 인수 별도 |
+| AB-05 | 포털 실행과 운영 관리 분리. 본인 로그인에서 시스템 관리자와 배포 관리자는 모든 활성 앱, 소유자는 자신의 앱을 실행한다. | 앱별 배포 범위·별도 관리자 조회·프레임 및 앱 내부 권한의 [현행 계약](CORE-PERMISSIONS.md#앱-실행과-소유자-권한)을 따른다. |
 | AB-06 | 기존 CLI/MCP·제한 위임·생성 타입·개발/승격 흐름 재사용. 매 배포마다 새 사람 승인 절차를 추가하지 않음 | 기존 기반 재사용 |
 | AB-07 | 앱 데이터·게시 번들 바이트 보존. 개발 단계의 API/CLI 변경은 새 버전으로 끊을 수 있고 재로그인 허용 | 적용 SQL·게시물 보존, legacy 로그인 종료. 현재 schema·게시 출처는 운영 안내와 CLI 릴리스에서 관리 |
 | AB-08 | 현재 필수·후속 권장·잔여 한계·구현 사실·역사 증거 구분. 문서당 담당 주제 하나 | 문서 정리 범위 |
 
-[관리자 조회](CORE-PERMISSIONS.md#관리자-조회)는 포털의 자체 화면이다. 시스템 관리자 본인이 현재 환경의 설치를 찾아서 자료를 읽을 때 업무 앱 코드를 실행하거나 설치 프레임에 관리자 권한을 제공하지 않는다. 앱의 사용 권한(`Use`)과 조회 권한(`Inspect`)을 구분한다.
+[직접 실행](CORE-PERMISSIONS.md#앱-실행과-소유자-권한)은 본인이 로그인한 포털과 해당 설치의 프레임에 한정한다. 앱 소유자 여부를 신원에 서명하며, 포털에서 앱에 플랫폼 관리자 권한을 전달하지 않는다. [관리자 조회](CORE-PERMISSIONS.md#관리자-조회)는 시스템 관리자만 선택할 수 있는 포털의 별도 읽기 전용 화면이다.
 
 사용자 전환(M6)은 대상 사용자의 권한으로 앱을 이용하는 절차다. 콘솔 관리자가 그 사용자로 로그인하면 그 사용자의 일반 portal 또는 dev_portal 세션을 얻는다. 콘솔에서 발급한 1회용 코드는 대상 포털 화면이 같은 출처의 `POST /auth/switch`로 보낸다. Core는 관리 감사에 시작을 기록하고, 시작한 관리자가 사용 중지되거나 관리 권한을 잃으면 전환 세션과 남은 코드를 회수한다. [코어 권한의 사용자 전환](CORE-PERMISSIONS.md#확정-권한-행렬)
 
@@ -292,7 +292,7 @@ PLM·PMS·PDM·MES·DAS는 각자 개발·배포한다. **공통 신원·앱 입
 | BV-03 | 필수 AB-03·04 | 실제 MF 앱에서 콘솔 변경·device 승인·IdP DOM 접근 거부, legacy 시작·승인·교환 410. 텍스트/XSS·anti-frame·API sandbox와 정상 UI/JSON | 초기 격리 PASS: 배포 MF 코드의 관리·콘솔 요청 거부, IdP frame/DOM 차단·API HTML 실행 차단. legacy 410·다른 출처 쿠키 거부는 [후속 검증](releases/boundary-followup-2026-11-09-validation.json). 운영 공격 재현 아님 |
 | BV-04 | 필수 AB-03·04 | 기존 backend 승인 체인·현재 사용자/대상 권한·회수, Cookie/Authorization 미전달·헤더 allowlist. 같은 페이지 A→B 사용자 권한 호출은 격리 PASS로 표시 금지 | PASS: 실제 Core/DB와 서명 backend fixture의 체인·회수·응답 헤더. 이 backend 시험만으로 브라우저 발신 앱 격리를 판정하지 않음. 앱 프레임의 해당 검사는 APP-FRAMES FV-04에서 별도로 기록 |
 | BV-05 | 필수 AB-03 | portal/dev_portal/console 목적·callback·쿠키 혼용 거부, 만료·회수. legacy/device 회수와 logout 차이 확인 | 세 출처 격리 및 배포 후 OIDC PASS: 별도 세션·callback, 같은 사용자 신원·SSO, dev 관리 거부. 만료·회수·logout 분리는 초기 검사 범위. callback 공격 전체 조합 NOT_RUN |
-| BV-06 | 필수 AB-05 | prod 관리자/deploy 자동 Use 제거·명시적 use/all·앱 ACL 독립, dev 개발 미리보기 정상·회사 중지 정책 유지. 예외인 사용자 전환은 콘솔 관리자·CSRF·정확한 Origin·1회용 코드·감사·관리자와 함께 끝남 | PASS: 권한 행렬·실제 DB 회수·prod 명시 use·dev 미리보기. 업무 리소스 ACL은 후속. 사용자 전환의 확인 범위는 격리 회귀 |
+| BV-06 | 필수 AB-05 | 앱별 운영 권한과 포털의 역할별 실행 범위 분리, 회사 중지, 일반 사용자 입장과 소유자 ACL, 사용자 전환 시 추가 권한 차단 | [격리 HTTP 검사](../crates/miy/src/inspection_regression.rs) 및 [앱 SDK 검사](../scripts/check-common-work.py) |
 | BV-07 | 필수 AB-05 | Use만으로 운영 기록 거부, 관리 action·목록·상세·접수·worker 현재 권한 일치 | PASS: Use-only 기록 거부와 관리 목록/상세·worker·회수·CLI status 호환 |
 | BV-08 | 필수 AB-03·07 | 콘솔 /identity 실제 로그인/logout·realm/sub·miy-web 보존, 세 출처 callback·MCP metadata·재인증·구 flow/worker 정리. MFA 의무화는 후속 | 새 콘솔 issuer의 배포 후 OIDC 세 출처 SSO·별도 세션·로그아웃, CLI·stdio MCP 연결 22개 PASS. 직접 외부 OAuth MCP issuer 재인증·구 worker 정리 NOT_RUN |
 | BV-09 | 필수 AB-04·07 | 업무 앱 로딩·라우팅(2026-11-10부터 앱 프레임 기준, 결과는 APP-FRAMES FV-01·09 기록이며 BV로 옮기지 않음)·직접 링크·reload·preview·업데이트, 포털 내부 같은 탭·다른 출처 링크 새 탭. 새 테마·선택기·파일 기능은 각 작업 때 | 세 출처 격리 MF·입력 보호 PASS. 같은 탭 복귀는 [후속 검증](releases/boundary-followup-2026-11-09-validation.json). 초기 운영 dev 앱 2개 검사는 이전 두 출처 범위. 11-09 배포 당시 실제 dev/prod 앱 열기는 NOT_RUN이었고 11-12 앱 프레임 배포의 앱 4개 읽기 전용 열기는 별도 기록. 운영 native UI 전체·인쇄 인수는 NOT_RUN |

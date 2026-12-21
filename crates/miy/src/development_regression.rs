@@ -11,7 +11,7 @@ fn api<T>(result: ApiResult<T>) -> Result<T> {
 }
 fn principal(parent: Uuid) -> Principal {
     Principal {
-        direct_browser: false,
+        browser_source: None,
         browser_purpose: None,
         id: "developer".into(),
         preview_login: None,
@@ -260,7 +260,9 @@ async fn login_browser(
         response.status()
     );
     let viewer: Value = response.json().await?;
-    anyhow::ensure!(viewer["id"] == actor && viewer["admin"] == false);
+    anyhow::ensure!(
+        viewer["id"] == actor && viewer["admin"] == false && viewer.get("appOwner").is_none()
+    );
     anyhow::ensure!(
         grant
             .get(format!("{}/api/v1/me", cli.origin))

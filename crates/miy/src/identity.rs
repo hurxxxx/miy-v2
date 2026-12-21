@@ -103,6 +103,10 @@ pub struct Caller {
 /// an application holding its own installation's gateway signing key.
 #[derive(Clone, Deserialize, Serialize)]
 pub struct IdentityContext {
+    /// Registered owner, only for the directly opened installation. Independent
+    /// of the platform administrator flag, which stays false in the portal.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub app_owner: bool,
     pub environment: String,
     pub callers: Vec<Caller>,
     pub effective_permissions: Vec<String>,
@@ -152,6 +156,7 @@ pub(crate) fn sign_identity(
     release: Uuid,
     secret: &str,
     continuation: String,
+    app_owner: bool,
 ) -> ApiResult<String> {
     sign_identity_context(
         user,
@@ -160,6 +165,7 @@ pub(crate) fn sign_identity(
         release,
         secret,
         &IdentityContext {
+            app_owner,
             environment: "dev".into(),
             callers: vec![],
             effective_permissions: vec![],
@@ -179,6 +185,7 @@ pub(crate) fn sign_identity_context(
     context: &IdentityContext,
 ) -> ApiResult<String> {
     if !matches!(context.environment.as_str(), "dev" | "prod")
+        || (context.app_owner && (context.platform || !context.callers.is_empty() || admin))
         || context.callers.len() > 8
         || context
             .effective_permissions
@@ -243,6 +250,7 @@ mod tests {
         let target = Uuid::new_v4();
         let target_release = Uuid::new_v4();
         let context = IdentityContext {
+            app_owner: false,
             environment: "prod".into(),
             callers: vec![Caller {
                 app_id: "source-app".into(),

@@ -20,8 +20,11 @@ const columns = ["id", "title", "state", "created_at", "cost", "department", "no
 
 async function start(page: Page, ordinary = false) {
   await mockSurface(page);
-  const state = { allowed: true, views: [] as string[], ordinary, error: false, empty: false };
-  const apps = () => state.allowed ? [{ ...app, inspectionOnly: !state.ordinary }] : [];
+  const state = { allowed: true, views: [] as string[], ordinary, error: false, empty: false, stopped: false, canInspect: true };
+  const apps = (): Installation[] => state.allowed ? [{
+    ...app, inspectionOnly: !state.ordinary, canInspect: state.canInspect,
+    runtimeStatus: state.stopped ? "stopped" : "running",
+  }] : [];
   await page.route("**/api/**", async route => {
     const req = route.request(), { pathname } = new URL(req.url());
     if (pathname === "/api/v1/me") return route.fulfill({ json: browserUser(route, {
@@ -74,7 +77,8 @@ test("read-only entry, browsing, pagination, details and attachments never start
   await page.goto("/environments/prod/library");
   const tile = page.locator(".library-results .shortcut-tile").first();
   await expect(tile).toContainText("관리자 조회 전용");
-  await tile.locator("a.shortcut-tile-name").click();
+  await expect(tile.locator("a.shortcut-tile-name")).toHaveCount(0);
+  await tile.getByRole("link", { name: "지출 관리 관리자 조회" }).click();
   await expect(page.getByRole("heading", { name: "지출 신청서" })).toBeVisible();
   await expect(page.locator(".inspect-records tbody tr")).toHaveCount(25);
   await capture(page, "reader");
@@ -108,6 +112,11 @@ test("direct link, error recovery, empty records, losing admin and no stale data
   const { state, frames } = await start(page);
   state.error = true;
   await page.goto("/a/" + app.appInstanceId);
+  const inspect = page.getByRole("link", { name: "지출 관리 관리자 조회" });
+  await expect(inspect).toBeVisible();
+  await expect(page).toHaveURL(new RegExp("/a/" + app.appInstanceId + "$"));
+  expect(state.views).toEqual([]);
+  await inspect.click();
   await expect(page.getByText(/자료를 불러오지 못했습니다/)).toBeVisible();
   state.error = false;
   state.empty = true;
@@ -127,15 +136,47 @@ test("direct link, error recovery, empty records, losing admin and no stale data
   expect(frames.launches).toBe(0);
 });
 
-test("an administrator with personal admission can switch modes and keep the existing editor", async ({ page }) => {
-  const { frames } = await start(page, true);
-  await page.goto("/a/" + app.appInstanceId);
-  await expect(page.locator("iframe").first()).toBeVisible();
+test("an administrator opens the app by name and explicitly switches to inspection without losing the editor", async ({ page }) => {
+  const { state, frames } = await start(page, true);
+  await page.goto("/environments/prod/library");
+  const tile = page.locator(".library-results .shortcut-tile").first();
+  await expect(tile.getByRole("link", { name: "지출 관리 관리자 조회" })).toHaveAttribute("href", "/inspect/" + app.id);
+  await tile.locator("a.shortcut-tile-name").click();
+  await expect(page).toHaveURL(new RegExp("/a/" + app.appInstanceId + "$"));
+  expect(state.views).toEqual([]);
+  await expect(page.frameLocator("iframe.app-frame").getByLabel("문서 제목")).toHaveValue("저장된 제목");
   await expect.poll(() => frames.launches).toBe(1);
   await page.locator(".inspection-entry").click();
   await expect(page.locator(".inspect-records")).toBeVisible();
   await expect(page.locator("iframe").first()).toBeHidden();
   await page.getByRole("link", { name: "업무 화면으로" }).click();
-  await expect(page.locator("iframe").first()).toBeVisible();
+  await expect(page.frameLocator("iframe.app-frame").getByLabel("문서 제목")).toHaveValue("저장된 제목");
   expect(frames.launches).toBe(1);
+});
+
+test("deployment managers and owners can launch directly without administrator inspection", async ({ page }) => {
+  const { state, frames } = await start(page, true);
+  state.canInspect = false;
+  await page.goto("/environments/prod/library");
+  const tile = page.locator(".library-results .shortcut-tile").first();
+  await expect(tile.locator("a.shortcut-tile-name")).toBeVisible();
+  await expect(tile.locator('a[href^="/inspect/"]')).toHaveCount(0);
+  await tile.locator("a.shortcut-tile-name").click();
+  await expect(page.frameLocator("iframe.app-frame").getByLabel("문서 제목")).toHaveValue("저장된 제목");
+  await expect(page.locator(".inspection-entry")).toHaveCount(0);
+  expect(frames.launches).toBe(1);
+  expect(state.views).toEqual([]);
+});
+
+test("a stopped app never redirects a bookmarked app URL to the record viewer", async ({ page }) => {
+  const { state, frames } = await start(page, true);
+  state.stopped = true;
+  await page.goto("/a/" + app.appInstanceId);
+  await expect(page.getByText("앱이 실행 중이 아닙니다")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp("/a/" + app.appInstanceId + "$"));
+  expect(state.views).toEqual([]);
+  expect(frames.launches).toBe(0);
+  await page.getByRole("link", { name: "지출 관리 관리자 조회" }).click();
+  await expect(page.locator(".inspect-records")).toBeVisible();
+  expect(frames.launches).toBe(0);
 });

@@ -1,6 +1,8 @@
 //! Application-owned resource ACLs. Apply [`MIGRATION`] in an explicit app
 //! migration. This library neither creates platform Use grants nor trusts the
-//! administrator flag. Each check uses the original caller and fresh Core group
+//! administrator flag. The verified app owner can perform every declared
+//! action on existing resources in this installation. Each check uses the
+//! original caller and fresh Core group
 //! membership. Business creation, invitation and object-state rules remain the
 //! application's responsibility.
 use crate::{DirectoryKind, DirectoryQuery, Identity};
@@ -165,6 +167,7 @@ struct Stored {
     grants: Vec<Grant>,
 }
 struct Actor {
+    app_owner: bool,
     user: String,
     groups: Vec<String>,
 }
@@ -240,6 +243,13 @@ impl Acl {
             .is_some_and(|r| r.actions.iter().any(|a| a == action))
     }
     fn permits(&self, actor: &Actor, grants: &[Grant], action: &str) -> bool {
+        if actor.app_owner {
+            // A typo or an undeclared action is not an authorization.
+            return self
+                .roles
+                .values()
+                .any(|r| r.actions.iter().any(|a| a == action));
+        }
         grants.iter().any(|g| {
             self.role_allows(&g.role, action)
                 && match g.subject.kind {
@@ -402,8 +412,9 @@ impl Acl {
             .filter(|r| r.actions.iter().any(|a| a == action))
             .map(|r| r.id.as_str())
             .collect();
-        let rows=sqlx::query("SELECT r.resource_id FROM app.miy_acl_resources r WHERE r.installation_id=$1::uuid AND r.environment=$2 AND r.kind=$3 AND ($4::text IS NULL OR r.resource_id>$4) AND EXISTS(SELECT 1 FROM app.miy_acl_grants g WHERE g.installation_id=r.installation_id AND g.environment=r.environment AND g.kind=r.kind AND g.resource_id=r.resource_id AND g.role=ANY($7::text[]) AND ((g.subject_kind='user' AND g.subject_id=$5) OR (g.subject_kind='group' AND g.subject_id=ANY($6::text[])))) ORDER BY r.resource_id LIMIT $8")
-            .bind(s.installation).bind(s.environment).bind(kind).bind(cursor).bind(&actor.user).bind(&actor.groups).bind(roles).bind(i64::from(limit)+1)
+        let rows=sqlx::query("SELECT r.resource_id FROM app.miy_acl_resources r WHERE r.installation_id=$1::uuid AND r.environment=$2 AND r.kind=$3 AND ($4::text IS NULL OR r.resource_id>$4) AND ($9::boolean OR EXISTS(SELECT 1 FROM app.miy_acl_grants g WHERE g.installation_id=r.installation_id AND g.environment=r.environment AND g.kind=r.kind AND g.resource_id=r.resource_id AND g.role=ANY($7::text[]) AND ((g.subject_kind='user' AND g.subject_id=$5) OR (g.subject_kind='group' AND g.subject_id=ANY($6::text[]))))) ORDER BY r.resource_id LIMIT $8")
+            .bind(s.installation).bind(s.environment).bind(kind).bind(cursor).bind(&actor.user).bind(&actor.groups).bind(&roles).bind(i64::from(limit)+1)
+            .bind(actor.app_owner && !roles.is_empty())
             .fetch_all(&self.pool).await.map_err(database)?;
         let mut resources = rows
             .iter()
@@ -630,6 +641,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
         groups.sort();
         groups.dedup();
         return Ok(Actor {
+            app_owner: false,
             user: identity.user_id.clone(),
             groups,
         });
@@ -674,6 +686,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
             }
         }
         Ok(Actor {
+            app_owner: identity.is_app_owner(),
             user: identity.user_id.clone(),
             groups: groups.into_iter().collect(),
         })
@@ -828,6 +841,7 @@ mod tests {
         let identity = |platform: bool, groups: Option<Vec<String>>| Identity {
             user_id: "alice".into(),
             admin: false,
+            app_owner: false,
             context: crate::InvocationContext {
                 installation_id: "00000000-0000-4000-8000-0000000000aa".into(),
                 release_id: "00000000-0000-4000-8000-0000000000bb".into(),
@@ -893,6 +907,7 @@ mod tests {
         let group = "00000000-0000-4000-8000-000000000001";
         let grants = vec![grant(SubjectKind::Group, group, "reader")];
         let current = Actor {
+            app_owner: false,
             user: "caller".into(),
             groups: vec![group.into()],
         };
@@ -901,6 +916,7 @@ mod tests {
         assert!(!acl.permits(&current, &grants, MANAGE));
         assert!(!acl.permits(
             &Actor {
+                app_owner: false,
                 user: "caller".into(),
                 groups: vec![]
             },

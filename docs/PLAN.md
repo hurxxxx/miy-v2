@@ -7,7 +7,7 @@
 
 ## 전체 작업 현황
 
-시스템 관리자 본인은 각 포털에서 사용 권한이 없는 앱도 찾고 [업무 자료와 파일을 읽기 전용으로 조회](RUNNING.md#시스템-관리자로-앱-자료-확인하기)할 수 있다. 업무용 프레임·내부 권한·배포 담당자 권한은 유지하며 조회 기록은 콘솔의 감사에서 확인한다. [권한 계약](CORE-PERMISSIONS.md#관리자-조회)과 [검증 기록](releases/miy-works-admin-inspection-2026-12-20.md)을 참고한다.
+시스템 관리자와 배포 관리자는 개발·운영 포털에서 모든 활성 앱을 직접 사용한다. 소유자는 자기 앱을 실행하며 SDK의 공통 ACL과 설치 책임자 검사에서 모든 업무 권한을 갖는다. 배포·제어는 계속 담당 앱별로 확인한다. [실행과 소유자 권한](CORE-PERMISSIONS.md#앱-실행과-소유자-권한), [관리자 전용 자료 조회](RUNNING.md#시스템-관리자로-앱-자료-확인하기), [기존 앱 적용](RUNNING.md#앱-소유자-권한-적용하기)을 참고한다.
 
 업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex 또는 Claude Code에 보낼 다섯 가지 요청으로 MIY 설정부터 개인용 개발 배포와 운영 신청서 초안까지 실습한다. [수동 설정](https://portal.miy.works/materials?mode=manual)의 진도는 별도로 남는다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-agent-tutorial-2026-12-20.md)을 확인한다.
 

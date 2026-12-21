@@ -850,7 +850,7 @@ async fn runtime_job_boundaries(state: &State, h: &Harness<'_>) -> Result<Vec<St
         .execute(&state.pool)
         .await?;
         let mut principal = auth::Principal {
-            direct_browser: false,
+            browser_source: None,
             browser_purpose: None,
             id: viewer.user.clone(),
             preview_login: None,

@@ -47,6 +47,9 @@ async function mcp(cwd){
    bundled.set(uri,entry.text);
   }
   const contract=JSON.parse(bundled.get('miy://contracts/v1alpha1'));
+  const accessGuide=bundled.get('miy://guides/workflow');
+  for(const term of ['is_app_owner()', 'deployment managers', 'canInspect', 'inspectionOnly'])
+    assert(accessGuide.includes(term), 'MCP workflow missing '+term);
   assert.equal(contract.guidance,bundled.get('miy://guides/sdk'));
   assert(contract.guidance.startsWith('# MIY application bundle '+contract.bundleVersion+'\n'));
   assert(!contract.guidance.includes('miy registration approve'));
@@ -84,6 +87,8 @@ assert(initialized.next.some(step => step.includes('get_development_context') &&
 const summary=cli(['describe'],fresh),all=cli(['describe','--all'],fresh),lock=JSON.parse(readFileSync(join(fresh,'miy.cli.json'))),bundle=JSON.parse(readFileSync(join(fresh,'miy.bundle.json')));
 assert.equal(lock.cliVersion,summary.cliVersion);assert.equal(lock.bundleVersion,bundle.bundleVersion);
 const currentGuidance = app(['check', '--harness-only'], fresh).guidance;
+for (const file of ['AGENTS.md', 'docs/CONTRACT.md', '.agents/skills/miy-app/SKILL.md', '.claude/skills/miy-app/SKILL.md'])
+  assert(readFileSync(join(fresh, file), 'utf8').includes('is_app_owner()'), file);
 const apiGuide = cli(['describe', '--topic', 'harness'], fresh);
 const apiTopic = cli(['describe', '--topic', 'api'], fresh);
 assert(summary.topics.some(({topic}) => topic === 'api'));

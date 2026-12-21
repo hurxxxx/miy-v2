@@ -957,14 +957,19 @@ pub const PARENT_LIVE: &str = concat!(
     "AND d.user_id=f.user_id AND d.browser_purpose=f.browser_purpose AND d.expires_at>clock_timestamp())))"
 );
 
-fn principal(user: String, purpose: &str, development: bool) -> ApiResult<Principal> {
+fn principal(
+    user: String,
+    purpose: &str,
+    development: bool,
+    frame_id: Uuid,
+) -> ApiResult<Principal> {
     let browser_purpose = match purpose {
         "portal" => BrowserPurpose::Portal,
         "dev_portal" => BrowserPurpose::DevPortal,
         _ => return Err(ApiError::forbidden()),
     };
     Ok(Principal {
-        direct_browser: false,
+        browser_source: Some(crate::auth::BrowserSource::Frame(frame_id)),
         browser_purpose: Some(browser_purpose),
         preview_login: None,
         cli_session_id: None,
@@ -1019,6 +1024,7 @@ async fn load_frame(
         row.get("user_id"),
         &row.get::<String, _>("browser_purpose"),
         row.get("development"),
+        row.get("id"),
     )?;
     crate::auth_sessions::ensure_active(&s.pool, &p.id).await?;
     Ok((
@@ -1627,7 +1633,8 @@ async fn open_frame(
         development: row.get("parent_development_hash"),
     };
     let release: Uuid = row.get("release_id");
-    let p = principal(user.clone(), &purpose, parent.development.is_some())?;
+    let id: Uuid = row.get("frame_id");
+    let p = principal(user.clone(), &purpose, parent.development.is_some(), id)?;
     let mut tx = policy::Write::begin(&s.pool).await?;
     lock_frame_slots(&mut tx, &user).await?;
     let still_opening: bool = sqlx::query_scalar(
@@ -1659,7 +1666,6 @@ async fn open_frame(
     }
     let (app, env): (String, String) = (inst.get("app_id"), inst.get("environment"));
     let ui: serde_json::Value = inst.get("ui");
-    let id: Uuid = row.get("frame_id");
     // Also enforce the limit for launch codes issued before an upgrade.
     let live: i64 = sqlx::query_scalar("SELECT count(*) FROM app_frame_sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()")
         .bind(&user)
@@ -1863,6 +1869,7 @@ async fn renew(
         frame.get("user_id"),
         &frame.get::<String, _>("browser_purpose"),
         frame.get("development"),
+        id,
     )?;
     let (app, env): (String, String) = (frame.get("app_id"), frame.get("environment"));
     let token = format!("{TOKEN_PREFIX}{}", crate::auth::random());

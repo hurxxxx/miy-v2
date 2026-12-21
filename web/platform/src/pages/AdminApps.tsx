@@ -6,15 +6,13 @@ import { isApiError, request, type App, type AppDetail, type Installation } from
 import { ListSearch, matchesQuery, useConsolePage } from "../components/ConsoleList";
 import { FileQuota } from "../components/FileQuota";
 import { LoadError, StaleNotice } from "../components/LoadState";
-import { NewTabLink } from "../components/NewTabLink";
+import { PortalAppLinks } from "../components/PortalAppLinks";
 import { PermissionApproval } from "../components/PermissionApproval";
 import { RuntimeControls } from "../components/RuntimeControls";
 import { RuntimeHealth } from "../components/RuntimeHealth";
 import { hasDevelopmentInstall } from "../deployments/releases";
 import { useAdminAppRead, useConsoleCatalog } from "../data/admin-apps";
 import { distributionLabelKeys } from "../data/installations";
-import { useSurface } from "../data/session";
-import { environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
 import { AppMark, Badge, Button, EmptyState, Loading, Panel, appIconKey, useConfirm } from "../ui";
 import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
 import "../styles/admin-app-detail.css";
@@ -347,7 +345,6 @@ function InstallationView({
   refresh: () => void;
 }) {
   const { t } = useTranslation(["console", "portal"]);
-  const surface = useSurface();
   if (!installations.length) return <EmptyState title={t("admin.noDeployedApps")} />;
 
   return (
@@ -371,13 +368,8 @@ function InstallationView({
             </>
           ) : (
             <>
-              {app.canOpen ? (
-                <NewTabLink href={surfaceUrl(environmentOrigin(surface, app.environment), app.inspectionOnly ? "/inspect/" + app.id : environmentPath(app.environment, app))}>
-                  {app.inspectionOnly ? t("portal:inspection.title") : t("admin.openInPortal")}
-                </NewTabLink>
-              ) : (
-                <p className="ui-empty-inline">{t(app.appDisabled ? "admin.disabledCannotOpen" : "admin.cannotOpen")}</p>
-              )}
+              <PortalAppLinks app={app} label={t("admin.openInPortal")}
+                unavailable={t(app.appDisabled ? "admin.disabledCannotOpen" : "admin.cannotOpen")} />
               <RuntimeHealth app={app} />
               {app.lastOperation && (
                 <p>

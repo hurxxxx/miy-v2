@@ -547,6 +547,7 @@ try {
   }
   await idField.fill("stock-v2");
   assert.equal(await create.isDisabled(), true);
+  assert.equal(await form.getByText(/시스템 관리자와 배포 관리자/).isVisible(), true);
   await form.getByRole("radio", {name:/개인용/}).check();
   assert.equal(await create.isEnabled(), true);
   await form.getByRole("radio", {name:/공용/}).check();

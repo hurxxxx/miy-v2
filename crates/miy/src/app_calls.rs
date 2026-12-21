@@ -163,8 +163,19 @@ pub async fn authenticate(s: &State, token: &str) -> ApiResult<(Principal, Conte
     .fetch_optional(&s.pool)
     .await?
     .ok_or_else(ApiError::unauthorized)?;
+    // The origin comes from Core's stored token, never a caller header. The
+    // original frame's app is the only one eligible for portal role access.
+    let origin: Option<Origin> = row
+        .get::<Option<serde_json::Value>, _>("origin")
+        .map(serde_json::from_value)
+        .transpose()?;
+    let browser_source = origin
+        .as_ref()
+        .filter(|v| v.kind == "frame")
+        .and_then(|v| Uuid::parse_str(&v.digest).ok())
+        .map(crate::auth::BrowserSource::Frame);
     let p = Principal {
-        direct_browser: false,
+        browser_source,
         browser_purpose: None,
         id: row.get("user_id"),
         preview_login: None,
@@ -190,10 +201,7 @@ pub async fn authenticate(s: &State, token: &str) -> ApiResult<(Principal, Conte
         permissions_used: serde_json::from_value(row.get("permissions_used"))?,
         effective_permissions: serde_json::from_value(row.get("effective_permissions"))?,
         expires_at: row.get("expires_at"),
-        origin: row
-            .get::<Option<serde_json::Value>, _>("origin")
-            .map(serde_json::from_value)
-            .transpose()?,
+        origin,
     };
     current(s, &p, &context).await?;
     Ok((p, context))
@@ -486,6 +494,7 @@ pub async fn identity(
         None
     };
     Ok(IdentityContext {
+        app_owner: false,
         environment: context.environment,
         callers: context.callers,
         effective_permissions: effective,

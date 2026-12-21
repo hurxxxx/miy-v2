@@ -485,7 +485,8 @@ test("the company switch asks first, and groups can receive use or develop but n
   await admission.selectOption("all");
   const policy = page.getByRole("dialog", { name: "운영 입장 대상을 변경할까요?" });
   await expect(policy).toContainText("장부");
-  await expect(policy).toContainText("변경 전 · 권한을 받은 사용자·그룹만");
+  await expect(policy).toContainText("변경 전 · 지정한 사용자·그룹");
+  await expect(policy).toContainText("소유자는 자신의 앱을");
   await expect(policy).toContainText("변경 후 · 사용 중인 모든 사용자");
   await page.keyboard.press("Escape");
   expect(sent.some(s => s.path.endsWith("/admission"))).toBe(false);
@@ -528,12 +529,15 @@ test("the company switch asks first, and groups can receive use or develop but n
   await expect(userForm.getByRole("option", { name: "앨리스 (alice-other)", exact: true })).toBeVisible();
   await userForm.getByRole("option", { name: "앨리스 (alice)", exact: true }).click();
   await expect(userForm.getByRole("button", { name: "앨리스 (alice) 선택 변경" })).toBeFocused();
+  await expect(userForm.locator("option[value=deploy]")).toHaveCount(0);
   await userForm.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
   await userForm.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
   await userForm.getByRole("button", { name: "부여" }).click();
   const grant = page.getByRole("dialog", { name: "운영 배포 권한을 부여할까요?" });
   await expect(grant).toContainText("앨리스 (alice)");
   await expect(grant).not.toContainText("alice-other");
+  await expect(grant).toContainText("비공개 개발 앱을 포함해 모든 개발·운영 앱");
+  await expect(grant).toContainText("선택한 앱에만");
   await page.keyboard.press("Escape");
   expect(sent.filter(s => s.path === "/api/v1/grants")).toHaveLength(0);
   await userForm.getByRole("button", { name: "부여" }).click();
@@ -545,7 +549,9 @@ test("the company switch asks first, and groups can receive use or develop but n
     body: { appId: "ledger", userId: "alice", environment: "prod", permission: "deploy", enabled: true },
   });
   await deploy.getByRole("button", { name: "회수" }).click();
-  await page.getByRole("dialog", { name: "운영 배포 권한을 회수할까요?" }).getByRole("button", { name: "권한 회수" }).click();
+  const revoke = page.getByRole("dialog", { name: "운영 배포 권한을 회수할까요?" });
+  await expect(revoke).toContainText("마지막 운영 배포 권한");
+  await revoke.getByRole("button", { name: "권한 회수" }).click();
   await expect(deploy).toHaveCount(0);
   await expect(panel.getByText("앨리스 (alice-other) · 운영 · 배포")).toBeVisible();
   expect(sent.at(-1)).toMatchObject({
@@ -957,7 +963,8 @@ test("an administrator registers a person, sets roles and suspends the account",
   const updatedRow = list.getByRole("listitem").filter({ hasText: "갱신한 직원" });
   await updatedRow.getByRole("button", { name: "관리자 지정" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText("모든 앱의 배포·제어");
+  await expect(dialog).toContainText("모든 앱을 실행·배포·제어");
+  await expect(dialog).toContainText("자료와 파일을 따로 조회");
   await dialog.getByRole("button", { name: "취소" }).click();
   expect(sent.filter((item) => item.method === "PATCH" && item.path === `/api/v1/users/${subject}`)).toHaveLength(1);
   await updatedRow.getByRole("button", { name: "관리자 지정" }).click();

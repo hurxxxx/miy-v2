@@ -4,10 +4,8 @@ import { ArrowRight, CheckCircle2, ChevronLeft, FileCheck2, RefreshCw, Rocket } 
 import { useTranslation } from "react-i18next";
 import { isApiError, type AppDetail, type Installation } from "@miy/sdk";
 import { LoadError, StaleNotice } from "../components/LoadState";
-import { NewTabLink } from "../components/NewTabLink";
+import { PortalAppLinks } from "../components/PortalAppLinks";
 import { useAdminAppRead } from "../data/admin-apps";
-import { useSurface } from "../data/session";
-import { environmentOrigin, environmentPath, surfaceUrl } from "../lib/paths";
 import { formatDateTime } from "../platform/time/time-utils";
 import { AppMark, Badge, Button, EmptyState, Loading, Notice, useConfirm } from "../ui";
 import { ReviewLink } from "./ReviewLink";
@@ -43,24 +41,12 @@ export function ReleaseReview({ uuid, csrf, back, requested }: {
   </section>;
 }
 
-function OpenApp({ row }: { row: Installation }) {
-  const { t } = useTranslation("deployments");
-  const surface = useSurface();
-  if (row.inspectionOnly) return <NewTabLink href={surfaceUrl(environmentOrigin(surface, row.environment), "/inspect/" + row.id)}>
-    {t("inspectProd")}
-  </NewTabLink>;
-  if (!row.canOpen || !running(row)) return null;
-  return <NewTabLink href={surfaceUrl(environmentOrigin(surface, row.environment), environmentPath(row.environment, row))}>
-    {t(row.environment === "dev" ? "openDev" : "openProd")}
-  </NewTabLink>;
-}
-
 function Version({ row, kind }: { row?: Installation; kind: "dev" | "prod" }) {
   const { t } = useTranslation("deployments");
   return <div className="release-version">
     <div className="release-line">
       <span>{t(kind === "dev" ? "candidate" : "live")}</span>
-      {row && <OpenApp row={row} />}
+      {row && <PortalAppLinks release app={row} ready={running(row)} label={t(kind === "dev" ? "openDev" : "openProd")} />}
     </div>
     {row ? <>
       <div className="release-version-name">
@@ -174,7 +160,6 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
       <ArrowRight aria-hidden="true" size={20} />
       <Version row={dev} kind="dev" />
     </div>
-    {(prod?.inspectionOnly || (!prod && dev.canInspect)) && <Notice tone="info">{t("inspectionOnly")}</Notice>}
     <div className="release-columns">
       <div className="release-column">
         <Evidence dev={dev} csrf={csrf} refresh={refresh} disabled={!canView || sending} allowRecord={retest && !healthy} />

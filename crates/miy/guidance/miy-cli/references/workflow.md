@@ -416,11 +416,17 @@ Use `app status --environment dev` to inspect the running release and its relati
 
 Platform administrators can inspect a nomination with `app status --environment dev --stewards`. The current roster is owned by the app. Use `--roster-path /roles` for an app that documents that GET endpoint and allows your CLI identity to read it. Use `permissions get --environment dev` for approval state. For an unsupported manifest permission, consult the portal release notes and update the global CLI before updating the project. The first CLI supporting platform:stewards:claim is 0.22.0.
 
+## Portal access and app owners
+
+System administrators and users with production deploy permission for any registered app can run all enabled apps in both portals, including private dev apps. They exercise ordinary business actions. The right to promote an app still requires deployment authority for that app. Do not treat a successful administrator test as proof of staff access. Verify the selected users or groups separately.
+
+Grant the registered app owner full in-app actions via verified `identity.is_app_owner()` (Rust SDK 0.8+), including list and detail access. Keep normal permission checks for everyone else. Portal administrators and deployment managers can run private apps without becoming their owners. The registered app owner can open their own app in either environment. The SDK ACL, resource lists and steward check recognize this identity. For custom business roles, implement the same server-side rule and return matching UI actions. Preserve application validation, audit and resource scoping. For old bundles use `miy app upgrade` after reviewing the worktree. Test owner and non-owner behavior and deploy the upgraded app when authorized. Do not equate a CLI or an app-to-app call with an owner session.
+
 ## Portal administrator view
 
 A system administrator signed in personally to a portal can inspect records and completed files of that portal's installations, including apps with a restricted audience. The core reads the installation's own database and storage and records access in the audit log. No new SDK or app endpoint is needed. This capability is unavailable to CLI, MCP, delegated, switched-user, app and preview credentials. Keep each app's normal ACLs and installation stewards in place. Never turn a platform role into a business owner, skip permission checks, or add writes for support.
 
-On the portal, `canInspect` offers read-only access. `inspectionOnly` means the app opens in that view. `canOpen` alone does not authorize an app frame, app API, approval or mutation. The core verifies access again on each request. Each environment is independent.
+The app name opens the app. The shield offers the separate read-only view when `canInspect` is true. `inspectionOnly` permits only that view. `canOpen` alone does not authorize an app frame, app API, approval or mutation. The core verifies access again on each request. Each environment is independent.
 
 For new business tables, add plain display names in a new numbered SQL migration when useful. The viewer recognizes these optional PostgreSQL comments on ordinary tables and supported scalar columns in the app schema. Preserve existing meaningful comments. Do not edit applied migrations.
 
