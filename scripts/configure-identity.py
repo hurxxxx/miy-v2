@@ -5,7 +5,11 @@ from pathlib import Path
 from server_addresses import canonical_origin
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--previous-origin', help='Previous portal origin when renaming the MCP resource client')
+parser.add_argument('--site-brand-only', action='store_true',
+                    help='Attach the installed login theme only, preserving a custom theme and all client settings')
 args=parser.parse_args()
+if args.site_brand_only and args.previous_origin:
+ parser.error('Use --site-brand-only separately from origin changes')
 previous_origin=canonical_origin(args.previous_origin, True) if args.previous_origin else None
 root=Path(__file__).resolve().parent.parent
 local=Path(os.getenv('MIY_STATE_DIR',str(root/'.local'))).resolve()
@@ -42,6 +46,24 @@ def call(path,method='GET',body=None):
  r=urllib.request.Request(origin+'/admin/realms/miy'+path,method=method,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},data=json.dumps(body).encode() if body is not None else None)
  with opener.open(r,timeout=15) as response:
   data=response.read();return json.loads(data) if data else None
+if args.site_brand_only:
+ # A realm import cannot change the theme on an existing installation. Check
+ # the actual running IdP before selecting the theme. No client/user writes.
+ selected=call('').get('loginTheme')
+ if selected not in (None, '', 'keycloak', 'keycloak.v2', 'miy'):
+  raise SystemExit('Keeping the existing custom login theme. No changes made.')
+ request=urllib.request.Request(origin+'/admin/serverinfo',headers={'Authorization':'Bearer '+token})
+ with opener.open(request,timeout=15) as response:
+  themes=json.load(response).get('themes',{}).get('login',[])
+ if not any(theme.get('name')=='miy' for theme in themes):
+  raise SystemExit('Login theme not installed. Mount packages/site-brand/theme in Keycloak first.')
+ if selected!='miy':
+  call('', 'PUT', {'loginTheme':'miy'})
+  if call('').get('loginTheme')!='miy':
+   raise SystemExit('Login theme selection was not confirmed')
+ print('Site login theme ready.' if selected!='miy' else 'Site login theme already selected.')
+ raise SystemExit(0)
+
 existing_clients={x['clientId']:x for x in call('/clients')}
 resource=settings['origin']+'/mcp'
 if previous_origin and previous_origin!=settings['origin']:

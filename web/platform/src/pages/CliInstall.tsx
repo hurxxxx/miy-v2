@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { Trans, useTranslation } from "react-i18next";
 import { request } from "@miy/sdk";
+import { useTitleBrand } from "../data/site-brand";
 import { NewTabLink } from "../components/NewTabLink";
 import { Button } from "../ui";
 import { agentSetupRequest } from "../lib/agent-setup";
@@ -337,6 +338,7 @@ function ReleaseNotes({ guide }: { guide: InstallGuide }) {
 }
 
 export function CliInstall() {
+  const site = useTitleBrand();
   const { t } = useTranslation("portal");
   const hash = useLocation({ select: (location) => location.hash });
   const [chapter, titleKey] = chapters.find(([id]) => id === hash) ?? chapters[0];
@@ -351,7 +353,7 @@ export function CliInstall() {
   }, []);
   return <section className="cli-install" aria-labelledby="cli-install-title">
     <h1 id="cli-install-title">{t("cliInstall.title")}</h1>
-    <p>{t("cliInstall.lead")}</p>
+    <p>{t("cliInstall.lead", { site })}</p>
     {error && <p role="alert">{t("cliInstall.loadFailed")}</p>}
     {!guide && !error && <p role="status">{t("cliInstall.loading")}</p>}
     {guide && <div className="setup-layout">

@@ -1,4 +1,5 @@
 import { defineConfig } from "vite";
+import { localBrand } from "../../packages/site-brand/build/vite.mjs";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { buildRecovery } from "../../packages/frame-protocol/build/recovery-plugin.mjs";
@@ -6,6 +7,6 @@ import { buildRecovery } from "../../packages/frame-protocol/build/recovery-plug
 // origins (web/frame-runtime, docs/APP-FRAMES.md). Tailwind CSS 4 styles the
 // screens ported, the same way the original web app builds them.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), buildRecovery("portal")],
+  plugins: [localBrand(), react(), tailwindcss(), buildRecovery("portal")],
   build: { target: "esnext" },
 });

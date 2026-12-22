@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { defineConfig } from "vite";
+import { localBrand } from "../../packages/site-brand/build/vite.mjs";
 import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -15,8 +16,12 @@ const dependencyId = createHash("sha256")
   .slice(0, 12);
 
 export default defineConfig({
+  // Shared workspace components use the host's React, including filtered
+  // Codex-only installs in which sibling packages have no node_modules.
+  resolve: { dedupe: ["react", "react-dom"] },
   build: { license: { fileName: "assets/dependencies-" + dependencyId + ".txt" } },
   plugins: [
+    localBrand(),
     {
       name: "console-font-license",
       generateBundle() {

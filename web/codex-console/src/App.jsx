@@ -40,7 +40,7 @@ import { Composer, Menu } from "./Composer.jsx";
 import { ChangesPanel, PublishPanel, PreviewPanel } from "./Panels.jsx";
 import { Modal, DemoDialog, DeviceDialog, NewWorkspaceDialog, Readiness } from "./Setup.jsx";
 import { Logo, Sidebar, chatsOf } from "./Sidebar.jsx";
-import { useSiteName } from "./site-brand.jsx";
+import { CodexBrand, SiteWelcome, useSiteName } from "./site-brand.jsx";
 import { DiffList } from "./Diff.jsx";
 import { changeDiff, planExecutionLabel, statusLabel, tone } from "./format.js";
 
@@ -1538,8 +1538,9 @@ function Login({ access }) {
   return (
     <main className="login">
       <div className="login-card">
-        <Logo />
+        <CodexBrand fallback={<Logo />} />
         <h1>Codex 개발 콘솔</h1>
+        {!denied && !error && <SiteWelcome />}
         <p className="mute">
           {denied
             ? "이 계정에는 콘솔 사용 권한이 없습니다. 관리자에게 허용을 요청하세요."

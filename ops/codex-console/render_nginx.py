@@ -36,7 +36,7 @@ def render_nginx(
         "GATEWAY": gateway,
         "SITE_BRAND": f"default_type application/json; alias {path_value(brand)};"
         if brand
-        else "return 404;",
+        else "default_type application/json; return 200 'null';",
     }
     template = Path(__file__).with_name("nginx.conf").read_text()
     return re.sub(r"@([A-Z_]+)@", lambda match: values[match[1]], template)

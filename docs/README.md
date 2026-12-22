@@ -30,6 +30,7 @@
 | 자원·복구·새 서버의 완료 조건 | [CORE-HARDENING](CORE-HARDENING.md), [CAPACITY](CAPACITY.md) | 코어 안정화/종합 인수와 자원 예산·개별 제한 |
 | 내장 AI 설계 | [AI](AI.md) | 공통 연결·Hermes·사용자별 세션·도구 승인. 개발 에이전트 인수와 구분 |
 | 기술 선택 | [STACK](STACK.md) | 현재 선택과 선택 근거, 아직 구현되지 않은 기술 구분 |
+| 사이트 브랜딩 | [에이전트 안내](../branding/AGENTS.md) · [설치 연결](SETUP.md#사이트-브랜딩) | 사이트별 폴더·로고·탭·로그인 화면·색상·미리보기·복원 |
 | 빈 서버의 최초 설치와 최소 운영 | [SETUP](SETUP.md) | OS·DB/IdP·계정·TLS·Core/worker·웹/프레임·첫 앱·재접속·수동 백업/갱신의 순서 |
 | 주소 선택·변경과 클라이언트 영향 | [SERVER-ADDRESSES](SERVER-ADDRESSES.md) | 도메인/IP·포트 설정, 세 화면의 역할, 후보 생성·기존 프레임 이전·재로그인 |
 | CLI·로컬 개발·앱 배포 사용법 | [RUNNING](RUNNING.md) | CLI 설치·업데이트와 프로젝트 MCP 갱신, 네이티브 개발·DB 보존·원격 빌드·승격 |

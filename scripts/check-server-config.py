@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check generated HTTP/HTTPS configuration using isolated temporary state only."""
 import http.server
+import site_brand
 import json
 import os
 from pathlib import Path
@@ -35,7 +36,7 @@ def require(condition, message):
 def bootstrap(state, *args, expected=0, environment=None):
     result = subprocess.run(
         [sys.executable, str(ROOT / 'scripts/bootstrap.py'), '--state-dir', str(state), *args],
-        env={**ENV, **(environment or {})}, capture_output=True, text=True, timeout=15,
+        env={**ENV, "MIY_SITE_BRAND_DIR": "", **(environment or {})}, capture_output=True, text=True, timeout=15,
     )
     require(result.returncode == expected, 'Unexpected bootstrap result')
     if expected == 0:
@@ -84,6 +85,7 @@ def caddy_command(state, *command):
         result += ['-e', key + '=' + values[key]]
     return result + ['-v', values['MIY_CADDY_CONFIG'] + ':/etc/caddy/Caddyfile:ro',
                      '-v', str(ROOT / 'ops/Caddyfile.routes') + ':/etc/caddy/routes.caddy:ro',
+                     '-v', values['MIY_SITE_BRAND_PUBLIC_DIR'] + ':/srv/site-brand:ro',
                      CADDY, 'caddy', *command]
 
 
@@ -203,13 +205,17 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
                              '--app-frame-ports', f'{frame_ports[0]}-{frame_ports[1]}']
             frames = [f'{scheme}://127.0.0.1:{number}' for number in frame_ports]
             frame_sources = f'{scheme}://127.0.0.1:*'
+        brand = state / 'customer'
+        brand.mkdir(parents=True)
+        (brand / 'brand.json').write_text('{"name":"First site","accent":"#1254ba"}')
+        site_brand.atomic_write(site_brand.public_path(brand), site_brand.prepare(brand))
         bootstrap(state, '--profile', 'server' if tls_material else 'local', '--origin', portal, '--console-origin', console,
                   '--dev-portal-origin', dev_portal,
                   '--bind', f'127.0.0.1:{stubs[0].server_port}',
                   '--console-bind', f'127.0.0.1:{stubs[1].server_port}',
                   '--dev-portal-bind', f'127.0.0.1:{stubs[3].server_port}',
                   '--app-frame-bind', f'127.0.0.1:{stubs[4].server_port}', *frame_options,
-                  '--identity-port', str(stubs[2].server_port), *tls_options)
+                  '--identity-port', str(stubs[2].server_port), *tls_options, environment={'MIY_SITE_BRAND_DIR': str(brand)})
         site = state / 'site'
         site.mkdir()
         (site / 'index.html').write_text('<!doctype html><title>Trusted fixture shell</title>')
@@ -265,6 +271,17 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
         else:
             raise AssertionError(f'{kind} did not start on its temporary ports: {last_error}')
 
+        for expected in ['First site', 'Second site']:
+            if expected == 'Second site':
+                (brand / 'brand.json').write_text('{"name":"Second site"}')
+                site_brand.atomic_write(site_brand.public_path(brand), site_brand.prepare(brand))
+            for origin in [portal, console, dev_portal]:
+                status, headers, body = fetch(origin, '/site-brand.json')
+                require(status == 200 and json.loads(body)['name'] == expected and
+                        'no-store' in headers.get('Cache-Control', '') and
+                        headers.get_content_type() == 'application/json', f'{kind} public brand did not update')
+                require(fetch(origin, '/brand.json')[2] != (brand / 'brand.json').read_bytes(),
+                        f'{kind} exposed branding source')
         for origin, surface in [(portal, 'portal'), (console, 'console'), (dev_portal, 'dev_portal')]:
             status, headers, body = fetch(origin, '/api/health', {
                 'X-Forwarded-Host': 'attacker.invalid', 'X-Forwarded-Proto': 'https',
@@ -411,7 +428,7 @@ PROTECTIONS = ['bruteForceProtected', 'permanentLockout', 'failureFactor', 'wait
                'supportedLocales', 'defaultLocale']
 
 
-def identity_sync(state, previous_origin=None, operator_policy=None):
+def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_only=False, installed=True):
     """operator_policy: realm settings an operator already chose; they must survive."""
     realm = json.loads((state / 'realm.json').read_text())
     current_clients = [{**client, 'id': str(index)} for index, client in enumerate(realm['clients'])]
@@ -425,6 +442,7 @@ def identity_sync(state, previous_origin=None, operator_policy=None):
         current_clients[2] = {**current_clients[2], 'clientId': previous_origin + '/mcp',
                               'attributes': {'resource_url': previous_origin + '/mcp'}}
     requests = []
+    selected = dict(operator_policy or {})
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -436,12 +454,16 @@ def identity_sync(state, previous_origin=None, operator_policy=None):
             data = None
             if self.path.endswith('/realms/master/protocol/openid-connect/token'):
                 data = {'access_token': 'fixture-admin-token'}
+            elif method == 'PUT' and self.path == '/identity/admin/realms/miy':
+                selected.update(json.loads(body))
             elif method == 'PUT' and self.path == '/identity/admin/realms/miy/clients/2':
                 current_clients[2] = json.loads(body)
             elif method == 'GET':
                 if self.path == '/identity/admin/realms/miy':
                     data = {'attributes': {'frontendUrl': 'https://old.example/identity', 'keep': 'present'},
-                            **(operator_policy or {})}
+                            **selected}
+                elif self.path == '/identity/admin/serverinfo':
+                    data = {'themes': {'login': [{'name': 'miy'}] if installed else []}}
                 elif self.path.endswith('/clients?clientId=realm-management'):
                     data = [{'id': 'management', 'clientId': 'realm-management'}]
                 elif self.path.endswith('/clients/3/service-account-user'):
@@ -480,9 +502,19 @@ def identity_sync(state, previous_origin=None, operator_policy=None):
     (state / 'server.json').write_text(json.dumps(settings))
     try:
         result = subprocess.run([sys.executable, str(ROOT / 'scripts/configure-identity.py'),
+                                 *(['--site-brand-only'] if theme_only else []),
                                  *(['--previous-origin', previous_origin] if previous_origin else [])],
                                 env={**ENV, 'MIY_STATE_DIR': str(state)},
                                 capture_output=True, timeout=15)
+        if theme_only:
+            current = (operator_policy or {}).get('loginTheme')
+            refused = current == 'custom' or not installed
+            require((result.returncode != 0) == refused, 'Unexpected theme selection result')
+            writes = [(method, path, json.loads(body)) for method, path, body in requests
+                      if method != 'GET' and not path.endswith('/protocol/openid-connect/token')]
+            expected = [] if refused or current == 'miy' else [('PUT', '/identity/admin/realms/miy', {'loginTheme': 'miy'})]
+            require(writes == expected, 'Theme-only selection changed an unrelated identity setting')
+            return
         require(result.returncode == 0, 'Identity configuration did not complete')
     finally:
         server.shutdown()
@@ -688,6 +720,10 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     print('PASS HTTP Nginx and systemd rendering without live changes')
     identity_sync(state)
     identity_sync(state, 'http://old.example:8080')
+    for chosen in (None, 'keycloak.v2', 'miy', 'custom'):
+        identity_sync(state, operator_policy={'loginTheme': chosen}, theme_only=True)
+    identity_sync(state, theme_only=True, installed=False)
+    print('PASS theme-only attachment preserves existing custom settings and requires a mounted theme')
     identity_sync(state, operator_policy={
         'bruteForceProtected': True, 'failureFactor': 3, 'passwordPolicy': 'length(16)',
         'internationalizationEnabled': True, 'supportedLocales': ['en'], 'defaultLocale': 'en'})

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSiteName } from "../data/site-brand";
+import { LoginBrand } from "../data/site-brand";
 import { announceBrowserSessionChange } from "../data/session";
 import { Button, Notice } from "../ui";
 
@@ -13,7 +13,6 @@ type Phase = "working" | "expired" | "forbidden" | "failed";
  * browser holds that person's ordinary session and the portal opens.
  */
 export function SwitchUser() {
-  const siteName = useSiteName();
   const { t } = useTranslation("portal");
   const [phase, setPhase] = useState<Phase>("working");
   const code = useRef<string | null>(null);
@@ -57,7 +56,7 @@ export function SwitchUser() {
   return (
     <main className="login-page">
       <div className="login-card">
-        <p className="login-brand">{siteName}</p>
+        <LoginBrand />
         {phase === "working" ? (
           <p role="status">{t("switchUser.working")}</p>
         ) : (

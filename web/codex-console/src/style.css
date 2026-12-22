@@ -2884,3 +2884,14 @@ tr.meta td {
 .plan-decision { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .plan-decision legend { font-weight: 600; margin-bottom: 8px; }
 .composer-bar { flex-wrap: wrap; }
+
+:root[data-site-accent] {
+  --accent: var(--site-tone);
+  --accent-2: var(--site-hover);
+  --accent-ink: var(--site-ink);
+  --accent-soft: color-mix(in srgb, var(--site-tone) 10%, transparent);
+}
+.codex-site { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; font-size: 20px; font-weight: 750; }
+.brand .codex-site { flex: none; }
+.brand .site-symbol { width: 23px; height: 23px; }
+.login-card .site-welcome { margin: 0 auto 10px; line-height: 1.5; }

@@ -1,33 +1,28 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { useLayoutEffect } from "react";
+import { SiteBrandProvider as SharedProvider, SiteMark, loginMessage, useSiteBrand, useSiteName } from "@miy/site-brand";
 
-const defaultName = "MIY";
-const SiteNameContext = createContext(defaultName);
+export { useSiteName };
 
-export function SiteBrandProvider({ children }) {
-  const [name, setName] = useState(defaultName);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/site-brand.json", {
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const value = await response.json();
-        const name = typeof value?.name === "string" ? value.name.trim() : "";
-        if (name && name.length <= 80 && !/[\x00-\x1f\x7f]/.test(name) && !controller.signal.aborted) {
-          document.title = (name.toLowerCase() === "miy" ? defaultName : name) + " Codex";
-          setName(name);
-        }
-      })
-      .catch(() => { /* Optional local branding. */ });
-    return () => controller.abort();
-  }, []);
-  return <SiteNameContext.Provider value={name}>{children}</SiteNameContext.Provider>;
+function CodexTitle() {
+  const name = useSiteName();
+  useLayoutEffect(() => {
+    document.title = (name.toLowerCase() === "miy" ? "MIY" : name) + " Codex";
+  }, [name]);
+  return null;
 }
 
-export function useSiteName() {
-  return useContext(SiteNameContext);
+export function SiteBrandProvider({ children }) {
+  return <SharedProvider defaultName="MIY"><CodexTitle />{children}</SharedProvider>;
+}
+
+export function CodexBrand({ fallback, compact = false }) {
+  const { brand } = useSiteBrand();
+  if (!brand || (compact && !brand.icon)) return fallback;
+  return <div className="codex-site"><SiteMark compact={compact} /></div>;
+}
+
+export function SiteWelcome() {
+  const { brand } = useSiteBrand();
+  const message = loginMessage(brand, document.documentElement.lang);
+  return message && <p className="site-welcome">{message}</p>;
 }

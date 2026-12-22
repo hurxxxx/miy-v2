@@ -1,5 +1,6 @@
 .git
 .local
+branding/site
 .env
 .env.*
 target

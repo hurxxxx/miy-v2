@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
-import { useBrowserTitle, useSiteName } from "../data/site-brand";
+import { LoginBrand, SiteMark, useBrowserTitle, useSiteName } from "../data/site-brand";
 import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, consoleEntryPath, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { signOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
@@ -44,7 +44,6 @@ const AppView = lazy(() => import("../app/AppView").then(module => ({ default: m
 
 export function Shell() {
   const { t } = useTranslation("portal");
-  const siteName = useSiteName();
   const { state, options, retry } = useSession();
   const location = useLocation();
   const router = useRouter();
@@ -80,7 +79,7 @@ export function Shell() {
       <div className="cli-install-public">
         <header className="public-bar">
           <Link to="/" className="brand">
-            {siteName}
+            <SiteMark />
           </Link>
           <Link to="/">{t("shell.backToPlatform")}</Link>
         </header>
@@ -123,7 +122,7 @@ export function Shell() {
     return (
       <main className="login-page">
         <div className="login-card">
-          <p className="login-brand">{siteName}</p>
+          <LoginBrand />
           <LoadError message={t("shell.serverUnreachable")} onRetry={retry} />
         </div>
       </main>
@@ -468,8 +467,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
         onBlur={() => setTooltip(null)}
       >
         {adminDesk ? <ConsoleNavigation site={siteName} /> : <>
-        <Link to="/" activeOptions={{ exact: true }} className="brand rail-brand" aria-label={t("shell.homeLabel")} title={siteName}>
-          <span>{siteName}</span>
+        <Link to="/" activeOptions={{ exact: true }} className="brand rail-brand" aria-label={t("shell.homeLabel", { site: siteName })} title={siteName}>
+          <SiteMark compact />
         </Link>
         {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-drawer" />}
         <nav aria-label={t("shell.apps")} className="rail-section rail-apps">

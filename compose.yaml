@@ -44,7 +44,9 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${MIY_IDENTITY_ADMIN_PASSWORD:?}
       KC_HEALTH_ENABLED: "true"
     ports: ["127.0.0.1:${MIY_IDENTITY_PORT:-18181}:8080"]
-    volumes: ["${MIY_STATE_DIR:-./.local}/realm.json:/opt/keycloak/data/import/miy-realm.json:ro"]
+    volumes:
+      - "${MIY_STATE_DIR:-./.local}/realm.json:/opt/keycloak/data/import/miy-realm.json:ro"
+      - "./packages/site-brand/theme:/opt/keycloak/themes/miy:ro"
     depends_on:
       postgres: {condition: service_healthy}
   proxy:
@@ -77,6 +79,7 @@ services:
       - ./ops/Caddyfile.routes:/etc/caddy/routes.caddy:ro
       - ${MIY_STATE_DIR:-./.local}/caddy:/data
       - ./web/platform/dist:/srv/platform:ro
+      - "${MIY_SITE_BRAND_PUBLIC_DIR:-./branding/default}:/srv/site-brand:ro"
     depends_on: [keycloak]
 volumes:
   pgdata:

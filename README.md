@@ -15,6 +15,7 @@ CLI와 MCP로 독립 Rust/React 앱을 만들고 로컬 개발 → dev 배포 �
 | 전체 상태와 다음 작업 | [추진 계획](docs/PLAN.md) |
 | 제품 범위와 원칙 | [PRD](docs/PRD.md) |
 | 빈 서버에 DB부터 전체 설치 | [새 서버 설치 안내](docs/SETUP.md) |
+| 사이트 이름·로고·색상 교체 | [에이전트 작업 안내](branding/AGENTS.md) · [서버 연결](docs/SETUP.md#사이트-브랜딩) |
 | 앱 개발·CLI 사용 | [실행 안내](docs/RUNNING.md) |
 | 이 서버의 주소·배포 상태·반영 절차 | [서버 운영 안내](docs/SERVER-OPERATIONS.md) |
 | 플랫폼 수정·검사 | [AGENTS.md](AGENTS.md), [검사 지도](docs/CHECKS.md) |

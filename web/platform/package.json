@@ -13,6 +13,7 @@
     "@miy/ui": "workspace:*",
     "@tanstack/react-router": "1.170.45",
     "clsx": "2.1.1",
+    "@miy/site-brand": "workspace:*",
     "dompurify": "3.4.18",
     "i18next": "26.0.8",
     "lucide-react": "0.546.0",

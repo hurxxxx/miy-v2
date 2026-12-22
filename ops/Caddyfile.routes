@@ -14,8 +14,17 @@
     >Referrer-Policy strict-origin-when-cross-origin
   }
 }
+(site_brand) {
+  handle /site-brand.json {
+    root * /srv/site-brand
+    header Cache-Control "no-store"
+    header Content-Type "application/json"
+    file_server
+  }
+}
 (portal) {
   import common_headers
+  import site_brand
   import appframes_parent
   header +Content-Security-Policy "worker-src 'none'"
   @worker header Service-Worker script
@@ -52,6 +61,7 @@
 # CLI approval, MCP or OAuth metadata (the CLI and MCP keep the portal address).
 (devportal) {
   import common_headers
+  import site_brand
   import appframes_parent
   header +Content-Security-Policy "worker-src 'none'"
   @worker header Service-Worker script
@@ -85,6 +95,7 @@
 }
 (console) {
   import common_headers
+  import site_brand
   @worker header Service-Worker script
   handle @worker {
     respond 403

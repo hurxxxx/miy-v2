@@ -143,7 +143,7 @@ node ops/codex-console/check-demo.mjs \
 - `origin`은 `https://codex.<사이트 도메인>`이다. dev 포털은 동일 도메인의 한 단계 아래 호스트를 사용한다. Core 서비스 환경에 `MIY_HOSTED_PREVIEW_DOMAIN=<사이트 도메인>`을 설정한다. DNS와 TLS는 콘솔 호스트와 `preview-<32자리 UUID>.<사이트 도메인>`을 모두 지원해야 한다.
 - `local_owner`는 해당 설치에서 허용할 MIY subject UUID다. `owner_email`과 `owner_auth`는 운영자가 선택한 서버 Codex 계정의 이메일과 인증 파일 경로다. systemd는 지정한 파일만 서비스 내부에 읽기 전용으로 연결한다. 비밀번호·토큰 내용은 프로필에 넣지 않는다.
 - 도구 경로에는 버전이 고정된 실제 설치를 지정한다. `native_codex_root`는 `bin/codex`와 함께 배포되는 App Server 헬퍼와 리소스를 포함한다. `toolchain`·`node`·`pnpm`은 실행 컨테이너가 읽기 전용으로 붙이는 도구 디렉터리다. `personal_client`를 지정하면 갱신기는 그 개인 CLI의 파일 해시도 비교한다.
-- 선택적인 `site_brand_file`은 웹 서버가 읽을 수 있는 공개 JSON 파일이다. 같은 파일을 [플랫폼 브랜딩](SETUP.md#사이트-브랜딩)에도 연결할 수 있다.
+- [플랫폼 브랜딩](SETUP.md#사이트-브랜딩)을 사용하면 프로필에서 `site_brand_file`을 생략한다. 설정 생성기가 Core의 `server.json`에 기록된 `siteBrandFile`을 사용한다. 별도 공개 파일을 명시하면 그 값이 우선한다. 경로 변경은 Nginx 설정을 다시 생성해 반영한다. 같은 경로의 파일 교체는 웹을 다시 빌드할 필요가 없다.
 
 프로필 변경으로 기존 콘솔의 주소나 인증 소유자를 이전하려면 이전 설치 상태를 백업하고 별도 전환한다. 파일 갱신기는 설치된 콘솔의 출처와 소유자에 맞는 프로필을 사용한다.
 

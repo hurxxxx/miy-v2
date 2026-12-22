@@ -62,7 +62,13 @@ settings = json.loads((output / 'server.json').read_text())
 brand_file = args.site_brand_file or (
     Path(settings['siteBrandFile']) if settings.get('siteBrandFile') else None
 )
-brand_location = ''
+brand_location = """    location = /site-brand.json {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        add_header X-Content-Type-Options nosniff always;
+        return 200 'null';
+    }
+"""
 if brand_file is not None:
     if not brand_file.is_absolute():
         parser.error('Site brand file must be an absolute path')

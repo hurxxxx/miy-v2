@@ -496,9 +496,18 @@ try {
   let approved = false;
   let anonymous = true;
   const siteName = "Example Ops";
+  const siteImage = width => "data:image/svg+xml;base64," + Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="32" viewBox="0 0 ${width} 32"><rect width="${width}" height="32" fill="blue"/></svg>`
+  ).toString("base64");
+  const siteFile = { name: siteName, accent: "#FAC011", loginMessage: "Hello Workspace",
+    logo: siteImage(144), icon: siteImage(32) };
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === "/site-brand.json") return route.fulfill({ json: { name: siteName } });
+    if (path === "/site-brand.json") {
+      assert.equal(route.request().headers().cookie, undefined);
+      assert.equal(route.request().headers().referer, undefined);
+      return route.fulfill({ json: siteFile });
+    }
     if (path === "/api/home" && anonymous) return route.fulfill({ status: 401 });
     if (!path.startsWith("/api/")) {
       const asset = path === "/" ? "/index.html" : path;
@@ -517,11 +526,18 @@ try {
   await login.waitFor();
   assert.equal(await login.getAttribute("href"), "/auth/login");
   assert.equal(await page.title(), siteName + " Codex");
+  await page.getByText("Hello Workspace").waitFor();
+  await page.locator(".login-card .site-wordmark").waitFor();
+  assert.equal(await page.locator(".login-card .site-wordmark").getAttribute("src"), siteFile.logo);
+  assert.equal(await page.locator('link[rel="icon"]').getAttribute("href"), siteFile.icon);
+  assert.match(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent")), /^#[a-fA-F0-9]{6}$/);
   anonymous = false;
   await page.clock.install();
   await page.reload();
   await page.getByText(`${siteName} 개발 콘솔`, { exact: true }).waitFor();
-  console.log("PASS optional site branding changes display labels and title without changing authentication");
+  await page.locator(".sidebar .site-symbol").waitFor();
+  assert.equal(await page.locator(".sidebar .site-symbol").getAttribute("src"), siteFile.icon);
+  console.log("PASS branding changes logos, title, icon, welcome and accent without changing authentication");
   await page.getByRole("button",{name:"새 작업공간",exact:true}).first().click();
   const form=page.getByRole("dialog",{name:"새 작업공간"});
   await form.locator('[name="app"]').fill("approval-app");

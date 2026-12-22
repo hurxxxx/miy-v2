@@ -1,5 +1,6 @@
 .DS_Store
 .local/
+/branding/site/
 target/
 node_modules/
 dist/

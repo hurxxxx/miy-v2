@@ -17,3 +17,5 @@
 @import "./app-library.css";
 @import "./inspection.css";
 @import "./console.css";
+@import "@miy/site-brand/brand.css";
+@import "./site-brand.css";

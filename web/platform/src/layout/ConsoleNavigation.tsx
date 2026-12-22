@@ -1,3 +1,4 @@
+import { SiteMark } from "@miy/site-brand";
 import { Fragment } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ChevronRight, KeyRound, LayoutGrid, Search, SquareTerminal } from "lucide-react";
@@ -15,7 +16,7 @@ export function ConsoleNavigation({ site }: { site: string }) {
   const active = environment ? null : adminSection(pathname).id;
   return <>
     <Link to="/admin" className="console-brand" aria-label={t("admin.title")} activeProps={{ "aria-current": undefined }}>
-      <strong>{site}</strong><span>Console</span>
+      <strong title={site}><SiteMark dark /></strong><span>Console</span>
     </Link>
     <nav aria-label={t("admin.title")} className="console-sections">
       {adminSections.map(({ id, to, icon: Icon, group }, index) => (

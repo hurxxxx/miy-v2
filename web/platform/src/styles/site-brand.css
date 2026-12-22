@@ -1,0 +1,48 @@
+/* Keep the product's existing neutrals, status and chart tokens intact. */
+:root[data-site-accent] {
+  --ui-color-accent: var(--site-tone);
+  --ui-color-accent-hover: var(--site-hover);
+  --ui-color-accent-fg: var(--site-ink);
+  --ui-color-accent-weak: color-mix(in srgb, var(--site-tone) 9%, var(--ui-color-surface));
+  --ui-color-brand: var(--site-tone);
+  --ui-color-brand-hover: var(--site-hover);
+  --ui-color-brand-weak: var(--ui-color-accent-weak);
+  .login-page {
+    background:
+      radial-gradient(circle at 15% 10%, color-mix(in srgb, var(--site-tone) 9%, transparent), transparent 40%),
+      radial-gradient(circle at 85% 90%, color-mix(in srgb, var(--site-tone) 5%, transparent), transparent 42%),
+      var(--ui-color-surface-subtle);
+  }
+  .shell, .open-app-menu {
+    --portal-green: var(--site-tone);
+    --portal-navy: color-mix(in srgb, var(--site-light-accent) 29%, var(--ui-color-bg-strong));
+  }
+  .console-desk {
+    --console-active: color-mix(in srgb, var(--site-light-accent) 58%, var(--portal-navy));
+    .rail nav a[aria-current="page"] { box-shadow: inset 3px 0 var(--site-dark-accent); }
+  }
+}
+.login-brand.is-custom {
+  display: inline-flex;
+  gap: 10px;
+  align-items: center;
+  background: none;
+  padding: 0;
+  color: var(--ui-color-ink);
+  font-size: 21px;
+}
+.login-card .site-welcome {
+  color: var(--ui-color-ink-subtle);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.console-desk .rail .console-brand strong, .public-bar .brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  .site-wordmark { max-height: 32px; }
+  .site-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+.public-bar .brand { max-width: 60%; }
+.rail-brand .site-monogram.is-long { font-size: 13px; }

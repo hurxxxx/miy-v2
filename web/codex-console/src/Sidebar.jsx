@@ -15,7 +15,7 @@ import {
   MessageSquarePlus,
 } from "lucide-react";
 import { ago, statusLabel, tone } from "./format.js";
-import { useSiteName } from "./site-brand.jsx";
+import { CodexBrand, useSiteName } from "./site-brand.jsx";
 
 export function Logo() {
   return (
@@ -78,7 +78,7 @@ export function Sidebar({
     <aside className="sidebar">
       <div className="side-top">
         <div className="brand">
-          <Logo />
+          <CodexBrand compact fallback={<Logo />} />
           <span className="brand-name">Codex</span>
           <span className="brand-sub" title={siteName}>
             {siteName} 개발 콘솔

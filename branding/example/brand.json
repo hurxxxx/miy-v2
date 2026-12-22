@@ -1,0 +1,10 @@
+{
+  "name": "Example Workspace",
+  "shortName": "EW",
+  "accent": "#2858B8",
+  "logo": "logo.svg",
+  "logoDark": "logo-dark.svg",
+  "icon": "icon.svg",
+  "loginMessage": "업무용 계정으로 로그인하세요.",
+  "loginMessageEn": "Sign in with your work account."
+}

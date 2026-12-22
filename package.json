@@ -3,6 +3,7 @@
   "private": true,
   "packageManager": "pnpm@10.34.5",
   "scripts": {
+    "brand": "python3 scripts/site_brand.py",
     "build": "pnpm --filter @miy/platform build && pnpm --filter @miy/fixtures build",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test",

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useSiteName } from "../data/site-brand";
+import { LoginBrand, useWelcomeMessage } from "../data/site-brand";
 import { Link, useLocation } from "@tanstack/react-router";
 import { request } from "@miy/sdk";
 import { loginReturnPath, saveLoginReturn, surfaceUrl } from "../lib/paths";
@@ -9,9 +9,9 @@ import { useSurface } from "../data/session";
 import { Loading } from "../ui";
 
 export function Login({ checkSso }: { checkSso: boolean }) {
-  const siteName = useSiteName();
   const { t } = useTranslation("portal");
   const options = useSurface();
+  const welcome = useWelcomeMessage();
   const location = useLocation();
   const [busy, setBusy] = useState<string>();
   const [error, setError] = useState("");
@@ -40,11 +40,12 @@ export function Login({ checkSso }: { checkSso: boolean }) {
   return (
     <main className="login-page">
       <div className="login-card">
-        <p className="login-brand">{siteName}</p>
+        <LoginBrand />
         <h1>{t("login.title")}</h1>
-        <p className="login-lead">
+        {welcome && <p className="login-lead site-welcome">{welcome}</p>}
+        {(!welcome || options?.developmentLogin) && <p className="login-lead">
           {t(options?.developmentLogin ? "login.devLead" : "login.lead")}
-        </p>
+        </p>}
         <LoginRecovery />
         {options?.developmentLogin && (
           <div className="quick-accounts">

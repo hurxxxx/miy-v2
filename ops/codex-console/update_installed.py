@@ -187,7 +187,7 @@ def stage_release(args, profile):
             subprocess.check_output(
                 [
                     "git", "-C", str(REPO), "status", "--porcelain", "--",
-                    "crates", "ops/codex-console", "templates", "web/codex-console",
+                    "crates", "ops/codex-console", "packages/site-brand", "templates", "web/codex-console",
                 ]
             ).strip()
         ),

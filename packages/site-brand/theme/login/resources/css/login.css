@@ -1,0 +1,49 @@
+/* Only the installation's login realm uses this child theme. */
+:root[data-site-login] {
+  --site-paper: #fff;
+  --site-text: #1e2430;
+  --site-bg: #f2f4f7;
+}
+:root[data-site-login].pf-v5-theme-dark {
+  --site-paper: #23252a;
+  --site-text: #f5f6fa;
+  --site-bg: #181a1d;
+}
+:root[data-site-login] body {
+  background: var(--site-bg);
+  color: var(--site-text);
+}
+:root[data-site-login] #kc-header-wrapper {
+  color: var(--site-text);
+  text-transform: none;
+  letter-spacing: -.03em;
+  text-align: center;
+  font-size: 25px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  padding: 4px;
+  width: 100%;
+  max-width: min(90vw, 34rem);
+}
+.login-site-name { display: flex; align-items: center; gap: 10px; justify-content: center; }
+.login-site-name img { max-height: 56px; max-width: min(75vw, 300px); object-fit: contain; }
+:root[data-site-login] #kc-header-wrapper p {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  letter-spacing: 0;
+  font-weight: 450;
+}
+:root[data-site-login] .pf-v5-c-login__main {
+  background: var(--site-paper);
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 8px 35px rgb(0 0 0 / 8%);
+}
+:root[data-site-accent] .pf-v5-c-login__main-header { border-top-color: var(--site-tone); }
+:root[data-site-accent] .pf-v5-c-button.pf-m-primary {
+  color: var(--site-ink);
+  background-color: var(--site-tone);
+}
+:root[data-site-accent] .pf-v5-c-button.pf-m-primary:hover { background-color: var(--site-hover); }
+:root[data-site-accent] a { color: var(--site-tone); }

@@ -7,6 +7,8 @@
 
 ## 전체 작업 현황
 
+[사이트별 브랜딩](SETUP.md#사이트-브랜딩)은 소스에서 한 폴더로 관리한다. 포털·개발 포털·관리 콘솔·웹 Codex와 로그인 테마가 같은 공개 파일을 읽는다. [코딩 에이전트용 변경 방법](../branding/AGENTS.md)과 [검증 기록](releases/site-branding-20261222.md)을 제공한다. 현재 서버에는 아직 반영하지 않았다.
+
 시스템 관리자와 배포 관리자는 개발·운영 포털에서 모든 활성 앱을 직접 사용한다. 소유자는 자기 앱을 실행하며 SDK의 공통 ACL과 설치 책임자 검사에서 모든 업무 권한을 갖는다. 배포·제어는 계속 담당 앱별로 확인한다. [실행과 소유자 권한](CORE-PERMISSIONS.md#앱-실행과-소유자-권한), [관리자 전용 자료 조회](RUNNING.md#시스템-관리자로-앱-자료-확인하기), [기존 앱 적용](RUNNING.md#앱-소유자-권한-적용하기)을 참고한다.
 
 업무 포털의 관리자 전용 [첫 앱 만들기](https://portal.miy.works/materials)에서 로컬 Codex 또는 Claude Code에 보낼 다섯 가지 요청으로 MIY 설정부터 개인용 개발 배포와 운영 신청서 초안까지 실습한다. [수동 설정](https://portal.miy.works/materials?mode=manual)의 진도는 별도로 남는다. 기존 294건은 [참고 자료](https://portal.miy.works/materials?mode=all)에서 열 수 있다. [사용 안내](PORTAL-MATERIALS.md)와 [검증·복구 기록](releases/portal-agent-tutorial-2026-12-20.md)을 확인한다.

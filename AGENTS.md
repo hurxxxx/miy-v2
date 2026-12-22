@@ -5,6 +5,7 @@
 ## 먼저 읽을 것
 
 - [문서 지도](docs/README.md): 주제별 담당 문서. 작업 순서는 [추진 계획](docs/PLAN.md)의 작업표 하나만 따른다.
+- 설치별 이름·색상·로고 변경은 [브랜딩 작업 안내](branding/AGENTS.md)를 따른다. 고객별 입력은 `MIY_SITE_BRAND_DIR` 또는 Git에서 제외한 `branding/site/`에만 둔다.
 - [변경별 검사 지도](docs/CHECKS.md): 바꾼 영역에 맞는 최소 검사.
 - 후속 구현·검토 전에 [사용자 검증 보고서](docs/releases/user-test-20261121-131334/report.md)와 [공통 컴포넌트 후보](docs/PLATFORM-COMPONENT-CANDIDATES.md)를 확인한다. 작업이 끝나 더 이상 유지할 필요가 없는 문서는 링크와 함께 정리한다.
 - 범용 기능·통일 디자인 작업은 [범용 기능 구현 계획](docs/COMMON-FEATURES-PLAN.md)의 단계(§3)와 먼저 고칠 정본(§8)을 확인한다.

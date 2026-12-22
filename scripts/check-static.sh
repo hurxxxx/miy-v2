@@ -70,6 +70,8 @@ script_checks() {
   python3 scripts/test-dev-portal-settings.py
   python3 scripts/test-app-frame-settings.py
   python3 scripts/test-console-origin-move.py
+  python3 scripts/test-site-brand-config.py
+  node --test packages/site-brand/tests/brand.test.mjs
   python3 scripts/test-server-addresses.py
   python3 scripts/test-up-state-dir.py
   python3 scripts/check-server-config.py

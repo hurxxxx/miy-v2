@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 64">
+  <rect width="64" height="64" rx="15" fill="#2858B8"/>
+  <path d="M15 17h34v7H22v5h21v6H22v5h27v7H15z" fill="#fff"/>
+  <text x="78" y="42" font-size="27" font-weight="700" font-family="sans-serif" fill="#F1F6FF">Example Workspace</text>
+</svg>

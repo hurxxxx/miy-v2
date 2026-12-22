@@ -2,6 +2,7 @@
 """Generate private server configuration; reuse credentials on every invocation."""
 import argparse, ipaddress, json, os, re, secrets, shlex, sys, urllib.parse
 from pathlib import Path
+import site_brand
 from server_addresses import canonical_origin, load_addresses, validate_addresses
 
 
@@ -136,6 +137,10 @@ try:
     ipaddress.ip_address(args.proxy_bind)
 except (ValueError, argparse.ArgumentTypeError) as error:
     parser.error(str(error))
+try:
+    branding = site_brand.installation(previous)
+except (OSError, ValueError) as error:
+    parser.error(str(error))
 if args.check:
     print(json.dumps({'origin': origin, 'consoleOrigin': console_origin, 'devPortalOrigin': dev_portal_origin,
         'appFrameOrigin': frame_template, 'appFramePorts': args.app_frame_ports, 'allowHttp': args.allow_http,
@@ -213,11 +218,7 @@ config = {
     'cliReleaseDir': os.getenv('MIY_CLI_RELEASE_DIR', previous.get('cliReleaseDir', str(LOCAL / 'cli-downloads'))),
     'cliInstallerDir': os.getenv('MIY_CLI_INSTALLER_DIR', previous.get('cliInstallerDir', str(LOCAL / 'cli-installers'))),
 }
-if brand_file := os.getenv('MIY_SITE_BRAND_FILE', previous.get('siteBrandFile')):
-    brand_path = Path(brand_file)
-    if not brand_path.is_absolute() or any(c in brand_file for c in '\r\n\0$'):
-        parser.error('MIY_SITE_BRAND_FILE must be an absolute Nginx path')
-    config['siteBrandFile'] = brand_file
+config.update(branding)
 private_write(OUTPUT / 'server.json', json.dumps(config, indent=2) + '\n')
 private_write(OUTPUT / 'compose.env', env_text({**existing_env('compose.env'),
     'MIY_PG_ADMIN_PASSWORD': s['pg_admin'], 'MIY_IDENTITY_PASSWORD': s['identity'],
@@ -246,6 +247,8 @@ private_write(OUTPUT / 'compose.env', env_text({**existing_env('compose.env'),
     'MIY_APP_FRAME_SOURCES': frame_template.replace('{port}', '*') if frame_ports else frame_wildcard,
     'MIY_APP_FRAME_CORE_UPSTREAM': args.app_frame_bind,
     'MIY_IDENTITY_UPSTREAM': f'127.0.0.1:{args.identity_port}',
+    'MIY_SITE_BRAND_PUBLIC_DIR': (Path(branding['siteBrandFile']).parent
+                                  if branding.get('siteBrandDir') else ROOT / 'branding/default'),
     'MIY_CADDY_CONFIG': ROOT / 'ops' / ('Caddyfile' if local_tls else 'Caddyfile.http'),
 }))
 runtime = {**{key: value for key, value in existing_env('runtime.env').items()
@@ -311,6 +314,8 @@ realm = {'realm':'miy','enabled':True,'attributes':{'frontendUrl':console_origin
  'clients':clients,'clientScopes':[{'name':n,'protocol':'openid-connect','attributes':{'include.in.token.scope':'true'},'protocolMappers':[subject]} for n in ['miy.read','miy.dev','offline_access']],
  'roles':{'realm':[{'name':'offline_access','description':'Allow explicit developer OAuth refresh grants'}]},
  'users':[{'id':f'00000000-0000-4000-8000-{i:012d}','username':n,'enabled':True,'emailVerified':True,'firstName':n,'lastName':'Validation','email':n+'@miy.invalid','realmRoles':['offline_access'] if n=='developer' else [],'credentials':[{'type':'password','value':s[n],'temporary':False}]} for i,n in enumerate(['admin','developer','alice','bob'],1)]}
+if branding:
+    realm['loginTheme'] = 'miy'
 (OUTPUT / 'realm.json').write_text(json.dumps(realm,indent=2))
 (OUTPUT / 'credentials.json').chmod(0o600)
 # These individual files are read-only container mounts under other UIDs. Their

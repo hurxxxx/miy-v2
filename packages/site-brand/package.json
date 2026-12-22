@@ -1,0 +1,12 @@
+{
+  "name": "@miy/site-brand",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.tsx",
+    "./brand.css": "./theme/login/resources/css/brand.css"
+  },
+  "dependencies": {
+    "react": "19.3.1"
+  }
+}

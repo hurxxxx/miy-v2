@@ -89,6 +89,9 @@ def load_profile(path):
         raise ValueError("owner_email must identify the subscription account")
 
     core = json.loads((Path(profile["core_state"]) / "server.json").read_bytes())
+    # The site normally owns one public file for every browser surface.
+    if not profile["site_brand_file"] and core.get("siteBrandFile"):
+        profile["site_brand_file"] = absolute_path(core["siteBrandFile"], "Core siteBrandFile")
     profile["portal"] = https_origin(core.get("origin"), "Core portal")
     profile["dev_origin"] = https_origin(core.get("devPortalOrigin"), "Core dev portal")
     if urlsplit(profile["dev_origin"]).hostname.partition(".")[2] != preview_domain:

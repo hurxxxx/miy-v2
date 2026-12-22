@@ -1,35 +1,24 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { loginMessage, SiteMark, useSiteBrand, useSiteName } from "@miy/site-brand";
 import type { BrowserSurface } from "./session";
 
-const defaultName = "miy";
-const SiteNameContext = createContext(defaultName);
+export { SiteBrandProvider, SiteMark, useSiteName } from "@miy/site-brand";
 
-export function SiteBrandProvider({ children }: { children: ReactNode }) {
-  const [name, setName] = useState(defaultName);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/site-brand.json", {
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "error",
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) return;
-        const value: { name?: unknown } | null = await response.json();
-        const name = typeof value?.name === "string" ? value.name.trim() : "";
-        if (name && name.length <= 80 && !/[\x00-\x1f\x7f]/.test(name) && !controller.signal.aborted) {
-          setName(name);
-        }
-      })
-      .catch(() => { /* Optional local branding. */ });
-    return () => controller.abort();
-  }, []);
-  return <SiteNameContext.Provider value={name}>{children}</SiteNameContext.Provider>;
+export function LoginBrand() {
+  const { brand } = useSiteBrand();
+  return <p className={brand ? "login-brand is-custom" : "login-brand"}><SiteMark /></p>;
 }
 
-export function useSiteName() {
-  return useContext(SiteNameContext);
+export function useWelcomeMessage() {
+  const { brand } = useSiteBrand();
+  const { i18n } = useTranslation();
+  return loginMessage(brand, i18n.language);
+}
+
+export function useTitleBrand() {
+  const site = useSiteName();
+  return site.toLowerCase() === "miy" ? "MIY" : site;
 }
 
 const services = { portal: "Portal", console: "Console", dev_portal: "Dev" } satisfies Record<BrowserSurface, string>;
@@ -47,8 +36,7 @@ function serviceName(surface?: BrowserSurface) {
 }
 
 export function useBrowserTitle(surface: BrowserSurface | undefined, page: string | null) {
-  const site = useSiteName();
-  const brand = site.toLowerCase() === defaultName ? "MIY" : site;
+  const brand = useTitleBrand();
   const prefix = [brand, serviceName(surface)].filter(Boolean).join(" ");
   useLayoutEffect(() => {
     if (page === null) return;

@@ -35,6 +35,17 @@ class SiteProfileTests(unittest.TestCase):
         self.assertEqual(cfg["preview_domain"], "example.org")
         self.assertEqual(cfg["cli_release_dir"], "/srv/platform/downloads")
 
+    def test_shared_brand_and_explicit_local_override(self):
+        self.assertIsNone(self.load()["site_brand_file"])
+        self.core["siteBrandFile"] = "/srv/site/public/site-brand.json"
+        self.assertEqual(self.load()["site_brand_file"], self.core["siteBrandFile"])
+        self.site["site_brand_file"] = "/srv/other/public/brand.json"
+        self.assertEqual(self.load()["site_brand_file"], self.site["site_brand_file"])
+        del self.site["site_brand_file"]
+        self.core["siteBrandFile"] = "/srv/../bad"
+        with self.assertRaisesRegex(ValueError, "siteBrandFile"):
+            self.load()
+
     def test_reject_unsafe_path_and_foreign_identity_admin(self):
         self.site["owner_auth"] = "/home/source:/run/service"
         with self.assertRaisesRegex(ValueError, "owner_auth"):

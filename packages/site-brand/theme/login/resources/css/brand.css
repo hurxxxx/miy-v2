@@ -1,0 +1,19 @@
+/* Only variables from the validated palette are used for site colours. */
+:root[data-site-accent] {
+  --site-tone: var(--site-light-accent);
+  --site-hover: var(--site-light-hover);
+  --site-ink: var(--site-light-ink);
+}
+:root[data-site-accent]:is([data-miy-theme="dark"], [data-theme="dark"], .pf-v5-theme-dark, .pf-v6-theme-dark) {
+  --site-tone: var(--site-dark-accent);
+  --site-hover: var(--site-dark-hover);
+  --site-ink: var(--site-dark-ink);
+}
+.site-wordmark { display: block; width: auto; height: 48px; max-width: 100%; max-height: 48px; object-fit: contain; object-position: left center; }
+.site-symbol { display: block; width: 28px; height: 28px; flex: none; object-fit: contain; border-radius: 20%; }
+.site-name, .site-welcome { overflow-wrap: anywhere; }
+.site-night { display: none; }
+:root:is([data-miy-theme="dark"], [data-theme="dark"], .pf-v5-theme-dark, .pf-v6-theme-dark) {
+  .site-night { display: block; }
+  .site-day { display: none; }
+}

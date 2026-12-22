@@ -208,7 +208,7 @@ class WebUpdate(unittest.TestCase):
         self.assertIn(f"alias {self.profile['site_brand_file']};", config)
         self.assertNotIn("miy.works", config)
         without_brand = deployment.render_nginx({**self.profile, "site_brand_file": None})
-        self.assertIn("location = /site-brand.json { return 404; }", without_brand)
+        self.assertIn("location = /site-brand.json { default_type application/json; return 200 'null'; }", without_brand)
 
     def test_failed_nginx_check_restores_previous_release_and_starts_services(self):
         failed = False

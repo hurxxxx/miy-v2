@@ -10,6 +10,5 @@
   "toolchain": "/opt/rust-toolchain",
   "node": "/opt/node",
   "pnpm": "/opt/pnpm",
-  "personal_client": null,
-  "site_brand_file": "/etc/platform-site/site-brand.json"
+  "personal_client": null
 }

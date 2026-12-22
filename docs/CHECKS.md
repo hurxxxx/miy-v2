@@ -3,6 +3,8 @@
 - 작성일: 2026-11-03
 - 역할: 무엇을 바꿨을 때 어떤 검사를 최소로 실행하는지 정한다. 검사 결과의 기록 방식은 [문서 지도](README.md#문서-작성-규칙)와 루트 `AGENTS.md`를 따른다.
 
+[사이트 브랜딩](SETUP.md#사이트-브랜딩)을 바꾸면 `check-static.sh scripts`의 [파일 생성 검사](../scripts/test-site-brand-config.py)와 [색상·파서 검사](../packages/site-brand/tests/brand.test.mjs), `check-static.sh web`의 [웹 검사](../tests/site-brand.spec.ts), [웹 Codex 검사](CODEX-CONSOLE.md#빌드와-검증)를 실행한다. 설치·프록시·로그인 테마 변경에는 `python3 scripts/test-site-brand.py`와 `python3 scripts/test-site-brand.py --existing`을 추가한다. Nginx, PostgreSQL·Keycloak 이미지, Chromium을 사용하며 임시 폴더와 루프백에서 새 설치·기존 설치의 실제 로그인, 파일 교체와 복원을 확인한다.
+
 [앱 실행·소유자 권한](CORE-PERMISSIONS.md#앱-실행과-소유자-권한) 또는 [관리자 조회](CORE-PERMISSIONS.md#관리자-조회)를 변경하면 Rust 및 웹 정적 검사와 `python3 scripts/test-inspection.py`를 실행한다. [격리 HTTP 회귀](../crates/miy/src/inspection_regression.rs)는 루프백에 한시적으로 연 PostgreSQL에서 세션·역할·설치·릴리스 회수, 환경별 자료와 파일, 감사 실패 시 응답 차단을 확인한다. 웹 검사에 [관리자 조회](../tests/inspection.spec.ts)와 [승격 화면](../tests/production-releases.spec.ts)이 포함된다. 격리 시험에서 다른 앱만 배포할 수 있는 계정의 dev·prod 사용과 마지막 권한 회수, 소유자와 일반 사용자의 서명된 신원, 사용자 전환 및 미리보기 제한을 확인한다. 소유자 판정이 바뀌면 `python3 scripts/test-sdk-acl.py`와 `python3 scripts/check-common-work.py`로 앱의 실제 작업과 환경 경계를 검사한다. 실제 호스트에서는 업무 권한을 바꾸지 않고 앱 이름으로 실행, 방패로 조회, 감사와 세션 종료를 별도로 확인한다.
 
 [첫 앱 실습](PORTAL-MATERIALS.md)을 변경하면 웹 검사에 포함된 [실습과 참고 자료 테스트](../tests/portal-materials.spec.ts)를 실행한다. [개인 인증과 실습 상태 조회](../crates/miy/src/materials/tutorial.rs)를 바꾼 경우 Rust·격리 HTTP 경계 검사와 CLI 승인 화면도 확인한다. 실제 앱 검증은 개인용 실습 키를 사용하고, 로컬 미리보기에서 저장한 행을 개발 배포 후 다시 확인한다. 운영 검토 초안은 복사까지만 검사한다. [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md), [코딩 에이전트 과정과 탭 제목](releases/portal-agent-tutorial-2026-12-20.md)에 확인 범위를 기록한다. 프롬프트를 바꾸면 두 도구의 복사 결과, 수동 과정의 독립성, 만료·권한 회수·릴리스 변경 시 동작을 함께 검사한다.
