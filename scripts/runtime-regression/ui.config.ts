@@ -9,6 +9,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL: "http://127.0.0.1:18147", headless: true },
   webServer: {
+    env: { MIY_SITE_BRAND_DIR: "", MIY_SITE_BRAND_FILE: "" },
     command: "node scripts/runtime-regression/ui-server.mjs",
     cwd: "../..",
     url: "http://127.0.0.1:18147",

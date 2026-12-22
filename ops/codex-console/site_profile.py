@@ -92,6 +92,12 @@ def load_profile(path):
     # The site normally owns one public file for every browser surface.
     if not profile["site_brand_file"] and core.get("siteBrandFile"):
         profile["site_brand_file"] = absolute_path(core["siteBrandFile"], "Core siteBrandFile")
+    # Standalone service copies have no checkout. Enforce the same boundary
+    # as bootstrap when rendering from ops/codex-console in the source tree.
+    source = Path(__file__).resolve().parents[2]
+    brand = profile["site_brand_file"]
+    if brand and (source / "scripts/site_brand.py").is_file() and Path(brand).resolve().is_relative_to(source):
+        raise ValueError("site_brand_file must stay outside the source tree")
     profile["portal"] = https_origin(core.get("origin"), "Core portal")
     profile["dev_origin"] = https_origin(core.get("devPortalOrigin"), "Core dev portal")
     if urlsplit(profile["dev_origin"]).hostname.partition(".")[2] != preview_domain:

@@ -77,12 +77,39 @@ class Brand(unittest.TestCase):
             with self.assertRaises(ValueError):
                 site.installation(cfg)
 
-    def test_local_draft_is_not_installed_and_built_sites_stay_separate(self):
+    def test_checkout_default_and_overrides_are_external(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(site.source_dir(), site.ROOT.parent / (site.ROOT.name + ".branding"))
+        with patch.dict(os.environ, self.env, clear=True):
+            self.assertEqual(site.source_dir(), self.folder)
+            self.assertEqual(site.source_dir("../another-site"), site.ROOT.parent / "another-site")
+
+    def test_reject_checkout_paths_before_writing(self):
+        checkout = self.root / "source"
+        checkout.mkdir()
+        alias = self.root / "alias"
+        alias.symlink_to(checkout, target_is_directory=True)
+        with patch.object(site, "ROOT", checkout), patch.dict(os.environ, {}, clear=True):
+            for path in (checkout, checkout / "branding/site", alias / "site"):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(ValueError, "outside the source tree"):
+                        site.source_dir(path)
+                    with self.assertRaisesRegex(ValueError, "outside the source tree"):
+                        site.init(path, None, True)
+                    with self.assertRaisesRegex(ValueError, "outside the source tree"):
+                        site.atomic_write(path / "preview.html", b"example")
+                    with self.assertRaisesRegex(ValueError, "outside the source tree"):
+                        site.installation({"siteBrandFile": str(path / "site-brand.json")})
+            self.assertEqual(list(checkout.iterdir()), [])
+
+    def test_local_build_is_not_installed_and_explicit_sites_stay_separate(self):
         with patch.object(site, "DEFAULT_DIR", self.folder), patch.dict(os.environ, {}, clear=True):
             site.init(self.folder, "First", False)
             self.assertEqual(site.installation({}), {})
             site.atomic_write(self.output, site.prepare(self.folder))
-            first = site.installation({})
+            self.assertEqual(site.installation({}), {})
+            with patch.dict(os.environ, self.env):
+                first = site.installation({})
             self.assertEqual(first["siteBrandFile"], str(self.output))
             other = self.root / "site-two"
             site.init(other, "Second", False)

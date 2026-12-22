@@ -449,7 +449,11 @@ core/worker는 기존 unit의 `After/Requires=docker.service`, `Restart=on-failu
 
 #### 폴더 만들기와 미리보기
 
-새 설치에서는 §5의 bootstrap **전에** 같은 셸에서 아래 작업을 한다. 로컬에서 시험하려면 `export`를 생략하면 된다. 기본 경로는 Git에서 제외한 `branding/site/`다. 고객별 설치에는 소스 교체 후에도 남는 별도 경로를 쓴다. 다음은 새 서버에서 설치 계정으로 실행하는 예다.
+기본 폴더는 작업본 옆의 `../<작업본 이름>.branding/`이다. 예를 들어 `/work/platform`에서 `pnpm brand path`를 실행하면 `/work/platform.branding`이 표시된다. 입력·이미지·미리보기·공개본을 이 폴더에 함께 보관하고 소스와 별도로 백업한다. 저장소 안의 입력 경로와 `--output`은 거부한다. 공용 예제와 템플릿에는 설치별 자료를 넣지 않는다.
+
+로컬에서는 `pnpm brand init --name "예시 업무공간"`과 `pnpm brand build`를 실행한다. 포털과 웹 Codex의 Vite 개발·미리보기 서버는 이 폴더의 `public/site-brand.json`을 읽는다. 웹 번들에는 포함되지 않는다. 폴더가 없으면 기본 제품 표시를 쓴다. `MIY_SITE_BRAND_DIR=""`으로 개발 서버를 시작하면 로컬 자동 선택을 끌 수 있다. 작업본 이름이나 위치가 바뀌면 폴더도 함께 옮기거나 기존 폴더를 환경 변수로 지정한다.
+
+새 서버에서는 §5의 bootstrap **전에** 같은 셸에서 설치별 외부 경로를 지정한다. 다음은 설치 계정으로 실행하는 예다.
 
 ```bash
 cd "$MIY_SETUP_ROOT"
@@ -461,7 +465,7 @@ pnpm brand check
 pnpm brand preview
 ```
 
-이름만으로 시작할 때는 `init --example` 자리에 `init --name "예시 업무공간"`을 쓴다. 기존 폴더에서는 `init`을 건너뛴다. 각 명령의 `--dir`이 셸의 `MIY_SITE_BRAND_DIR`보다 우선하며 상대 경로는 저장소 루트를 기준으로 한다. 도구는 프로젝트 `.env`를 읽지 않는다. pnpm 없이도 `python3 scripts/site_brand.py`로 같은 명령을 실행할 수 있다.
+이름만으로 시작할 때는 `init --example` 자리에 `init --name "예시 업무공간"`을 쓴다. 기존 폴더에서는 `init`을 건너뛴다. 경로만 확인할 때는 `pnpm --silent brand path`를 쓴다. 각 명령의 `--dir`이 셸의 `MIY_SITE_BRAND_DIR`보다 우선하며 상대 경로는 저장소 루트를 기준으로 한다. 도구는 프로젝트 `.env`를 읽지 않는다. pnpm 없이도 `python3 scripts/site_brand.py`로 같은 명령을 실행할 수 있다.
 
 생성한 `preview.html`은 외부 연결 없이 열 수 있다. 탭 제목 네 개, 48px 앱바, 관리자 메뉴, 밝은 화면과 어두운 화면에서의 로고와 보정된 강조색을 보여 준다. 로그인 문구를 한국어와 영어로 번갈아 확인한다. 화면 배치 예시이며 계정 입력이나 로그인을 받지 않는다. 플랫폼 의존성을 설치했다면 한글 글꼴도 포함한다.
 
@@ -485,11 +489,11 @@ pnpm brand check --built
 
 `build`는 입력을 검사하고 이미지까지 담은 `public/site-brand.json` 하나를 원자적으로 교체한다. 입력을 수정하거나 미리보기만 만들 때는 서비스가 바뀌지 않는다. 실제 연결된 폴더에서 `build`하면 **즉시 공개**된다. 검토용 산출물만 만들려면 `pnpm brand build --output /tmp/brand-candidate.json`을 사용한다. `check --built`는 원본에서 만든 결과가 현재 공개본과 같은지 확인한다.
 
-1. **신규 설치**에서 §5의 bootstrap은 `MIY_SITE_BRAND_DIR`을 읽고 `server.json`에 `siteBrandDir`과 `siteBrandFile` 경로를 기록한다. 지정한 경로는 후속 bootstrap에서도 재사용한다. 기본 폴더에 `public/site-brand.json`까지 생성한 경우에만 그 폴더를 자동 선택한다. 초안과 미리보기만 있는 폴더는 건너뛴다. 설치 입력과 공개본이 다르면 먼저 `build`를 실행한다. 셸을 다시 열었을 때 편집 명령에는 원래의 `MIY_SITE_BRAND_DIR` 또는 `--dir`을 지정한다.
+1. **신규 설치**에서 §5의 bootstrap은 `MIY_SITE_BRAND_DIR`을 읽고 `server.json`에 `siteBrandDir`과 `siteBrandFile` 경로를 기록한다. 지정한 경로는 후속 bootstrap에서도 재사용한다. 같은 작업본으로 여러 설치를 관리할 수 있어 로컬 기본 폴더는 자동으로 연결하지 않는다. 그 폴더를 서버에도 쓰려면 bootstrap 전에 `export MIY_SITE_BRAND_DIR="$(pnpm --silent brand path)"`로 명시하고 프록시 읽기 권한을 확인한다. 설치 입력과 공개본이 다르면 먼저 `build`를 실행한다. 셸을 다시 열었을 때 편집 명령에는 원래의 `MIY_SITE_BRAND_DIR` 또는 `--dir`을 지정한다.
 2. **프록시**는 각 출처의 `/site-brand.json` 하나만 제공한다. §7의 Nginx 설정 생성기는 `siteBrandFile`을 사용한다. 상위 폴더 통과와 `sudo -u www-data test -r "$MIY_SITE_BRAND_DIR/public/site-brand.json"`을 확인한다. 권한이 0700인 서버 상태 폴더에 두지 않는다. Caddy에서는 bootstrap이 생성한 `MIY_SITE_BRAND_PUBLIC_DIR`로 `public/`만 읽기 전용 마운트한다. [웹 Codex](CODEX-CONSOLE.md#사이트-프로필)도 기본으로 같은 경로를 사용한다. 네 출처를 함께 쓸 때는 웹 Codex가 허용하는 영문·숫자와 /, 점, 밑줄, 더하기, 하이픈으로 구성된 절대 경로를 쓴다.
 3. **Keycloak**은 [로그인 테마](https://www.keycloak.org/ui-customization/themes)를 통해 같은 파일을 읽는다. Compose가 `packages/site-brand/theme`을 `/opt/keycloak/themes/miy`로 마운트한다. 신규 설치에서는 브랜딩을 지정하면 초기 realm에서 `miy`를 선택한다. 기존 설치는 테마 마운트까지 반영한 뒤 해당 설치의 `MIY_STATE_DIR`을 지정해 `python3 scripts/configure-identity.py --site-brand-only`를 한 번 실행한다. 실제로 마운트된 테마를 확인하고 기본 로그인 테마만 교체한다. 별도 제작한 테마가 있으면 그대로 두고 중단한다.
-4. **기존 설치**에는 새 웹 빌드와 프록시 연결을 한 번 반영한다. 기존 Nginx의 단일 파일 방식은 `MIY_SITE_BRAND_FILE` 또는 렌더러의 `--site-brand-file`에 공개 JSON 절대 경로를 지정할 수 있다. 폴더 변수와 파일 변수를 동시에 지정하지 않는다. 단일 파일 지정만으로는 Caddy가 그 상위 폴더를 마운트하지 않는다.
-5. **후속 교체**는 해당 설치의 원본과 공개본을 보관하고 편집·미리보기 후 `build`와 `check --built`를 실행한다. 웹 재빌드나 서비스 재시작 없이 새로고침으로 확인한다. 포털과 웹 Codex는 다른 탭에서 돌아올 때도 새 파일을 읽는다. 되돌릴 때는 보관한 원본으로 다시 생성한다. 기본 제품 표시로 복귀하려면 기본 경로의 작업 폴더 전체를 별도 위치에 보관해 자동 선택을 피하고, `MIY_SITE_BRAND_DIR=""`으로 bootstrap과 프록시 설정을 다시 생성·반영한다. 별도로 지정한 Codex 경로도 제거한다.
+4. **기존 설치**에서 이전 `branding/site/`를 사용했다면 원본과 공개본을 백업하고 저장소 밖의 새 폴더로 복사한다. 새 경로를 `MIY_SITE_BRAND_DIR`에 지정하고 `pnpm brand check --built`로 확인한 뒤 bootstrap과 프록시 설정을 다시 생성한다. 기존 경로는 자동 이전하지 않는다. 브랜딩을 처음 연결하는 설치에는 새 웹 빌드와 프록시 연결을 한 번 반영한다. 기존 Nginx의 단일 파일 방식은 `MIY_SITE_BRAND_FILE` 또는 렌더러의 `--site-brand-file`에 저장소 밖의 공개 JSON 절대 경로를 지정할 수 있다. 폴더 변수와 파일 변수를 동시에 지정하지 않는다. 단일 파일 지정만으로는 Caddy가 그 상위 폴더를 마운트하지 않는다.
+5. **후속 교체**는 해당 설치의 원본과 공개본을 보관하고 편집·미리보기 후 `build`와 `check --built`를 실행한다. 웹 재빌드나 서비스 재시작 없이 새로고침으로 확인한다. 포털과 웹 Codex는 다른 탭에서 돌아올 때도 새 파일을 읽는다. 되돌릴 때는 보관한 원본으로 다시 생성한다. 서버를 기본 제품 표시로 되돌리려면 `MIY_SITE_BRAND_FILE`을 해제하고 `MIY_SITE_BRAND_DIR=""`으로 bootstrap과 프록시 설정을 다시 생성·반영한다. 별도로 지정한 Codex 경로도 제거한다.
 
 브랜드 설정이 없으면 기본 제품 표시가 유지된다. 앱 프레임과 업무 앱의 자체 디자인, 주소·인증·권한·DB·스토리지, `miy` 명령과 `miy_app` 연결 이름은 그대로다. [에이전트 작업 안내와 예시 프롬프트](../branding/AGENTS.md)에서 변경 요청 예를 확인한다.
 

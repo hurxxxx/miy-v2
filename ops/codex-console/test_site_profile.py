@@ -46,6 +46,16 @@ class SiteProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "siteBrandFile"):
             self.load()
 
+    def test_brand_cannot_point_into_the_checkout(self):
+        internal = str(Path(__file__).resolve().parents[2] / "branding/site/public/site-brand.json")
+        self.core["siteBrandFile"] = internal
+        with self.assertRaisesRegex(ValueError, "outside the source tree"):
+            self.load()
+        self.site["site_brand_file"] = internal
+        del self.core["siteBrandFile"]
+        with self.assertRaisesRegex(ValueError, "outside the source tree"):
+            self.load()
+
     def test_reject_unsafe_path_and_foreign_identity_admin(self):
         self.site["owner_auth"] = "/home/source:/run/service"
         with self.assertRaisesRegex(ValueError, "owner_auth"):

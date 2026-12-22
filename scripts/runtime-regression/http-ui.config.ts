@@ -16,6 +16,7 @@ export default defineConfig({
   reporter: [["list"]],
   use: { baseURL, headless: true },
   webServer: {
+    env: { MIY_SITE_BRAND_DIR: "", MIY_SITE_BRAND_FILE: "" },
     command: "node scripts/runtime-regression/http-ui-server.mjs",
     cwd: "../..",
     url: baseURL,

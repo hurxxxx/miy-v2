@@ -19,6 +19,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   webServer: {
+    env: { MIY_SITE_BRAND_DIR: "", MIY_SITE_BRAND_FILE: "" },
     command:
       "pnpm --filter @miy/platform dev --host 127.0.0.1 --port 18763 --strictPort",
     url: "http://127.0.0.1:18763",

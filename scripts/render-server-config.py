@@ -7,6 +7,7 @@ from pathlib import Path
 import pwd
 import re
 import urllib.parse
+from site_brand import external_path
 from server_tls import validate_certificate
 from server_addresses import validate_addresses
 
@@ -73,6 +74,7 @@ if brand_file is not None:
     if not brand_file.is_absolute():
         parser.error('Site brand file must be an absolute path')
     try:
+        external_path(brand_file)
         brand_location = f'''    location = /site-brand.json {{
         default_type application/json;
         alias {nginx(brand_file)};

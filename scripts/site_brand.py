@@ -15,7 +15,8 @@ import xml.etree.ElementTree as ET
 import zlib
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DIR = ROOT / "branding/site"
+# Match the dev/preview servers in packages/site-brand/build/vite.mjs.
+DEFAULT_DIR = ROOT.with_name(ROOT.name + ".branding")
 EXAMPLE = ROOT / "branding/example"
 RESOURCES = ROOT / "packages/site-brand/theme/login/resources"
 IMAGE_BYTES = 144 * 1024
@@ -30,9 +31,16 @@ def require(condition, problem):
         raise ValueError(problem)
 
 
+def external_path(path):
+    resolved = path.resolve()
+    require(not resolved.is_relative_to(ROOT),
+            "site branding must stay outside the source tree. Use pnpm brand path or set MIY_SITE_BRAND_DIR")
+    return resolved
+
+
 def source_dir(value=None):
     path = Path(value or os.getenv("MIY_SITE_BRAND_DIR") or DEFAULT_DIR).expanduser()
-    return (path if path.is_absolute() else ROOT / path).resolve()
+    return external_path(ROOT / path)
 
 
 def public_path(folder):
@@ -53,9 +61,8 @@ def installation(previous):
     if directory is None and public is None:
         directory = previous.get("siteBrandDir")
         public = previous.get("siteBrandFile") if not directory else None
-        # A draft/preview alone must not opt an installation into branding.
-        if not (directory or public) and public_path(DEFAULT_DIR).is_file():
-            directory = DEFAULT_DIR
+    # A checkout may serve several installations. Never publish its dev
+    # identity to a server without an explicit or previously saved choice.
     if directory:
         folder = source_dir(directory)
         target = public_path(folder)
@@ -66,6 +73,7 @@ def installation(previous):
         return {}
     require(Path(public).is_absolute() and not re.search(r"[\r\n\0$:]", public),
             "MIY_SITE_BRAND_FILE must be an absolute local path")
+    external_path(Path(public))
     config = {"siteBrandFile": public}
     if directory:
         config["siteBrandDir"] = str(folder)
@@ -242,6 +250,7 @@ def prepare(folder):
 
 
 def atomic_write(target, data):
+    external_path(target)
     require(not target.is_symlink(), "output must not be a symbolic link")
     require(not target.parent.is_symlink(), "output folder must not be a symbolic link")
     publish = target.name == "site-brand.json" and target.parent.name == "public"
@@ -267,6 +276,7 @@ def atomic_write(target, data):
 
 
 def init(folder, name, example):
+    external_path(folder)
     require(not folder.exists() or not any(folder.iterdir()), "init needs a new or empty folder")
     require(not (name and example), "choose --name or --example")
     value = name if name is not None else "miy"
@@ -305,9 +315,9 @@ def preview(payload):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    for action in ["init", "check", "build", "preview"]:
+    for action in ["path", "init", "check", "build", "preview"]:
         command = commands.add_parser(action)
-        command.add_argument("--dir", type=Path, help="source directory (MIY_SITE_BRAND_DIR or branding/site)")
+        command.add_argument("--dir", type=Path, help="source directory (MIY_SITE_BRAND_DIR or ../<checkout>.branding)")
         if action == "init":
             command.add_argument("--name", help="initial display name")
             command.add_argument("--example", action="store_true", help="copy the example with SVG logos")
@@ -317,6 +327,9 @@ def main():
             command.add_argument("--output", type=Path)
     args = parser.parse_args()
     folder = source_dir(args.dir)
+    if args.action == "path":
+        print(folder)
+        return
     if args.action == "init":
         init(folder, args.name, args.example)
         print("Created", folder / "brand.json")

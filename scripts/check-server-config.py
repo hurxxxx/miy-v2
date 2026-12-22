@@ -665,6 +665,11 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     print('PASS certificate-free HTTP, configured ports, private files and credential preservation')
     subprocess.run([sys.executable, str(ROOT / 'scripts/render-server-config.py'), '--state-dir', str(state)],
                    env=ENV, check=True, capture_output=True, timeout=15)
+    rejected = subprocess.run([sys.executable, str(ROOT / 'scripts/render-server-config.py'), '--state-dir', str(state),
+                               '--site-brand-file', str(ROOT / 'branding/site/public/site-brand.json')],
+                              env=ENV, capture_output=True, timeout=15)
+    require(rejected.returncode == 2 and b'outside the source tree' in rejected.stderr,
+            'Explicit Nginx branding path bypassed checkout isolation')
     proxy = (state / 'nginx-miy.conf').read_text()
     require('listen 8080;' in proxy and 'ssl_certificate' not in proxy and 'Strict-Transport-Security' not in proxy,
             'HTTP render accidentally enabled TLS')
