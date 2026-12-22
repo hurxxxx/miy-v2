@@ -47,7 +47,7 @@ class SiteProfileTests(unittest.TestCase):
             self.load()
 
     def test_brand_cannot_point_into_the_checkout(self):
-        internal = str(Path(__file__).resolve().parents[2] / "branding/site/public/site-brand.json")
+        internal = str(Path(__file__).resolve().parents[2] / "branding/default/site-brand.json")
         self.core["siteBrandFile"] = internal
         with self.assertRaisesRegex(ValueError, "outside the source tree"):
             self.load()

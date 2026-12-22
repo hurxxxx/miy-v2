@@ -78,11 +78,15 @@ class Brand(unittest.TestCase):
                 site.installation(cfg)
 
     def test_checkout_default_and_overrides_are_external(self):
-        with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(site.source_dir(), site.ROOT.parent / (site.ROOT.name + ".branding"))
-        with patch.dict(os.environ, self.env, clear=True):
-            self.assertEqual(site.source_dir(), self.folder)
-            self.assertEqual(site.source_dir("../another-site"), site.ROOT.parent / "another-site")
+        self.assertEqual(site.DEFAULT_DIR, site.ROOT.parent / (site.ROOT.name + ".branding"))
+        checkout = self.root / "source"
+        default = self.root / "source.branding"
+        with patch.object(site, "ROOT", checkout), patch.object(site, "DEFAULT_DIR", default):
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(site.source_dir(), default)
+            with patch.dict(os.environ, self.env, clear=True):
+                self.assertEqual(site.source_dir(), self.folder)
+                self.assertEqual(site.source_dir("../another-site"), self.root / "another-site")
 
     def test_reject_checkout_paths_before_writing(self):
         checkout = self.root / "source"

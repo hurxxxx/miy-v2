@@ -666,7 +666,7 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     subprocess.run([sys.executable, str(ROOT / 'scripts/render-server-config.py'), '--state-dir', str(state)],
                    env=ENV, check=True, capture_output=True, timeout=15)
     rejected = subprocess.run([sys.executable, str(ROOT / 'scripts/render-server-config.py'), '--state-dir', str(state),
-                               '--site-brand-file', str(ROOT / 'branding/site/public/site-brand.json')],
+                               '--site-brand-file', str(ROOT / 'branding/default/site-brand.json')],
                               env=ENV, capture_output=True, timeout=15)
     require(rejected.returncode == 2 and b'outside the source tree' in rejected.stderr,
             'Explicit Nginx branding path bypassed checkout isolation')
