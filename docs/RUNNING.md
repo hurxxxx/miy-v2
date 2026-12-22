@@ -402,10 +402,10 @@ miy job retry FAILED_JOB_UUID
 }
 ```
 
-1. CLI와 코어를 모두 0.30.0 이상으로 [갱신](#cli-업데이트와-mcp-갱신)한다. 프로젝트에서 **새 전역 CLI**로 `miy --output json app check --harness-only`를 실행하고 `data.guidance.nextCommand`를 따른다. 번들이 다르면 작업을 검토하고 커밋한 뒤 `miy app upgrade`를 실행한다. 같은 번들의 도구만 갱신할 때는 `miy app setup`을 사용한다. 갱신 후 프로젝트 MCP를 다시 시작한다. 이전 프로젝트 CLI도 빌드 전에 `unsupported_permission`을 반환할 수 있다.
+1. CLI와 코어를 모두 0.30.0 이상으로 [갱신](#cli-업데이트와-mcp-갱신)한다. 프로젝트에서 **새 전역 CLI**로 `miy --output json app check --harness-only`를 실행하고 `data.guidance.nextCommand`를 따른다. 번들이 다르면 작업을 검토하고 커밋한 뒤 `miy app upgrade`를 실행한다. 같은 번들의 도구만 갱신할 때는 `miy app setup`을 사용한다. 갱신 후 프로젝트 MCP를 다시 시작한다. Codex에서 폴더 신뢰를 묻거나 Claude Code에서 프로젝트 MCP 승인을 요청하면 검토한 앱 폴더와 그 안의 `miy_app`인지 확인한다. 이전 프로젝트 CLI도 빌드 전에 `unsupported_permission`을 반환할 수 있다.
 2. 녹음 시작을 누르면 `navigator.mediaDevices.getUserMedia({ audio: true })`로 요청하고 `MediaRecorder`로 녹음한다. 녹음 중임을 표시하고 정지·취소·오류·화면 종료 때 모든 트랙을 `stop()`으로 해제한다. 사용자 거부, 장치 부재, 지원하지 않는 브라우저를 구분해 안내한다.
 3. 로컬에서는 localhost 또는 HTTPS에서 확인한다. 변경을 커밋하고 개발에 배포한 뒤 개발 포털에서 다시 연다. 운영은 같은 릴리스를 승격하면 된다. 앱이 선언한 브라우저 기능은 각 환경에서 자동 허용된다. 사용자에게 브라우저·운영체제에서 허용할지 선택하게 한다. [화면 공유](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getDisplayMedia)는 매번 사용자가 공유 대상을 고른다.
-4. 관리자 콘솔의 **앱·권한 → 해당 앱 → 설치**에서 **자동 허용**을 확인한다. 선택을 풀고 저장하면 그 환경에서 차단된다. 허용 목록을 줄이면 열린 앱이 종료될 수 있으므로 편집 내용을 먼저 저장한다. `miy permissions get --environment dev`에서 자동 허용은 `automaticPermissions`, 명시 승인은 `approvedPermissions`, 검토할 항목은 `unreviewedPermissions`로 확인한다. 파일 저장·조회는 별도로 필요한 플랫폼 권한을 요청한다.
+4. 관리자 콘솔의 **앱·권한 → 해당 앱 → 설치 및 릴리스**에서 **자동 허용**을 확인한다. **테스트**가 개발 환경이다. 차단할 항목의 선택을 해제한 뒤 **선택한 대로 저장**을 누른다. 운영은 확인 창에서 **운영 권한 저장**까지 눌러야 적용된다. 허용 목록을 줄이면 열린 앱이 종료될 수 있으므로 편집 내용을 먼저 저장한다. `miy permissions get --environment dev`에서 자동 허용은 `automaticPermissions`, 명시 승인은 `approvedPermissions`, 검토할 항목은 `unreviewedPermissions`로 확인한다. 파일 저장·조회는 별도로 필요한 플랫폼 권한을 요청한다.
 
 | 목적 | 선언할 수 있는 항목 |
 | --- | --- |

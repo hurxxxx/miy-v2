@@ -1,0 +1,367 @@
+{
+  "schemaVersion": 1,
+  "version": "0.30.0",
+  "bundleVersion": "0.19.0",
+  "sourceCommit": "19737319a92e052b62673f82044585968844dedb",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.8.0",
+  "guidanceVersion": "1.7.0",
+  "component": {
+    "name": "ui",
+    "version": "2.1.2",
+    "sha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+  },
+  "recordedAtUtc": "2026-12-22T00:09:49Z",
+  "cliReleaseRun": 50928109791,
+  "windowsInstallerRun": 50930338920,
+  "workflowSource": "19737319a92e052b62673f82044585968844dedb",
+  "serverSource": "19737319a92e052b62673f82044585968844dedb",
+  "portalSource": "19737319a92e052b62673f82044585968844dedb",
+  "publication": {
+    "cli": "https://portal.miy.works/cli/install#cli-setup",
+    "installer": "https://portal.miy.works/cli/installers/19737319a92e052b62673f82044585968844dedb/MiySetup-0.30.0-windows-x64.exe",
+    "cliWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50928109791",
+    "windowsWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/50930338920",
+    "githubRelease": "NOT_RUN",
+    "aggregateDigest": "sha256:ebdc71ad7b76660762994768819dbb4bc9527839516da56c1cd2c6b571d6c297",
+    "installerArtifactDigest": "sha256:cffc02bbd65742e0115b97eabeafe0ec6c216d9b541ddc4c468860e218db73a6",
+    "stagingRunsPerPackage": 2
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "b8bbcfab25fa2cab8d551f9d9c0749b822eca9fdda7591af48b21afc1762aaf7",
+  "archives": [
+    {
+      "binarySha256": "1401320d86a0dcb38e03be55de843d02fdc94c473d057e307337fa5bdd44ad7e",
+      "file": "miy-0.30.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "8a706ba8daba9e227a579b27e653adc1bd964a9f24d2eae1864054f220fc50f7"
+    },
+    {
+      "binarySha256": "94342a3685e87f8df567b846ed5aefcb4d061ccb5a684abc3a3df517999ac284",
+      "file": "miy-0.30.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "47aaa9989772fda924366cd0e19ebe49246389c570c1060bc67bd9ad30f4415b"
+    },
+    {
+      "binarySha256": "ade5ceb118f795ec5d51cf9f31c13f6f433c2b497a7c16254d97a5b42d181007",
+      "file": "miy-0.30.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "1bec221f77f3147df4b8436e15451b5f20399006c20f1f3934cbfddfb8d43388"
+    },
+    {
+      "binarySha256": "3e8a35160fbd365b45324d6e2e9025c0f0cb7af514baff152eafdea8627a0c45",
+      "file": "miy-0.30.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "b5e000e420daad1dde1b442481f0232bbb8673cf3184ebd76bc5da5d40d19ab3"
+    },
+    {
+      "binarySha256": "b8bbcfab25fa2cab8d551f9d9c0749b822eca9fdda7591af48b21afc1762aaf7",
+      "file": "miy-0.30.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "dd1f045c983b8766cc4b4a2a38c72fc3450a38f1700696e1cfda3238457b5c56"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.30.0-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "344eae74bcfb89256eac317479f73d688191fe4fb1b191eb11bcd650691705b1",
+      "configSha256": "8527969d43248d935c4098c5b3f63376b13bded077ef7e5b46c39933717aa159"
+    },
+    {
+      "file": "miy-db-tunnel-0.30.0-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "8c76cdf6df28fac04ed2eec12c2e5645939f9f49cc5ee07bec1702b7196f9c93",
+      "configSha256": "cd5a59f3b9efcd66380b8b142b2e122212853ad612c98ae661247f3899a985fc"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.30.0-windows-x64.exe",
+    "bytes": 8175104,
+    "sha256": "d16e1299c8cb6cb0949a1b7d438c2fbc6a0288688cb8265558c7be2bfe8496ae",
+    "nativeRunner": "windows-2022",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 47,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker"
+    ],
+    "serverBinarySha256": "1350e4f4298abde208a3b8fc780b0805969a3f36adbe981a6d2c23804315c952",
+    "portalIndexSha256": "1bba929c04615437a528c81761013b5160d466aaf1686bf98b1928d5d6424266",
+    "startedAt": "2026-12-22T00:03:37Z",
+    "readyAt": "2026-12-22T00:03:40Z",
+    "portalChecks": [
+      {
+        "origin": "console.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/admin",
+          "/admin/users",
+          "/admin/organization",
+          "/admin/groups",
+          "/admin/apps",
+          "/admin/launcher",
+          "/admin/audit",
+          "/admin/deployments",
+          "/admin/databases",
+          "/admin/support",
+          "/environments/dev",
+          "/environments/prod",
+          "/cli/install"
+        ]
+      },
+      {
+        "origin": "portal.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/environments/prod",
+          "/cli/install",
+          "/materials",
+          "/environments/prod/library",
+          "/inspect/00000000-0000-0000-0000-000000000000"
+        ]
+      },
+      {
+        "origin": "dev.miy.works",
+        "sha256Matches": 117,
+        "additionalHtmlPaths": [
+          "/environments/dev",
+          "/environments/dev/library",
+          "/cli/install",
+          "/inspect/00000000-0000-0000-0000-000000000000"
+        ]
+      }
+    ],
+    "runningDev": 13,
+    "runningProd": 7,
+    "productionReleasesUnchanged": true,
+    "rolesAndGrantsUnchanged": true,
+    "appDatabaseBindingsUnchanged": true,
+    "completedFileInventoryUnchanged": true,
+    "comparison": "immediately before activation through validation",
+    "webCodex": {
+      "version": "0.30.0",
+      "bundle": "0.19.0",
+      "source": "19737319a92e052b62673f82044585968844dedb",
+      "binarySha256": "fb994e1868ee450acfde761093cbd9355eb284d960f03ea1b636840575e79c14",
+      "gatewaySha256": "6d14bc27f9f29f4341713b6f453997de9ce23b7f1d3561df53f9325054411194",
+      "indexSha256": "6d71a18205fb4fa7ce468db78e9be2ffb838aa139ea9d2c948765c9bf81c960c",
+      "verifiedHttpsFiles": 364,
+      "gatewayUnchanged": true,
+      "projectMcpPreflight": "PASS",
+      "releaseIsolation": "PASS",
+      "health": {
+        "unauthenticatedConsole": 401,
+        "unauthenticatedPreview": 403,
+        "web": 200
+      }
+    }
+  },
+  "backup": {
+    "backup": "20261221T235640Z",
+    "verified": true,
+    "schema": 47,
+    "tables": 68,
+    "coreMismatched": 0,
+    "otherDumpCatalogs": 50,
+    "sha256SumsVerified": true
+  },
+  "rollbackEvidence": "/srv/miy-prod/evidence/portal-app-access-0300-20261221T225246Z",
+  "webCodexBackup": "/srv/miy-backups/codex-console/20261221T233940Z-cli-0300",
+  "verification": {
+    "report": "miy-works-portal-access-2026-12-22.md",
+    "webPassed": 381,
+    "webSuites": [
+      80,
+      242,
+      23,
+      35,
+      1
+    ],
+    "realServerUiPassed": 10,
+    "rustConfigurations": [
+      {
+        "passed": 332,
+        "failed": 0,
+        "ignored": 11
+      },
+      {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      },
+      {
+        "passed": 194,
+        "failed": 0,
+        "ignored": 2
+      },
+      {
+        "passed": 5,
+        "failed": 0,
+        "ignored": 0
+      }
+    ],
+    "httpObservations": {
+      "migration": 3,
+      "runtime": 53,
+      "operations": 5,
+      "cli": 7,
+      "boundary": 20,
+      "auth": 10,
+      "accounts": 12,
+      "permissions": 29,
+      "frames": 19,
+      "delegation": 10
+    },
+    "portal": {
+      "prod": {
+        "running": 7,
+        "visible": 7,
+        "nameLaunchable": 7,
+        "launches": 2,
+        "frameOk": 2,
+        "assets": 23,
+        "reads": 1,
+        "inspectViews": 5,
+        "logout": true,
+        "errorsPortal": 0,
+        "errorsFrame": 0,
+        "blockedAppWrites": 0,
+        "framesRetainedOnReturn": 2,
+        "inspectionRequestsFromAppName": 0,
+        "businessWrites": 0
+      },
+      "dev": {
+        "running": 13,
+        "visible": 13,
+        "nameLaunchable": 13,
+        "launches": 2,
+        "frameOk": 2,
+        "assets": 24,
+        "reads": 1,
+        "inspectViews": 5,
+        "logout": true,
+        "errorsPortal": 0,
+        "errorsFrame": 0,
+        "blockedAppWrites": 0,
+        "framesRetainedOnReturn": 2,
+        "inspectionRequestsFromAppName": 0,
+        "businessWrites": 0
+      }
+    },
+    "cliDownloadAndChecksumPairs": 7,
+    "linuxFreshInstall": "PASS",
+    "linuxUpdate": "PASS",
+    "projectMcpWorkflow": "PASS",
+    "isolatedRestore": "PASS",
+    "legacyRecordingUpgrades": [
+      {
+        "prior": "0.29.1",
+        "bundle": "0.18.3",
+        "previousUnsupported": true,
+        "newCheckOK": true,
+        "businessFilesUnchanged": true,
+        "updatedSdkBundle": "0.19.0"
+      },
+      {
+        "prior": "0.27.0",
+        "bundle": "0.17.2",
+        "previousUnsupported": true,
+        "newCheckOK": true,
+        "businessFilesUnchanged": true,
+        "updatedSdkBundle": "0.19.0"
+      }
+    ],
+    "releaseNotesInTwoLanguages": 6,
+    "supportedFrameFeatures": 22,
+    "isolatedRecording": {
+      "browser": "156.0.8078.4",
+      "syntheticDevices": true,
+      "enabledIn": [
+        "dev",
+        "prod"
+      ],
+      "verifiedFeatures": [
+        "microphone",
+        "camera",
+        "display-capture",
+        "geolocation"
+      ],
+      "directoryRemainedPending": true,
+      "devRevocationWhileRecording": true,
+      "prodUnaffected": true
+    },
+    "sdkAclChecks": 16,
+    "commonWorkChecks": 13,
+    "sdkTransportGroups": 12,
+    "uiSourceFiles": 57,
+    "inspectionRegression": "PASS",
+    "developmentDatabase": "PASS",
+    "serverBuildChecks": "PASS",
+    "serverBuildDockerExecuted": false,
+    "browserPolicy": {
+      "browser": "156.0.8078.4",
+      "recognizedFeatures": 22,
+      "verifiedThroughAdminUi": true,
+      "delegatedFeatureCounts": [
+        {
+          "declared": 4,
+          "devInitial": 4,
+          "devAfterMicOff": 3,
+          "devAfterAllOff": 0,
+          "prodAfterCancel": 4,
+          "platformDataAutoGranted": 0
+        },
+        {
+          "declared": 22,
+          "devInitial": 22,
+          "devAfterMicOff": 21,
+          "devAfterAllOff": 0,
+          "prodAfterCancel": 22,
+          "platformDataAutoGranted": 0
+        }
+      ]
+    },
+    "projectHarnesses": {
+      "scope": "temporary homes, generated app configs, no network or LLM turn",
+      "projectCli": "0.30.0",
+      "codex": {
+        "version": "0.172.0",
+        "beforeTrust": "project MCP inactive",
+        "afterTrust": "enabled",
+        "method": "codex app-server",
+        "modelCall": false,
+        "mcpName": "miy_app",
+        "toolCount": 8,
+        "resourceCount": 4,
+        "inventory": true,
+        "readWorkflow": true,
+        "recordingChecked": true
+      },
+      "claudeCode": {
+        "version": "2.1.354",
+        "beforeApproval": "Pending approval",
+        "afterApproval": "Connected"
+      },
+      "credentialsUsed": false,
+      "projectConfigEdited": false
+    },
+    "cliDeveloperReadBeforeAndAfter": "PASS",
+    "singleInvocationWebPassed": 381,
+    "optionalIdleMeasurementsOnFinalBuild": "NOT_RUN"
+  },
+  "notRun": [
+    "Physical device and OS consent checks",
+    "Windows 11 and macOS end-user acceptance",
+    "GitHub Release",
+    "Host-incompatible Compose stack checks",
+    "Live rollback",
+    "Business app promotion or account permission changes",
+    "New live LLM sessions"
+  ]
+}

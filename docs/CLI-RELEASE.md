@@ -4,6 +4,15 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## miy.works 개인 CLI 0.30.0
+
+2026-12-22 UTC에 서울 코어와 워커, [포털 설치 파일](https://portal.miy.works/cli/install#cli-setup), 서버 개인 CLI와 웹 Codex 전용 CLI를 0.30.0으로 갱신했다. [CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/50928109791), [Windows GUI 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/50930338920), 코어와 웹은 같은 소스 `1973731`에서 만들었다. [배포 파일과 해시](releases/miy-works-0.30.0-2026-12-22.json) · [앱 실행·녹음·설치 검증](releases/miy-works-portal-access-2026-12-22.md)
+
+- **앱 이름**을 누르면 실제 앱이 열린다. 시스템 관리자와 배포 관리자는 두 포털에서 모든 활성 앱을 실행할 수 있다. 자료 조회는 시스템 관리자만 방패 버튼으로 연다. 앱의 승격과 운영 제어는 각 앱에서 확인한다.
+- **녹음**을 구현하려면 `manifest.json`의 `requestedPermissions`에 필요한 항목만 추가한다. [마이크·카메라 등 22개 브라우저 기능](RUNNING.md#앱에서-마이크와-카메라-사용하기)은 선언한 설치에서 기본으로 사용할 수 있다. 브라우저 동의와 관리자의 개별 차단은 유지된다.
+- **기존 프로젝트**에서는 [전역 CLI를 갱신](RUNNING.md#cli-업데이트와-mcp-갱신)하고 프로젝트에서 새 전역 CLI로 `miy --output json app check --harness-only`를 실행한다. `data.guidance.nextCommand`가 `miy app upgrade`이면 작업을 검토하고 커밋한 뒤 실행한다. 같은 SDK 번들에서 도구만 바꿀 때는 `miy app setup`을 사용한다. 갱신 후 프로젝트 MCP를 다시 연결한다.
+- **Rust SDK 0.8.0**(번들 0.19.0)은 공통 ACL과 설치 책임자 검사에서 등록 소유자에게 자기 앱의 모든 업무 권한을 부여한다. 기존 앱에 적용할 때는 [자체 권한 검사도 검토](RUNNING.md#앱-소유자-권한-적용하기)하고 테스트한 뒤 다시 배포한다. 공용 UI 2.1.2는 유지했다.
+
 ## miy.works 개인 CLI 0.29.1
 
 2026-12-21 UTC에 서울 코어·워커와 [포털 설치 파일](https://portal.miy.works/cli/install#cli-setup), 서버의 개인 CLI를 0.29.1로 갱신했다. [네이티브 빌드](https://github.com/hurxxxx/miy-v2/actions/runs/50697763997)와 [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/50699796366)는 같은 소스 `6ad7e4c`를 사용한다. [게시 파일과 해시](releases/miy-works-0.29.1-2026-12-21.json) · [포털 관리자 조회 검증](releases/miy-works-admin-inspection-2026-12-20.md)
@@ -46,9 +55,9 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
-miy.works는 **Core 0.29.1, schema 47**에서 **개인 CLI 0.29.1, SDK 번들 0.18.3, Rust SDK 0.7.1, 개발 지침 1.6.12**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+miy.works는 **Core 0.30.0, schema 47**에서 **개인 CLI 0.30.0, SDK 번들 0.19.0, Rust SDK 0.8.0, 개발 지침 1.7.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
-게시된 0.29.1 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+게시된 0.30.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 포털의 ‘릴리스 노트’(`/cli/install#release-notes`)는 설치 API의 게시 버전에 맞는 항목을 먼저 표시하고 이전 버전은 접어서 제공한다. 게시 버전이 목록에 없으면 다른 버전의 적용 방법을 대신 표시하지 않는다. 현재 사용자의 갱신과 연결 절차는 `/cli/install#maintenance`에서 안내한다. 같은 릴리스 노트 원본은 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 

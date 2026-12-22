@@ -9,8 +9,8 @@
 | 항목 | 서울 서버 구성 |
 | --- | --- |
 | 서버 | `85.155.177.239`, Ubuntu 26.04.1 LTS, 3 vCPU, 약 12GiB RAM |
-| 배포 소스 | 서울 Core·worker 0.29.1과 플랫폼 웹 [`6ad7e4c`](releases/miy-works-admin-inspection-2026-12-20.md), schema 47, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면·브라우저 게이트웨이 `65bcf18`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.29.1-2026-12-21.json) · [관리자 콘솔 개편](releases/miy-works-admin-console-2026-12-20.md) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
-| 개발 도구 | [개인 CLI](CLI-RELEASE.md#miyworks-개인-cli-0291) 0.29.1 `6ad7e4c` · 개발 지침 1.6.12. [웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-cli-0281) 0.28.1 `06eeb6c` · 지침 1.6.10. 번들 0.18.3, Rust SDK 0.7.1, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
+| 배포 소스 | 서울 Core·worker 0.30.0과 플랫폼 웹 [`1973731`](releases/miy-works-portal-access-2026-12-22.md), schema 47, 앱 프레임 `90496d8`, 앱 카탈로그 `5ade603`. 웹 Codex 화면과 전용 CLI `1973731`, 브라우저 게이트웨이 `65bcf18`, 미리보기 중계 `2f13ef2`. [플랫폼 인수](releases/miy-works-platform-acceptance-2026-12-15.md) · [코어 배포와 복구 기록](releases/miy-works-0.30.0-2026-12-22.json) · [관리자 콘솔 개편](releases/miy-works-admin-console-2026-12-20.md) · [포털 웹 개편](releases/miy-works-portal-desktop-2026-12-18.json) · [앱 바와 전환 메뉴](releases/miy-works-portal-appbar-2026-12-18.json) · [포털 헤더 배포와 복구](releases/miy-works-portal-header-2026-12-18.json) · [통합 설치 안내 및 릴리스 노트 분리](releases/miy-works-portal-guide-2026-12-18.json) · [관리 콘솔 통합과 Codex 결과 검토](releases/miy-works-portal-console-2026-12-19.json) |
+| 개발 도구 | [개인 CLI와 웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-개인-cli-0300) 0.30.0 `1973731` · 개발 지침 1.7.0. 번들 0.19.0, Rust SDK 0.8.0, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리자 튜토리얼 | [코딩 에이전트](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
@@ -22,7 +22,7 @@
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
 | 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. 현재 배포·복구 자료는 `/srv/miy-prod/evidence/admin-inspection-0291-20261220T234545Z`에 있다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
-| 사용자 CLI | `/home/miy/.local/bin/miy` 0.29.1. `default` context → 업무 포털 |
+| 사용자 CLI | `/home/miy/.local/bin/miy` 0.30.0. `default` context → 업무 포털 |
 | 계정 발급 | 공개 `/signup`에서 신청하고 콘솔 `/admin/users#invite-users`의 **가입 신청·초대**에서 승인·거절한다. 관리자가 일회용 링크를 직접 전달한다. 새 초대는 이 탭에서, 비밀번호 재설정은 **계정 목록 → 해당 사용자 관리**에서 시작한다. 로그인 서버 관리 호출은 loopback 18181, 서비스 클라이언트 `miy-accounts` |
 | 백업 | 매일 03:30 KST 무중단 백업 1개, 수동 변경 전 무중단 백업 1개. 전체 중지 백업은 별도 복원 검증 후 교체 |
 | DB·Keycloak | `miy-prod-postgres-1`, `miy-prod-keycloak-1`; loopback 15432, 18181 |
@@ -40,7 +40,7 @@
 
 브라우저 탭은 서비스별로 **MIY Portal**, **MIY Console**, **MIY Dev**, **MIY Codex**로 시작한다. 업무·개발 포털은 열어 둔 앱을 전환할 때 현재 앱 이름을 뒤에 표시한다. 웹 Codex의 탭에는 대화 내용을 표시하지 않는다.
 
-업무 포털과 dev 포털은 로그인 직후 각각 업무 홈과 개발 홈을 보여 준다. 데스크톱 홈과 전체 앱에서 왼쪽 48px 아이콘 바를 유지한다. 바에는 앱 런처와 고정 바로가기, 이 창에서 연 앱이 있다. 개별 앱 탭은 앱 화면의 헤더에 표시한다. 홈·전체 앱·검색·내 설정·통합 설치에서는 검색 옆의 열린 앱 메뉴로 돌아갈 수 있다. 통합 설치 문서는 로그인 전후 모두 상단에 헤더를 고정한다. 상단의 전체 앱에서 업무별 분류와 검색을 사용한다. 관리자가 분류를 설정하지 않았으면 기본 분류를 표시한다. 업무 포털의 업무공간 메뉴에는 서버가 허용한 개발·관리·웹 Codex 링크만 보인다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
+업무 포털과 dev 포털은 로그인 직후 각각 업무 홈과 개발 홈을 보여 준다. 데스크톱 홈과 전체 앱에서 왼쪽 48px 아이콘 바를 유지한다. 바에는 앱 런처와 고정 바로가기, 이 창에서 연 앱이 있다. 개별 앱 탭은 앱 화면의 헤더에 표시한다. 홈·전체 앱·검색·내 설정·통합 설치에서는 검색 옆의 열린 앱 메뉴로 돌아갈 수 있다. 통합 설치 문서는 로그인 전후 모두 상단에 헤더를 고정한다. 상단의 전체 앱에서 업무별 분류와 검색을 사용한다. 관리자가 분류를 설정하지 않았으면 기본 분류를 표시한다. 업무 포털의 업무공간 메뉴에는 서버가 허용한 개발·관리·웹 Codex 링크만 보인다. 플랫폼 관리자는 콘솔의 사용자 관리로, 앱 관리자는 담당 환경의 관리 화면으로 이동한다. 앱 이름을 누르면 해당 환경에서 앱을 실행한다. 시스템 관리자의 자료 조회는 방패 버튼으로 구분한다. [앱 실행과 소유자 권한](CORE-PERMISSIONS.md#앱-실행과-소유자-권한)에 따라 시스템 관리자와 배포 관리자는 모든 활성 앱을 사용할 수 있다. 개발 앱 사용 판정에는 그룹·전체 공개와 회사의 앱 중지 설정을 포함한다. 포털은 웹 Codex의 허용 목록과 등록된 데모 계정을 게이트웨이에 확인한다. 이 호스트에서 `miy-prod-serve`의 `MIY_CODEX_ORIGIN`은 `https://codex.miy.works`이며, 두 서비스의 `MIY_CODEX_LAUNCHER_PORT=18149`는 루프백 전용이다. 비공개 테스트 참가자에게는 업무 포털 주소를 안내한다.
 
 사내 개인 CLI 0.27은 앱 첫 등록에서 개인용·공용을 묻는다. 콘솔의 dev 관리 화면이나 `miy job cancel JOB_ID`에서 내가 요청한 대기 중 dev 작업을 취소할 수 있다. HTTP MCP의 `cancel_dev_job`, `preview_dev_removal`, `remove_dev_deployment`도 현재 사용자 개발 권한을 확인한다. 배포를 내리면 dev DB를 유지한다.
 
