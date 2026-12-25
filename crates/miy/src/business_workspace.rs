@@ -114,16 +114,15 @@ pub(crate) fn setup(directory: &Path) -> Result<Value> {
         files.push((relative, serde_json::to_vec_pretty(&config)?));
     }
 
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
     // No merges, replacements, or changes to the user's existing profiles.
-    builder
-        .create(&root)
-        .context("new_business_workspace_required")?;
+    #[cfg(unix)]
+    let created = {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(&root)
+    };
+    #[cfg(not(unix))]
+    let created = fs::create_dir(&root);
+    created.context("new_business_workspace_required")?;
     for (path, bytes) in &files {
         if let Err(error) = platform::write_private(&root.join(path), bytes) {
             for (owned, _) in &files {

@@ -90,6 +90,17 @@ class Addresses(unittest.TestCase):
             self.assertIn('proxy_set_header X-Forwarded-Host "portal.example";', proxy)
             self.assertIn('return 302 http://console.example/cli/', proxy)
             self.assertNotIn('2001:db8', proxy)
+            for branded in (False, True):
+                if branded:
+                    branded_proxy = run(sys.executable, ROOT / 'scripts/render-server-config.py',
+                                        '--state-dir', state, '--settings-dir', candidate,
+                                        '--site-brand-file', root / 'site-brand.json', env=ENV)
+                    self.assertEqual(branded_proxy.returncode, 0, branded_proxy.stderr)
+                    proxy = (candidate / 'nginx-miy.conf').read_text()
+                locations = proxy.split('location = /site-brand.json {')[1:]
+                self.assertEqual(len(locations), 3)
+                for location in locations:
+                    self.assertIn('add_header X-Frame-Options DENY always;', location.split('}', 1)[0])
             self.assertEqual(run(*command, '--output-dir', candidate, env=ENV).returncode, 2)
             config.write_text(json.dumps({**target, 'typo': True}))
             self.assertEqual(run(*command, '--check', env=ENV).returncode, 2)

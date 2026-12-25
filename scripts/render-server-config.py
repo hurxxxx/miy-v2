@@ -67,6 +67,7 @@ brand_location = """    location = /site-brand.json {
         default_type application/json;
         add_header Cache-Control "no-store" always;
         add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
         return 200 'null';
     }
 """
@@ -80,6 +81,7 @@ if brand_file is not None:
         alias {nginx(brand_file)};
         add_header Cache-Control "no-store" always;
         add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options DENY always;
     }}
 '''
     except ValueError as error:
