@@ -221,6 +221,8 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
         site.mkdir()
         (site / 'index.html').write_text('<!doctype html><title>Trusted fixture shell</title>')
         if kind == 'nginx':
+            (site / 'assets').mkdir()
+            (site / 'assets/fixture-123.js').write_text('export const version = 1')
             certificate_options = ['--certificate', str(tls_material[1]), '--key', str(tls_material[2])] if tls_material else []
             subprocess.run([sys.executable, str(ROOT / 'scripts/render-server-config.py'), '--state-dir', str(state),
                             *certificate_options],
@@ -336,6 +338,17 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
                      '/api/v1/installations/id/api/test', '/api/v1/installations/id/connections/target/api/test',
                      '/api/v1/installations/id/files/report/content', '/api/v1/installations/id/platform/files/file/content']:
             require(fetch(console, path)[0] == 404, 'Console returned app content or SPA fallback')
+        if kind == 'nginx':
+            for surface in (portal, console, dev_portal):
+                for path in ('/', '/index.html', '/cli/install'):
+                    status, headers, body = fetch(surface, path)
+                    require(status == 200 and b'Trusted fixture shell' in body
+                            and headers.get_all('Cache-Control') == ['no-cache'],
+                            'A browser route can reuse an outdated HTML shell')
+                status, headers, body = fetch(surface, '/assets/fixture-123.js')
+                require(status == 200 and body.startswith(b'export const')
+                        and 'no-cache' not in headers.get('Cache-Control', ''),
+                        'Versioned assets inherited the shell cache rule')
         status, headers, _ = fetch(console, '/')
         csp = ';'.join(headers.get_all('Content-Security-Policy', []))
         require(status == 200 and "script-src 'self'" in csp and "worker-src 'none'" in csp

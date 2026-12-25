@@ -132,6 +132,7 @@ dev_portal_core = 'http://' + settings['devPortalBind']
 frame_core = 'http://' + settings['appFrameBind']
 identity = f"http://127.0.0.1:{settings['identityPort']}"
 upgrade_variable = '$' + args.service_prefix.replace('-', '_') + '_connection_upgrade'
+shell_cache_variable = '$' + args.service_prefix.replace('-', '_') + '_shell_cache'
 tls = ''
 if origin.scheme == 'https':
     tls = f'''    ssl_certificate {nginx(args.certificate.absolute())};
@@ -244,7 +245,8 @@ def server(public, trusted=False, dev_portal=False):
         proxy_buffering off;
 {forwarding(public)}    }}
     location / {{
-{security_headers('        ', console=trusted, portal=not trusted)}        try_files $uri $uri/ /index.html;
+{security_headers('        ', console=trusted, portal=not trusted)}        add_header Cache-Control {shell_cache_variable} always;
+        try_files $uri $uri/ /index.html;
     }}
 }}
 '''
@@ -336,6 +338,12 @@ def frame_server():
 
 
 nginx_text = f'''# Generated from fixed portal/console/dev-portal settings. One listener per browser purpose.
+# try_files and the index module both resolve browser routes to /index.html.
+# Revalidate that entry on navigation while keeping versioned assets cacheable.
+map $uri {shell_cache_variable} {{
+    default "";
+    /index.html no-cache;
+}}
 map $http_upgrade {upgrade_variable} {{
     default upgrade;
     '' close;
