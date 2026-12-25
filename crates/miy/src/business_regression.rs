@@ -1514,6 +1514,118 @@ async fn going_back(
         VALUES($1,$2,'planning','prod',$3,$4,$5,$6,$7,$8,'ready',repeat('a',64))")
         .bind(database).bind(installation).bind(name("app")).bind(name("o")).bind(name("m")).bind(name("r"))
         .bind(encrypt(&random())?).bind(encrypt(&random())?).execute(pool).await?;
+    let path = format!("/api/v1/app-instances/{}", consumer.instance);
+    let requests = format!("{path}/promotion-requests");
+    let apply = |release: Uuid| {
+        dev.request(Method::POST, &requests)
+            .json(
+                &json!({"releaseId":release,"requestId":Uuid::new_v4(),"summary":"For production"}),
+            )
+            .send()
+    };
+    let plan = |release: Uuid| async move {
+        let input = json!({"action":"promote","target":{"appId":"planning","environment":"prod"},"releaseId":release});
+        let plan = admin
+            .post("/apps/planning/runtime/preflight", input, 200)
+            .await?;
+        let failed = plan["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|check| check["status"] == "failed")
+            .map(|check| check["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        ensure!(plan["canSubmit"] == failed.is_empty(), "{plan}");
+        anyhow::Ok((plan, failed))
+    };
+    // Restoring the old image is allowed. Approving a new request about
+    // that image still requires exactly the evidence its author submitted.
+    let requested = apply(earlier).await?;
+    status(&requested, 200)?;
+    let request = uuid(&requested.json::<Value>().await?["id"])?;
+    let (ready, failed) = plan(earlier).await?;
+    ensure!(failed.is_empty() && ready["releaseImpact"]["requestId"] == json!(request));
+    // A review can be current at submit time, yet go stale before the
+    // request row becomes available. Wait for the real row lock rather
+    // than assuming that one of the two callers won a scheduling race.
+    let mut hold = pool.begin().await?;
+    let holder: i32 = sqlx::query_scalar(
+        "SELECT pg_backend_pid() FROM promotion_requests WHERE id=$1 FOR UPDATE",
+    )
+    .bind(request)
+    .fetch_one(&mut *hold)
+    .await?;
+    let key = Uuid::new_v4();
+    let submit = async {
+        let response = admin
+            .request(Method::POST, "/apps/planning/runtime")
+            .json(
+                &json!({"environment":"prod","action":"promote","releaseId":earlier,
+                "confirmed":true,"idempotencyKey":key,"expectedState":ready["expectedState"]}),
+            )
+            .send()
+            .await?;
+        status(&response, 409)?;
+        ensure!(response.json::<Value>().await?["error"]["code"] == "promotion_review_changed");
+        anyhow::Ok(())
+    };
+    let retest = async {
+        while !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=current_database()
+                AND wait_event_type='Lock' AND $1=ANY(pg_blocking_pids(pid)))",
+        )
+        .bind(holder)
+        .fetch_one(pool)
+        .await?
+        {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let changed = dev.request(Method::POST, &format!("{path}/test-acceptance"))
+            .json(&json!({"releaseId":earlier,"note":"New evidence while approval was waiting",
+                "checks":[{"scope":"get","result":"passed","actor":"member","evidence":"rechecked"}]}))
+            .send().await?;
+        status(&changed, 200)?;
+        hold.commit().await?;
+        anyhow::Ok(())
+    };
+    tokio::time::timeout(Duration::from_secs(15), async {
+        tokio::try_join!(submit, retest)
+    })
+    .await
+    .context("promotion did not reach the pending request lock")?
+    .context("approval used evidence that changed while waiting")?;
+    let queued: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM runtime_jobs WHERE app_id='planning' AND idempotency_key=$1)",
+    )
+    .bind(key.to_string())
+    .fetch_one(pool)
+    .await?;
+    ensure!(!queued, "a stale review left a production job");
+    println!("PASS acceptance changed while approval waited, leaving the request open and no job");
+    let (stale, failed) = plan(earlier).await?;
+    ensure!(
+        failed == ["releaseImpact"] && stale["releaseImpact"]["nextAction"] == "resubmit_evidence",
+        "previous production success bypassed a stale request"
+    );
+    admin
+        .post(
+            "/apps/planning/runtime",
+            json!({"environment":"prod","action":"promote",
+        "releaseId":earlier,"confirmed":true,"idempotencyKey":Uuid::new_v4(),
+        "expectedState":stale["expectedState"]}),
+            409,
+        )
+        .await?;
+    let withdraw = dev
+        .request(
+            Method::POST,
+            &format!("/api/v1/apps/planning/promotion-requests/{request}/resolve"),
+        )
+        .json(&json!({"decision":"withdrawn"}))
+        .send()
+        .await?;
+    status(&withdraw, 200)?;
+
     // The app process of this test only answers as the release it started with.
     let running = listen(Router::new().route(
         "/health",
@@ -1530,8 +1642,6 @@ async fn going_back(
             .await
     };
     schema("dev", "b").await?;
-    let path = format!("/api/v1/app-instances/{}", consumer.instance);
-    let requests = format!("{path}/promotion-requests");
     let check = json!({"releaseId":next,"note":"Tested the new schema","checks":[
         {"scope":"get","result":"passed","actor":"member","evidence":"name projection only"}]});
     let accepted = dev
@@ -1540,13 +1650,6 @@ async fn going_back(
         .send()
         .await?;
     status(&accepted, 200)?;
-    let apply = |release: Uuid| {
-        dev.request(Method::POST, &requests)
-            .json(
-                &json!({"releaseId":release,"requestId":Uuid::new_v4(),"summary":"For production"}),
-            )
-            .send()
-    };
     let open = apply(next).await?;
     status(&open, 200)?;
     let open = open.json::<Value>().await?["id"].clone();
@@ -1555,21 +1658,6 @@ async fn going_back(
     status(&refused, 409)?;
     ensure!(refused.json::<Value>().await?["error"]["code"] == "release_not_tested_in_dev");
 
-    let plan = |release: Uuid| async move {
-        let input = json!({"action":"promote","target":{"appId":"planning","environment":"prod"},"releaseId":release});
-        let plan = admin
-            .post("/apps/planning/runtime/preflight", input, 200)
-            .await?;
-        let failed = plan["checks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter(|check| check["status"] == "failed")
-            .map(|check| check["name"].as_str().unwrap().to_owned())
-            .collect::<Vec<_>>();
-        ensure!(plan["canSubmit"] == failed.is_empty(), "{plan}");
-        anyhow::Ok((plan, failed))
-    };
     let unproven = ["releaseImpact", "releaseAcceptance"];
     let (wanted, failed) = plan(next).await?;
     ensure!(

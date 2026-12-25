@@ -1,6 +1,6 @@
 // Live unauthenticated login plus isolated client interactions using the built UI.
 import { chromium } from "@playwright/test";
-import { checkSignIn } from "./check-sso.mjs";
+import { answerActivity, checkSignIn } from "./check-sso.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -70,6 +70,7 @@ try {
   ];
   await page.route("https://console-test.invalid/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/auth/activity") return answerActivity(route);
     if (path === "/site-brand.json") return route.fulfill({ status: 404 });
     if (!path.startsWith("/api/")) {
       const asset = path === "/" ? "/index.html" : path;
@@ -503,6 +504,7 @@ try {
     logo: siteImage(144), icon: siteImage(32) };
   await page.route("https://approval-test.invalid/**", async route => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/auth/activity") return answerActivity(route);
     if (path === "/site-brand.json") {
       assert.equal(route.request().headers().cookie, undefined);
       assert.equal(route.request().headers().referer, undefined);

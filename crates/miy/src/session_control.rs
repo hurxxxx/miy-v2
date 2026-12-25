@@ -52,18 +52,38 @@ pub async fn accept_login(
     }
     let sso = sid.map(|s| key(issuer, s));
     serialize(conn).await?;
+    if let (Some(auth), Some(issued)) = (auth_time, iat)
+        && auth > issued.saturating_add(30)
+    {
+        return Err(ApiError::unauthorized());
+    }
+    check_sign_in(conn, user, sso.as_deref(), auth_time).await?;
+    Ok(sso)
+}
+
+/// Browser, gateway and agent must agree about the *original sign-in*. A
+/// refreshed token has a newer iat, even if no one authenticated again.
+pub(crate) async fn check_sign_in(
+    db: impl sqlx::PgExecutor<'_>,
+    user: &str,
+    sso: Option<&str>,
+    auth_time: Option<i64>,
+) -> ApiResult<()> {
+    // Do not let a future sign-in survive a local logout made right now.
+    if auth_time.is_some_and(|t| t <= 0 || t > Utc::now().timestamp()) {
+        return Err(ApiError::unauthorized());
+    }
     let (blocked, ended): (bool, bool) = sqlx::query_as(
-        "SELECT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1)
-            OR EXISTS(SELECT FROM sso_logout_events WHERE sso_key IS NULL AND user_id=$1
-                AND issued_at>=to_timestamp($3)),
-          EXISTS(SELECT FROM sso_logout_events WHERE sso_key=$2 AND (user_id IS NULL OR user_id=$1)
-                AND issued_at>=to_timestamp($4))",
+        "SELECT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1),
+            EXISTS(SELECT FROM users WHERE id=$1 AND browser_login_after>=to_timestamp($3))
+            OR EXISTS(SELECT FROM sso_logout_events WHERE issued_at>=to_timestamp($3)
+                AND ((sso_key=$2 AND (user_id IS NULL OR user_id=$1))
+                    OR (sso_key IS NULL AND user_id=$1)))",
     )
     .bind(user)
-    .bind(&sso)
-    .bind(iat.unwrap_or_default() as f64)
+    .bind(sso)
     .bind(auth_time.unwrap_or_default() as f64)
-    .fetch_one(conn)
+    .fetch_one(db)
     .await?;
     if blocked {
         return Err(ApiError::unauthorized());
@@ -74,7 +94,7 @@ pub async fn accept_login(
             code: SSO_ENDED.into(),
         });
     }
-    Ok(sso)
+    Ok(())
 }
 
 async fn apply_logout(
@@ -105,7 +125,7 @@ async fn apply_logout(
     sqlx::query(
         "DELETE FROM sessions WHERE impersonator_user_id IS NULL
         AND ($1::text IS NULL OR sso_key=$1) AND ($2::text IS NULL OR user_id=$2)
-        AND ($1 IS NOT NULL OR created_at<to_timestamp($3)+interval '1 second')",
+        AND (verified_at IS NULL OR verified_at<to_timestamp($3)+interval '1 second')",
     )
     .bind(sso)
     .bind(user)
@@ -115,7 +135,7 @@ async fn apply_logout(
     sqlx::query(
         "UPDATE codex_browser_sessions SET revoked_at=clock_timestamp() WHERE revoked_at IS NULL
         AND ($1::text IS NULL OR sso_key=$1) AND ($2::text IS NULL OR user_id=$2)
-        AND ($1 IS NOT NULL OR created_at<to_timestamp($3)+interval '1 second')",
+        AND (verified_at IS NULL OR verified_at<to_timestamp($3)+interval '1 second')",
     )
     .bind(sso)
     .bind(user)
@@ -213,6 +233,7 @@ pub async fn bind_codex(S(s): S<State>, Json(req): Json<Bind>) -> ApiResult<Json
     {
         return Err(ApiError::unauthorized());
     }
+    let verified = claims["auth_time"].as_i64();
     let mut tx = s.pool.begin().await?;
     let eligible: Option<bool>=sqlx::query_scalar("SELECT enabled AND (browser_login_after IS NULL OR browser_login_after<to_timestamp($2)) FROM users WHERE id=$1 FOR SHARE")
         .bind(user).bind(iat as f64).fetch_optional(&mut *tx).await?;
@@ -225,7 +246,7 @@ pub async fn bind_codex(S(s): S<State>, Json(req): Json<Bind>) -> ApiResult<Json
         user,
         claims["sid"].as_str(),
         Some(iat),
-        claims["auth_time"].as_i64(),
+        verified,
     )
     .await?
     .ok_or_else(ApiError::unauthorized)?;
@@ -234,8 +255,20 @@ pub async fn bind_codex(S(s): S<State>, Json(req): Json<Bind>) -> ApiResult<Json
     )
     .execute(&mut *tx)
     .await?;
-    if sqlx::query("INSERT INTO codex_browser_sessions(proof_hash,token_hash,user_id,sso_key) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING")
-        .bind(proof).bind(hash(req.token)).bind(user).bind(sso).execute(&mut *tx).await?.rows_affected()!=1 {
+    if sqlx::query(
+        "INSERT INTO codex_browser_sessions(proof_hash,token_hash,user_id,sso_key,verified_at)
+            VALUES($1,$2,$3,$4,to_timestamp($5)) ON CONFLICT DO NOTHING",
+    )
+    .bind(proof)
+    .bind(hash(req.token))
+    .bind(user)
+    .bind(sso)
+    .bind(verified.map(|at| at as f64))
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        != 1
+    {
         return Err(ApiError::unauthorized());
     }
     tx.commit().await?;
@@ -348,8 +381,25 @@ pub async fn reconcile(state: &State) -> ApiResult<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    // Exercise the same transaction used after verification of a signed
+    // provider event, without depending on the provider's delivery timing.
+    pub(crate) async fn notify(
+        pool: &PgPool,
+        event: &str,
+        sso: Option<&str>,
+        user: &str,
+        issued_at: i64,
+    ) -> ApiResult<()> {
+        let mut tx = pool.begin().await?;
+        serialize(&mut tx).await?;
+        apply_logout(&mut tx, event, sso, Some(user), issued_at).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     #[test]
     fn logout_requires_fresh_event_and_specific_subject_or_browser() {
         let mut body = json!({"iat":1500,"jti":"once","sid":"first","events":{(EVENT):{}}});

@@ -26,6 +26,7 @@ pub(crate) async fn tick(pool: &PgPool) -> anyhow::Result<()> {
         "SELECT i.id,i.release_id,min(c.created_at)
         FROM installations i JOIN business_connections c ON c.installation_id=i.id AND c.environment=i.environment
         WHERE i.runtime_status='running' AND i.desired_state='running' AND c.subscribe
+          AND NOT EXISTS(SELECT FROM app_controls ac WHERE ac.app_id=i.app_id AND ac.disabled)
           AND c.channel='app' AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
         GROUP BY i.id,i.release_id")
         .fetch_all(pool).await?;
@@ -41,6 +42,7 @@ pub(crate) async fn tick(pool: &PgPool) -> anyhow::Result<()> {
         CROSS JOIN LATERAL (SELECT retry_at FROM business_delivery WHERE connection_id=c.id
             ORDER BY occurred_at,event_id LIMIT 1) next
         WHERE i.runtime_status='running' AND i.desired_state='running'
+          AND NOT EXISTS(SELECT FROM app_controls ac WHERE ac.app_id=i.app_id AND ac.disabled)
           AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
           AND (next.retry_at IS NULL OR next.retry_at<=now())",
     )
@@ -78,6 +80,7 @@ pub(crate) async fn prune(pool: &PgPool) -> anyhow::Result<()> {
          LEFT JOIN business_connections c ON c.installation_id=i.id AND c.environment=i.environment
             AND c.subscribe AND c.channel='app' AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
          WHERE i.runtime_status='running' AND i.desired_state='running'
+            AND NOT EXISTS(SELECT FROM app_controls ac WHERE ac.app_id=i.app_id AND ac.disabled)
             AND r.business_contract->'model'->'resources' <> '{}'::jsonb
          GROUP BY i.id,i.release_id").fetch_all(pool).await?;
     stream::iter(providers)
@@ -213,6 +216,7 @@ async fn collect(
 }
 
 /// The consumer's running release still has to import this resource.
+/// The transport checks the consumer, so recheck the producer here as well.
 async fn recipient(pool: &PgPool, connection: Uuid) -> ApiResult<Option<(Uuid, Uuid, Uuid)>> {
     let Some(row)=sqlx::query("SELECT c.resource,c.contract_hash,c.fields,c.operations,origin.app_instance_id AS origin,
         r.business_contract->'model'->'resources'->c.resource AS spec,
@@ -224,7 +228,8 @@ async fn recipient(pool: &PgPool, connection: Uuid) -> ApiResult<Option<(Uuid, U
         JOIN releases s ON s.id=dest.release_id AND s.app_id=dest.app_id
         WHERE c.id=$1 AND c.channel='app' AND c.subscribe AND c.operations @> ARRAY['get']::text[]
           AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
-          AND i.runtime_status='running' AND i.desired_state='running'")
+          AND i.runtime_status='running' AND i.desired_state='running'
+          AND NOT EXISTS(SELECT FROM app_controls ac WHERE ac.app_id=i.app_id AND ac.disabled)")
         .bind(connection).fetch_optional(pool).await?
     else {
         return Ok(None);

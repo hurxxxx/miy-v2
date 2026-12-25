@@ -233,8 +233,8 @@ async fn real_database_isolation_migrations_and_crash_recovery() -> Result<()> {
     .await
     .unwrap_err();
     assert_eq!(rejected.code, "use_checked_release_promotion_for_prod");
-    // This test exercises the DB substrate independently of Docker. Production
-    // delivery itself is covered through accepted-image promotion in check-architecture.
+    // Direct fixture preparation is dev-only, even for the administrator.
+    // An accepted Docker promotion is covered by the runtime regression.
     let id2 = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO installations(id,app_id,environment,release_id) VALUES($1,$2,'prod',$3)",
@@ -244,16 +244,51 @@ async fn real_database_isolation_migrations_and_crash_recovery() -> Result<()> {
     .bind(v1)
     .execute(&pool)
     .await?;
-    let job2 = enqueue(&state, &actor, id2, v1, &format!("prod-{id}")).await?;
-    wait(&pool, job2, "succeeded").await?;
-    let db2: String =
-        sqlx::query_scalar("SELECT database_name FROM db_resources WHERE installation_id=$1")
-            .bind(id2)
-            .fetch_one(&pool)
-            .await?;
+    let direct = domain::prepare(
+        &state,
+        &actor,
+        domain::Prepare {
+            installation_id: id2,
+            release_id: v1,
+            idempotency_key: format!("prod-{id}"),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(direct.code, "forbidden");
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT FROM jobs WHERE installation_id=$1)
+         OR EXISTS(SELECT FROM db_resources WHERE installation_id=$1)"
+        )
+        .bind(id2)
+        .fetch_one(&pool)
+        .await?
+    );
+
+    // Exercise the same database provisioning code as a deployment in this
+    // disposable cluster, without requesting a production release.
+    let artifact: String = sqlx::query_scalar("SELECT artifact_hash FROM releases WHERE id=$1")
+        .bind(v1)
+        .fetch_one(&pool)
+        .await?;
+    let migrations = contract::verified_artifact(&state.artifacts, &artifact)?.join("migrations");
+    let prod = crate::worker::ensure_resource(&pool, &app, "prod", Some(id2)).await?;
+    crate::worker::prepare_resource(&pool, &prod, &migrations, None).await?;
+    let mut owner = crate::worker::app_owner_connection(&prod).await?;
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM app.assets")
+            .fetch_one(&mut owner)
+            .await?,
+        0
+    );
     let mut foreign = url.clone();
-    foreign.set_path(&db2);
+    foreign.set_path(&prod.database);
     assert!(sqlx::PgConnection::connect(foreign.as_str()).await.is_err());
+    let prod_access: (bool, bool) = sqlx::query_as(
+        "SELECT has_database_privilege($1, $2, 'CONNECT'), has_database_privilege($1, current_database(), 'CONNECT')"
+    ).bind(&prod.runtime).bind(&prod.database).fetch_one(&mut runtime).await?;
+    assert_eq!(prod_access, (true, false));
     process.kill().await?;
     let _ = process.wait().await;
     let sql2 = "ALTER TABLE assets ADD COLUMN inspection_due date; CREATE TABLE notes(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,body text NOT NULL);";
@@ -339,7 +374,7 @@ async fn real_database_isolation_migrations_and_crash_recovery() -> Result<()> {
     assert_eq!(mismatch.unwrap_err().code, "idempotency_conflict");
     process.kill().await?;
     let _ = process.wait().await;
-    let report: Value = json!({"installationId":id,"otherEnvironmentId":id2,"passed":["runtime-crud","runtime-ddl-denied","runtime-temp-denied","migration-history-protected","core-identity-db-denied","other-environment-denied","crash-after-create-recovered","crash-after-migration-recovered","data-preserved","new-table-default-grants","transactional-failure-rolled-back","checksum-rejected","unknown-history-rejected","idempotency-conflict"]});
+    let report: Value = json!({"installationId":id,"otherEnvironmentId":id2,"passed":["runtime-crud","runtime-ddl-denied","runtime-temp-denied","migration-history-protected","core-identity-db-denied","direct-prod-prepare-denied","prod-starts-empty","other-environment-denied","prod-role-denied-in-dev","crash-after-create-recovered","crash-after-migration-recovered","data-preserved","new-table-default-grants","transactional-failure-rolled-back","checksum-rejected","unknown-history-rejected","idempotency-conflict"]});
     std::fs::write(
         root().join(".local/evidence/database.json"),
         serde_json::to_vec_pretty(&report)?,

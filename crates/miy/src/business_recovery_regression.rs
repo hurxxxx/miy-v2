@@ -708,6 +708,26 @@ async fn deliveries(
         "retried before its time"
     );
     retry("0").await?;
+    // Disabling the producer also suspends its already collected events.
+    // The recipient is running and its retry is due. Resume in the same order.
+    sqlx::query(
+        "INSERT INTO app_controls(app_id,disabled)
+        SELECT app_id,true FROM installations WHERE id=$1",
+    )
+    .bind(provider.installation)
+    .execute(pool)
+    .await?;
+    crate::business::tick_events(pool).await?;
+    ensure!(
+        received(&mut stopped).await?.is_empty() && queue(second).await? == (EVENTS, 1),
+        "delivered queued events from a disabled producer"
+    );
+    sqlx::query(
+        "DELETE FROM app_controls WHERE app_id=(SELECT app_id FROM installations WHERE id=$1)",
+    )
+    .bind(provider.installation)
+    .execute(pool)
+    .await?;
     // The producer missed one acknowledgement.
     sqlx::query("UPDATE app.miy_outbox SET delivered_at=NULL WHERE event_id=$1")
         .bind(order[0])

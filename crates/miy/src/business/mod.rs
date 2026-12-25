@@ -31,6 +31,8 @@ mod dispatch;
 mod events;
 mod files;
 mod grants;
+#[cfg(test)]
+pub(crate) use grants::check_agent_sign_in;
 pub(crate) mod impact;
 mod lookup;
 mod management;

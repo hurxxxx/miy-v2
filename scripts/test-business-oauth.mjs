@@ -308,6 +308,9 @@ try {
     const codex = await token({client_id:"miy-codex-web",grant_type:"authorization_code",code:reply.get("code"),
       redirect_uri:codexCallback,code_verifier:pkce});
     assert(codex.id_token);
+    stage = "Codex original authentication time";
+    const {auth_time, iat} = JSON.parse(Buffer.from(codex.id_token.split(".")[1], "base64url"));
+    assert(Number.isSafeInteger(auth_time) && auth_time > 0 && auth_time <= iat);
     return {codex,nonce};
   };
   const {codex,nonce} = await codexSignIn();

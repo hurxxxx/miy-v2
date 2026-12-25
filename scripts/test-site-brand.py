@@ -79,9 +79,9 @@ def scenario(root, binary, web, existing, business):
     # Old installations have no theme selected. Keep the actual generated
     # files intact, booting Keycloak from its previous realm definition.
     imported = root / "realm.json"
-    if business:
-        # Exercise the same public PKCE client and logout settings as the
-        # separately installed Web Codex gateway on a temporary callback.
+    if business and existing:
+        # Exercise an upgrade from the old gateway client. A new realm
+        # exercises registration from scratch on the same temporary callback.
         realm["clients"].append({"clientId":"miy-codex-web","protocol":"openid-connect",
             "enabled":True,"publicClient":True,"standardFlowEnabled":True,"directAccessGrantsEnabled":False,
             "implicitFlowEnabled":False,"serviceAccountsEnabled":False,"redirectUris":[url(portal)+"/auth/callback"],

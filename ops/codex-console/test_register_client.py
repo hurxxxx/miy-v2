@@ -47,11 +47,34 @@ class RegisterClient(unittest.TestCase):
         document = json.loads(sent.data)
         self.assertEqual(document["clientId"], "miy-codex-web")
         self.assertEqual(document["redirectUris"], ["https://codex.example.test/auth/callback"])
+        self.assertEqual(document["protocolMappers"], [registration.AUTH_TIME])
         self.assertEqual(document["attributes"], {
             "pkce.code.challenge.method": "S256",
             "backchannel.logout.url": "https://console.example.test/auth/backchannel",
             "backchannel.logout.session.required": "true",
         })
+
+    def test_upgrade_adds_only_the_missing_sign_in_time_and_is_idempotent(self):
+        self.http.open.side_effect = [response([{"name": "unrelated"}]), response({}, status=201)]
+        registration.ensure_auth_time(self.http, "https://test.invalid/client", {})
+        sent = self.http.open.call_args.args[0]
+        self.assertEqual(sent.get_method(), "POST")
+        self.assertEqual(sent.full_url, "https://test.invalid/client/protocol-mappers/models")
+        self.assertEqual(json.loads(sent.data), registration.AUTH_TIME)
+        self.http.reset_mock()
+        self.http.open.side_effect = [response([{"id": "one", **registration.AUTH_TIME}])]
+        registration.ensure_auth_time(self.http, "https://test.invalid/client", {})
+        self.assertEqual(self.http.open.call_count, 1)
+        self.assertEqual(self.http.open.call_args.args[0].get_method(), "GET")
+
+    def test_upgrade_does_not_overwrite_an_ambiguous_claim(self):
+        other = {"name": "other", "config": {"claim.name": "auth_time"}}
+        for mappings in ([other], [registration.AUTH_TIME, other]):
+            self.http.reset_mock()
+            self.http.open.side_effect = [response(mappings)]
+            with self.assertRaisesRegex(ValueError, "mapper differs"):
+                registration.ensure_auth_time(self.http, "https://test.invalid/client", {})
+            self.assertEqual(self.http.open.call_count, 1)
 
     def test_remote_identity_administrator_is_rejected_before_connecting(self):
         self.profile["identity_admin_url"] = "https://identity.example.test/identity"

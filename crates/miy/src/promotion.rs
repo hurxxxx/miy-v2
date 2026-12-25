@@ -38,7 +38,11 @@ async fn lock(conn: &mut PgConnection, app: &str) -> ApiResult<()> {
 
 // This value is never returned to a dev caller. It binds the exact release,
 // recorded acceptance, dev generation, schema and approved permissions.
-async fn evidence(pool: &PgPool, app: &str, release: Uuid) -> ApiResult<Option<Value>> {
+async fn evidence(
+    db: impl sqlx::PgExecutor<'_>,
+    app: &str,
+    release: Uuid,
+) -> ApiResult<Option<Value>> {
     let row=sqlx::query_scalar("SELECT jsonb_build_object('release',r.id,'image',r.image_id,
         'source',r.source_commit,'artifact',r.artifact_hash,'checks',to_jsonb(c),
         'permissions',p.revision,'requested',r.manifest->'requestedPermissions',
@@ -53,7 +57,7 @@ async fn evidence(pool: &PgPool, app: &str, release: Uuid) -> ApiResult<Option<V
         AND i.db_status='ready' AND i.runtime_status='running' AND i.desired_state='running'
         AND i.health_status='healthy' AND NOT EXISTS (SELECT FROM runtime_jobs j WHERE j.app_id=i.app_id
             AND j.environment='dev' AND j.status IN ('queued','running'))")
-        .bind(app).bind(release).fetch_optional(pool).await?;
+        .bind(app).bind(release).fetch_optional(db).await?;
     Ok(row)
 }
 
@@ -278,10 +282,12 @@ pub(crate) async fn review(
                 let request: Uuid = row.get("id");
                 pending = Some(request);
                 details["requestId"] = json!(request);
-            }
-            if !same && !returning {
-                blocked = true;
-                details["nextAction"] = json!("resubmit_evidence");
+                // A previous production run permits a return. It cannot
+                // approve a new request after its submitted evidence changed.
+                if !same {
+                    blocked = true;
+                    details["nextAction"] = json!("resubmit_evidence");
+                }
             }
         }
         if evidence.is_none() && !returning {
@@ -340,9 +346,26 @@ pub(crate) async fn consume(
         return Err(changed());
     }
     if let Some(id) = pending {
+        // Waiting for the request can outlive a dev re-test. Serialize with
+        // check_release and dev activation, then read the evidence again
+        // after locking the installation (permission revisions) and icon.
+        runtime::lock_request(tx, app, "dev").await?;
+        sqlx::query(
+            "SELECT i.id FROM installations i JOIN apps a ON a.id=i.app_id
+            WHERE i.app_id=$1 AND i.environment='dev' AND i.release_id=$2 FOR SHARE OF i,a",
+        )
+        .bind(app)
+        .bind(release)
+        .fetch_optional(&mut **tx)
+        .await?
+        .ok_or_else(changed)?;
+        let current = evidence(&mut **tx, app, release)
+            .await?
+            .ok_or_else(changed)?;
         let n=sqlx::query("UPDATE promotion_requests SET decision='approved',resolved_by=$3,resolved_at=clock_timestamp(),job_id=$4
-            WHERE id=$1 AND release_id=$2 AND decision IS NULL")
-            .bind(id).bind(release).bind(reviewer).bind(job).execute(&mut **tx).await?.rows_affected();
+            WHERE id=$1 AND release_id=$2 AND decision IS NULL AND evidence_hash=$5")
+            .bind(id).bind(release).bind(reviewer).bind(job).bind(hash(serde_json::to_vec(&current)?))
+            .execute(&mut **tx).await?.rows_affected();
         if n != 1 {
             return Err(changed());
         }

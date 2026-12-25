@@ -932,6 +932,7 @@ async fn session_coverage(s: &State) -> Result<()> {
     status(&ok(&remote).send().await?, 200)?;
     ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 1);
     signing_in_again(s, user).await?;
+    delayed_logout(s).await?;
     let old = Browser::new(s, user, BrowserPurpose::Console, None).await?;
     sqlx::query("UPDATE sessions SET last_input_at=now()-interval '16 minutes' WHERE csrf=$1")
         .bind(&old.csrf)
@@ -1023,7 +1024,82 @@ async fn signing_in_again(s: &State, user: &str) -> Result<()> {
             .execute(&s.pool)
             .await?;
     }
-    ensure!(sign_in(Some(now)).await? == Ok(sso));
+    ensure!(sign_in(Some(now)).await? == Ok(sso.clone()));
+    crate::business::check_agent_sign_in(&s.pool, user, sso.as_deref().unwrap(), now - 50).await?;
+    Ok(())
+}
+
+/// A retry or a late logout can arrive after a new sign-in using the same
+/// provider sid. A refreshed token from the old sign-in can arrive then too.
+async fn delayed_logout(s: &State) -> Result<()> {
+    use crate::session_control::{SSO_ENDED, accept_login, key, tests::notify};
+    let cutoff = chrono::Utc::now().timestamp() - 30;
+    for only_user in [false, true] {
+        let user = if only_user { "by-user" } else { "by-sid" };
+        let issuer = &s.auth.issuer;
+        let sso = key(issuer, user);
+        let matching = (!only_user).then_some(sso.as_str());
+        sqlx::query("INSERT INTO users(id,name) VALUES($1,$1)")
+            .bind(user)
+            .execute(&s.pool)
+            .await?;
+        let sign_in = async |at| {
+            let mut tx = s.pool.begin().await?;
+            let login =
+                accept_login(&mut tx, issuer, user, Some(user), Some(cutoff + 20), at).await;
+            anyhow::Ok(login.map_err(|e| e.code))
+        };
+        let mut sessions = vec![];
+        for (i, at) in [None, Some(cutoff - 1), Some(cutoff), Some(cutoff + 1)]
+            .into_iter()
+            .enumerate()
+        {
+            let b = Browser::new(s, user, BrowserPurpose::Portal, None).await?;
+            let proof = format!("{user}-{i}");
+            sqlx::query(
+                "UPDATE sessions SET sso_key=$2,verified_at=to_timestamp($3) WHERE csrf=$1",
+            )
+            .bind(&b.csrf)
+            .bind(&sso)
+            .bind(at.map(|v| v as f64))
+            .execute(&s.pool)
+            .await?;
+            sqlx::query("INSERT INTO codex_browser_sessions(proof_hash,token_hash,user_id,sso_key,verified_at)
+                VALUES($1,$1,$2,$3,to_timestamp($4))")
+                .bind(&proof).bind(user).bind(&sso).bind(at.map(|v| v as f64)).execute(&s.pool).await?;
+            sessions.push((b, proof, at));
+        }
+        for issued_at in [cutoff, cutoff + 5] {
+            // Only the first copy of this event is applied.
+            notify(&s.pool, user, matching, user, issued_at)
+                .await
+                .map_err(|e| anyhow::anyhow!(e.code))?;
+        }
+        for (b, proof, at) in sessions {
+            let live = at.is_some_and(|t| t > cutoff);
+            status(
+                &b.request(Method::GET, "/me").send().await?,
+                if live { 200 } else { 401 },
+            )?;
+            let valid: bool = sqlx::query_scalar(
+                "SELECT revoked_at IS NULL FROM codex_browser_sessions WHERE proof_hash=$1",
+            )
+            .bind(proof)
+            .fetch_one(&s.pool)
+            .await?;
+            ensure!(valid == live);
+            let expected = if live {
+                Ok(Some(sso.clone()))
+            } else {
+                Err(SSO_ENDED.to_owned())
+            };
+            ensure!(
+                sign_in(at).await? == expected,
+                "incorrect logout cutoff for {user}"
+            );
+        }
+        crate::business::check_agent_sign_in(&s.pool, user, &sso, cutoff).await?;
+    }
     Ok(())
 }
 

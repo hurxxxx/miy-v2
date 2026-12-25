@@ -483,7 +483,7 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 
 #### 운영을 이전 릴리스로 되돌리기
 
-운영에서 성공적으로 실행했던 릴리스는 dev에 다음 버전이 올라가 있어도 다시 승격할 수 있다. `miy --context work --app my-app --output json job list --environment prod`에서 `action`이 `promote`이고 `status`가 `succeeded`인 작업의 `releaseId`를 고른다. 위와 같은 `app promote --environment prod --release 이전_RELEASE_UUID` 명령을 `--dry-run`부터 실행한다. 사전 검토 결과의 `releaseImpact.ranInProduction`이 `true`이면 개발 검증을 새로 요구하지 않는다. 다른 릴리스의 승격 신청이 열려 있어도 승인하거나 닫지 않는다.
+운영에서 성공적으로 실행했던 릴리스는 dev에 다음 버전이 올라가 있어도 다시 승격할 수 있다. `miy --context work --app my-app --output json job list --environment prod`에서 `action`이 `promote`이고 `status`가 `succeeded`인 작업의 `releaseId`를 고른다. 위와 같은 `app promote --environment prod --release 이전_RELEASE_UUID` 명령을 `--dry-run`부터 실행한다. 사전 검토 결과의 `releaseImpact.ranInProduction`이 `true`이면 개발 검증을 새로 요구하지 않는다. 다른 릴리스의 승격 신청이 열려 있어도 승인하거나 닫지 않는다. 같은 릴리스의 새 신청을 승인하려면 그 신청의 검증 근거가 여전히 일치해야 한다. 승인 중 `promotion_review_changed`가 나오면 신청과 현재 검증 근거를 다시 확인한다. `resubmit_evidence`가 나오면 검토자가 반려하거나 신청자가 철회한 후 최신 근거로 다시 신청한다.
 
 - 운영 DB의 마이그레이션 이력이 그 릴리스를 인수했을 때와 정확히 같아야 한다. 그 뒤 운영 DB에 마이그레이션이 적용됐다면 되돌릴 수 없다. 호환되는 수정 릴리스를 dev에서 검수해 승격한다.
 - 앱 코드만 바뀐다. 운영 데이터와 첨부 파일은 그대로 두며 이전 시점으로 복원하지 않는다.

@@ -430,8 +430,7 @@ const suggestions = [
 
 export function App() {
   const siteName = useSiteName();
-  const [home, setHome] = useState(null);
-  const [access, setAccess] = useState("");
+  const [{ home, access }, setSession] = useState({ home: null, access: "" });
   const [roomId, setRoomId] = useState(() => store.get("miy-codex-room"));
   const [viewThread, setViewThread] = useState(null);
   const [codex, setCodex] = useState(null);
@@ -482,10 +481,8 @@ export function App() {
     setToasts((t) => [...t.slice(-3), { id, text, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "bad" ? 7000 : 3500);
   }, []);
-  const onAuth = useCallback((e) => {
-    setAccess(e.message);
-    setHome(null);
-  }, []);
+  const setAccess = useCallback((access) => setSession({ home: null, access }), []);
+  const onAuth = useCallback((e) => setAccess(e.message), [setAccess]);
   const signedIn = Boolean(home);
   useEffect(() => {
     if (!signedIn) return;
@@ -494,13 +491,16 @@ export function App() {
       if (!event.isTrusted || document.hidden || Date.now() - last < 45000) return;
       last = Date.now();
       void fetch("/auth/activity", { method: "POST", credentials: "same-origin" })
-        .then((r) => { if (r.status === 401) onAuth(new Error("login_required")); })
+        .then((r) => {
+          if (r.status === 401) setAccess("login_required");
+          if (r.status === 403) setAccess("access_denied");
+        })
         .catch(() => undefined);
     };
     const events = ["pointerdown", "keydown", "wheel"];
     events.forEach((type) => window.addEventListener(type, activity, { passive: true }));
     return () => events.forEach((type) => window.removeEventListener(type, activity));
-  }, [signedIn, onAuth]);
+  }, [signedIn, setAccess]);
   const fail = useCallback(
     (e) => {
       if (authErrors.includes(e.message)) onAuth(e);
@@ -511,7 +511,9 @@ export function App() {
 
   const refresh = useCallback(async () => {
     const h = await api("home");
-    setHome(h);
+    // Only a fresh navigation through sign-in can reopen a closed session.
+    // A home poll started before revocation may still return a successful response.
+    setSession((current) => current.access ? current : { home: h, access: "" });
     return h;
   }, []);
 

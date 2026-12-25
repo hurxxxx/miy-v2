@@ -9,6 +9,42 @@ from urllib import parse, request
 from site_profile import load_profile
 
 
+# Codex binds its ID token at Core. Its issue time can be much later than
+# the original authentication, even though the provider reuses the same sid.
+AUTH_TIME = {
+    "name": "auth_time",
+    "protocol": "openid-connect",
+    "protocolMapper": "oidc-usersessionmodel-note-mapper",
+    "config": {
+        "user.session.note": "AUTH_TIME",
+        "claim.name": "auth_time",
+        "jsonType.label": "long",
+        "id.token.claim": "true",
+    },
+}
+
+
+def ensure_auth_time(http, endpoint, headers):
+    endpoint += "/protocol-mappers/models"
+    with http.open(request.Request(endpoint, headers=headers), timeout=10) as reply:
+        mappings = [
+            item for item in json.load(reply)
+            if item.get("name") == "auth_time" or item.get("config", {}).get("claim.name") == "auth_time"
+        ]
+    if mappings:
+        if (
+            len(mappings) != 1
+            or mappings[0].get("protocol") != AUTH_TIME["protocol"]
+            or mappings[0].get("protocolMapper") != AUTH_TIME["protocolMapper"]
+            or not AUTH_TIME["config"].items() <= mappings[0].get("config", {}).items()
+        ):
+            raise ValueError("existing auth_time mapper differs")
+        return
+    with http.open(request.Request(endpoint, headers=headers, data=json.dumps(AUTH_TIME).encode()), timeout=10) as reply:
+        if reply.status != 201:
+            raise ValueError("auth_time mapper creation failed")
+
+
 class NoRedirect(request.HTTPRedirectHandler):
     def redirect_request(self, *args):
         return None
@@ -71,15 +107,18 @@ def register(profile, http):
         ):
             raise ValueError("existing client does not match dedicated configuration")
         attrs = existing[0].get("attributes", {})
+        client = endpoint + "/" + parse.quote(existing[0]["id"], safe="")
         if not spec["attributes"].items() <= attrs.items():
             document = {**existing[0], "attributes": {**attrs, **spec["attributes"]}}
             with http.open(request.Request(
-                endpoint + "/" + parse.quote(document["id"], safe=""), headers=headers,
+                client, headers=headers,
                 data=json.dumps(document).encode(), method="PUT"
             ), timeout=10) as reply:
                 if reply.status != 204:
                     raise ValueError("backchannel registration failed")
+        ensure_auth_time(http, client, headers)
     else:
+        spec["protocolMappers"] = [AUTH_TIME]
         with http.open(
             request.Request(endpoint, headers=headers, data=json.dumps(spec).encode()), timeout=10
         ) as reply:

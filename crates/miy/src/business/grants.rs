@@ -24,6 +24,41 @@ impl Channel {
     }
 }
 
+#[cfg(test)]
+pub(crate) async fn check_agent_sign_in(
+    pool: &PgPool,
+    user: &str,
+    sso: &str,
+    cutoff: i64,
+) -> anyhow::Result<()> {
+    let login = |auth_time| Subject {
+        actor: user.to_owned(),
+        client: "test-mcp".to_owned(),
+        authority: Authority::Agent {
+            auth_time,
+            sso: sso.to_owned(),
+            write: true,
+            files: true,
+        },
+    };
+    let fresh = login(cutoff + 1);
+    anyhow::ensure!(
+        fresh.active(pool).await.is_ok(),
+        "MCP rejected a new sign-in on the same sid"
+    );
+    for old in [login(cutoff - 1), login(cutoff)] {
+        anyhow::ensure!(
+            matches!(old.active(pool).await, Err(e) if e.status == StatusCode::UNAUTHORIZED)
+        );
+        anyhow::ensure!(
+            old.caller() != fresh.caller(),
+            "pending changes survived reauthentication"
+        );
+    }
+    anyhow::ensure!(fresh.caller() == login(cutoff + 1).caller());
+    Ok(())
+}
+
 // Actor provenance is constructed only by the bearer verifier or the app
 // gateway. No actor, app, environment or effective permission in tool input.
 #[derive(Clone)]
@@ -76,8 +111,11 @@ impl Subject {
             Authority::Local(session) => format!("local/{session}"),
             // A user can have several simultaneous sessions with one OAuth
             // client. Bind pending writes and file receipts to the verified
-            // issuer/session digest, without pinning a rotating access token.
-            Authority::Agent { sso, .. } => format!("agent/{}/{sso}", self.client),
+            // sign-in, including a new authentication with a reused sid,
+            // without pinning a rotating access token.
+            Authority::Agent { sso, auth_time, .. } => {
+                format!("agent/{}/{sso}/{auth_time}", self.client)
+            }
             Authority::App {
                 installation,
                 release,
@@ -101,19 +139,13 @@ impl Subject {
             Authority::Agent { auth_time, sso, .. } => {
                 crate::auth_sessions::active_mcp_identity(pool, &self.actor, Some(*auth_time))
                     .await?;
-                let blocked: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT FROM sso_logout_events WHERE
-                   (sso_key=$1 AND (user_id IS NULL OR user_id=$2)) OR
-                   (sso_key IS NULL AND user_id=$2 AND issued_at>=to_timestamp($3)))",
+                crate::session_control::check_sign_in(
+                    pool,
+                    &self.actor,
+                    Some(sso),
+                    Some(*auth_time),
                 )
-                .bind(sso)
-                .bind(&self.actor)
-                .bind(*auth_time as f64)
-                .fetch_one(pool)
                 .await?;
-                if blocked {
-                    return Err(ApiError::unauthorized());
-                }
             }
             Authority::Local(session) => {
                 let active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM cli_sessions s JOIN users u ON u.id=s.user_id AND u.enabled

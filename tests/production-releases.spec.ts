@@ -58,7 +58,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const state = {
     dev, prod: options.first ? undefined : row(1, true), extra: [] as Installation[],
     resolutions: [] as unknown[], blocked: false, digest: "a".repeat(64),
-    ranInProduction: false, resources: [] as unknown[],
+    ranInProduction: false, resubmit: false, resources: [] as unknown[],
     accepted: [] as unknown[], plans: [] as unknown[], writes: [] as Record<string, unknown>[],
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
@@ -139,8 +139,8 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
         expectedState: expected(), canSubmit: !state.fail && !state.blocked, changes,
         releaseImpact: { environment: "prod", blocked: state.blocked, copiesData: false,
           requestId: decided(), resources: state.resources, connectionsAffected: 0, ranInProduction: state.ranInProduction,
-          nextAction: state.blocked ? "resolve_dependencies" : "continue",
-          dependencies: state.blocked ? [{ provider: id(401), alias: "supply", resource: "items", state: "approval_required",
+          nextAction: state.resubmit ? "resubmit_evidence" : state.blocked ? "resolve_dependencies" : "continue",
+          dependencies: state.blocked && !state.resubmit ? [{ provider: id(401), alias: "supply", resource: "items", state: "approval_required",
             operations: ["get","update"], cycle: false, needsApproval: ["update"] }] : [] },
         desiredState: "running", requiresConfirmation: true, preservesDatabase: true, fullyChecked: false,
         checks: [
@@ -604,6 +604,18 @@ test("a submitted request shows the exact missing approval and can be returned f
   await page.getByRole("dialog").getByRole("button",{name:"사유와 함께 반려"}).click();
   await expect(page.getByText("입출고 내역 동기화 추가")).toHaveCount(0);
   expect(state.resolutions).toEqual([{decision:"rejected",reason:"조회 범위 조정"}]);
+  expect(state.writes).toHaveLength(0);
+});
+
+test("a previous production run cannot approve a new request after its evidence changed", async ({ page }) => {
+  const { state } = await mock(page);
+  state.dev.promotionRequest = { id: id(846), actor: "writer", submittedAt: new Date().toISOString(),
+    releaseId: state.dev.releaseId, summary: "검증한 버전으로 복귀" };
+  state.ranInProduction = state.resubmit = state.blocked = true;
+  await page.goto(detail);
+  await expect(page.getByText(/신청 이후 버전이나 검증 근거가 바뀌었습니다/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "수정 요청", exact: true })).toBeEnabled();
+  await expect(review(page)).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });
 

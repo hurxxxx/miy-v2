@@ -193,6 +193,19 @@ pub(crate) async fn checked_image(pool: &sqlx::PgPool, app: &str, release: Uuid)
     };
     image.context("release_not_tested_in_dev")
 }
+
+pub(crate) async fn lock_request(tx: &mut policy::Write, app: &str, env: &str) -> ApiResult<()> {
+    let locked: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(format!("runtime:{app}:{env}"))
+            .fetch_one(&mut **tx)
+            .await?;
+    if !locked {
+        return Err(ApiError::conflict("operation_in_progress"));
+    }
+    Ok(())
+}
+
 pub async fn request(
     state: &State,
     p: &Principal,
@@ -295,14 +308,7 @@ pub async fn request(
         return Err(ApiError::conflict(code.as_str()));
     }
     if let Some(expected) = &v.expected_state {
-        let locked: bool =
-            sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1,0))")
-                .bind(format!("runtime:{app}:{}", v.environment))
-                .fetch_one(&mut *tx)
-                .await?;
-        if !locked {
-            return Err(ApiError::conflict("operation_in_progress"));
-        }
+        lock_request(&mut tx, app, &v.environment).await?;
         let busy:bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM runtime_jobs WHERE app_id=$1 AND environment=$2 AND status IN ('queued','running'))")
             .bind(app).bind(&v.environment).fetch_one(&mut *tx).await?;
         if busy {
