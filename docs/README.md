@@ -39,6 +39,8 @@
 | CLI 후보·게시·패키징 | [CLI-RELEASE](CLI-RELEASE.md) | 소스와 게시 버전·후보 검사·배포물·릴리스 절차 |
 | Windows 설치·갱신·제거 인수 | [WINDOWS-ACCEPTANCE](WINDOWS-ACCEPTANCE.md) | 현재 후보·설치기 계약·사용자 수행 절차·NOT_RUN 범위 |
 
+[인증·세션과 코딩 에이전트 운영 검토](reviews/AGENT-OPERATIONS-2026-12-25.md)에는 현행 측정 결과, 유사 플랫폼 비교, 권한 위임과 자동화 제안이 있다. 제안은 확정된 제품 계약과 구분한다.
+
 이전 리뷰의 미해결 항목과 후속 인수 기준은 [PLAN의 이전 리뷰 후속 작업](PLAN.md#이전-리뷰-후속-작업)에서 찾는다.
 
 아키텍처 도식의 위치는 [architecture 안내](architecture/README.md), 외부 사례·선택 근거는 [조사 자료](reference/RESEARCH.md)에서 찾는다. 참고 자료의 제안을 구현 완료나 새로운 작업 순서로 해석하지 않는다.
