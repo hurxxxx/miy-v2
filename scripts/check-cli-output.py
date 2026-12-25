@@ -221,11 +221,17 @@ def fixture_server():
                 self.send_json(200,{"target":{"appId":"output-probe","appKey":"output-probe","appInstanceId":"decafbad-4000-4000-8000-000000000001","ownerSubject":state.actor,"environment":"dev"}})
             elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[state.runtime_preflight,"app.instances.v1","auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
             elif path==f"/api/v1/runtime/jobs/{state.job_id}":
-                self.send_json(200,self.job());state.job_observed.set()
+                self.send_json(200,self.job())
             elif path==f"/api/v1/runtime/jobs/{state.job_id}/events":
                 after=parse_qs(urlsplit(self.path).query).get('after')
                 events=[] if after else [{"cursor":"fixture-cursor-1","sequence":1,"createdAt":"2026-01-01T00:00:00Z","job":self.job()}]
-                self.send_json(200,{"jobId":state.job_id,"events":events,"nextCursor":"fixture-cursor-1","terminal":state.job_status in ["failed","succeeded"],"status":state.job_status});state.job_observed.set()
+                status = state.job_status
+                self.send_json(200, {"jobId": state.job_id, "events": events, "nextCursor": "fixture-cursor-1",
+                                     "terminal": status in ("failed", "succeeded"), "status": status})
+                # A terminal detail response can finish writing after its CLI exits.
+                # Only the new watch's running event page can arm the interrupt.
+                if status == "running":
+                    state.job_observed.set()
             else:self.send_json(404,{})
 
         def do_POST(self):
@@ -482,8 +488,8 @@ def check(cli):
             ok("terminal observation failure exits 9 and retains job/cursor recovery")
 
             if os.name == "posix":
+                require(not state.job_observed.is_set(), "Terminal job armed the next watch interrupt")
                 state.job_status = "running"
-                state.job_observed.clear()
                 child = subprocess.Popen(
                     [str(cli), "--output", "json", "job", "watch", state.job_id], cwd=remote, env=env,
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
