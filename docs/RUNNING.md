@@ -481,6 +481,15 @@ miy --context work --app my-app --yes app remove --environment dev
 miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment prod
 ```
 
+#### 운영을 이전 릴리스로 되돌리기
+
+운영에서 성공적으로 실행했던 릴리스는 dev에 다음 버전이 올라가 있어도 다시 승격할 수 있다. `miy --context work --app my-app --output json job list --environment prod`에서 `action`이 `promote`이고 `status`가 `succeeded`인 작업의 `releaseId`를 고른다. 위와 같은 `app promote --environment prod --release 이전_RELEASE_UUID` 명령을 `--dry-run`부터 실행한다. 사전 검토 결과의 `releaseImpact.ranInProduction`이 `true`이면 개발 검증을 새로 요구하지 않는다. 다른 릴리스의 승격 신청이 열려 있어도 승인하거나 닫지 않는다.
+
+- 운영 DB의 마이그레이션 이력이 그 릴리스를 인수했을 때와 정확히 같아야 한다. 그 뒤 운영 DB에 마이그레이션이 적용됐다면 되돌릴 수 없다. 호환되는 수정 릴리스를 dev에서 검수해 승격한다.
+- 앱 코드만 바뀐다. 운영 데이터와 첨부 파일은 그대로 두며 이전 시점으로 복원하지 않는다.
+- 회사 중지, 데이터 계약과 업무 연결, 권한과 현재 상태는 일반 승격과 똑같이 검사한다.
+- 콘솔의 **운영 배포**는 현재 개발판만 제안한다. 다른 릴리스는 CLI나 API로 지정한다.
+
 [인수 기록 형식](../templates/rust-react/docs/ACCEPTANCE.md)은 정확한 dev release에 실제 scope/actor/result/evidence를 남긴다. 미검사는 이유와 `not_run`으로 기록한다. 사용자 증언과 runtime health가 업무 품질을 자동 검증한 결과는 아니다. 승격은 인수된 동일 이미지를 별도 prod 설치·DB에서 실행하며 dev 데이터를 복사하지 않는다.
 
 내가 제출한 dev 빌드·배포는 워커가 시작하기 전까지 `miy job cancel JOB_ID`로 취소할 수 있다. 콘솔의 테스트 영역에 있는 **내가 관리하는 앱 → 내 dev 빌드·배포**에서도 현재 단계와 취소 가능 여부를 볼 수 있다. 이 목록은 대기·진행 중인 작업과, 최근 7일 안에 실패한 뒤 같은 앱의 새 빌드·배포로 대체되지 않은 작업만 먼저 보여 준다. 끝난 작업은 **완료 이력 보기**에서 버전·시각과 함께 확인하고 작업 ID를 복사한다. 워커가 먼저 시작한 경우 CLI는 `job_not_cancellable`과 현재 단계를 반환한다. 원격 HTTP MCP에서는 `cancel_dev_job`을 사용한다. 이미 배포한 dev 앱을 내릴 때는 `preview_dev_removal`로 대상을 확인하고 `remove_dev_deployment`에 같은 expectedState와 명시적 확인을 전달한 뒤 `get_dev_deployment`로 완료를 확인한다. 재배포하면 기존 dev DB를 사용한다.

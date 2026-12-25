@@ -571,6 +571,22 @@ impl Identity {
         serde_json::from_slice(&bytes).map_err(|_| call_error("invalid_core_response"))
     }
 }
+/// A caller that goes away cancels its request, possibly while BEGIN is on its
+/// way. sqlx 0.8 then forgets that transaction and lends the connection again:
+/// what the next request writes there looks saved, but is never committed.
+fn pool_options() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(5)
+        .after_release(|conn, _| {
+            Box::pin(async move {
+                // A simple query starts together with its own transaction. Bound
+                // arguments would make it start later and close every connection.
+                let sql = "SELECT now()<statement_timestamp()";
+                let row = sqlx::Executor::fetch_one(conn, sql).await?;
+                Ok(!sqlx::Row::try_get::<bool, _>(&row, 0)?)
+            })
+        })
+}
 pub async fn database() -> anyhow::Result<PgPool> {
     // One installation process owns one pool. Managed handlers share the
     // application's existing connection budget.
@@ -578,12 +594,7 @@ pub async fn database() -> anyhow::Result<PgPool> {
     let pool = DATABASE
         .get_or_try_init(|| async {
             let url = std::env::var("DATABASE_URL")?;
-            Ok::<PgPool, anyhow::Error>(
-                PgPoolOptions::new()
-                    .max_connections(5)
-                    .connect(&url)
-                    .await?,
-            )
+            Ok::<PgPool, anyhow::Error>(pool_options().connect(&url).await?)
         })
         .await?;
     Ok(pool.clone())

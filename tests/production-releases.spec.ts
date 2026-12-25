@@ -58,6 +58,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const state = {
     dev, prod: options.first ? undefined : row(1, true), extra: [] as Installation[],
     resolutions: [] as unknown[], blocked: false, digest: "a".repeat(64),
+    ranInProduction: false, resources: [] as unknown[],
     accepted: [] as unknown[], plans: [] as unknown[], writes: [] as Record<string, unknown>[],
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
@@ -65,9 +66,12 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const installations = () => [dev, ...(state.prod ? [state.prod] : [])];
   const app = () => ({ id: dev.appId, name: dev.name, disabled: dev.appDisabled, appKey: dev.appKey,
     appInstanceId: dev.appInstanceId, distribution: dev.distribution, ownerSubject: dev.ownerSubject });
+  // The server leaves a request for another release alone when production goes back.
+  const decided = () => dev.promotionRequest && (!state.ranInProduction || dev.promotionRequest.releaseId === dev.releaseId) ?
+    dev.promotionRequest.id : undefined;
   const expected = () => ({
     target: { appId: dev.appId, environment: "prod" },
-    review: { digest: state.digest, promotionRequestId: dev.promotionRequest?.id ?? null },
+    review: { digest: state.digest, promotionRequestId: decided() ?? null },
     installation: state.prod ? snapshot(state.prod) : null,
     database: state.prod ? { databaseId: id(5000), status: "ready", schemaGeneration: state.schema, schemaFingerprint: "c".repeat(64) } : null,
   });
@@ -134,7 +138,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
         input: { ...input, imageId: null, releaseId: state.corrupt ? id(667) : input.releaseId },
         expectedState: expected(), canSubmit: !state.fail && !state.blocked, changes,
         releaseImpact: { environment: "prod", blocked: state.blocked, copiesData: false,
-          requestId: dev.promotionRequest?.id, resources: [], connectionsAffected: 0,
+          requestId: decided(), resources: state.resources, connectionsAffected: 0, ranInProduction: state.ranInProduction,
           nextAction: state.blocked ? "resolve_dependencies" : "continue",
           dependencies: state.blocked ? [{ provider: id(401), alias: "supply", resource: "items", state: "approval_required",
             operations: ["get","update"], cycle: false, needsApproval: ["update"] }] : [] },
@@ -601,6 +605,39 @@ test("a submitted request shows the exact missing approval and can be returned f
   await expect(page.getByText("입출고 내역 동기화 추가")).toHaveCount(0);
   expect(state.resolutions).toEqual([{decision:"rejected",reason:"조회 범위 조정"}]);
   expect(state.writes).toHaveLength(0);
+});
+
+test("production can take back an earlier release while the request for the next one stays open", async ({ page }) => {
+  const { state } = await mock(page);
+  state.dev.promotionRequest = {id: id(845), actor: "writer", submittedAt: new Date().toISOString(),
+    releaseId: id(777), summary: "다음 버전 신청"};
+  await page.goto(detail);
+  await expect(page.getByText(/현재 개발판과 다른 버전의 신청입니다/)).toBeVisible();
+  // A release that production never ran still needs its own request.
+  await expect(page.getByText(/검토한 앱 또는 운영 상태가 바뀌었습니다/)).toBeVisible();
+  await expect(review(page)).toHaveCount(0);
+
+  state.ranInProduction = true;
+  await page.getByRole("button", { name: "다시 점검" }).click();
+  await review(page).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("다음 버전 신청")).toHaveCount(0);
+  await commit(page).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.writes[0]).toMatchObject({ action: "promote", releaseId: state.dev.releaseId,
+    expectedState: { review: { digest: state.digest, promotionRequestId: null } } });
+  expect(state.resolutions).toHaveLength(0);
+});
+
+test("new wording is shown to the reviewer and does not stop the release", async ({ page }) => {
+  const { state } = await mock(page);
+  state.resources = [{ resource: "items", change: "reworded", activeConnectionsAffected: false,
+    added: [], removed: [], modified: ["name"] }];
+  await page.goto(detail);
+  await expect(page.getByText("표시 문구만 변경", { exact: true })).toBeVisible();
+  await expect(page.getByText("속성 변경 · name", { exact: true })).toBeVisible();
+  await expect(page.getByText(/기존 연결 \d+개에 영향/)).toHaveCount(0);
+  await expect(review(page)).toBeEnabled();
 });
 
 test("a changed business connection invalidates an in-progress production decision", async ({ page }) => {

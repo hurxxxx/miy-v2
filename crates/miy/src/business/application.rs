@@ -111,10 +111,10 @@ pub async fn app_call(
                     .fetch_one(&state.pool)
                     .await?;
             let raw = api::header(&parts.headers, "x-miy-preview-import")?;
-            if raw.len() > 4096 {
+            if raw.len() > 8000 {
                 return Err(denied());
             }
-            let import: model::Import = serde_json::from_str(raw).map_err(|_| denied())?;
+            let import: Pin = serde_json::from_str(raw).map_err(|_| denied())?;
             if !import.operations.contains(op)
                 || native_key.is_some_and(|key| key != import.resource)
             {

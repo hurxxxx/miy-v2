@@ -2,7 +2,11 @@
 //! the application. No SQL or executable code from a project runs in Core.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 #[path = "../../../templates/rust-react/sdk/rust/src/business/generate.rs"]
 pub(crate) mod generate;
@@ -143,8 +147,122 @@ fn table_name(tokens: &[String]) -> Result<Option<String>> {
     ))
 }
 
+fn digest(value: &impl serde::Serialize) -> String {
+    crate::contract::hash(serde_json::to_vec(value).expect("business schema is JSON"))
+}
+
+/// Titles, descriptions and aliases only tell people and agents what the parts
+/// of a contract are. They decide no access, so correcting them must not cut
+/// every approved connection.
+fn without_wording(r: &model::Resource) -> model::Resource {
+    let mut contract = r.clone();
+    contract.title.clear();
+    contract.description.clear();
+    contract.aliases.clear();
+    for field in contract.fields.values_mut() {
+        field.title.clear();
+    }
+    for transition in contract.transitions.values_mut() {
+        transition.description.clear();
+    }
+    contract
+}
+
+/// One version of a whole contract: fields, kinds, visibility, access and the
+/// operations with their rules. A review names the version that was read.
 pub fn fingerprint(r: &model::Resource) -> String {
-    crate::contract::hash(serde_json::to_vec(r).expect("business schema is JSON"))
+    digest(&without_wording(r))
+}
+
+/// The part of a contract that an approval is bound to: the approved fields
+/// and operations as they were reviewed and every rule of the resource itself.
+/// A field or an operation that the provider adds later was never approved.
+/// It stays out of reach, so it ends no connection.
+#[cfg(feature = "server")]
+pub fn covered(
+    r: &model::Resource,
+    fields: &BTreeSet<String>,
+    operations: &BTreeSet<String>,
+) -> String {
+    let mut part = without_wording(r);
+    // These two only decide which operations exist.
+    let mut offered = r.operations();
+    offered.retain(|op| operations.contains(*op));
+    (part.files, part.read_only) = (false, false);
+    // What operations do with an approved field belongs to it, even if they
+    // are not approved themselves. One that moves the field takes it away from
+    // ordinary changes. One that is reserved for the person named in the field
+    // turns its value into a permission.
+    let roles = (r.transitions.values())
+        .flat_map(|t| {
+            [
+                ("moved", Some(&t.field)),
+                ("person", t.actor_field.as_ref()),
+            ]
+        })
+        .filter(|(_, name)| name.is_some_and(|name| fields.contains(name)))
+        .collect::<BTreeSet<_>>();
+    part.transitions.retain(|op, _| operations.contains(op));
+    // A new mandatory value would make every approved creation fail.
+    let creates = operations.contains("create");
+    part.fields
+        .retain(|name, f| fields.contains(name) || (creates && f.required && f.initial.is_none()));
+    digest(&json!([part, offered, roles]))
+}
+
+/// An import as it takes part in a call, small enough for a request header.
+/// Generated code depends on the shape of these fields, each known by a digest.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Pin {
+    pub provider: String,
+    pub resource: String,
+    pub contract_hash: String,
+    pub operations: BTreeSet<String>,
+    pub fields: BTreeMap<String, String>,
+}
+
+fn shape(fields: &BTreeMap<String, model::ImportedField>) -> BTreeMap<String, String> {
+    (fields.iter())
+        .map(|(name, f)| (name.clone(), digest(f)[..12].to_owned()))
+        .collect()
+}
+
+impl From<model::Import> for Pin {
+    fn from(import: model::Import) -> Self {
+        Self {
+            fields: shape(&import.projection),
+            provider: import.provider,
+            resource: import.resource,
+            contract_hash: import.contract_hash,
+            operations: import.operations,
+        }
+    }
+}
+
+#[cfg(feature = "server")]
+impl Pin {
+    /// Whether the generated code still suits the provider, as far as an
+    /// approval reaches. Nothing else is ever exchanged with that code.
+    pub fn fits(
+        &self,
+        r: &model::Resource,
+        fields: &BTreeSet<String>,
+        operations: &BTreeSet<String>,
+    ) -> bool {
+        // An import can leave out its fields. Then only the version of the
+        // contract that was reviewed is known to suit the code.
+        if self.fields.is_empty() {
+            return self.contract_hash == fingerprint(r);
+        }
+        let offered = r.projection();
+        let current = shape(&offered);
+        let creates = self.operations.contains("create") && operations.contains("create");
+        (self.fields.iter())
+            .all(|(name, field)| !fields.contains(name) || current.get(name) == Some(field))
+            && (offered.iter())
+                .all(|(name, f)| !(creates && f.required) || self.fields.contains_key(name))
+    }
 }
 
 pub fn inventory(spec: &Value, model: Option<Model>) -> Result<Value> {
@@ -160,8 +278,8 @@ pub fn inventory(spec: &Value, model: Option<Model>) -> Result<Value> {
                 };
                 let summary = ["summary", "description"]
                     .into_iter()
-                    .filter_map(|f| item[f].as_str())
-                    .find(|s| !s.trim().is_empty());
+                    .filter_map(|f| item[f].as_str().map(str::trim))
+                    .find(|s| !s.is_empty());
                 let managed = method == "post"
                     && item["x-miy-resource"].as_str().is_some_and(|key| {
                         model
@@ -174,9 +292,11 @@ pub fn inventory(spec: &Value, model: Option<Model>) -> Result<Value> {
                                 })
                             })
                     });
+                // A search finds an app without a model by these words.
                 operations.push(
                     json!({"operationId":id,"method":method,"path":path,"managed":managed,
-                    "hasDescription":summary.is_some()}),
+                    "hasDescription":summary.is_some(),
+                    "summary":summary.map(|s|s.chars().take(80).collect::<String>())}),
                 );
             }
         }
@@ -216,6 +336,272 @@ mod tests {
         let inventory = inventory(&doc, None).unwrap();
         assert_eq!(inventory["operations"][0]["managed"], false);
         assert!(inventory["model"].is_null());
+    }
+
+    /// Changes every value of a resource in turn. A property added later is
+    /// part of the contract unless it is one of the three kinds of wording.
+    #[test]
+    fn only_wording_is_outside_the_contract() {
+        fn leaves(value: &Value, path: String, found: &mut Vec<String>) {
+            match value.as_object().filter(|v| !v.is_empty()) {
+                Some(object) => object
+                    .iter()
+                    .for_each(|(key, value)| leaves(value, format!("{path}/{key}"), found)),
+                None => found.push(path),
+            }
+        }
+        let mut spec: Value =
+            serde_json::from_str(include_str!("../tests/business-model.json")).unwrap();
+        spec["resources"]["parts"]["fields"]["buyer"] =
+            json!({"kind":"user","title":"Buyer","required":true,"immutable":true});
+        spec["resources"]["parts"]["transitions"]["publish"]["actorField"] = json!("buyer");
+        let parts = |spec: &Value| -> model::Resource {
+            serde_json::from_value(spec["resources"]["parts"].clone()).unwrap()
+        };
+        let original = parts(&spec);
+        // Includes the defaults that the sample leaves out.
+        let full = json!({"resources":{"parts":original}});
+        let mut paths = vec![];
+        leaves(&full, String::new(), &mut paths);
+        let mut words = 0;
+        for path in &paths {
+            let mut changed = full.clone();
+            let value = changed.pointer_mut(path).unwrap();
+            let name = path.rsplit('/').next().unwrap();
+            let other = |a: &str, b: &str| json!(if *value == json!(a) { b } else { a });
+            *value = match (name, &*value) {
+                ("kind", _) => other("boolean", "date"),
+                ("exposure", _) => other("shared", "local"),
+                ("read" | "write", _) => other("owner", "workspace"),
+                ("maxLength", _) => json!(7),
+                (_, Value::Bool(set)) => json!(!set),
+                (_, Value::Array(items)) => {
+                    let mut items = items.clone();
+                    items.push(json!("another"));
+                    json!(items)
+                }
+                _ => json!("another"),
+            };
+            let wording = matches!(name, "title" | "description" | "aliases");
+            words += usize::from(wording);
+            assert_eq!(
+                fingerprint(&parts(&changed)) == fingerprint(&original),
+                wording,
+                "{path}"
+            );
+        }
+        assert!(words == 12 && paths.len() > 80, "{words} of {paths:#?}");
+        for (group, name) in [("fields", "price"), ("transitions", "publish")] {
+            let mut changed = full.clone();
+            changed["resources"]["parts"][group]
+                .as_object_mut()
+                .unwrap()
+                .remove(name);
+            assert_ne!(fingerprint(&parts(&changed)), fingerprint(&original));
+        }
+    }
+
+    fn set(names: &[&str]) -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+    fn import(r: &model::Resource, operations: &BTreeSet<String>) -> Pin {
+        Pin::from(model::Import {
+            provider: uuid::Uuid::nil().to_string(),
+            resource: "parts".into(),
+            contract_hash: fingerprint(r),
+            operations: operations.clone(),
+            projection: r.projection(),
+        })
+    }
+
+    /// What ends the approval of a reader and of a writer (first), and what
+    /// makes their generated code unfit even after a new approval (second).
+    #[test]
+    fn a_provider_can_grow_without_ending_an_approval() {
+        let fields = set(&["name", "quantity", "phase", "keeper"]);
+        let reader = set(&["get", "search"]);
+        let writer = set(&["get", "create", "update", "publish", "download"]);
+        let mut original: Value =
+            serde_json::from_str(include_str!("../tests/business-model.json")).unwrap();
+        original["resources"]["parts"]["fields"]["phase"] =
+            json!({"kind":"text","title":"Phase","choices":["new","old"],"initial":"new"});
+        original["resources"]["parts"]["fields"]["keeper"] =
+            json!({"kind":"user","title":"Keeper","required":true,"immutable":true});
+        let parts = |change: fn(&mut Value)| {
+            let mut spec = original.clone();
+            change(&mut spec["resources"]["parts"]);
+            let mut model = Model::parse(&serde_json::to_vec(&spec).unwrap()).unwrap();
+            model.resources.remove("parts").unwrap()
+        };
+        let before = parts(|_| {});
+        fn drop_field(r: &mut Value, name: &str) {
+            r["fields"].as_object_mut().unwrap().remove(name);
+        }
+        type Case = (&'static str, fn(&mut Value), &'static str, &'static str);
+        let cases: &[Case] = &[
+            (
+                "wording",
+                |r| r["fields"]["name"]["title"] = json!("X"),
+                "",
+                "",
+            ),
+            (
+                "optional field",
+                |r| r["fields"]["color"] = json!({"kind":"text","title":"Color"}),
+                "",
+                "",
+            ),
+            (
+                "mandatory field",
+                |r| r["fields"]["color"] = json!({"kind":"text","title":"Color","required":true}),
+                "writer",
+                "writer",
+            ),
+            (
+                "mandatory field with an initial value",
+                |r| {
+                    r["fields"]["color"] = json!({"kind":"text","title":"Color","required":true,
+                        "choices":["red"],"initial":"red"})
+                },
+                "",
+                "",
+            ),
+            (
+                "another field",
+                |r| r["fields"]["price"]["kind"] = json!("integer"),
+                "",
+                "",
+            ),
+            ("another field is gone", |r| drop_field(r, "price"), "", ""),
+            (
+                "another operation",
+                |r| {
+                    r["fields"]["stage"] =
+                        json!({"kind":"text","title":"Stage","choices":["a","b"],"initial":"a"});
+                    r["transitions"]["archive"] =
+                        json!({"description":"Archive","field":"stage","from":["a"],"to":"b"});
+                },
+                "",
+                "",
+            ),
+            (
+                "kind",
+                |r| r["fields"]["quantity"]["kind"] = json!("number"),
+                "reader writer",
+                "reader writer",
+            ),
+            (
+                "choices",
+                |r| r["fields"]["phase"]["choices"] = json!(["new", "old", "lost"]),
+                "reader writer",
+                "reader writer",
+            ),
+            (
+                "length",
+                |r| r["fields"]["name"]["maxLength"] = json!(9),
+                "reader writer",
+                "",
+            ),
+            (
+                "visibility",
+                |r| r["fields"]["quantity"]["exposure"] = json!("internal"),
+                "reader writer",
+                "",
+            ),
+            (
+                "field is gone",
+                |r| drop_field(r, "quantity"),
+                "reader writer",
+                "reader writer",
+            ),
+            (
+                "an operation takes a field over",
+                |r| {
+                    r["transitions"]["age"] =
+                        json!({"description":"Age","field":"phase","from":["new"],"to":"old"})
+                },
+                "reader writer",
+                "reader writer",
+            ),
+            (
+                "a field decides who may perform an operation",
+                |r| {
+                    r["fields"]["stage"] =
+                        json!({"kind":"text","title":"Stage","choices":["a","b"],"initial":"a"});
+                    r["transitions"]["archive"] = json!({"description":"Archive","field":"stage",
+                        "from":["a"],"to":"b","actorField":"keeper"});
+                },
+                "reader writer",
+                "",
+            ),
+            (
+                "rule of an operation",
+                |r| r["transitions"]["publish"]["separateCreator"] = json!(false),
+                "writer",
+                "",
+            ),
+            (
+                "who reads",
+                |r| (r["read"], r["write"]) = (json!("owner"), json!("owner")),
+                "reader writer",
+                "",
+            ),
+            (
+                "who writes",
+                |r| r["write"] = json!("owner"),
+                "reader writer",
+                "",
+            ),
+            ("no files", |r| r["files"] = json!(false), "writer", ""),
+            (
+                "no changes",
+                |r| (r["readOnly"], r["transitions"]) = (json!(true), json!({})),
+                "writer",
+                "",
+            ),
+        ];
+        for (name, change, ended, unfit) in cases {
+            let after = parts(*change);
+            for (user, operations) in [("reader", &reader), ("writer", &writer)] {
+                let kept =
+                    covered(&before, &fields, operations) == covered(&after, &fields, operations);
+                assert_eq!(kept, !ended.contains(user), "{user}: {name}");
+                let code = import(&before, operations);
+                let fits = code.fits(&after, &fields, operations);
+                assert_eq!(fits, !unfit.contains(user), "{user}: {name}");
+                // Only a change that the review shows can cut a consumer.
+                assert!(fits || !kept, "{user}: {name}");
+            }
+            assert_eq!(
+                fingerprint(&before) == fingerprint(&after),
+                *name == "wording"
+            );
+        }
+        // An import may use more than was approved for it.
+        let code = import(&before, &writer);
+        let after = parts(|r| {
+            r["fields"]["color"] = json!({"kind":"text","title":"Color","required":true})
+        });
+        assert!(code.fits(&after, &fields, &reader) && !code.fits(&after, &fields, &writer));
+        // An import without its fields suits the reviewed version only.
+        let code = Pin {
+            fields: BTreeMap::new(),
+            ..import(&before, &reader)
+        };
+        let after = parts(|r| r["fields"]["color"] = json!({"kind":"text","title":"Color"}));
+        assert!(code.fits(&before, &fields, &reader) && !code.fits(&after, &fields, &reader));
+    }
+
+    #[test]
+    fn the_largest_import_fits_a_request_header() {
+        let long = |n: usize| format!("{:a<48}", format!("field{n}x"));
+        let field = json!({"kind":"text","title":"제목","choices":vec!["가".repeat(40); 100]});
+        let fields = (0..96).map(|n| (long(n), field.clone()));
+        let r: model::Resource = serde_json::from_value(json!({"title":"T","description":"D",
+            "fields":fields.collect::<serde_json::Map<_, _>>()}))
+        .unwrap();
+        let header = serde_json::to_string(&import(&r, &set(&[&long(1)]))).unwrap();
+        assert!(header.is_ascii() && header.len() < 8000, "{}", header.len());
     }
 }
 

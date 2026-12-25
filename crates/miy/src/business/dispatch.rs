@@ -113,7 +113,15 @@ pub(super) async fn provider(
     let command = json!({"resource":g.key,"operation":op,"mode":mode.name(),"connection":receipt_key(s,g),
         "fields":g.fields,"recordIds":g.records,"external":g.external,"input":input,"asset":asset});
     recheck(&state.pool, s, g, op).await?;
-    let value = transport::send(&state.pool, &s.actor, g.installation, g.release, command).await?;
+    let answer = transport::send(&state.pool, &s.actor, g.installation, g.release, command).await;
+    // Only the app's own answer can release an upload. The checks below can
+    // fail as well after the app has attached it.
+    if let (Err(error), "attach", Mode::Commit(_)) = (&answer, op, mode)
+        && files::refused(&state.pool, g, input, error).await.is_err()
+    {
+        tracing::warn!(event = "business_upload_unsettled");
+    }
+    let value = answer?;
     let output = transport::project(g, op, mode.name(), input, value)?;
     recheck(&state.pool, s, g, op).await?;
     Ok(output)
@@ -141,15 +149,16 @@ async fn execute(
     }
     let request = id(&input["requestId"])?;
     let caller = s.caller();
-    let digest = hash(serde_json::to_vec(&json!([
-        g.id, g.link, g.release, op, input
-    ]))?);
+    // The request itself. What it was prepared under, the release and the
+    // personal link, is kept beside it and must still be current on commit.
+    let digest = hash(serde_json::to_vec(&json!([op, input]))?);
     if let Mode::Commit(change) = mode {
         let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM business_changes
             WHERE id=$1 AND connection_id=$2 AND actor=$3 AND caller=$4 AND release_id=$5 AND operation=$6
-                AND request_id=$7 AND input_hash=$8 AND expires_at>clock_timestamp())")
+                AND request_id=$7 AND input_hash=$8 AND link_id IS NOT DISTINCT FROM $9
+                AND expires_at>clock_timestamp())")
             .bind(change).bind(g.id).bind(&s.actor).bind(&caller).bind(g.release).bind(op).bind(request)
-            .bind(&digest).fetch_one(pool).await?;
+            .bind(&digest).bind(g.link).fetch_one(pool).await?;
         if !valid {
             return Err(ApiError::conflict("prepare_change_again"));
         }
@@ -164,15 +173,20 @@ async fn execute(
         files::confirm(pool, s, g, &input).await?;
     }
     if mode == Mode::Prepare && result["status"] == "prepared" {
-        // Duplicates share a short-lived receipt. Only an identical preview
-        // can reuse it. The business app persists the real commit receipt.
-        let change=sqlx::query("INSERT INTO business_changes(connection_id,actor,caller,release_id,operation,request_id,input_hash)
-           VALUES($1,$2,$3,$4,$5,$6,$7)
+        // Duplicates share a short-lived receipt. Only an identical request can
+        // reuse it. After a new link or provider release the same request gets
+        // a new preview, and the earlier one can no longer be committed.
+        // The business app persists the real commit receipt.
+        let change=sqlx::query("INSERT INTO business_changes AS c(connection_id,actor,caller,release_id,operation,request_id,input_hash,link_id)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8)
            ON CONFLICT(connection_id,actor,caller,request_id) DO UPDATE SET
-           id=CASE WHEN business_changes.expires_at<=now() THEN gen_random_uuid() ELSE business_changes.id END,
-           expires_at=CASE WHEN business_changes.expires_at<=now() THEN excluded.expires_at ELSE business_changes.expires_at END
-           WHERE business_changes.input_hash=excluded.input_hash RETURNING id,expires_at")
-            .bind(g.id).bind(&s.actor).bind(caller).bind(g.release).bind(op).bind(request).bind(digest)
+           (id,expires_at)=(SELECT CASE WHEN live THEN c.id ELSE gen_random_uuid() END,
+               CASE WHEN live THEN c.expires_at ELSE excluded.expires_at END
+               FROM (SELECT c.expires_at>now() AND c.release_id=excluded.release_id
+                   AND c.link_id IS NOT DISTINCT FROM excluded.link_id AS live) preview),
+           release_id=excluded.release_id,link_id=excluded.link_id
+           WHERE c.input_hash=excluded.input_hash RETURNING id,expires_at")
+            .bind(g.id).bind(&s.actor).bind(caller).bind(g.release).bind(op).bind(request).bind(digest).bind(g.link)
             .fetch_optional(pool).await?.ok_or_else(||ApiError::conflict("request_id_reused"))?;
         result["changeId"] = json!(change.get::<Uuid, _>("id"));
         result["expiresAt"] = json!(change.get::<chrono::DateTime<chrono::Utc>, _>("expires_at"));

@@ -146,16 +146,16 @@ pub(super) async fn asset(
     mode: Mode,
 ) -> ApiResult<Value> {
     let request = id(&input["requestId"])?;
-    // Keep the file durable before starting the provider transaction. If
-    // its response is lost, status or replay reconciles the attachment.
+    // Reserve the upload for this change before starting the provider
+    // transaction: nothing reclaims it until the app has answered. If its
+    // response is lost, status, replay or `settle` reconciles the attachment.
     let metadata=sqlx::query_scalar::<_,Value>("UPDATE app_files SET
-            status=CASE WHEN $10 AND status='pending' THEN 'ready' ELSE status END,
-            expires_at=CASE WHEN $10 THEN NULL ELSE expires_at END,
-            business_change=CASE WHEN $10 THEN $9 ELSE business_change END
+            business_change=CASE WHEN $10 THEN $9 ELSE business_change END,
+            updated_at=CASE WHEN $10 THEN clock_timestamp() ELSE updated_at END
         WHERE id=$1 AND installation_id=$2 AND business_actor=$3 AND business_connection=$4
           AND business_release=$5 AND business_record=$6 AND business_revision=$7 AND business_caller=$8
           AND (business_change IS NULL OR business_change=$9) AND sha256 IS NOT NULL AND corrupt_at IS NULL
-          AND (status IN ('ready','attached') OR (status='pending' AND expires_at>now()))
+          AND (status='attached' OR (status='pending' AND (expires_at>now() OR business_change=$9)))
         RETURNING jsonb_build_object('name',name,'size',size,'sha256',sha256)")
         .bind(id(&input["fileId"])?).bind(g.installation).bind(&s.actor).bind(g.id).bind(g.release)
         .bind(id(&input["id"])?).bind(input["revision"].as_i64()).bind(binding(s,g)).bind(request)
@@ -164,14 +164,75 @@ pub(super) async fn asset(
 }
 pub(super) async fn confirm(pool: &PgPool, s: &Subject, g: &Grant, input: &Value) -> ApiResult<()> {
     let request = id(&input["requestId"])?;
-    let result=sqlx::query("UPDATE app_files SET status='attached',attach_request_id=$1,
+    let result=sqlx::query("UPDATE app_files SET status='attached',expires_at=NULL,attach_request_id=$1,
         reference='business/'||business_resource||'/'||business_record::text,updated_at=clock_timestamp()
         WHERE id=$2 AND installation_id=$3 AND business_actor=$4 AND business_connection=$5 AND business_change=$1
-        AND business_record=$6 AND status IN ('ready','attached')")
+        AND business_record=$6 AND status IN ('pending','attached')")
         .bind(request).bind(id(&input["fileId"])?).bind(g.installation).bind(&s.actor).bind(g.id)
         .bind(id(&input["id"])?).execute(pool).await?;
     if result.rows_affected() != 1 {
         return Err(unavailable());
+    }
+    Ok(())
+}
+
+/// The app answered that this change can never be made. Give the upload back
+/// at once: it expires as reserved, or now if its record has moved on. Any
+/// other failure can hide an earlier attachment and waits for `settle`.
+pub(super) async fn refused(
+    pool: &PgPool,
+    g: &Grant,
+    input: &Value,
+    error: &ApiError,
+) -> ApiResult<()> {
+    let outdated = error.status == StatusCode::PRECONDITION_FAILED;
+    if !outdated && !matches!(error.status, StatusCode::BAD_REQUEST | StatusCode::CONFLICT) {
+        return Ok(());
+    }
+    sqlx::query(
+        "UPDATE app_files SET business_change=NULL,updated_at=clock_timestamp(),
+        expires_at=CASE WHEN $4 THEN clock_timestamp() ELSE expires_at END
+        WHERE id=$1 AND installation_id=$2 AND business_change=$3 AND status='pending'",
+    )
+    .bind(id(&input["fileId"])?)
+    .bind(g.installation)
+    .bind(id(&input["requestId"])?)
+    .bind(outdated)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Commits without a usable answer leave their uploads reserved. Ask the app
+/// itself, long after such a commit can still be running, whether it has the
+/// file. Without an answer the bytes stay.
+pub(crate) async fn settle(pool: &PgPool) -> anyhow::Result<()> {
+    let waiting: Vec<(Uuid, Uuid, Vec<Uuid>)> = sqlx::query_as(
+        "SELECT i.id,i.release_id,f.ids FROM installations i CROSS JOIN LATERAL (
+            SELECT array_agg(id) AS ids FROM (SELECT id FROM app_files WHERE installation_id=i.id
+                AND status='pending' AND business_change IS NOT NULL AND updated_at<now()-interval '15 minutes'
+                ORDER BY updated_at LIMIT 50) oldest) f
+        WHERE i.runtime_status='running' AND i.desired_state='running' AND f.ids IS NOT NULL")
+        .fetch_all(pool).await?;
+    for (installation, release, ids) in waiting {
+        let answer = transport::send(pool,"platform:files",installation,release,json!({
+            "connection":"files","mode":"files.attached","resource":"","operation":"","fields":[],"external":false,
+            "input":{"fileIds":ids}})).await;
+        let Some(attached) = answer
+            .ok()
+            .and_then(|v| serde_json::from_value::<Vec<Uuid>>(v["fileIds"].clone()).ok())
+        else {
+            tracing::warn!(event="business_upload_unsettled",%installation);
+            continue;
+        };
+        // A repeated commit in the meantime starts the wait again.
+        sqlx::query("UPDATE app_files SET status=CASE WHEN id=ANY($2) THEN 'attached' ELSE status END,
+            expires_at=CASE WHEN id=ANY($2) THEN NULL ELSE expires_at END,
+            attach_request_id=CASE WHEN id=ANY($2) THEN business_change END,
+            reference=CASE WHEN id=ANY($2) THEN 'business/'||business_resource||'/'||business_record::text END,
+            business_change=CASE WHEN id=ANY($2) THEN business_change END,updated_at=clock_timestamp()
+            WHERE id=ANY($1) AND status='pending' AND business_change IS NOT NULL AND updated_at<now()-interval '15 minutes'")
+            .bind(&ids).bind(attached).execute(pool).await?;
     }
     Ok(())
 }

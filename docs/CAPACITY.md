@@ -149,7 +149,7 @@ miy.works에 배포된 0.20.1의 서버 빌드 worker는 여유 공간이 부족
 
 설치 수를 N, 활성 개발 세션 수를 D라고 하면 보수적인 최악 수는 24 + 10 + 8N + 16D다. 관리 연결 4개는 control·build·개발 세션 정리가 동시에 실행되는 경우를 포함한다. PostgreSQL 기본 `max_connections=100`(사용 가능 97)은 이 예산에서 개발 세션이 없을 때 설치 7개까지 들어간다. compose의 `max_connections=400`(사용 가능 397)에서는 개발 세션 2개와 설치 40개(24 + 10 + 320 + 32 = 386)까지 들어간다. 이전 값 200(사용 가능 197)은 개발 세션이 없을 때 설치 20개까지였다. 설정을 늘려도 실제 호스트의 메모리 여유는 별도로 확인해야 한다. 더 많은 연결이 필요하면 먼저 `max_connections`를 올린다. 공식 앱 7개를 dev·prod에 설치하면 N=22, 최악 210으로 197을 넘어 2026-11-21에 400으로 올리기로 했다. `compose.yaml`과 배포 도구의 기대값(`core-rollout.py --max-connections` 기본 400)은 2026-11-22 소스에 반영했다. 서버의 PostgreSQL에는 아직 반영하지 않았고 반영에는 재시작이 필요하다. 배포 도구는 서버 값이 기대값과 다르면 `database_settings_differ`로 멈추므로, 다음 코어 반영 전에 PostgreSQL 설정을 먼저 올리거나 기대값을 명시해야 한다([범용 기능 계획 M2](COMMON-FEATURES-PLAN.md#m2-플랫폼앱-연결과-알림)). 그 뒤에도 부족하면 풀 축소나 PgBouncer를 검토한다.
 
-연결마다 `application_name`을 붙여 `pg_stat_activity`에서 구분한다: `miy-core-serve`, `miy-core-worker`, `miy-core-migrate`, `miy-core-seed`, 앱은 `miy-app-<앱>-<환경>`(최대 63바이트). 풀 크기는 코드 상수이며 env로 덮어쓰지 않아, 오래된 env 값이 새 기본값을 덮는 문제가 없다. 새 설치를 막는 원자적 예약은 아직 없고 코어 3차 남은 범위로 둔다.
+연결마다 `application_name`을 붙여 `pg_stat_activity`에서 구분한다: `miy-core-serve`, `miy-core-worker`, `miy-core-migrate`, `miy-core-seed`, 앱은 `miy-app-<앱>-<환경>`(최대 63바이트). 풀 크기는 코드 상수이며 env로 덮어쓰지 않아, 오래된 env 값이 새 기본값을 덮는 문제가 없다. 코어와 SDK의 풀은 요청이 취소되면서 트랜잭션이 열린 채 돌아온 연결을 닫는다. 그대로 재사용하면 다음 요청이 저장한 내용이 커밋되지 않기 때문이다. 코어는 이때 `database_transaction_abandoned`를 기록한다. 새 설치를 막는 원자적 예약은 아직 없고 코어 3차 남은 범위로 둔다.
 
 앱 수가 증가하여 연결 비용이 문제가 되면 PgBouncer를 검토한다. DB·사용자별 서버 연결 상한을 설정하고, 앱이 풀을 우회하지 못하게 연결 경로를 관리한다. 트랜잭션 풀 모드의 세션 기능·ORM·마이그레이션 호환성은 별도로 확인한다. 처음부터 연결 풀 하나를 추가하는 것만으로 DB 부하가 해결된다고 가정하지 않는다. [PgBouncer 설정](https://www.pgbouncer.org/config.html)
 

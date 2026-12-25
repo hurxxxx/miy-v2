@@ -506,8 +506,8 @@ fn contracts(command: &str) -> Value {
 
 fn data_schema(command: &str) -> Value {
     if matches!(command, "catalog search" | "catalog describe") {
-        return json!({"type":"object","required":["items","total","environment","containsBusinessData","nextOffset"],"properties":{
-            "items":{"type":"array","items":{"type":"object"}},"total":{"type":"integer"},"environment":{"const":"dev"},"containsBusinessData":{"const":false},"nextOffset":{"type":["integer","null"]}}});
+        return json!({"type":"object","required":["items","total","match","environment","containsBusinessData","nextOffset"],"properties":{
+            "items":{"type":"array","items":{"type":"object"}},"total":{"type":"integer"},"match":{"enum":["every_word","some_words","none"]},"environment":{"const":"dev"},"containsBusinessData":{"const":false},"nextOffset":{"type":["integer","null"]}}});
     }
     if command == "business upload" {
         return json!({"type":"object","required":["fileId","sha256","size","nextInput"]});
@@ -1219,7 +1219,7 @@ fn policy(command: &str, group: bool) -> Policy {
         }
         "app promote" => {
             policy.source = "crates/miy/src/cli_remote.rs; crates/miy/src/runtime_contract.rs";
-            policy.permissions = "miy.dev scope plus administrator or deploy permission for this app's prod environment; requires acceptance of the exact release.";
+            policy.permissions = "miy.dev scope plus administrator or deploy permission for this app's prod environment; requires acceptance of the exact release, or that prod already ran it on its present database schema.";
             policy.local_effects = &["Saves job recovery state."];
             policy.remote_effects = &[
                 "Except in dry-run, promotes the accepted release to prod; runs migrations and replaces containers without copying dev data.",

@@ -57,7 +57,7 @@ pub(super) enum Authority {
         session: Uuid,
         app: String,
         native: bool,
-        import: Box<model::Import>,
+        import: Box<Pin>,
         state: State,
         p: Box<Principal>,
     },
@@ -207,12 +207,23 @@ impl Grant {
     }
 }
 
-fn scoped(row: &sqlx::postgres::PgRow, name: &str, subset: &str) -> BTreeSet<String> {
-    let mut items = row.get::<Vec<String>, _>(name);
-    if let Some(allowed) = row.get::<Option<Vec<String>>, _>(subset) {
-        items.retain(|item| allowed.contains(item));
+/// The fields and operations of an approval while the provider still offers
+/// them as they were reviewed. Any difference there ends the connection.
+pub(super) fn approved(
+    row: &sqlx::postgres::PgRow,
+    r: &Resource,
+) -> Option<(BTreeSet<String>, BTreeSet<String>)> {
+    let names = |list| row.get::<Vec<String>, _>(list).into_iter().collect();
+    let (fields, operations) = (names("fields"), names("operations"));
+    (covered(r, &fields, &operations) == row.get::<&str, _>("contract_hash"))
+        .then_some((fields, operations))
+}
+
+/// A person can link less than the administrator approved.
+fn linked(row: &sqlx::postgres::PgRow, list: &str, items: &mut BTreeSet<String>) {
+    if let Some(chosen) = row.get::<Option<Vec<String>>, _>(list) {
+        items.retain(|item| chosen.contains(item));
     }
-    items.into_iter().collect()
 }
 
 /// Fetch a filtered set in one query. A link is tied to one CLI session
@@ -275,20 +286,44 @@ async fn matching(
         .bind(&s.actor).bind(s.channel().name()).bind(&s.client).bind(connection).bind(local).bind(service)
         .bind(source).bind(alias).fetch_all(pool).await?;
     let mut result = Vec::new();
+    let mut outdated = false;
     for row in rows {
         let Some(spec) = row.get::<Option<Value>, _>("spec") else {
             continue;
         };
         let resource: Resource = serde_json::from_value(spec)?;
-        if fingerprint(&resource) != row.get::<&str, _>("contract_hash") {
+        let Some((mut fields, mut operations)) = approved(&row, &resource) else {
             continue;
+        };
+        let provider: Uuid = row.get("app_instance_id");
+        let key: String = row.get("resource");
+        if source.is_some() || preview.is_some() {
+            let import = if let Some(pin) = preview {
+                if row.get::<&str, _>("environment") != "dev" {
+                    continue;
+                }
+                pin.clone()
+            } else {
+                let Some(dep) = row.get::<Option<Value>, _>("dep") else {
+                    continue;
+                };
+                serde_json::from_value::<model::Import>(dep)?.into()
+            };
+            if import.provider != provider.to_string() || import.resource != key {
+                continue;
+            }
+            operations.retain(|op| import.operations.contains(op));
+            if !import.fits(&resource, &fields, &operations) {
+                outdated |= !operations.is_empty();
+                continue;
+            }
         }
         let external = s.channel().external();
-        let fields = scoped(&row, "fields", "user_fields");
+        linked(&row, "user_fields", &mut fields);
         if fields.is_empty() || !fields.is_subset(&resource.shareable(external)) {
             continue;
         }
-        let mut operations = scoped(&row, "operations", "user_ops");
+        linked(&row, "user_ops", &mut operations);
         let valid = resource.operations();
         operations.retain(|op| valid.contains(&op.as_str()));
         if let Some(op) = requested
@@ -299,28 +334,6 @@ async fn matching(
             return Err(oauth::insufficient(op));
         }
         operations.retain(|op| s.permits(op));
-        let provider: Uuid = row.get("app_instance_id");
-        let key: String = row.get("resource");
-        if source.is_some() || preview.is_some() {
-            let import = if let Some(dep) = preview {
-                if row.get::<&str, _>("environment") != "dev" {
-                    continue;
-                }
-                dep.clone()
-            } else {
-                let Some(dep) = row.get::<Option<Value>, _>("dep") else {
-                    continue;
-                };
-                serde_json::from_value(dep)?
-            };
-            if import.provider != provider.to_string()
-                || import.resource != key
-                || import.contract_hash != fingerprint(&resource)
-            {
-                continue;
-            }
-            operations.retain(|op| import.operations.contains(op));
-        }
         if operations.is_empty() {
             continue;
         }
@@ -339,6 +352,10 @@ async fn matching(
             records: row.get("record_ids"),
             external,
         });
+    }
+    // The developer of a preview can refresh the import at once.
+    if result.is_empty() && outdated && preview.is_some() {
+        return Err(stale());
     }
     Ok(result)
 }

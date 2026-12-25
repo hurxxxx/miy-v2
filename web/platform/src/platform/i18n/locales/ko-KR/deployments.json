@@ -136,6 +136,7 @@
     "added": "추가",
     "removed": "제거",
     "changed": "변경",
+    "reworded": "표시 문구만 변경",
     "modified": "속성 변경",
     "ready": "사용 가능",
     "review_connections": "기존 연결이 중단됩니다. 영향받는 앱을 확인하고 기존 승인을 회수한 뒤 다시 검토하세요.",

@@ -6,7 +6,7 @@ use crate::{
     api_error::{ApiError, ApiResult},
     auth::Principal,
     business_contract::{
-        fingerprint,
+        Pin, covered, fingerprint,
         model::{self, Resource},
     },
     contract::hash,
@@ -32,6 +32,7 @@ mod events;
 mod files;
 mod grants;
 pub(crate) mod impact;
+mod lookup;
 mod management;
 mod native;
 pub(crate) mod oauth;
@@ -74,6 +75,9 @@ pub async fn monitor(pool: &PgPool) -> anyhow::Result<()> {
             if events::prune(pool).await.is_err() {
                 tracing::warn!(event = "business_cleanup_retry");
             }
+            if files::settle(pool).await.is_err() {
+                tracing::warn!(event = "business_uploads_retry");
+            }
         }
         if events::tick(pool).await.is_err() {
             tracing::warn!(event = "business_events_retry");
@@ -83,3 +87,5 @@ pub async fn monitor(pool: &PgPool) -> anyhow::Result<()> {
 
 #[cfg(test)]
 pub(crate) use events::{prune as prune_events, tick as tick_events};
+#[cfg(test)]
+pub(crate) use files::settle as settle_uploads;

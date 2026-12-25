@@ -43,8 +43,8 @@ pub(crate) async fn inspect(
     let mut changes = Vec::new();
     let mut blocked = false;
     let mut revisions = Vec::new();
-    let current: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT id,resource,contract_hash FROM business_connections
+    let current = sqlx::query(
+        "SELECT id,resource,contract_hash,fields,operations FROM business_connections
         WHERE installation_id=$1 AND environment=$2 AND channel<>'native' AND revoked_at IS NULL AND
         (expires_at IS NULL OR expires_at>now()) ORDER BY id",
     )
@@ -54,24 +54,27 @@ pub(crate) async fn inspect(
     .await?;
     let mut disrupted = 0;
     let mut affected = BTreeSet::new();
-    for (id, key, digest) in &current {
-        revisions.push(json!(id));
-        if old.get(key).is_some_and(|r| fingerprint(r) == *digest)
-            && new.get(key).is_none_or(|r| fingerprint(r) != *digest)
-        {
+    for row in &current {
+        revisions.push(json!(row.get::<Uuid, _>("id")));
+        let key: &str = row.get("resource");
+        let holds = |r: &Resource| grants::approved(row, r).is_some();
+        if old.get(key).is_some_and(holds) && !new.get(key).is_some_and(holds) {
             disrupted += 1;
-            affected.insert(key.clone());
+            affected.insert(key.to_owned());
         }
     }
     for key in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
         let (left, right) = (old.get(key), new.get(key));
-        if left.map(fingerprint) == right.map(fingerprint) {
+        if json!(left) == json!(right) {
             continue;
         }
+        // A reviewer sees every difference. Only `affected` stops a connection.
         let kind = if left.is_none() {
             "added"
         } else if right.is_none() {
             "removed"
+        } else if left.map(fingerprint) == right.map(fingerprint) {
+            "reworded"
         } else {
             "changed"
         };
@@ -105,7 +108,7 @@ pub(crate) async fn inspect(
         let rows=sqlx::query("SELECT a.app_instance_id::text AS provider,i.id,i.release_id,i.control_generation,
             (i.runtime_status='running' AND i.desired_state='running' AND i.db_status='ready'
              AND NOT EXISTS(SELECT FROM app_controls d WHERE d.app_id=i.app_id AND d.disabled)) AS ready,
-            r.business_contract->'model'->'resources' AS resources,c.id AS grant,c.resource,c.contract_hash,c.operations
+            r.business_contract->'model'->'resources' AS resources,c.id AS grant,c.resource,c.contract_hash,c.fields,c.operations
             FROM apps a JOIN installations i ON i.app_id=a.id AND i.environment=$2
             JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
             LEFT JOIN business_connections c ON c.installation_id=i.id AND c.environment=i.environment
@@ -122,15 +125,26 @@ pub(crate) async fn inspect(
                 .and_then(|r| r.get(&dep.resource).cloned())
                 .map(serde_json::from_value::<Resource>)
                 .transpose()?;
+            let import = Pin::from(dep.clone());
             let mut allowed = BTreeSet::new();
+            let mut parts = Vec::new();
             for r in rows.iter().filter(|r| {
                 r.get::<&str, _>("provider") == dep.provider
                     && r.get::<Option<&str>, _>("resource") == Some(&dep.resource)
-                    && r.get::<Option<&str>, _>("contract_hash") == Some(&dep.contract_hash)
             }) {
-                allowed.extend(r.get::<Vec<String>, _>("operations"));
-                revisions.push(json!(r.get::<Uuid, _>("grant")));
+                if let Some(part) = spec.as_ref().and_then(|s| grants::approved(r, s)) {
+                    allowed.extend(part.1.iter().cloned());
+                    revisions.push(json!(r.get::<Uuid, _>("grant")));
+                    parts.push(part);
+                }
             }
+            if parts.is_empty() {
+                // Before an approval every imported field has to suit.
+                let every = import.fields.keys().cloned().collect();
+                parts.push((every, dep.operations.clone()));
+            }
+            let suits = (spec.as_ref())
+                .is_some_and(|s| parts.iter().all(|(names, ops)| import.fits(s, names, ops)));
             let missing = dep.operations.difference(&allowed).collect::<Vec<_>>();
             let state = if dep.provider == client.to_string() {
                 "self_reference"
@@ -138,10 +152,7 @@ pub(crate) async fn inspect(
                 "provider_missing"
             } else if !provider.unwrap().get::<bool, _>("ready") {
                 "provider_unavailable"
-            } else if spec.as_ref().is_none_or(|r| {
-                fingerprint(r) != dep.contract_hash
-                    || (!dep.projection.is_empty() && dep.projection != r.projection())
-            }) {
+            } else if !suits {
                 "contract_changed"
             } else if !dep
                 .operations

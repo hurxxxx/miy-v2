@@ -211,3 +211,76 @@ async fn existing_identity_requires_console_permission_and_logout_pauses_automat
     std::fs::remove_dir_all(dir)?;
     Ok(())
 }
+
+#[tokio::test]
+async fn an_ended_sign_in_returns_to_the_form_only_once_the_provider_agrees() -> Result<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let (app, dir, ..) = test_app(&format!("http://{}", listener.local_addr()?)).await?;
+    // Core's answer to the binding, then the provider's to the sign-out.
+    let answers = Arc::new(std::sync::Mutex::new((401u16, "", 204u16)));
+    let (core, provider) = (answers.clone(), answers.clone());
+    let router = Router::new()
+        .route(
+            "/protocol/openid-connect/token",
+            post(|| async { Json(json!({"id_token":"fixture","refresh_token":"renew"})) }),
+        )
+        .route(
+            "/auth/codex/bind",
+            post(move || async move {
+                let (status, code, _) = *core.lock().unwrap();
+                let body = Json(json!({"error":{"code":code}}));
+                (StatusCode::from_u16(status).unwrap(), body)
+            }),
+        )
+        .route(
+            "/protocol/openid-connect/logout",
+            post(
+                move |axum::Form(form): axum::Form<BTreeMap<String, String>>| async move {
+                    assert_eq!(form["client_id"], "test-client");
+                    assert_eq!(form["refresh_token"], "renew");
+                    StatusCode::from_u16(provider.lock().unwrap().2).unwrap()
+                },
+            ),
+        );
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let ended = "sso_session_ended";
+    for (bind, code, end, silent, expected) in [
+        (401, ended, 204, false, Some("/auth/login")),
+        (401, ended, 204, true, Some("/?login=checked")),
+        // Without a confirmation the same sign-in would come straight back.
+        (401, ended, 400, false, None),
+        (401, ended, 400, true, Some("/?login=denied")),
+        // Another reason would only repeat behind a new sign-in form.
+        (401, "unauthorized", 204, false, None),
+        (401, "unauthorized", 204, true, Some("/?login=denied")),
+        (403, "forbidden", 204, false, None),
+        (403, "forbidden", 204, true, Some("/?login=denied")),
+    ] {
+        *answers.lock().unwrap() = (bind, code, end);
+        let (state, flow) = begin(&app, silent, HeaderMap::new()).await;
+        let result = callback(
+            State(app.clone()),
+            browser(&[&flow]),
+            response(&state, Some("code"), None),
+        )
+        .await;
+        match expected {
+            Some(target) => {
+                let r = result.unwrap();
+                assert_eq!(r.headers()[header::LOCATION], target);
+                let cookies = r.headers().get_all(header::SET_COOKIE).iter().count();
+                assert_eq!(cookies, 1, "only the used flow is cleared");
+            }
+            None => assert_eq!(result.unwrap_err(), denied()),
+        }
+    }
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM sessions")
+            .fetch_one(&app.db)
+            .await?,
+        0
+    );
+    server.abort();
+    std::fs::remove_dir_all(dir)?;
+    Ok(())
+}

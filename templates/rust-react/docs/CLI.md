@@ -26,7 +26,7 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Retry | `job retry ID` | Only typed retryable terminal failures, with fresh checks/confirmation |
 | Accept | `app accept --note 'observed checks' --report FILE`, `app accept --input @FILE` | Exact release and actual evidence; see [ACCEPTANCE.md](ACCEPTANCE.md) |
 | Request review | `app request-promotion --input @review.json`, `app promotion-status`, `app withdraw-promotion --id ID` | Review the exact accepted release. Production decisions require a direct reviewer. |
-| Promote | `--context NAME --app-instance INSTANCE_UUID --yes app promote --environment prod --release ID` | Exact accepted image; separate prod DB, no dev-data copy |
+| Promote | `--context NAME --app-instance INSTANCE_UUID --yes app promote --environment prod --release ID` | Exact accepted image, or a release that prod already ran; separate prod DB, no dev-data copy |
 | Lifecycle | `app start/stop/restart/remove --environment dev` | Prod and all removals require explicit target and confirmation; DB is preserved |
 | Logs | `app logs --tail 100 --since RFC3339`, `app logs --request ID` | Bounded snapshot; truncation and rotation may omit data |
 | Sign out | `auth logout`, `auth sessions list/revoke` | Distinguish server revocation from local removal; `--local-only` skips revocation |

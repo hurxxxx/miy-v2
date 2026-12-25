@@ -56,7 +56,7 @@ v1 = ("CREATE TABLE app.records(id integer PRIMARY KEY, value text NOT NULL);\n"
 v2='ALTER TABLE app.records ADD COLUMN tag text;\n'
 bad='ALTER TABLE app.records ADD COLUMN failed_column text; SELECT audit_intentionally_missing_function();\n'
 fix='ALTER TABLE app.records ADD COLUMN recovered text;\n'
-variants=[('v1','1.0.0',[v1],app),('v1-conflict','1.0.0',[v1],app),('health-same','1.0.1',[v1],app),('v2','1.1.0',[v1,v2],app),('bad','1.2.0',[v1,v2,bad],app),('recovery','1.2.1',[v1,v2,fix],app),('wrong-app','1.3.0',[v1], 'audit-other')]
+variants=[('v1','1.0.0',[v1],app),('v1-conflict','1.0.0',[v1],app),('health-same','1.0.1',[v1],app),('v2','1.1.0',[v1,v2],app),('bad','1.2.0',[v1,v2,bad],app),('recovery','1.2.1',[v1,v2,fix],app),('follow-up','1.2.2',[v1,v2,fix],app),('wrong-app','1.3.0',[v1], 'audit-other')]
 for label,version,sqls,manifest_app in variants:
     path=ROOT/'images'/label
     (path/'miy/ui').mkdir(parents=True);(path/'miy/migrations').mkdir()

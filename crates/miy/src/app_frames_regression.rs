@@ -480,7 +480,7 @@ impl Harness<'_> {
     /// Create a single approved search on a signed probe. SDK transactions
     /// and the real management endpoints are covered by business_regression.
     async fn search_grant(&self, from: &App, to: &App, approver: &str) -> Result<()> {
-        use crate::business_contract::{fingerprint, model::Resource};
+        use crate::business_contract::{covered, fingerprint, model::Resource};
         let pool = &self.state.pool;
         let resource: Resource = serde_json::from_value(json!({
           "title":"Items","description":"A fixture","fields":{"name":{"kind":"text","title":"Name"}}
@@ -507,7 +507,8 @@ impl Harness<'_> {
         }
         sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,
           label,operations,fields,approved_by) VALUES($1,'dev','items',$2,'app',$3,'Fixture','{search}','{name}',$4)")
-            .bind(to.installation).bind(digest).bind(uuid(from).await?.to_string()).bind(approver)
+            .bind(to.installation).bind(covered(&resource, &["name".into()].into(), &["search".into()].into()))
+            .bind(uuid(from).await?.to_string()).bind(approver)
             .execute(pool).await?;
         Ok(())
     }

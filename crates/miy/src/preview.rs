@@ -1576,10 +1576,7 @@ async fn connection(
     Path((target, path)): Path<(String, String)>,
     req: Request,
 ) -> ApiResult<Response> {
-    use crate::business_contract::{
-        fingerprint,
-        model::{Import, identifier},
-    };
+    use crate::business_contract::{Pin, fingerprint, model::identifier};
     let operation = path
         .strip_prefix("business/")
         .ok_or_else(|| ApiError::gone("use_business_import"))?;
@@ -1601,7 +1598,7 @@ async fn connection(
         return Err(ApiError::forbidden());
     }
     let model = s.business.as_ref().ok_or_else(ApiError::forbidden)?;
-    let mut pin = if let Some(key) = resource {
+    let pin = if let Some(key) = resource {
         if s.local_files.is_some() || !matches!(op, "attach" | "download") {
             return Err(ApiError::forbidden());
         }
@@ -1610,23 +1607,25 @@ async fn connection(
             .get(key)
             .filter(|r| r.files && r.operations().contains(&op))
             .ok_or_else(ApiError::forbidden)?;
-        Import {
+        Pin {
             provider: s.app_instance_id.to_string(),
             contract_hash: fingerprint(r),
             resource: key.into(),
             operations: [op.to_owned()].into(),
-            projection: Default::default(),
+            fields: Default::default(),
         }
     } else {
-        model
+        let mut import = model
             .imports
             .get(&target)
             .filter(|dep| dep.operations.contains(op))
             .ok_or_else(ApiError::forbidden)?
-            .clone()
+            .clone();
+        // One call needs one operation, so the largest import fits a header.
+        import.operations.retain(|name| name == op);
+        import.into()
     };
     let mut req = req;
-    pin.projection.clear();
     req.extensions_mut()
         .insert(PreviewImport(serde_json::to_string(&pin)?));
     forward(

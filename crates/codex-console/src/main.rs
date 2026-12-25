@@ -49,6 +49,9 @@ type ErrCode = (StatusCode, &'static str);
 fn denied() -> ErrCode {
     (StatusCode::FORBIDDEN, "access_denied")
 }
+fn ended() -> ErrCode {
+    (StatusCode::UNAUTHORIZED, "sign_in_ended")
+}
 fn internal<E>(_: E) -> ErrCode {
     (StatusCode::SERVICE_UNAVAILABLE, "service_unavailable")
 }
@@ -294,6 +297,13 @@ async fn callback(
                 }
                 r
             }
+            // Only after the provider has confirmed it, so this cannot go in circles.
+            Err(error) if error == ended() => Redirect::to(if checking {
+                "/?login=checked"
+            } else {
+                "/auth/login"
+            })
+            .into_response(),
             Err((StatusCode::FORBIDDEN, _)) if checking => {
                 Redirect::to("/?login=denied").into_response()
             }
@@ -330,7 +340,7 @@ async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode
     let session = random();
     // The issuer is hosted on the trusted Core management origin. Only Core
     // verifies the ID token and binds its sid, nonce and subject to the gateway.
-    let user: Value = s
+    let bound = s
         .client
         .post(control_url(s, "bind")?)
         .json(
@@ -339,7 +349,17 @@ async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode
         )
         .send()
         .await
-        .map_err(internal)?
+        .map_err(internal)?;
+    if bound.status() == StatusCode::UNAUTHORIZED {
+        let answer: Value = bound.json().await.unwrap_or_default();
+        let over = answer["error"]["code"] == "sso_session_ended";
+        return Err(if over && end_sign_in(s, &token).await {
+            ended()
+        } else {
+            denied()
+        });
+    }
+    let user: Value = bound
         .error_for_status()
         .map_err(|_| denied())?
         .json()
@@ -362,6 +382,22 @@ async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode
         .await
         .map_err(internal)?;
     Ok(session)
+}
+/// Core has ended this sign-in, but the identity provider still offers it.
+/// End it there as well, so that the person gets the sign-in form again.
+async fn end_sign_in(s: &App, token: &Value) -> bool {
+    let Some(refresh) = token["refresh_token"].as_str() else {
+        return false;
+    };
+    s.client
+        .post(format!("{}/protocol/openid-connect/logout", s.cfg.issuer))
+        .form(&[
+            ("client_id", s.cfg.client_id.as_str()),
+            ("refresh_token", refresh),
+        ])
+        .send()
+        .await
+        .is_ok_and(|r| r.status() == StatusCode::NO_CONTENT)
 }
 fn same_origin(s: &App, h: &HeaderMap) -> Result<(), ErrCode> {
     if h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(s.cfg.origin.as_str()) {

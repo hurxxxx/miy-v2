@@ -14,7 +14,7 @@ pub struct Record<T> {
 #[serde(rename_all = "camelCase")]
 pub struct Page<T> {
     pub items: Vec<T>,
-    pub next_cursor: Option<Uuid>,
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,7 +85,7 @@ pub struct Search<T> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub descending: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cursor: Option<Uuid>,
+    pub cursor: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limit: Option<i64>,
 }

@@ -571,14 +571,27 @@ impl Auth {
         if crate::accounts::reset_pending(&mut tx, &id.sub).await? {
             return Err(ApiError::unavailable("password_reset_in_progress"));
         }
-        let sso_key = crate::session_control::accept_login(
+        let accepted = crate::session_control::accept_login(
             &mut tx,
             &self.issuer,
             &id.sub,
             id.sid.as_deref(),
             id.iat,
+            id.auth_time,
         )
-        .await?;
+        .await;
+        let sso_key = match accepted {
+            Err(error) if error.code == crate::session_control::SSO_ENDED => {
+                // Signed out here while the provider could not be told. End it
+                // there now, so that the next person starts from its sign-in form.
+                // The provider notifies Core before it answers: hold no lock.
+                tx.rollback().await?;
+                self.end_provider_session(tokens.refresh_token.as_deref())
+                    .await;
+                return Err(error);
+            }
+            accepted => accepted?,
+        };
         let session = random();
         sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,user_agent,last_seen_at,sso_key,verified_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),$9,to_timestamp($10))")
             .bind(hash(&session)).bind(id.sub).bind(encrypt(&tokens.access_token)?).bind(encrypt(tokens.refresh_token.as_deref().unwrap_or(""))?)
@@ -605,6 +618,29 @@ impl Auth {
             return Err(ApiError::unauthorized());
         }
         r.json().await.map_err(|_| ApiError::unauthorized())
+    }
+    /// Ends the sign-in at the identity provider and with it every client that
+    /// uses it. A browser redirect alone waits for a confirmation on the
+    /// provider's page. Only the provider's own answer counts as ended.
+    async fn end_provider_session(&self, refresh_token: Option<&str>) -> bool {
+        let Some(token) = refresh_token.filter(|token| !token.is_empty()) else {
+            return false;
+        };
+        let reply = self
+            .client
+            .post(&self.discovery.end_session_endpoint)
+            .form(&[
+                ("client_id", "miy-web"),
+                ("client_secret", self.web_secret.as_str()),
+                ("refresh_token", token),
+            ])
+            .send()
+            .await;
+        let ended = reply.is_ok_and(|r| r.status() == reqwest::StatusCode::NO_CONTENT);
+        if !ended {
+            tracing::warn!(event = "identity_sign_out_unconfirmed");
+        }
+        ended
     }
     pub async fn session(
         &self,
@@ -746,18 +782,18 @@ impl Auth {
                 .execute(&state.pool)
                 .await?;
         }
-        let mut signed_in_at_provider = false;
+        let mut provider_token = None;
         if let Some(session) = cookie(headers, &self.cookie_name(purpose, "session")) {
             let mut tx = state.pool.begin().await?;
             crate::session_control::serialize(&mut tx).await?;
-            let row: Option<(bool,Option<String>,String)> = sqlx::query_as(
-                "DELETE FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 RETURNING impersonator_user_id IS NULL,sso_key,user_id",
+            let row: Option<(bool,Option<String>,String,String)> = sqlx::query_as(
+                "DELETE FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 RETURNING impersonator_user_id IS NULL,sso_key,user_id,refresh_token",
             ).bind(hash(session)).bind(purpose.as_str()).fetch_optional(&mut *tx).await?;
-            if let Some((direct, key, user)) = row
+            if let Some((direct, key, user, token)) = row
                 && direct
                 && !local_only
             {
-                signed_in_at_provider = true;
+                provider_token = Some(token);
                 if let Some(key) = key {
                     crate::session_control::revoke_browser(&mut tx, &key, &user).await?;
                 }
@@ -769,7 +805,15 @@ impl Auth {
         if development {
             return Ok(format!("{}/", self.browser_origin(purpose)));
         }
-        if !signed_in_at_provider {
+        // Core has already ended its own sessions, whatever the provider answers.
+        let signed_out = match provider_token {
+            Some(token) => {
+                self.end_provider_session(decrypt(&token).ok().as_deref())
+                    .await
+            }
+            None => true,
+        };
+        if signed_out {
             return Ok(format!(
                 "{}/?login=signed-out",
                 self.browser_origin(purpose)

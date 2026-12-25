@@ -61,6 +61,15 @@ def run(env, work, permissions=False, harnesses=False):
     env["MIY_COMPONENT_SEED"] = str(ROOT / "registry/components/ui/2.1.2")
     if not permissions:
         build_provider(env, work)
+    if permissions:
+        cases = ["installation_permissions"]
+    else:
+        cases = ["capabilities"] if harnesses else ["capabilities", "recovery"]
+    for case in cases:
+        run_case(env, work, case, harnesses)
+
+
+def run_case(env, work, case, harnesses):
     name = "miy-business-test-" + secrets.token_hex(8)
     if harnesses:
         (work / "socket").mkdir()
@@ -82,7 +91,6 @@ def run(env, work, permissions=False, harnesses=False):
             time.sleep(.25)
         else:
             raise RuntimeError("isolated test database did not become ready")
-        case = "installation_permissions" if permissions else "capabilities"
         command = ["cargo", "test", "--offline", "--locked", "-p", "miy",
                    f"business_regression::{case}", "--", "--ignored", "--nocapture"]
         if harnesses:

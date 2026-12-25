@@ -98,9 +98,44 @@ try {
       });
       stage += " logout=" + out.status();
       assert.equal(out.status(), 200);
-      assert.equal((await page.request.get(settings.consoleOrigin + "/api/v1/me")).status(), 401);
-      // Close the shared browser below.
+      // The provider has confirmed it already, so no page is left to answer.
+      assert.equal((await out.json()).redirect, settings.origin + "/?login=signed-out");
+      const everywhere = async expected => {
+        for (const origin of origins) assert.equal((await page.request.get(origin + "/api/v1/me")).status(), expected);
+      };
+      await everywhere(401);
       console.log("PASS recent authentication and cross-surface sign out");
+      const arrive = origin => page.waitForURL(url => url.origin === origin && !/^\/(auth|identity)\b/.test(url.pathname));
+      const signIn = async () => {
+        await page.goto(settings.origin + "/auth/login");
+        await page.locator("#username").fill("admin");
+        await page.locator("#password").fill(JSON.parse(await readFile(root + "/credentials.json", "utf8")).admin);
+        await page.locator("#kc-login").click();
+        await arrive(settings.origin);
+        for (const origin of origins.slice(1)) {
+          await page.goto(origin + "/auth/login");
+          await arrive(origin);
+        }
+        await everywhere(200);
+      };
+      stage = "sign in again in the same browser";
+      await signIn();
+      for (const silent of [true, false]) {
+        stage = "sign in again after a sign out that never reached the provider, silent=" + silent;
+        execFileSync("docker", ["exec", "-i", process.env.MIY_DATABASE_CONTAINER, "psql", "-qX", "-v", "ON_ERROR_STOP=1",
+          "-U", "postgres", "-d", "miy_core"], { stdio: ["pipe", "ignore", "ignore"], input:
+          `WITH gone AS (DELETE FROM sessions RETURNING sso_key,user_id)
+           INSERT INTO sso_logout_events(event_key,sso_key,user_id,issued_at)
+           SELECT DISTINCT 'interrupted '||sso_key,sso_key,user_id,date_trunc('second',clock_timestamp()) FROM gone` });
+        if (silent) {
+          await page.goto(settings.origin + "/auth/login?prompt=none");
+          await arrive(settings.origin);
+        }
+        await everywhere(401);
+        await signIn();
+      }
+      console.log("PASS sign in again after a finished and an interrupted sign out");
+      // Close the shared browser below.
     }
     await page.close();
   }

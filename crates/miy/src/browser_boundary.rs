@@ -268,9 +268,16 @@ pub fn allowed(
 mod tests {
     use super::*;
 
+    const ROUTES: [&str; 4] = [
+        include_str!("http.rs"),
+        include_str!("cli_install.rs"),
+        include_str!("business/management.rs"),
+        include_str!("business/api.rs"),
+    ];
+
     #[test]
     fn each_declared_core_route_has_a_policy_and_unknown_routes_are_denied() {
-        for source in [include_str!("http.rs"), include_str!("cli_install.rs")] {
+        for source in ROUTES {
             for tail in source.split(".route(").skip(1) {
                 if let Some(literal) = tail.trim_start().strip_prefix('"') {
                     let route = literal.split('"').next().unwrap();
@@ -289,6 +296,110 @@ mod tests {
         );
         assert_eq!(access("/api/v1/cli/agent-setup", &Method::POST), None);
         assert_eq!(access("/api/v1/new-management-route", &Method::GET), None);
+    }
+
+    /// Every change that a console session can make either needs a recent
+    /// sign-in or is listed here with the reason why it does not.
+    #[test]
+    fn each_console_change_is_classified_for_a_recent_sign_in() {
+        // The handler checks the sign-in itself, for the first two only if the
+        // action or decision in the request needs it.
+        let decided = [
+            "/apps/{app}/runtime",
+            "/apps/{app}/promotion-requests/{id}/resolve",
+            "/business-admin/connections",
+            "/business-admin/connections/{id}",
+        ];
+        let ordinary = [
+            // Signing in and out, and ending the person's own sessions.
+            "/auth/cli/device",
+            "/auth/cli/token",
+            "/auth/cli/revoke",
+            "/auth/cli/start",
+            "/auth/cli/exchange",
+            "/auth/development",
+            "/auth/logout",
+            "/auth/switch",
+            "/cli-authorizations/{id}/approve",
+            "/cli/devices/{id}/decision",
+            "/cli/logout",
+            "/cli/sessions/{id}",
+            "/cli/legacy-sessions/{id}",
+            "/me/sessions/{id}",
+            "/delegations/{id}",
+            // Personal settings, menus, names and reports. No access follows.
+            "/me/activity",
+            "/me/preferences",
+            "/notifications/settings",
+            "/launcher/categories",
+            "/launcher/categories/layout",
+            "/launcher/categories/{id}",
+            "/apps/{app}/name",
+            "/support/reports/{id}",
+            // Withdrawing an invitation or a request that nobody used yet.
+            "/account-links/{id}/revoke",
+            "/signup-requests/{id}/reject",
+            // Development work within granted rights. Production is decided apart.
+            "/apps",
+            "/app-registrations",
+            "/app-instances/{id}/developer-settings",
+            "/apps/{app}/dev-sessions",
+            "/dev-sessions/{id}",
+            "/dev-sessions/{id}/heartbeat",
+            "/dev/jobs/{id}/cancel",
+            "/apps/{app}/builds",
+            "/apps/{app}/releases",
+            "/apps/{app}/test-acceptance",
+            "/apps/{app}/promotion-requests",
+            "/installations",
+            "/database/prepare",
+            // Only reads, although sent as POST.
+            "/contracts/validate",
+            "/apps/{app}/logs",
+            "/apps/{app}/runtime/preflight",
+            "/admin/databases/preflight",
+        ];
+        let mut missing = Vec::new();
+        for tail in ROUTES.iter().flat_map(|s| s.split(".route(").skip(1)) {
+            let Some(literal) = tail.trim_start().strip_prefix('"') else {
+                continue;
+            };
+            let (route, rest) = literal.split_once('"').unwrap();
+            let mut depth = 1;
+            let handlers = rest
+                .split_inclusive(['(', ')'])
+                .take_while(|part| {
+                    depth += if part.ends_with('(') { 1 } else { -1 };
+                    depth > 0
+                })
+                .collect::<String>();
+            let changes = [
+                ("post(", Method::POST),
+                ("put(", Method::PUT),
+                ("patch(", Method::PATCH),
+                ("delete(", Method::DELETE),
+            ]
+            .into_iter()
+            .any(|(name, method)| {
+                handlers.contains(name)
+                    && [route.to_owned(), format!("/api/v1{route}")]
+                        .iter()
+                        .filter_map(|route| access(route, &method))
+                        .any(|rule| allowed(rule, BrowserPurpose::Console, false, true))
+            });
+            if !changes {
+                continue;
+            }
+            let classes = [
+                crate::http::needs_recent_sign_in(route),
+                decided.contains(&route),
+                ordinary.contains(&route),
+            ];
+            if classes.iter().filter(|class| **class).count() != 1 {
+                missing.push(route);
+            }
+        }
+        assert!(missing.is_empty(), "classify once: {missing:#?}");
     }
 
     #[test]

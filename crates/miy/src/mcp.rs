@@ -482,7 +482,7 @@ impl Mcp {
         result(Ok(input.response()))
     }
     #[tool(
-        description = "Search reusable dev resources or describe one operation by provider UUID, resource and operation. Returns contracts and synthetic examples only. To consume a result run miy app import.",
+        description = "Search reusable dev resources or describe one operation by provider UUID, resource and operation. If match is some_words, nothing has every word and the closest entries come first: check them before creating a new source. If it is none, list everything with an empty query, because the data may have another name. Returns contracts and synthetic examples only. To consume a result run miy app import.",
         annotations(
             read_only_hint = true,
             destructive_hint = false,

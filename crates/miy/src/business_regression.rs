@@ -11,6 +11,8 @@ use tokio::process::Child;
 
 #[path = "../../../templates/rust-react/sdk/rust/src/business/inbox.rs"]
 mod inbox;
+#[path = "business_recovery_regression.rs"]
+mod recovery;
 
 struct App {
     instance: Uuid,
@@ -335,7 +337,8 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
     let mut production = app(&pool, &core, "inventory", "prod", &contract).await?;
     let mut imported = contract.clone();
     imported["model"]["imports"] = json!({"supply":{"provider":provider.instance,"resource":"parts",
-        "contractHash":bc::fingerprint(&parts),"operations":["get","search","update","attach","download","files"]}});
+        "contractHash":bc::fingerprint(&parts),"operations":["get","search","update","attach","download","files"],
+        "projection":parts.projection()}});
     let mut consumer = app(&pool, &core, "planning", "dev", &imported).await?;
     let console = Browser::new(&s, "chief", Console, None).await?;
     let portal = Browser::new(&s, "member", Portal, None).await?;
@@ -459,11 +462,40 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
     link(&peer, &other, conn, &req).await?;
     link(&portal, &cli, owner_only, &personal).await?;
     link(&peer, &other, owner_only, &personal).await?;
-    ensure!(
-        cli.tool("search_capabilities", json!({"query":"부품"}), 200)
-            .await?["total"]
-            == 1
-    );
+    // People type particles and whole requests, not the words of the contract.
+    for (query, matched) in [
+        ("부품", "every_word"),
+        ("부품을", "every_word"),
+        ("부품들의 inventory", "every_word"),
+        ("부품을 찾아줘", "some_words"),
+        ("부품을 수정해줘", "every_word"),
+        ("부품명세서", "some_words"),
+    ] {
+        let found = cli
+            .tool("search_capabilities", json!({"query":query}), 200)
+            .await?;
+        ensure!(
+            found["total"] == 1 && found["items"][0]["resource"] == "parts",
+            "{query}: {found}"
+        );
+        ensure!(found["match"] == matched, "{query}: {found}");
+        let found = cli
+            .request(Method::POST, "/api/v1/catalog/search")
+            .json(&json!({"query":query,"provider":provider.instance}))
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Value>()
+            .await?;
+        ensure!(
+            found["items"][0]["resource"] == "parts" && found["match"] == matched,
+            "{query}: {found}"
+        );
+    }
+    let none = cli
+        .tool("search_capabilities", json!({"query":"급여"}), 200)
+        .await?;
+    ensure!(none["match"] == "none" && none["items"] == json!([]));
     let spec = cli
         .tool(
             "describe_operation",
@@ -612,7 +644,7 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
     let consumer_id = approve(&console, &grant).await?;
     status(&change().await?, 200)?;
     ensure!(change().await?.json::<Value>().await?["replayed"] == true);
-    // A stopped consumer must leave the event pending. Record backoff,
+    // A stopped consumer keeps its event waiting in Core. Record backoff,
     // make the retry due and simulate the provider losing its final ack.
     sqlx::query("UPDATE installations SET runtime_status='stopped' WHERE id=$1")
         .bind(consumer.installation)
@@ -620,8 +652,7 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
         .await?;
     crate::business::tick_events(&pool).await?;
     let (event, attempts, due): (Uuid, i32, bool) = sqlx::query_as(
-        "SELECT event_id,attempts,retry_at>now() FROM business_delivery
-        WHERE connection_id=$1 AND delivered_at IS NULL",
+        "SELECT event_id,attempts,retry_at>now() FROM business_delivery WHERE connection_id=$1",
     )
     .bind(consumer_id)
     .fetch_one(&pool)
@@ -643,11 +674,26 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
                 && c["delayedEvents"] == 1
                 && c["nextAttemptAt"].is_string())
     );
+    // Who used a connection stays on record for 90 days.
+    sqlx::query(
+        "INSERT INTO business_access(connection_id,installation_id,actor,channel,client,resource,operation,created_at)
+        SELECT $1,$2,'member','app','x','parts','kept '||days,now()-make_interval(days=>days) FROM unnest(ARRAY[89,91]) days",
+    )
+    .bind(consumer_id)
+    .bind(provider.installation)
+    .execute(&pool)
+    .await?;
     crate::business::prune_events(&pool).await?;
+    let kept: Vec<String> = sqlx::query_scalar(
+        "SELECT operation FROM business_access WHERE operation LIKE 'kept %' OR created_at<now()-interval '90 days'",
+    )
+    .fetch_all(&pool)
+    .await?;
+    ensure!(kept == ["kept 89"], "access records {kept:?}");
     ensure!(
         sqlx::query_scalar::<_, bool>(
             "SELECT NOT EXISTS(SELECT FROM app.miy_outbox WHERE occurred_at<now()-interval '1 day')
-            AND EXISTS(SELECT FROM app.miy_outbox WHERE event_id=$1 AND delivered_at IS NULL)"
+            AND EXISTS(SELECT FROM app.miy_outbox WHERE event_id=$1 AND delivered_at IS NOT NULL)"
         )
         .bind(event)
         .fetch_one(&mut provider.db)
@@ -756,6 +802,26 @@ async fn capabilities_inner(s: State, pool: PgPool) -> Result<()> {
     .await?;
     cli.tool("commit_change", args, 403).await?;
     status(&cli.request(Method::GET, &download).send().await?, 403)?;
+    let again = link(&portal, &cli, conn, &req).await?;
+    let ends = Ends {
+        console: &console,
+        cli: &cli,
+        frame: &frame,
+        preview: preview(&pool, &cli, &dev, "planning").await?,
+    };
+    growth(
+        &pool,
+        &ends,
+        &mut provider,
+        &mut consumer,
+        &imported,
+        (conn, record),
+        &grant,
+    )
+    .await?;
+    let path = format!("/me/business/{again}");
+    status(&portal.request(Method::DELETE, &path).send().await?, 204)?;
+    rewording(&pool, &console, &production, &contract, &parts).await?;
     promotions(
         &pool,
         &console,
@@ -901,6 +967,288 @@ async fn transfers(
     status(&r, 200)?;
     ensure!(&r.bytes().await?[..] == bytes);
     Ok(path.into())
+}
+
+/// Everyone who uses the provider's data while its contract changes.
+struct Ends<'a> {
+    console: &'a Browser,
+    cli: &'a Cli,
+    frame: &'a crate::app_frames_regression::FrameClient<'a>,
+    preview: Preview,
+}
+/// The local preview of an app as its own server calls Core for it.
+struct Preview {
+    url: String,
+    proof: String,
+    instance: Uuid,
+}
+impl Preview {
+    async fn call(&self, import: &Value, operation: &str, input: &Value) -> Result<Response> {
+        let mut import: bc::model::Import = serde_json::from_value(import.clone())?;
+        import.operations.retain(|name| name == operation);
+        Ok(Client::new()
+            .post(format!("{}/{operation}", self.url))
+            .bearer_auth(&self.proof)
+            .header("x-miy-preview-instance", self.instance.to_string())
+            .header(
+                "x-miy-preview-import",
+                serde_json::to_string(&bc::Pin::from(import))?,
+            )
+            .json(input)
+            .send()
+            .await?)
+    }
+}
+async fn preview(pool: &PgPool, cli: &Cli, dev: &Browser, app: &str) -> Result<Preview> {
+    let proof = format!("{}{}", crate::preview_auth::PREFIX, random());
+    let instance = Uuid::new_v4();
+    sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES('member',$1,'dev','develop')")
+        .bind(app).execute(pool).await?;
+    sqlx::query("INSERT INTO preview_browser_logins(app_id,instance_id,host_user,cli_session,port,state,challenge,grant_hash,session_hash,development)
+        VALUES($1,$2,'member',$3,23456,'test','test',$4,$5,false)")
+        .bind(app).bind(instance).bind(cli.session).bind(hash(&proof))
+        .bind(hash(dev.cookie.split_once('=').context("cookie")?.1)).execute(pool).await?;
+    Ok(Preview {
+        url: format!(
+            "{}/api/v1/preview/apps/{app}/connections/supply/api/business",
+            cli.origin
+        ),
+        proof,
+        instance,
+    })
+}
+
+/// A provider that adds a field, a file area or an operation cuts nobody and
+/// gives nobody more. A change to what was approved ends exactly the
+/// connections that it touches, and code made from the old field needs a new
+/// import even after another approval.
+async fn growth(
+    pool: &PgPool,
+    ends: &Ends<'_>,
+    provider: &mut App,
+    consumer: &mut App,
+    imported: &Value,
+    (personal, record): (Uuid, Uuid),
+    grant: &Value,
+) -> Result<()> {
+    let original = imported["model"]["resources"]["parts"].clone();
+    let import = &imported["model"]["imports"]["supply"];
+    let consuming = approve(ends.console, grant).await?;
+    let release = async |change: fn(&mut Value)| -> Result<Resource> {
+        let mut spec = original.clone();
+        change(&mut spec);
+        sqlx::query("UPDATE releases SET business_contract=jsonb_set(business_contract,'{model,resources,parts}',$2) WHERE id=$1")
+            .bind(provider.release).bind(&spec).execute(pool).await?;
+        Ok(serde_json::from_value(spec)?)
+    };
+    let read = json!({"id":record});
+    let personal_read = json!({"connectionId":personal,"input":read});
+    let revision: i64 = sqlx::query_scalar("SELECT revision FROM app.miy_records WHERE id=$1")
+        .bind(record)
+        .fetch_one(&mut provider.db)
+        .await?;
+    let next = std::cell::Cell::new(revision);
+    let write = || json!({"id":record,"requestId":Uuid::new_v4(),"revision":next.get(),"values":{"quantity":7}});
+    // The status that a person, a deployed app and its preview get.
+    let calls = async |wanted: [u16; 6]| -> Result<()> {
+        let app = async |operation: &str, input: &Value| {
+            let path = format!("/_miy/connections/supply/api/business/{operation}");
+            let r = ends.frame.request(Method::POST, &path).json(input);
+            anyhow::Ok(r.send().await?.status().as_u16())
+        };
+        let local = async |operation: &str, input: &Value| {
+            let r = ends.preview.call(import, operation, input).await?;
+            anyhow::Ok(r.status().as_u16())
+        };
+        let mut found = vec![];
+        for person in ["get_record", "get_history"] {
+            let r = (ends.cli)
+                .request(Method::POST, &format!("/api/v1/business/{person}"))
+                .json(&personal_read);
+            found.push(r.send().await?.status().as_u16());
+        }
+        found.push(app("get", &read).await?);
+        found.push(app("update", &write()).await?);
+        next.set(next.get() + i64::from(found[3] == 200));
+        found.push(local("get", &read).await?);
+        found.push(local("update", &write()).await?);
+        next.set(next.get() + i64::from(found[5] == 200));
+        ensure!(found == wanted, "wanted {wanted:?}, found {found:?}");
+        Ok(())
+    };
+    // Which connections the console shows as ended: personal, app, workspace.
+    let ended = async |wanted: [bool; 3]| -> Result<()> {
+        let r = ends.console.request(Method::GET, "/business-admin");
+        let view = r.send().await?.error_for_status()?.json::<Value>().await?;
+        let all = view["connections"].as_array().context("connections")?;
+        let found = [json!(personal), json!(consuming), json!("*")].map(|key| {
+            (all.iter())
+                .find(|c| c["id"] == key || c["client"] == key)
+                .is_some_and(|c| c["changed"] == true)
+        });
+        ensure!(found == wanted, "wanted {wanted:?}, found {found:?}");
+        Ok(())
+    };
+    let review = async || -> Result<Value> {
+        crate::business::impact::inspect(pool, "planning", "dev", Some(imported))
+            .await
+            .map(|impact| impact.summary["dependencies"][0]["state"].clone())
+            .map_err(|e| anyhow::anyhow!(e.code))
+    };
+    calls([200; 6]).await?;
+
+    let grown = release(|r| {
+        r["fields"]["color"] = json!({"kind":"text","title":"Color","searchable":true});
+        r["fields"]["stage"] =
+            json!({"kind":"text","title":"Stage","choices":["a","b"],"initial":"a"});
+        r["transitions"]["archive"] =
+            json!({"description":"Archive","field":"stage","from":["a"],"to":"b"});
+    })
+    .await?;
+    calls([200; 6]).await?;
+    ended([false; 3]).await?;
+    ensure!(review().await? == "ready");
+    let search = json!({"connectionId":personal,"operation":"search"});
+    let spec = ends.cli.tool("describe_operation", search, 200).await?;
+    ensure!(
+        spec["contractHash"] == bc::fingerprint(&grown)
+            && spec["fields"].get("name").is_some()
+            && spec["fields"].get("color").is_none()
+    );
+    let input = json!({"connectionId":personal,"input":{"filter":{"color":"red"}}});
+    ends.cli.tool("search_records", input, 400).await?;
+    let archive = json!({"connectionId":personal,"operation":"archive",
+        "input":{"id":record,"revision":next.get(),"requestId":Uuid::new_v4()}});
+    ends.cli.tool("prepare_change", archive, 403).await?;
+    // The consumer still hears of the changes above.
+    crate::business::tick_events(pool).await?;
+    let heard: i64 = sqlx::query_scalar("SELECT count(*) FROM app.miy_inbox WHERE subscription=$1")
+        .bind(consuming)
+        .fetch_one(&mut consumer.db)
+        .await?;
+    ensure!(heard == 4, "{heard} events after the provider grew");
+
+    // The workspace connection covers names only.
+    let changed = release(|r| r["fields"]["quantity"]["kind"] = json!("number")).await?;
+    calls([403, 403, 200, 403, 200, 403]).await?;
+    ended([true, true, false]).await?;
+    let path = format!("/business-admin/connections/{consuming}");
+    status(
+        &ends.console.request(Method::DELETE, &path).send().await?,
+        204,
+    )?;
+    let mut again = grant.clone();
+    again["contractHash"] = json!(bc::fingerprint(&changed));
+    let again = approve(ends.console, &again).await?;
+    // Approved again, but the app was generated for whole numbers.
+    calls([403, 403, 200, 403, 200, 409]).await?;
+    ensure!(review().await? == "contract_changed");
+    let path = format!("/business-admin/connections/{again}");
+    status(
+        &ends.console.request(Method::DELETE, &path).send().await?,
+        204,
+    )?;
+    ensure!(review().await? == "approval_required");
+    release(|_| {}).await?;
+    pool.execute("DELETE FROM grants WHERE user_id='member' AND permission='develop'")
+        .await?;
+    println!(
+        "PASS a growing provider keeps connections, imports, previews and events within their approval"
+    );
+    Ok(())
+}
+
+/// Correcting a title or a description is shown to the reviewer of a release
+/// but cuts no approved connection. A change to what was approved still does.
+async fn rewording(
+    pool: &PgPool,
+    admin: &Browser,
+    production: &App,
+    contract: &Value,
+    parts: &Resource,
+) -> Result<()> {
+    let grant = approval(
+        production,
+        parts,
+        "parts",
+        json!(["get", "publish"]),
+        json!(["name", "quantity", "status"]),
+    );
+    let connection = approve(admin, &grant).await?;
+    let candidate = |edit: fn(&mut Value)| {
+        let mut next = contract.clone();
+        edit(&mut next["model"]["resources"]["parts"]);
+        next
+    };
+    let impact = |next: Value| async move {
+        crate::business::impact::inspect(pool, "inventory", "prod", Some(&next))
+            .await
+            .map(|impact| (impact.blocked, impact.summary, impact.revision))
+            .map_err(|e| anyhow::anyhow!(e.code))
+    };
+    let same = impact(contract.clone()).await?;
+    ensure!(!same.0 && same.1["resources"] == json!([]));
+    let words = impact(candidate(|r| {
+        r["title"] = json!("재고");
+        r["description"] = json!("부품 재고와 문서를 찾습니다");
+        r["aliases"] = json!(["재고"]);
+        r["fields"]["name"]["title"] = json!("품명");
+        r["transitions"]["publish"]["description"] = json!("다른 사람이 만든 항목 공개");
+    }))
+    .await?;
+    ensure!(
+        !words.0
+            && words.1["connectionsAffected"] == 0
+            && words.1["nextAction"] == "continue"
+            && words.1["resources"][0]["change"] == "reworded"
+            && words.1["resources"][0]["modified"] == json!(["name"])
+            && words.1["resources"][0]["activeConnectionsAffected"] == false,
+        "{}",
+        words.1
+    );
+    // The reviewed plan is bound to the wording that the reviewer saw.
+    ensure!(words.2 != same.2);
+    // Shown to the reviewer, but outside of what was approved here.
+    let additions: [fn(&mut Value); 4] = [
+        |r| r["fields"]["color"] = json!({"kind":"text","title":"Color","required":true}),
+        |r| r["fields"]["internal_note"]["exposure"] = json!("shared"),
+        |r| r["fields"]["price"]["kind"] = json!("integer"),
+        |r| r["files"] = json!(false),
+    ];
+    for change in additions {
+        let next = impact(candidate(change)).await?;
+        ensure!(
+            !next.0
+                && next.1["connectionsAffected"] == 0
+                && next.1["nextAction"] == "continue"
+                && next.1["resources"][0]["change"] == "changed"
+                && next.1["resources"][0]["activeConnectionsAffected"] == false,
+            "{}",
+            next.1
+        );
+    }
+    let changes: [fn(&mut Value); 5] = [
+        |r| r["fields"]["quantity"]["kind"] = json!("number"),
+        |r| r["fields"]["name"]["required"] = json!(false),
+        |r| r["fields"]["status"]["choices"] = json!(["draft", "published", "closed"]),
+        |r| r["transitions"]["publish"]["separateCreator"] = json!(false),
+        |r| r["read"] = json!("owner"),
+    ];
+    for change in changes {
+        let next = impact(candidate(change)).await?;
+        ensure!(
+            next.0
+                && next.1["connectionsAffected"] == 1
+                && next.1["nextAction"] == "review_connections"
+                && next.1["resources"][0]["change"] == "changed",
+            "{}",
+            next.1
+        );
+    }
+    let path = format!("/business-admin/connections/{connection}");
+    status(&admin.request(Method::DELETE, &path).send().await?, 204)?;
+    println!("PASS wording and additions keep connections, and changes to them stop a release");
+    Ok(())
 }
 
 /// Synthetic build evidence and an actual SDK health endpoint. Only the
@@ -1120,6 +1468,195 @@ async fn promotions(
     println!(
         "PASS submission, permissions, prod dependency review, drift, rejection, withdrawal, one promotion receipt and worker recheck"
     );
+    going_back(pool, admin, dev, consumer, uuid(&x["id"])?).await
+}
+
+/// Production ran a release, then a second one with the same schema that turns
+/// out to be broken, while dev already works on a third with a new schema. The
+/// first one can return without new proof from dev and without the open request.
+async fn going_back(
+    pool: &PgPool,
+    admin: &Browser,
+    dev: &Cli,
+    consumer: &App,
+    first_job: Uuid,
+) -> Result<()> {
+    let earlier = consumer.release;
+    let (broken, next) = (Uuid::new_v4(), Uuid::new_v4());
+    let image = |release: Uuid| format!("sha256:{}", hash(release.to_string()));
+    for (release, version) in [(broken, "1.0.7"), (next, "1.1.0")] {
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,business_contract,image_id,source_commit)
+            SELECT $1,app_id,$2,$3,jsonb_set(manifest,'{version}',to_jsonb($2::text)),business_contract,$4,source_commit FROM releases WHERE id=$5")
+            .bind(release).bind(version).bind(hash(version)).bind(image(release)).bind(earlier).execute(pool).await?;
+        sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,step,image_id,version,business_contract)
+            SELECT gen_random_uuid(),app_id,'member',gen_random_uuid(),source_commit,artifact_hash,1,'linux/amd64','succeeded','succeeded',image_id,version,business_contract
+            FROM releases WHERE id=$1").bind(release).execute(pool).await?;
+        sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,image_id,idempotency_key,input_hash,status,release_id)
+            VALUES(gen_random_uuid(),'planning','dev','member','deploy',$1,$1,'fixture','succeeded',$2)")
+            .bind(image(release)).bind(release).execute(pool).await?;
+    }
+    // The queue has no worker here. Record what it would have done.
+    sqlx::query("UPDATE runtime_jobs SET status='succeeded' WHERE id=$1")
+        .bind(first_job)
+        .execute(pool)
+        .await?;
+    let installation = Uuid::new_v4();
+    sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_image,health_status)
+        VALUES($1,'planning','prod',$2,'ready','running','running',$3,'healthy')")
+        .bind(installation).bind(broken).bind(image(broken)).execute(pool).await?;
+    // The database inventory looks for the real database by this name.
+    let database = Uuid::new_v4();
+    let name = |part: &str| format!("miy_{part}_{}", database.simple());
+    pool.execute(format!("CREATE DATABASE {}", name("app")).as_str())
+        .await?;
+    sqlx::query("INSERT INTO db_resources(id,installation_id,app_id,environment,database_name,owner_role,migration_role,runtime_role,
+        migration_secret,runtime_secret,status,schema_fingerprint)
+        VALUES($1,$2,'planning','prod',$3,$4,$5,$6,$7,$8,'ready',repeat('a',64))")
+        .bind(database).bind(installation).bind(name("app")).bind(name("o")).bind(name("m")).bind(name("r"))
+        .bind(encrypt(&random())?).bind(encrypt(&random())?).execute(pool).await?;
+    // The app process of this test only answers as the release it started with.
+    let running = listen(Router::new().route(
+        "/health",
+        axum::routing::get(move || async move { Json(json!({"releaseId":next})) }),
+    ))
+    .await?;
+    sqlx::query("UPDATE installations SET release_id=$1,runtime_image=$2,runtime_port=$3 WHERE app_id='planning' AND environment='dev'")
+        .bind(next).bind(image(next)).bind(running.rsplit_once(':').unwrap().1.parse::<i32>()?).execute(pool).await?;
+    let schema = |environment: &'static str, letter: &'static str| async move {
+        sqlx::query("UPDATE db_resources SET schema_fingerprint=repeat($2,64) WHERE app_id='planning' AND environment=$1")
+            .bind(environment)
+            .bind(letter)
+            .execute(pool)
+            .await
+    };
+    schema("dev", "b").await?;
+    let path = format!("/api/v1/app-instances/{}", consumer.instance);
+    let requests = format!("{path}/promotion-requests");
+    let check = json!({"releaseId":next,"note":"Tested the new schema","checks":[
+        {"scope":"get","result":"passed","actor":"member","evidence":"name projection only"}]});
+    let accepted = dev
+        .request(Method::POST, &format!("{path}/test-acceptance"))
+        .json(&check)
+        .send()
+        .await?;
+    status(&accepted, 200)?;
+    let apply = |release: Uuid| {
+        dev.request(Method::POST, &requests)
+            .json(
+                &json!({"releaseId":release,"requestId":Uuid::new_v4(),"summary":"For production"}),
+            )
+            .send()
+    };
+    let open = apply(next).await?;
+    status(&open, 200)?;
+    let open = open.json::<Value>().await?["id"].clone();
+    // Asking for a release still means that dev just tested it.
+    let refused = apply(earlier).await?;
+    status(&refused, 409)?;
+    ensure!(refused.json::<Value>().await?["error"]["code"] == "release_not_tested_in_dev");
+
+    let plan = |release: Uuid| async move {
+        let input = json!({"action":"promote","target":{"appId":"planning","environment":"prod"},"releaseId":release});
+        let plan = admin
+            .post("/apps/planning/runtime/preflight", input, 200)
+            .await?;
+        let failed = plan["checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|check| check["status"] == "failed")
+            .map(|check| check["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>();
+        ensure!(plan["canSubmit"] == failed.is_empty(), "{plan}");
+        anyhow::Ok((plan, failed))
+    };
+    let unproven = ["releaseImpact", "releaseAcceptance"];
+    let (wanted, failed) = plan(next).await?;
+    ensure!(
+        failed.is_empty()
+            && wanted["releaseImpact"]["requestId"] == open
+            && wanted["releaseImpact"]["ranInProduction"] == false,
+        "{wanted}"
+    );
+    // Its deployment was never recorded as successful in production.
+    let (never, failed) = plan(broken).await?;
+    ensure!(
+        failed == unproven && never["releaseImpact"]["nextAction"] == "verify_development",
+        "{never}"
+    );
+    let (back, failed) = plan(earlier).await?;
+    ensure!(
+        failed.is_empty()
+            && back["releaseImpact"]["ranInProduction"] == true
+            && back["releaseImpact"]["nextAction"] == "continue"
+            && back["releaseImpact"].get("requestId").is_none()
+            && back["expectedState"]["review"]["promotionRequestId"].is_null(),
+        "{back}"
+    );
+    // Its code does not know a schema that production got meanwhile.
+    schema("prod", "b").await?;
+    let (advanced, failed) = plan(earlier).await?;
+    ensure!(
+        failed == unproven && advanced["releaseImpact"]["ranInProduction"] == false,
+        "{advanced}"
+    );
+    let submit = |expected: &Value| {
+        json!({"environment":"prod","action":"promote","releaseId":earlier,"confirmed":true,
+            "idempotencyKey":Uuid::new_v4(),"expectedState":expected})
+    };
+    let runtime = "/apps/planning/runtime";
+    admin
+        .post(runtime, submit(&back["expectedState"]), 409)
+        .await?;
+    schema("prod", "a").await?;
+    // Everything else that stops a release still stops this one.
+    pool.execute("INSERT INTO app_controls(app_id,disabled) VALUES('planning',true)")
+        .await?;
+    let (disabled, failed) = plan(earlier).await?;
+    ensure!(
+        failed == ["releaseImpact"] && disabled["releaseImpact"]["nextAction"] == "app_disabled",
+        "{disabled}"
+    );
+    pool.execute("DELETE FROM app_controls WHERE app_id='planning'")
+        .await?;
+    let job = admin
+        .post(
+            runtime,
+            submit(&plan(earlier).await?.0["expectedState"]),
+            200,
+        )
+        .await?;
+    let (release, open_requests): (Uuid, i64) = sqlx::query_as(
+        "SELECT release_id,(SELECT count(*) FROM promotion_requests WHERE id=$2 AND decision IS NULL AND job_id IS NULL)
+         FROM runtime_jobs WHERE id=$1",
+    )
+    .bind(uuid(&job["id"])?)
+    .bind(uuid(&open)?)
+    .fetch_one(pool)
+    .await?;
+    ensure!(release == earlier && open_requests == 1);
+    // The worker decides the same from its own snapshot.
+    let mut current = crate::runtime_preflight::snapshot(pool, "planning", "prod")
+        .await
+        .map_err(|e| anyhow::anyhow!(e.code))?;
+    let checked = crate::promotion::review(
+        pool,
+        "planning",
+        &mut current,
+        Some(earlier),
+        Some(&image(earlier)),
+        Some(uuid(&job["id"])?),
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!(e.code))?
+    .unwrap();
+    let recorded: Value = sqlx::query_scalar("SELECT expected_state FROM runtime_jobs WHERE id=$1")
+        .bind(uuid(&job["id"])?)
+        .fetch_one(pool)
+        .await?;
+    ensure!(checked["blocked"] == false && json!(current) == recorded);
+    ensure!(crate::runtime::checked_image(pool, "planning", earlier).await? == image(earlier));
+    println!("PASS production returns to a release it already ran, and to no other one");
     Ok(())
 }
 
@@ -1298,7 +1835,8 @@ async fn catalog_scale(
         .await?;
     sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,label,operations,fields,approved_by)
         SELECT id,'dev','parts',$1,'local','miy-cli','allow only name',ARRAY['get'],ARRAY['name'],'chief'
-        FROM installations WHERE app_id LIKE 'scale-%'").bind(bc::fingerprint(parts)).execute(pool).await?;
+        FROM installations WHERE app_id LIKE 'scale-%'")
+        .bind(bc::covered(parts, &["name".into()].into(), &["get".into()].into())).execute(pool).await?;
     sqlx::query("INSERT INTO business_user_links(connection_id,user_id,cli_session,operations,fields)
         SELECT c.id,'member',$1,c.operations,c.fields FROM business_connections c JOIN installations i ON i.id=c.installation_id
         WHERE i.app_id LIKE 'scale-%'").bind(cli.session).execute(pool).await?;
@@ -1348,15 +1886,50 @@ async fn catalog_scale(
             .len()
             >= 125
     );
-    // A changed source contract must invalidate a grant before it can be used.
-    pool.execute("UPDATE releases SET business_contract=jsonb_set(business_contract,'{model,resources,parts,title}','\"Changed\"') WHERE app_id='scale-121'").await?;
-    ensure!(
-        cli.tool("search_capabilities", json!({"query":"shelf"}), 200)
-            .await?["total"]
-            == 120
-    );
+    // New wording is visible at once. A changed source contract must
+    // invalidate a grant before it can be used.
+    for (path, value, total) in [
+        ("title", "\"Renamed\"", 121),
+        ("fields,name,required", "false", 120),
+    ] {
+        pool.execute(format!("UPDATE releases SET business_contract=jsonb_set(business_contract,'{{model,resources,parts,{path}}}','{value}') WHERE app_id='scale-121'").as_str()).await?;
+        let found = cli
+            .tool("search_capabilities", json!({"query":"shelf"}), 200)
+            .await?;
+        ensure!(found["total"] == total, "{path}: {}", found["total"]);
+        let renamed = cli
+            .tool("search_capabilities", json!({"query":"renamed"}), 200)
+            .await?;
+        ensure!(renamed["total"] == total - 120);
+    }
+    // An older app without a model is found by what its API says it does.
+    let api = json!({"paths":{"/projects":{"get":{"operationId":"list_projects","summary":"프로젝트 현황 조회"}},
+        "/tasks":{"post":{"operationId":"create_task"}}}});
+    sqlx::query("UPDATE releases SET business_contract=$1 WHERE app_id='scale-122'")
+        .bind(bc::inventory(&api, None)?)
+        .execute(pool)
+        .await?;
+    for (query, total) in [("프로젝트를 등록해줘", 1), ("project", 1), ("급여", 0)] {
+        let found = cli
+            .request(Method::POST, "/api/v1/catalog/search")
+            .json(&json!({"query":query}))
+            .send()
+            .await?
+            .error_for_status()?
+            .json::<Value>()
+            .await?;
+        ensure!(found["total"] == total, "{query}: {found}");
+        ensure!(
+            total == 0
+                || (found["match"] == "some_words"
+                    && found["items"][0]["state"] == "inventory_only"
+                    && found["items"][0]["name"] == "Shelf 122"
+                    && found["items"][0]["operationCount"] == 2),
+            "{query}: {found}"
+        );
+    }
     println!(
-        "PASS metadata scale (125 installations, 121 visible to the original user), pagination, disabled app, release drift and event retry"
+        "PASS metadata scale (125 installations, 121 visible to the original user), pagination, disabled app, release drift, older app and event retry"
     );
     Ok(())
 }

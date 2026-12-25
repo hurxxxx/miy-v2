@@ -190,8 +190,8 @@ async fn managed(
     if cmd.connection.is_empty() || cmd.connection == "self" {
         return Err(denied());
     }
-    if cmd.mode.starts_with("events.") {
-        return events(&p, &cmd).await.map(Json);
+    if cmd.mode.contains('.') {
+        return platform(&p, &cmd).await.map(Json);
     }
     let r = p.model.resources.get(&cmd.resource).ok_or_else(absent)?;
     if !cmd.fields.is_subset(&r.shareable(cmd.external)) {
@@ -234,7 +234,8 @@ async fn dispatch(p: &Provider, actor: &Identity, c: &Command) -> Result<Value> 
     Ok(result)
 }
 
-async fn events(p: &Provider, c: &Command) -> Result<Value> {
+/// Core's own upkeep. It signs the whole command, so no app or client can ask.
+async fn platform(p: &Provider, c: &Command) -> Result<Value> {
     let since = || {
         serde_json::from_value::<chrono::DateTime<chrono::Utc>>(c.input["since"].clone())
             .map_err(|_| invalid())
@@ -255,16 +256,11 @@ async fn events(p: &Provider, c: &Command) -> Result<Value> {
             Ok(json!({"pruned":pruned.rows_affected()}))
         }
         "events.pull" => {
-            let skip: Vec<Uuid> =
-                serde_json::from_value(c.input["skip"].clone()).map_err(|_| invalid())?;
-            if skip.len() > 500 {
-                return Err(invalid());
-            }
             let events: Vec<Value> = sqlx::query_scalar(
                 "SELECT jsonb_build_object('eventId',event_id,'resource',resource,'recordId',id,
                 'revision',revision,'action',action,'time',occurred_at) FROM app.miy_outbox
-                WHERE delivered_at IS NULL AND occurred_at>=$2 AND NOT(event_id=ANY($1)) ORDER BY occurred_at,event_id LIMIT 50",
-            ).bind(skip).bind(since()?)
+                WHERE delivered_at IS NULL AND occurred_at>=$1 ORDER BY occurred_at,event_id LIMIT 50",
+            ).bind(since()?)
             .fetch_all(&p.pool)
             .await?;
             Ok(json!({"items":events}))
@@ -287,6 +283,21 @@ async fn events(p: &Provider, c: &Command) -> Result<Value> {
             let result=sqlx::query("INSERT INTO app.miy_inbox(origin,event_id,subscription,event) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING")
                 .bind(origin).bind(id).bind(subscription).bind(event).execute(&p.pool).await?;
             Ok(json!({"received":true,"duplicate":result.rows_affected()==0}))
+        }
+        // Asked before Core reclaims an upload whose commit gave no answer.
+        "files.attached" => {
+            let ids: Vec<Uuid> =
+                serde_json::from_value(c.input["fileIds"].clone()).map_err(|_| invalid())?;
+            if ids.len() > 50 {
+                return Err(invalid());
+            }
+            let attached: Vec<Uuid> = sqlx::query_scalar(
+                "SELECT file_id FROM app.miy_record_files WHERE file_id=ANY($1)",
+            )
+            .bind(ids)
+            .fetch_all(&p.pool)
+            .await?;
+            Ok(json!({"fileIds":attached}))
         }
         _ => Err(invalid()),
     }

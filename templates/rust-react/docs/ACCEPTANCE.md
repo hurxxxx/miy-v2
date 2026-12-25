@@ -49,4 +49,4 @@ For a complete structured input document, include the note:
 }
 ```
 
-Use `app accept --input @acceptance-input.json` or explicit stdin with `--input -`. Do not combine it with note/release/report flags. Unknown fields are rejected. Inspect the generated input schema with `describe --command "app accept"`. Promotion is a separate user-authorized operation: `miy --context CONTEXT --app APP --yes app promote --environment prod --release RELEASE_ID`.
+Use `app accept --input @acceptance-input.json` or explicit stdin with `--input -`. Do not combine it with note/release/report flags. Unknown fields are rejected. Inspect the generated input schema with `describe --command "app accept"`. Promotion is a separate user-authorized operation: `miy --context CONTEXT --app APP --yes app promote --environment prod --release RELEASE_ID`. The same command returns production to a release that it ran before, even when dev already has the next one, as long as no migration reached the production database since. Only the app code goes back. Production records and files stay as they are.

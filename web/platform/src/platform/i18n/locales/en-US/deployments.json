@@ -136,6 +136,7 @@
     "added": "Added",
     "removed": "Removed",
     "changed": "Changed",
+    "reworded": "Wording only",
     "modified": "Modified fields",
     "ready": "Ready",
     "review_connections": "The release would disable active connections. Review the affected clients and revoke their approvals before proceeding.",

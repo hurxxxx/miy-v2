@@ -165,13 +165,14 @@ pub(super) fn project(
             if rows.len() > input["limit"].as_u64().unwrap_or(30) as usize {
                 return Err(unavailable());
             }
-            let cursor = if !v["nextCursor"].is_null() {
-                if rows.last().is_none_or(|row| row["id"] != v["nextCursor"]) {
+            let cursor = if v["nextCursor"].is_null() {
+                None
+            } else {
+                let end = model::page_end(rows.last().ok_or_else(unavailable)?, input);
+                if v["nextCursor"] != end {
                     return Err(unavailable());
                 }
-                Some(uuid(&v["nextCursor"])?)
-            } else {
-                None
+                Some(end)
             };
             Ok(json!({"items":rows,"nextCursor":cursor}))
         }

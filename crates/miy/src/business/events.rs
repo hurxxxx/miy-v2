@@ -1,8 +1,19 @@
 //! At-least-once delivery to explicitly approved same-environment inboxes.
+//! Core takes an event over from the producer's outbox once and keeps a row per
+//! subscription until that consumer has it. A consumer that cannot receive
+//! holds back its own rows only.
 //! Consumers deduplicate the event transactionally. No egress webhooks.
 use super::*;
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, stream};
+use std::collections::BTreeMap;
+use tokio::time::Instant;
+
+const BATCH: usize = 50;
+/// The longest one producer or consumer keeps its place in a round.
+const TURN: Duration = Duration::from_secs(2);
+/// How long the use of connections stays on record, as long as notifications.
+const ACCESS_DAYS: i32 = 90;
 
 pub(crate) async fn tick(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM business_changes WHERE expires_at<now()-interval '1 day'")
@@ -11,18 +22,34 @@ pub(crate) async fn tick(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query("DELETE FROM business_downloads WHERE expires_at<=now()")
         .execute(pool)
         .await?;
-    let producers:Vec<(Uuid,Uuid,Uuid,DateTime<Utc>)>=sqlx::query_as(
-        "SELECT i.id,i.release_id,a.app_instance_id,min(c.created_at)
-        FROM installations i JOIN apps a ON a.id=i.app_id
-        JOIN business_connections c ON c.installation_id=i.id AND c.environment=i.environment
+    let producers:Vec<(Uuid,Uuid,DateTime<Utc>)>=sqlx::query_as(
+        "SELECT i.id,i.release_id,min(c.created_at)
+        FROM installations i JOIN business_connections c ON c.installation_id=i.id AND c.environment=i.environment
         WHERE i.runtime_status='running' AND i.desired_state='running' AND c.subscribe
           AND c.channel='app' AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
-        GROUP BY i.id,i.release_id,a.app_instance_id")
+        GROUP BY i.id,i.release_id")
         .fetch_all(pool).await?;
     stream::iter(producers)
-        .for_each_concurrent(4, |(inst, release, origin, since)| async move {
-            if deliver(pool, inst, release, origin, since).await.is_err() {
-                tracing::warn!(event="business_delivery_pending",%inst);
+        .for_each_concurrent(4, |(inst, release, since)| async move {
+            if collect(pool, inst, release, since).await.is_err() {
+                tracing::warn!(event="business_events_pending",%inst);
+            }
+        })
+        .await;
+    let waiting: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT c.id FROM business_connections c JOIN installations i ON i.id=c.installation_id
+        CROSS JOIN LATERAL (SELECT retry_at FROM business_delivery WHERE connection_id=c.id
+            ORDER BY occurred_at,event_id LIMIT 1) next
+        WHERE i.runtime_status='running' AND i.desired_state='running'
+          AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
+          AND (next.retry_at IS NULL OR next.retry_at<=now())",
+    )
+    .fetch_all(pool)
+    .await?;
+    stream::iter(waiting)
+        .for_each_concurrent(8, |connection| async move {
+            if deliver(pool, connection).await.is_err() {
+                tracing::warn!(event="business_delivery_pending",%connection);
             }
         })
         .await;
@@ -37,6 +64,12 @@ pub(crate) async fn prune(pool: &PgPool) -> anyhow::Result<()> {
         "DELETE FROM business_delivery d USING business_connections c WHERE d.connection_id=c.id
         AND (c.revoked_at IS NOT NULL OR c.expires_at<=now())",
     )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "DELETE FROM business_access WHERE created_at<clock_timestamp()-make_interval(days=>$1)",
+    )
+    .bind(ACCESS_DAYS)
     .execute(pool)
     .await?;
     let providers: Vec<(Uuid,Uuid,DateTime<Utc>)> = sqlx::query_as(
@@ -82,126 +115,183 @@ struct Event {
     action: String,
     time: DateTime<Utc>,
 }
-async fn deliver(
+
+/// The provider's resource, its approved fields and its approved operations,
+/// while a subscription to it is still what an administrator reviewed.
+type Subscribed = (Resource, BTreeSet<String>, BTreeSet<String>);
+fn subscribed(row: &sqlx::postgres::PgRow) -> ApiResult<Option<Subscribed>> {
+    let Some(spec) = row.get::<Option<Value>, _>("spec") else {
+        return Ok(None);
+    };
+    let resource: Resource = serde_json::from_value(spec)?;
+    Ok(grants::approved(row, &resource)
+        .filter(|_| resource.read == model::Access::Workspace)
+        .map(|(fields, operations)| (resource, fields, operations)))
+}
+
+/// The producer forgets an event only after every current subscription has its
+/// own row here. A lost acknowledgement repeats this step without a gap.
+async fn collect(
     pool: &PgPool,
     installation: Uuid,
     release: Uuid,
-    origin: Uuid,
     since: DateTime<Utc>,
 ) -> ApiResult<()> {
-    let delayed:Vec<Uuid>=sqlx::query_scalar("SELECT DISTINCT event_id FROM business_delivery d JOIN business_connections c ON c.id=d.connection_id
-        WHERE d.installation_id=$1 AND d.retry_at>now() AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
-        ORDER BY event_id LIMIT 500").bind(installation).fetch_all(pool).await?;
-    let batch = exchange(
-        pool,
-        installation,
-        release,
-        "events.pull",
-        json!({"skip":delayed,"since":since}),
-    )
-    .await?;
-    let events: Vec<Event> =
-        serde_json::from_value(batch["items"].clone()).map_err(|_| unavailable())?;
-    if events.len() > 50 {
-        return Err(unavailable());
-    }
-    let mut ack = Vec::new();
-    for e in events {
-        if !model::identifier(&e.resource) || !model::identifier(&e.action) || e.revision < 1 {
+    let until = Instant::now() + TURN;
+    loop {
+        let batch = exchange(
+            pool,
+            installation,
+            release,
+            "events.pull",
+            json!({"since":since}),
+        )
+        .await?;
+        let events: Vec<Event> =
+            serde_json::from_value(batch["items"].clone()).map_err(|_| unavailable())?;
+        if events.len() > BATCH
+            || events.iter().any(|e| {
+                !model::identifier(&e.resource) || !model::identifier(&e.action) || e.revision < 1
+            })
+        {
             return Err(unavailable());
         }
-        let rows=sqlx::query("SELECT c.id,c.contract_hash,c.client, d.retry_at>now() AS delayed, r.business_contract->'model'->'resources'->c.resource AS spec,
-           dest.id AS target,dest.release_id AS target_release,s.business_contract->'model'->'imports' AS imports
-           FROM business_connections c JOIN installations i ON i.id=c.installation_id AND i.environment=c.environment
-           JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
-           JOIN apps a ON a.app_instance_id::text=c.client
-           LEFT JOIN installations dest ON dest.app_id=a.id AND dest.environment=c.environment
-           LEFT JOIN releases s ON s.id=dest.release_id AND s.app_id=dest.app_id
-           LEFT JOIN business_delivery d ON d.installation_id=i.id AND d.connection_id=c.id AND d.event_id=$6
-           WHERE c.installation_id=$1 AND i.release_id=$2 AND c.resource=$3 AND c.created_at<=$4
-           AND c.channel='app' AND c.subscribe AND c.operations @> ARRAY['get']::text[]
-           AND (cardinality(c.record_ids)=0 OR $5=ANY(c.record_ids))
-           AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
-           AND d.delivered_at IS NULL")
-            .bind(installation).bind(release).bind(&e.resource).bind(e.time).bind(e.record_id).bind(e.event_id)
-            .fetch_all(pool).await?;
-        let mut complete = true;
-        for row in rows {
-            let Some(spec) = row.get::<Option<Value>, _>("spec") else {
-                continue;
-            };
-            let resource: Resource = serde_json::from_value(spec)?;
-            let digest = fingerprint(&resource);
-            if resource.read != model::Access::Workspace
-                || digest != row.get::<&str, _>("contract_hash")
-            {
+        if events.is_empty() {
+            return Ok(());
+        }
+        let subscriptions=sqlx::query("SELECT c.id,c.resource,c.contract_hash,c.fields,c.operations,c.record_ids,c.created_at,
+            r.business_contract->'model'->'resources'->c.resource AS spec
+            FROM business_connections c JOIN installations i ON i.id=c.installation_id AND i.environment=c.environment
+            JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
+            JOIN apps a ON a.app_instance_id::text=c.client
+            WHERE c.installation_id=$1 AND i.release_id=$2 AND c.channel='app' AND c.subscribe
+              AND c.operations @> ARRAY['get']::text[] AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())")
+            .bind(installation).bind(release).fetch_all(pool).await?;
+        let (mut connections, mut ids, mut times, mut bodies) = (vec![], vec![], vec![], vec![]);
+        for row in subscriptions {
+            if subscribed(&row)?.is_none() {
                 continue;
             }
-            if row.get::<Option<bool>, _>("delayed") == Some(true) {
-                complete = false;
-                continue;
+            let records: Vec<Uuid> = row.get("record_ids");
+            for e in events.iter().filter(|e| {
+                e.resource == row.get::<&str, _>("resource")
+                    && e.time >= row.get::<DateTime<Utc>, _>("created_at")
+                    && (records.is_empty() || records.contains(&e.record_id))
+            }) {
+                connections.push(row.get::<Uuid, _>("id"));
+                ids.push(e.event_id);
+                times.push(e.time);
+                bodies.push(json!(e));
             }
-            let connection: Uuid = row.get("id");
-            let eligible = row.get::<Option<Value>, _>("imports").is_some_and(|v| {
-                v.as_object().is_some_and(|imports| {
-                    imports.values().any(|dep| {
-                        dep["provider"] == origin.to_string()
-                            && dep["resource"] == e.resource
-                            && dep["contractHash"] == digest
-                            && dep["operations"]
-                                .as_array()
-                                .is_some_and(|ops| ops.contains(&json!("get")))
-                    })
-                })
-            });
-            let success = if eligible {
-                let still_active:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM business_connections c JOIN installations i ON i.id=c.installation_id
-                    WHERE c.id=$1 AND i.release_id=$2 AND c.subscribe AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now()))")
-                    .bind(connection).bind(release).fetch_one(pool).await?;
-                if !still_active {
-                    continue;
-                }
-                exchange(
-                    pool,
-                    row.get("target"),
-                    row.get("target_release"),
-                    "events.deliver",
-                    json!({"subscription":connection,"origin":origin,"event":e}),
-                )
-                .await
-                .is_ok_and(|v| v["received"] == true)
-            } else {
-                false
-            };
-            let done = success.then(Utc::now);
-            sqlx::query("INSERT INTO business_delivery(installation_id,event_id,connection_id,attempts,retry_at,delivered_at)
-                VALUES($1,$2,$3,1,CASE WHEN $4::timestamptz IS NULL THEN now()+interval '5 seconds' END,$4)
-                ON CONFLICT(installation_id,event_id,connection_id) DO UPDATE SET attempts=business_delivery.attempts+1,
-                retry_at=CASE WHEN $4 IS NULL THEN now()+make_interval(secs=>least(300,5*power(2,least(business_delivery.attempts,6)))) END,delivered_at=$4")
-                .bind(installation).bind(e.event_id).bind(connection).bind(done).execute(pool).await?;
-            complete &= success;
         }
-        if complete {
-            ack.push(e.event_id);
-        }
-    }
-    if !ack.is_empty() {
+        sqlx::query(
+            "INSERT INTO business_delivery(connection_id,event_id,occurred_at,event)
+            SELECT * FROM unnest($1::uuid[],$2::uuid[],$3::timestamptz[],$4::jsonb[]) ON CONFLICT DO NOTHING",
+        )
+        .bind(connections)
+        .bind(ids)
+        .bind(times)
+        .bind(bodies)
+        .execute(pool)
+        .await?;
+        let taken = events.iter().map(|e| e.event_id).collect::<Vec<_>>();
         let result = exchange(
             pool,
             installation,
             release,
             "events.ack",
-            json!({"eventIds":ack}),
+            json!({"eventIds":taken}),
         )
         .await?;
         if result["acknowledged"] != true {
             return Err(unavailable());
         }
-        sqlx::query("DELETE FROM business_delivery WHERE installation_id=$1 AND event_id=ANY($2)")
-            .bind(installation)
-            .bind(ack)
-            .execute(pool)
-            .await?;
+        if events.len() < BATCH || Instant::now() >= until {
+            return Ok(());
+        }
     }
-    Ok(())
+}
+
+/// The consumer's running release still has to import this resource.
+async fn recipient(pool: &PgPool, connection: Uuid) -> ApiResult<Option<(Uuid, Uuid, Uuid)>> {
+    let Some(row)=sqlx::query("SELECT c.resource,c.contract_hash,c.fields,c.operations,origin.app_instance_id AS origin,
+        r.business_contract->'model'->'resources'->c.resource AS spec,
+        dest.id AS target,dest.release_id AS target_release,s.business_contract->'model'->'imports' AS imports
+        FROM business_connections c JOIN installations i ON i.id=c.installation_id AND i.environment=c.environment
+        JOIN apps origin ON origin.id=i.app_id JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
+        JOIN apps a ON a.app_instance_id::text=c.client
+        JOIN installations dest ON dest.app_id=a.id AND dest.environment=c.environment
+        JOIN releases s ON s.id=dest.release_id AND s.app_id=dest.app_id
+        WHERE c.id=$1 AND c.channel='app' AND c.subscribe AND c.operations @> ARRAY['get']::text[]
+          AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
+          AND i.runtime_status='running' AND i.desired_state='running'")
+        .bind(connection).fetch_optional(pool).await?
+    else {
+        return Ok(None);
+    };
+    let (Some((resource, fields, operations)), Some(imports)) =
+        (subscribed(&row)?, row.get::<Option<Value>, _>("imports"))
+    else {
+        return Ok(None);
+    };
+    let origin: Uuid = row.get("origin");
+    let imports: BTreeMap<String, model::Import> = serde_json::from_value(imports)?;
+    let imported = imports.into_values().map(Pin::from).any(|import| {
+        import.provider == origin.to_string()
+            && import.resource == row.get::<&str, _>("resource")
+            && import.operations.contains("get")
+            && import.fits(&resource, &fields, &operations)
+    });
+    Ok(imported.then(|| (origin, row.get("target"), row.get("target_release"))))
+}
+
+/// Hands one subscription its events, oldest first. The first failure ends its
+/// turn and delays nobody else.
+async fn deliver(pool: &PgPool, connection: Uuid) -> ApiResult<()> {
+    let until = Instant::now() + TURN;
+    loop {
+        let events: Vec<(Uuid, Value)> = sqlx::query_as(
+            "SELECT event_id,event FROM business_delivery WHERE connection_id=$1
+            ORDER BY occurred_at,event_id LIMIT 50",
+        )
+        .bind(connection)
+        .fetch_all(pool)
+        .await?;
+        let more = events.len() == BATCH;
+        for (id, event) in events {
+            // The approval and both installations can change between two events.
+            let received = match recipient(pool, connection).await? {
+                Some((origin, target, release)) => exchange(
+                    pool,
+                    target,
+                    release,
+                    "events.deliver",
+                    json!({"subscription":connection,"origin":origin,"event":event}),
+                )
+                .await
+                .is_ok_and(|v| v["received"] == true),
+                None => false,
+            };
+            if !received {
+                sqlx::query(
+                    "UPDATE business_delivery SET attempts=attempts+1,
+                    retry_at=now()+make_interval(secs=>least(300,5*power(2,least(attempts,6))))
+                    WHERE connection_id=$1 AND event_id=$2",
+                )
+                .bind(connection)
+                .bind(id)
+                .execute(pool)
+                .await?;
+                return Err(unavailable());
+            }
+            sqlx::query("DELETE FROM business_delivery WHERE connection_id=$1 AND event_id=$2")
+                .bind(connection)
+                .bind(id)
+                .execute(pool)
+                .await?;
+        }
+        if !more || Instant::now() >= until {
+            return Ok(());
+        }
+    }
 }

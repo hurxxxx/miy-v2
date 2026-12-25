@@ -61,7 +61,7 @@ pub enum RemoteAppCommand {
         #[arg(long, conflicts_with = "dry_run")]
         if_current: Option<String>,
     },
-    /// Promote the exact accepted release to the explicitly selected prod target.
+    /// Promote the exact accepted release to the explicitly selected prod target, or return prod to a release that it already ran.
     Promote {
         #[arg(long)]
         release: Uuid,

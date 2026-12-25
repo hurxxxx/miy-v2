@@ -24,6 +24,8 @@ export type DataImpact = {
   resources: Array<{resource: string; change: string; activeConnectionsAffected: boolean; added: string[]; removed: string[]; modified: string[]}>;
   dependencies: Array<{alias: string; provider: string; resource: string; state: string; operations: string[]; needsApproval: string[]; cycle: boolean}>;
   connectionsAffected: number;
+  /** Production already ran this release, and its schema has not changed since. */
+  ranInProduction: boolean;
 };
 type Plan = {
   releaseImpact: DataImpact;
@@ -83,6 +85,13 @@ const required = ["target", "authorization", "pendingOperation", "releaseAccepta
 const validTarget = (target: Target, dev: Installation) =>
   target?.appId === dev.appId && target.environment === "prod";
 
+/** The request that deploying this plan approves. When production goes back to
+ *  a release that it already ran, a request for another one simply stays open. */
+export function decidedRequest(plan: Plan, dev: Installation) {
+  const open = dev.promotionRequest;
+  return open && (open.releaseId === dev.releaseId || !plan.releaseImpact.ranInProduction) ? open : undefined;
+}
+
 function verifyPlan(plan: Plan, { dev, prod }: Pair) {
   if (!validTarget(plan.input?.target, dev) || !validTarget(plan.expectedState?.target, dev) ||
       plan.input.action !== "promote" || plan.input.releaseId !== dev.releaseId ||
@@ -100,9 +109,10 @@ function verifyPlan(plan: Plan, { dev, prod }: Pair) {
   if (!pin || !/^[0-9a-f]{64}$/.test(pin.digest) || data?.environment !== "prod" ||
       data.copiesData !== false || !Array.isArray(data.dependencies) || !Array.isArray(data.resources) ||
       (plan.canSubmit && data.blocked !== false)) throw new Error("invalid_plan");
-  if (!matches(plan.expectedState.installation, prod) || pin.promotionRequestId !== (dev.promotionRequest?.id ?? null) ||
+  const decided = decidedRequest(plan, dev);
+  if (!matches(plan.expectedState.installation, prod) || pin.promotionRequestId !== (decided?.id ?? null) ||
       (data.requestId ?? null) !== pin.promotionRequestId ||
-      (plan.canSubmit && dev.promotionRequest && dev.promotionRequest.releaseId !== dev.releaseId)) throw new Error("state_changed");
+      (plan.canSubmit && decided && decided.releaseId !== dev.releaseId)) throw new Error("state_changed");
 }
 
 const strings = (value: unknown): value is string[] =>

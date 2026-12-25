@@ -1,4 +1,5 @@
 use super::*;
+use model::Kind;
 
 struct Record {
     id: Uuid,
@@ -21,13 +22,30 @@ impl Record {
         actor.is_app_owner() || rule == Access::Workspace || self.creator == actor.user_id
     }
 }
-fn record(row: sqlx::postgres::PgRow) -> Record {
+fn record(row: sqlx::postgres::PgRow, r: &Resource) -> Record {
     Record {
         id: row.get("id"),
         revision: row.get("revision"),
         creator: row.get("creator"),
-        data: row.get("data"),
+        data: with_initial(row.get("data"), r),
         deleted: row.get("deleted"),
+    }
+}
+/// A record can be older than a field with an initial value, such as a status
+/// introduced by a later release. It holds that value until someone changes it.
+fn with_initial(mut data: Value, r: &Resource) -> Value {
+    for (name, field) in &r.fields {
+        if let (Some(initial), None) = (&field.initial, data.get(name)) {
+            data[name] = json!(initial);
+        }
+    }
+    data
+}
+/// The form in which a value is stored and compared.
+fn canonical(field: &model::Field, v: &Value) -> Value {
+    match (field.kind, v.as_str().and_then(model::instant)) {
+        (Kind::Timestamp, Some(moment)) => json!(moment),
+        _ => v.clone(),
     }
 }
 async fn one(
@@ -48,7 +66,7 @@ async fn one(
     .fetch_optional(db)
     .await?
     .ok_or_else(absent)?;
-    let row = record(row);
+    let row = record(row, r);
     if (!allow_deleted && row.deleted) || !row.visible(actor, r.read) {
         return Err(absent());
     }
@@ -73,34 +91,60 @@ pub(super) async fn read(
             .cloned()
             .collect::<Vec<_>>();
         let sort = body["sort"].as_str().unwrap_or("id");
-        let direction = if body["descending"] == true {
-            "DESC"
+        let (direction, beyond) = if body["descending"] == true {
+            ("DESC", "<")
         } else {
-            "ASC"
+            ("ASC", ">")
         };
         let limit = body["limit"].as_i64().unwrap_or(30);
-        let cursor = body["cursor"].as_str().and_then(|s| s.parse::<Uuid>().ok());
+        let (after, value) = r.position(body).unzip();
         let query = body["query"].as_str().unwrap_or("").trim();
-        // Both cursor and results come from the same permission-filtered set.
+        let initial = |name: &str| r.fields.get(name).and_then(|f| f.initial.as_deref());
+        let initials = searchable.iter().map(|n| initial(n)).collect::<Vec<_>>();
+        // An older record without the field also matches its initial value.
+        // Only these fields are compared without the index.
+        let (mut filter, mut unset) = (json!({}), json!({}));
+        for (name, v) in body["filter"].as_object().into_iter().flatten() {
+            let place = if initial(name).is_some_and(|i| v == i) {
+                &mut unset
+            } else {
+                &mut filter
+            };
+            place[name] = canonical(&r.fields[name], v);
+        }
+        // The caller sees numbers as doubles. Order by the same values, and
+        // convert the end of the previous page exactly as the records.
+        let key = |value: &str| match r.fields.get(sort).map(|f| f.kind) {
+            None => "NULL::jsonb".to_owned(),
+            Some(Kind::Number) => format!(
+                "CASE jsonb_typeof({value}) WHEN 'number' THEN to_jsonb(({value}#>>'{{}}')::float8) END"
+            ),
+            Some(_) => format!("nullif({value},'null')"),
+        };
+        let own = key("coalesce(data->$5::text,to_jsonb($12::text))");
+        let last = key("$11::jsonb");
         // A hidden field cannot be searched, sorted, filtered or counted.
-        let rows=sqlx::query(&format!("WITH permitted AS (
-            SELECT id,revision,creator,data,deleted,row_number() OVER (ORDER BY
-            CASE WHEN $5='id' THEN NULL ELSE data->($5::text) END {direction} NULLS LAST,id {direction}) AS pos
+        // Records without a value come last in either direction.
+        let rows=sqlx::query(&format!("SELECT permitted.* FROM (
+            SELECT id,revision,creator,data,deleted,{own} AS key
             FROM app.miy_records WHERE resource=$1 AND NOT deleted AND ($2 OR creator=$3)
             AND (cardinality($10::uuid[])=0 OR id=ANY($10))
-            AND data @> $4 AND ($6='' OR EXISTS (SELECT 1 FROM unnest($7::text[]) f
-                WHERE strpos(lower(data->>f),lower($6))>0)))
-            SELECT * FROM permitted WHERE ($8::uuid IS NULL OR pos>(SELECT pos FROM permitted WHERE id=$8))
-            ORDER BY pos LIMIT $9"))
+            AND data @> $4 AND ($13::jsonb||data) @> $13
+            AND ($6='' OR EXISTS (SELECT 1 FROM unnest($7::text[],$14::text[]) f(name,initial)
+                WHERE strpos(lower(coalesce(data->>name,initial)),lower($6))>0))) permitted, (SELECT {last} AS key) last
+            WHERE $8::uuid IS NULL OR permitted.key {beyond} last.key OR (permitted.key IS NULL AND last.key IS NOT NULL)
+                OR (permitted.key IS NOT DISTINCT FROM last.key AND id {beyond} $8)
+            ORDER BY permitted.key {direction} NULLS LAST,id {direction} LIMIT $9"))
             .bind(&c.resource).bind(actor.is_app_owner()||r.read==Access::Workspace).bind(&actor.user_id)
-            .bind(body.get("filter").cloned().unwrap_or_else(||json!({}))).bind(sort).bind(query).bind(&searchable)
-            .bind(cursor).bind(limit+1).bind(&c.record_ids).fetch_all(db).await?;
+            .bind(filter).bind(sort).bind(query).bind(&searchable)
+            .bind(after).bind(limit+1).bind(&c.record_ids).bind(value.flatten())
+            .bind(initial(sort)).bind(unset).bind(&initials).fetch_all(db).await?;
         let more = rows.len() > limit as usize;
         let mut items = vec![];
         let mut size = 0;
         let mut truncated = false;
         for row in rows.into_iter().take(limit as usize) {
-            let value = record(row).view(c);
+            let value = record(row, r).view(c);
             size += value.to_string().len();
             if !items.is_empty() && size > 384 * 1024 {
                 truncated = true;
@@ -108,9 +152,10 @@ pub(super) async fn read(
             }
             items.push(value);
         }
-        let next = (more || truncated)
-            .then(|| items.last().map(|i| i["id"].clone()))
-            .flatten();
+        let next = items
+            .last()
+            .filter(|_| more || truncated)
+            .map(|row| model::page_end(row, body));
         return Ok(json!({"items":items,"nextCursor":next}));
     }
     let id = uuid(&body["id"])?;
@@ -186,17 +231,11 @@ pub(super) async fn change(
         return Ok(json!({"status":"unknown","requestId":request}));
     }
     let mut row = if op == "create" {
-        let mut data = json!({});
-        for (n, f) in &r.fields {
-            if let Some(initial) = &f.initial {
-                data[n] = json!(initial);
-            }
-        }
         Record {
             id: Uuid::new_v4(),
             revision: 0,
             creator: actor.user_id.clone(),
-            data,
+            data: with_initial(json!({}), r),
             deleted: false,
         }
     } else {
@@ -244,7 +283,7 @@ pub(super) async fn change(
                     return Err(absent());
                 }
             }
-            row.data[name] = v.clone();
+            row.data[name] = canonical(&r.fields[name], v);
         }
     }
     if let Some(t) = r.transitions.get(op) {

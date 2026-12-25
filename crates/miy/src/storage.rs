@@ -310,7 +310,8 @@ pub(crate) struct Sweep {
 
 /// Housekeeping without a request principal: reclaim elapsed incomplete uploads
 /// and finish cancellations whose byte removal failed. Ready bytes may be
-/// referenced by an app DB, so they never expire implicitly.
+/// referenced by an app DB, so they never expire implicitly. Neither does an
+/// upload reserved for a business change until its app has settled it.
 ///
 /// A file whose bytes cannot be removed keeps its state and is counted in
 /// `failed`; the scan continues past it, so one bad entry delays neither the
@@ -320,7 +321,7 @@ pub(crate) async fn sweep(pool: &PgPool, artifacts: &FsPath) -> ApiResult<Sweep>
     let mut after: Option<Uuid> = None;
     loop {
         let mut tx = pool.begin().await?;
-        let rows = sqlx::query("SELECT id,installation_id,status FROM app_files WHERE ($1::uuid IS NULL OR id>$1) AND ((status IN ('pending','uploading') AND expires_at<=clock_timestamp()) OR status='cancelling') ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED")
+        let rows = sqlx::query("SELECT id,installation_id,status FROM app_files WHERE ($1::uuid IS NULL OR id>$1) AND ((status IN ('pending','uploading') AND expires_at<=clock_timestamp() AND business_change IS NULL) OR status='cancelling') ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED")
             .bind(after).bind(SWEEP_BATCH).fetch_all(&mut *tx).await?;
         let Some(last) = rows.last() else {
             return Ok(report);
@@ -410,11 +411,12 @@ async fn check_space(
     space: ApiResult<DiskSpace>,
 ) -> ApiResult<()> {
     // Elapsed reservations no longer count, whether or not the sweeper has
-    // removed them yet: quota never depends on housekeeping timing.
+    // removed them yet: quota never depends on housekeeping timing. An upload
+    // that its app may already have attached counts until that is settled.
     // The installation's limit (administrator-set or default) bounds what it
     // owns; free disk space, not a fixed total, bounds the whole store.
     // Promised bytes are what reservations have not written yet.
-    let quota = sqlx::query("SELECT COALESCE(sum(size) FILTER(WHERE installation_id=$1),0)::bigint AS owned, COALESCE(sum(size-received) FILTER(WHERE status IN ('pending','uploading')),0)::bigint AS pending, count(*) FILTER(WHERE installation_id=$1) AS owned_files, count(*) FILTER(WHERE status IN ('pending','uploading')) AS pending_files, (SELECT max_bytes FROM app_file_quotas WHERE installation_id=$1) AS max_bytes, (SELECT max_files FROM app_file_quotas WHERE installation_id=$1) AS max_files FROM app_files WHERE status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND expires_at>clock_timestamp())")
+    let quota = sqlx::query("SELECT COALESCE(sum(size) FILTER(WHERE installation_id=$1),0)::bigint AS owned, COALESCE(sum(size-received) FILTER(WHERE status IN ('pending','uploading')),0)::bigint AS pending, count(*) FILTER(WHERE installation_id=$1) AS owned_files, count(*) FILTER(WHERE status IN ('pending','uploading')) AS pending_files, (SELECT max_bytes FROM app_file_quotas WHERE installation_id=$1) AS max_bytes, (SELECT max_files FROM app_file_quotas WHERE installation_id=$1) AS max_files FROM app_files WHERE status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND (expires_at>clock_timestamp() OR business_change IS NOT NULL))")
         .bind(id).fetch_one(&mut *conn).await?;
     let max_bytes = quota
         .get::<Option<i64>, _>("max_bytes")
@@ -1097,7 +1099,7 @@ pub struct QuotaInput {
 }
 
 async fn quota_view(pool: &PgPool, id: Uuid) -> ApiResult<serde_json::Value> {
-    let row = sqlx::query("SELECT (SELECT max_bytes FROM app_file_quotas WHERE installation_id=$1) AS max_bytes, (SELECT max_files FROM app_file_quotas WHERE installation_id=$1) AS max_files, COALESCE((SELECT sum(size) FROM app_files WHERE installation_id=$1 AND (status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND expires_at>clock_timestamp()))),0)::bigint AS used_bytes, (SELECT count(*) FROM app_files WHERE installation_id=$1 AND (status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND expires_at>clock_timestamp()))) AS used_files")
+    let row = sqlx::query("SELECT (SELECT max_bytes FROM app_file_quotas WHERE installation_id=$1) AS max_bytes, (SELECT max_files FROM app_file_quotas WHERE installation_id=$1) AS max_files, COALESCE((SELECT sum(size) FROM app_files WHERE installation_id=$1 AND (status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND (expires_at>clock_timestamp() OR business_change IS NOT NULL)))),0)::bigint AS used_bytes, (SELECT count(*) FROM app_files WHERE installation_id=$1 AND (status IN ('ready','attached','cancelling') OR (status IN ('pending','uploading') AND (expires_at>clock_timestamp() OR business_change IS NOT NULL)))) AS used_files")
         .bind(id).fetch_one(pool).await?;
     let max_bytes: Option<i64> = row.get("max_bytes");
     Ok(serde_json::json!({

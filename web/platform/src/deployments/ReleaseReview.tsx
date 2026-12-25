@@ -14,6 +14,7 @@ import { AudienceSummary, ReleaseImpact, PlanChecks, ProductionReadiness } from 
 import { instancePath, isLive, readPair, running, testable, type Pair } from "./releases";
 import { usePromotion } from "./usePromotion";
 import { ConnectionImpact, PromotionRequest } from "./PromotionRequest";
+import { decidedRequest } from "./review";
 
 export function ReleaseReview({ uuid, csrf, back, requested }: {
   uuid: string; csrf: string; requested: unknown; back: { q?: string; view?: string };
@@ -128,6 +129,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
   </div>;
 
   function ask() {
+    const decided = review && decidedRequest(review.plan, dev);
     return confirm({
       title: t(restore ? "confirmRestore" : "confirmTitle", { name: dev.name }),
       body: <div className="release-confirm">
@@ -138,7 +140,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
         </div>
         <p>{t(prod ? "updateImpact" : "firstImpact")}</p>
         {review && ["different", "unknown"].includes(review.schema) && <p>{t("schema." + review.schema)}</p>}
-        {dev.promotionRequest && <p>{t("submission.by", { name: dev.promotionRequest.actor })} · {dev.promotionRequest.summary}</p>}
+        {decided && <p>{t("submission.by", { name: decided.actor })} · {decided.summary}</p>}
         {review && <AudienceSummary audience={review.audience} />}
         {added > 0 && <p>{t("additional", { count: added })}</p>}
         {extra && <p>{t(dev.acceptance?.structured ? "skipped" : "noteOnly", { count: untested })}</p>}

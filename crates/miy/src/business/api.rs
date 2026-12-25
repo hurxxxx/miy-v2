@@ -77,11 +77,11 @@ async fn execute(
 pub(super) async fn run(state: &State, s: &Subject, name: &str, args: Value) -> ApiResult<Value> {
     match tools::parse(name, args).ok_or_else(|| ApiError::bad("invalid_business_tool_or_input"))? {
         Action::Search(q) => {
-            let term = q.query.unwrap_or_default().to_lowercase();
+            let query = q.query.as_deref().unwrap_or_default();
             let limit = q.limit.unwrap_or(30);
             let offset = q.offset.unwrap_or_default();
             if !(1..=200).contains(&limit)
-                || term.len() > 320
+                || query.len() > 320
                 || offset > 1_000_000
                 || q.environment
                     .as_deref()
@@ -89,34 +89,25 @@ pub(super) async fn run(state: &State, s: &Subject, name: &str, args: Value) -> 
             {
                 return Err(ApiError::bad("invalid_business_query"));
             }
-            let matched = grants::list(&state.pool, s, None)
-                .await?
-                .into_iter()
-                .filter(|g| {
+            let granted = grants::list(&state.pool, s, None).await?;
+            let mut page = lookup::Page::new(query, offset, limit);
+            loop {
+                for g in &granted {
                     if q.environment.as_ref().is_some_and(|e| &g.env != e) {
-                        return false;
+                        continue;
                     }
                     let r = &g.resource;
-                    let text = format!(
-                        "{} {} {} {} {} {}",
-                        g.name,
-                        g.key,
-                        r.title,
-                        r.description,
-                        r.aliases.join(" "),
-                        g.operations.iter().cloned().collect::<Vec<_>>().join(" ")
-                    )
-                    .to_lowercase();
-                    term.split_whitespace().all(|w| text.contains(w))
-                })
-                .collect::<Vec<_>>();
-            let total = matched.len();
-            let items=matched.into_iter().skip(offset).take(limit).map(|g|json!({
-                "connectionId":g.id,"provider":g.provider,"app":g.name,"environment":g.env,"resource":g.key,"title":g.resource.title,
-                "description":g.resource.description,"operations":g.operations,"contractHash":fingerprint(&g.resource)
-            })).collect::<Vec<_>>();
-            let next = offset + items.len();
-            Ok(json!({"items":items,"total":total,"nextOffset":(next<total).then_some(next)}))
+                    let operations = g.operations.iter().map(String::as_str);
+                    page.offer(&lookup::Text::of(&g.name, &g.key, r, operations), || {
+                        json!({"connectionId":g.id,"provider":g.provider,"app":g.name,"environment":g.env,
+                            "resource":g.key,"title":r.title,"description":r.description,
+                            "operations":g.operations,"contractHash":fingerprint(r)})
+                    });
+                }
+                if !page.again() {
+                    return Ok(page.finish());
+                }
+            }
         }
         Action::Describe(q) => grants::for_operation(&state.pool, s, q.connection_id, &q.operation)
             .await?

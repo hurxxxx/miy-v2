@@ -146,17 +146,51 @@ pub(crate) async fn server_built(
 ) -> sqlx::Result<bool> {
     Ok(deployable_build(pool, app, image).await?.is_some())
 }
+const ACCEPTED: &str = r#"SELECT r.image_id FROM releases r JOIN release_checks c ON c.release_id=r.id
+    JOIN db_resources d ON d.app_id=r.app_id AND d.status='ready' AND d.schema_fingerprint=c.schema_fingerprint
+    WHERE r.id=$1 AND r.app_id=$2 AND (
+        NOT EXISTS(SELECT 1 FROM official_apps WHERE app_id=r.app_id)
+        OR (r.official_version=r.version AND c.checks @> '[{"result":"passed"}]'::jsonb)
+    )"#;
+/// Accepted on the schema that dev has now.
+pub(crate) async fn tested_image(
+    pool: &sqlx::PgPool,
+    app: &str,
+    release: Uuid,
+) -> sqlx::Result<Option<String>> {
+    Ok(sqlx::query_scalar::<_, Option<String>>(&format!(
+        "{ACCEPTED} AND d.environment='dev'
+         AND NOT EXISTS(SELECT 1 FROM app_dev_sessions s WHERE s.app_id=r.app_id AND s.status IN ('queued','preparing','ready') AND s.expires_at>now())
+         AND EXISTS(SELECT 1 FROM runtime_jobs j WHERE j.release_id=r.id AND j.environment='dev' AND j.action='deploy' AND j.status='succeeded')"
+    ))
+    .bind(release)
+    .bind(app)
+    .fetch_optional(pool)
+    .await?
+    .flatten())
+}
+/// Production already ran this release, and its own database still has exactly
+/// the migrations the release was accepted with. Dev may have moved on since.
+pub(crate) async fn returning_image(
+    db: impl sqlx::PgExecutor<'_>,
+    app: &str,
+    release: Uuid,
+) -> sqlx::Result<Option<String>> {
+    Ok(sqlx::query_scalar::<_, Option<String>>(&format!(
+        "{ACCEPTED} AND d.environment='prod'
+         AND EXISTS(SELECT 1 FROM runtime_jobs j WHERE j.release_id=r.id AND j.environment='prod' AND j.action='promote' AND j.status='succeeded')"
+    ))
+    .bind(release)
+    .bind(app)
+    .fetch_optional(db)
+    .await?
+    .flatten())
+}
 pub(crate) async fn checked_image(pool: &sqlx::PgPool, app: &str, release: Uuid) -> Result<String> {
-    let image: Option<String> = sqlx::query_scalar(
-        r#"SELECT r.image_id FROM releases r JOIN release_checks c ON c.release_id=r.id
-           JOIN db_resources d ON d.app_id=r.app_id AND d.environment='dev'
-           WHERE r.id=$1 AND r.app_id=$2 AND (
-               NOT EXISTS(SELECT 1 FROM official_apps WHERE app_id=r.app_id)
-               OR (r.official_version=r.version AND c.checks @> '[{"result":"passed"}]'::jsonb)
-           ) AND d.status='ready' AND c.schema_fingerprint IS NOT NULL AND c.schema_fingerprint=d.schema_fingerprint
-           AND NOT EXISTS(SELECT 1 FROM app_dev_sessions s WHERE s.app_id=r.app_id AND s.status IN ('queued','preparing','ready') AND s.expires_at>now())
-           AND EXISTS(SELECT 1 FROM runtime_jobs j WHERE j.release_id=r.id AND j.environment='dev' AND j.action='deploy' AND j.status='succeeded')"#)
-        .bind(release).bind(app).fetch_optional(pool).await?.flatten();
+    let image = match tested_image(pool, app, release).await? {
+        None => returning_image(pool, app, release).await?,
+        tested => tested,
+    };
     image.context("release_not_tested_in_dev")
 }
 pub async fn request(

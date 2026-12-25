@@ -1747,6 +1747,44 @@ async fn isolated_runtime_regression() -> Result<()> {
         json!({"job":forward,"installation":running,"dataPreserved":value=="prod-retained"}),
     );
     ensure!(passed, "production forward recovery failed");
+    // The next release works, but its users want the previous one back. Dev
+    // keeps the newer one, so nothing there can prove the older one again.
+    let newer = deployed(&s, &dev, &image("follow-up"), "follow-up").await?;
+    let promoted = accept_and_promote(&s, &dev, &admin, &newer, "prod-follow-up").await?;
+    let replaced = inst(&pool, "prod").await?;
+    let id = submit(
+        &s,
+        &admin,
+        "promote",
+        "prod",
+        None,
+        Some(uuid(&recovered["releaseId"])),
+        "prod-return",
+    )
+    .await?;
+    let returned = finish(&pool, id).await?;
+    let running = inst(&pool, "prod").await?;
+    let container = runtime::inspect(name).await?;
+    let value: String = sqlx::query_scalar("SELECT value FROM app.records WHERE id=1")
+        .fetch_one(&mut proddb)
+        .await?;
+    let passed = promoted["status"] == "succeeded"
+        && replaced["releaseId"] == newer["releaseId"]
+        && replaced["runtimeImage"] == image("follow-up")
+        && returned["status"] == "succeeded"
+        && running["id"] == prod["id"]
+        && running["releaseId"] == recovered["releaseId"]
+        && running["runtimeImage"] == image("recovery")
+        && container["Image"] == image("recovery")
+        && running["healthStatus"] == "healthy"
+        && inst(&pool, "dev").await?["releaseId"] == newer["releaseId"]
+        && value == "prod-retained";
+    report(
+        "production returns to a release that it already ran while dev keeps the next one, and its data stays",
+        passed,
+        json!({"promoted":promoted,"returned":returned,"installation":running,"dataPreserved":value=="prod-retained"}),
+    );
+    ensure!(passed, "production could not return to its earlier release");
     let id = submit(
         &s,
         &dev,

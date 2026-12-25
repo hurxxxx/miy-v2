@@ -499,38 +499,14 @@ async fn delete_app(pool: &PgPool, instance: Uuid, actor: &str, job: Uuid) -> Re
         INSERT INTO installation_permission_history(installation_id,release_id,revision,permissions,actor,connection_targets)
           SELECT installation_id,release_id,revision,permissions,$2,connection_targets FROM changed")
         .bind(instance.to_string()).bind(actor).execute(&mut *tx).await?;
-    // Delete every live association by immutable internal key or installation ID.
-    // Origin reservations deliberately survive installation deletion (ON DELETE SET NULL).
-    for statement in [
-        "DELETE FROM app_call_tokens WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1) OR delegation_id IN (SELECT id FROM delegations WHERE app_id=$1)",
-        "DELETE FROM app_file_downloads WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM app_files WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM app_frame_sessions WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM app_frame_codes WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM installation_permission_history WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM installation_permissions WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM release_checks WHERE release_id IN (SELECT id FROM releases WHERE app_id=$1)",
-        "DELETE FROM runtime_log_requests WHERE app_id=$1",
-        "DELETE FROM runtime_jobs WHERE app_id=$1",
-        "DELETE FROM jobs WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
-        "DELETE FROM preview_browser_logins WHERE app_id=$1",
-        "DELETE FROM app_dev_sessions WHERE app_id=$1",
-        "DELETE FROM db_resources WHERE app_id=$1",
-        "DELETE FROM installations WHERE app_id=$1",
-        "DELETE FROM releases WHERE app_id=$1",
-        "DELETE FROM image_imports WHERE app_id=$1",
-        "DELETE FROM image_uploads WHERE app_id=$1",
-        "DELETE FROM app_builds WHERE app_id=$1",
-        "DELETE FROM cli_sessions WHERE delegation_id IN (SELECT id FROM delegations WHERE app_id=$1)",
-        "DELETE FROM delegations WHERE app_id=$1",
-        "DELETE FROM group_grants WHERE app_id=$1",
-        "DELETE FROM grants WHERE app_id=$1",
-        "DELETE FROM app_controls WHERE app_id=$1",
-        "DELETE FROM app_admission WHERE app_id=$1",
-        "DELETE FROM notification_mutes WHERE app_id=$1",
-        "DELETE FROM app_registrations WHERE app_id=$1",
-        "DELETE FROM apps WHERE id=$1",
-    ] {
+    sqlx::query(
+        "UPDATE business_connections SET revoked_at=clock_timestamp()
+        WHERE channel='app' AND client=$1 AND revoked_at IS NULL",
+    )
+    .bind(instance.to_string())
+    .execute(&mut *tx)
+    .await?;
+    for statement in DELETE_APP {
         sqlx::query(statement)
             .bind(&internal)
             .execute(&mut *tx)
@@ -547,6 +523,42 @@ async fn delete_app(pool: &PgPool, instance: Uuid, actor: &str, job: Uuid) -> Re
     tx.commit().await?;
     finish_storage(pool, instance).await
 }
+
+// Delete every live association by immutable internal key or installation ID.
+// Origin reservations deliberately survive installation deletion (ON DELETE SET NULL).
+// A row that refers to another one goes first. The lifecycle test compares this
+// order with every foreign key, so a new table cannot make deletion fail halfway.
+const DELETE_APP: &[&str] = &[
+    "DELETE FROM app_call_tokens WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1) OR delegation_id IN (SELECT id FROM delegations WHERE app_id=$1)",
+    "DELETE FROM app_file_downloads WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM app_files WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM app_frame_sessions WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM app_frame_codes WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM installation_permission_history WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM installation_permissions WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM release_checks WHERE release_id IN (SELECT id FROM releases WHERE app_id=$1)",
+    "DELETE FROM runtime_log_requests WHERE app_id=$1",
+    "DELETE FROM promotion_requests WHERE app_id=$1",
+    "DELETE FROM runtime_jobs WHERE app_id=$1",
+    "DELETE FROM jobs WHERE installation_id IN (SELECT id FROM installations WHERE app_id=$1)",
+    "DELETE FROM preview_browser_logins WHERE app_id=$1",
+    "DELETE FROM app_dev_sessions WHERE app_id=$1",
+    "DELETE FROM db_resources WHERE app_id=$1",
+    "DELETE FROM installations WHERE app_id=$1",
+    "DELETE FROM releases WHERE app_id=$1",
+    "DELETE FROM image_imports WHERE app_id=$1",
+    "DELETE FROM image_uploads WHERE app_id=$1",
+    "DELETE FROM app_builds WHERE app_id=$1",
+    "DELETE FROM cli_sessions WHERE delegation_id IN (SELECT id FROM delegations WHERE app_id=$1)",
+    "DELETE FROM delegations WHERE app_id=$1",
+    "DELETE FROM group_grants WHERE app_id=$1",
+    "DELETE FROM grants WHERE app_id=$1",
+    "DELETE FROM app_controls WHERE app_id=$1",
+    "DELETE FROM app_admission WHERE app_id=$1",
+    "DELETE FROM notification_mutes WHERE app_id=$1",
+    "DELETE FROM app_registrations WHERE app_id=$1",
+    "DELETE FROM apps WHERE id=$1",
+];
 
 async fn remove_owned(path: PathBuf) -> Result<()> {
     match tokio::fs::symlink_metadata(&path).await {
@@ -728,6 +740,53 @@ pub async fn run(pool: &PgPool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::HashMap;
+
+    /// The app's databases are gone when these statements run. One reference
+    /// that they leave behind would strand the app halfway, so compare their
+    /// order with every foreign key of the migrated schema.
+    async fn deletes_references_first(pool: &PgPool) -> Result<()> {
+        let mut gone = DELETE_APP
+            .iter()
+            .enumerate()
+            .map(|(step, statement)| (statement.split(' ').nth(2).unwrap().to_owned(), step))
+            .collect::<HashMap<_, _>>();
+        let keys: Vec<(String, String, bool)> = sqlx::query_as(
+            "SELECT conrelid::regclass::text,confrelid::regclass::text,confdeltype='c'
+            FROM pg_constraint WHERE contype='f' AND confdeltype IN ('a','r','c') AND conrelid<>confrelid",
+        )
+        .fetch_all(pool)
+        .await?;
+        // The database itself removes what cascades from a listed table.
+        loop {
+            let before = gone.clone();
+            for (table, target, _) in keys.iter().filter(|key| key.2) {
+                if let Some(step) = gone.get(target).copied() {
+                    let own = gone.entry(table.clone()).or_insert(step);
+                    *own = step.min(*own);
+                }
+            }
+            if gone == before {
+                break;
+            }
+        }
+        for (table, target, _) in keys.iter().filter(|key| !key.2) {
+            let Some(step) = gone.get(target) else {
+                continue;
+            };
+            match (table.as_str(), target.as_str()) {
+                // An official app is refused before anything is deleted.
+                ("official_apps", "apps")
+                // A delegated session cannot start another delegation.
+                | ("delegations", "cli_sessions") => {}
+                _ => assert!(
+                    gone.get(table).is_some_and(|own| own <= step),
+                    "deleting {target} fails while {table} refers to it"
+                ),
+            }
+        }
+        Ok(())
+    }
 
     // Invoked by ops/miy-works/test_database_archive.py. The name, host and
     // container label prove that the caller constructed the disposable fixture.
@@ -854,7 +913,28 @@ mod tests {
         );
         do_work(&pool, Operation::Archive, a).await?;
         do_work(&pool, Operation::Purge, a).await?;
+        deletes_references_first(&pool).await?;
+        // A release that a reviewer turned down, and a subscription that this
+        // app has to an app which stays.
+        let sent = Uuid::new_v4();
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,$2,'1.0.0','fixture','{}')")
+            .bind(sent).bind(&app_a).execute(&pool).await?;
+        sqlx::query("INSERT INTO promotion_requests(app_id,release_id,actor,request_id,summary,evidence_hash,resolved_at,resolved_by,decision,reason)
+            VALUES($1,$2,'alpha',gen_random_uuid(),'fixture',repeat('a',64),now(),'operator','rejected','fixture')")
+            .bind(&app_a).bind(sent).execute(&pool).await?;
+        for client in [alpha, beta] {
+            sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,label,operations,fields,subscribe,approved_by)
+                VALUES($1,'dev','items',repeat('a',64),'app',$2,'fixture',ARRAY['get'],ARRAY['name'],true,'operator')")
+                .bind(install).bind(client.to_string()).execute(&pool).await?;
+        }
         do_work(&pool, Operation::DeleteApp, alpha).await?;
+        let subscribed: Vec<String> = sqlx::query_scalar(
+            "SELECT client FROM business_connections WHERE installation_id=$1 AND revoked_at IS NULL",
+        )
+        .bind(install)
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(subscribed, [beta.to_string()]);
         assert!(sqlx::query_scalar::<_,bool>("SELECT storage_cleanup='{}' AND owner_subject='alpha' FROM retired_app_instances WHERE id=$1").bind(alpha).fetch_one(&pool).await?);
         assert_eq!(
             sqlx::query_scalar::<_, i64>(

@@ -12,7 +12,9 @@
       "fields": {
         "name": {"kind": "text", "title": "Name", "required": true, "searchable": true},
         "quantity": {"kind": "integer", "title": "Quantity", "searchable": true},
-        "status": {"kind": "text", "title": "State", "choices": ["draft", "published"], "initial": "draft"},
+        "price": {"kind": "number", "title": "Price", "searchable": true},
+        "status": {"kind": "text", "title": "State", "choices": ["draft", "published"], "initial": "draft", "searchable": true},
+        "due": {"kind": "timestamp", "title": "Due", "searchable": true},
         "internal_note": {"kind": "text", "title": "Staff", "exposure": "internal"},
         "private_note": {"kind": "text", "title": "Private", "exposure": "local"}
       },

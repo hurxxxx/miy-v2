@@ -18,6 +18,9 @@ use sqlx::{PgConnection, PgPool};
 
 const CODEX: &str = "miy-codex-web";
 const EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
+/// The identity provider still holds a sign-in that was ended here. It opens
+/// nothing any more, but the person can sign in again right away.
+pub const SSO_ENDED: &str = "sso_session_ended";
 fn valid(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
 }
@@ -33,24 +36,43 @@ pub async fn serialize(conn: &mut PgConnection) -> ApiResult<()> {
     Ok(())
 }
 
+/// `auth_time` is when the person last proved who they are. The provider keeps
+/// one session ID when they do so again, so only a sign-in from before the
+/// sign-out (or one that does not say when it happened) stays refused.
 pub async fn accept_login(
     conn: &mut PgConnection,
     issuer: &str,
     user: &str,
     sid: Option<&str>,
     iat: Option<i64>,
+    auth_time: Option<i64>,
 ) -> ApiResult<Option<String>> {
     if !valid(user) || sid.is_some_and(|s| !valid(s)) {
         return Err(ApiError::unauthorized());
     }
     let sso = sid.map(|s| key(issuer, s));
     serialize(conn).await?;
-    let blocked:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1)
-        OR EXISTS(SELECT FROM sso_logout_events WHERE (sso_key=$2 AND (user_id IS NULL OR user_id=$1))
-            OR (sso_key IS NULL AND user_id=$1 AND issued_at>=to_timestamp($3)))")
-        .bind(user).bind(&sso).bind(iat.unwrap_or_default() as f64).fetch_one(conn).await?;
+    let (blocked, ended): (bool, bool) = sqlx::query_as(
+        "SELECT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1)
+            OR EXISTS(SELECT FROM sso_logout_events WHERE sso_key IS NULL AND user_id=$1
+                AND issued_at>=to_timestamp($3)),
+          EXISTS(SELECT FROM sso_logout_events WHERE sso_key=$2 AND (user_id IS NULL OR user_id=$1)
+                AND issued_at>=to_timestamp($4))",
+    )
+    .bind(user)
+    .bind(&sso)
+    .bind(iat.unwrap_or_default() as f64)
+    .bind(auth_time.unwrap_or_default() as f64)
+    .fetch_one(conn)
+    .await?;
     if blocked {
         return Err(ApiError::unauthorized());
+    }
+    if ended {
+        return Err(ApiError {
+            status: StatusCode::UNAUTHORIZED,
+            code: SSO_ENDED.into(),
+        });
     }
     Ok(sso)
 }
@@ -103,10 +125,12 @@ async fn apply_logout(
     Ok(())
 }
 
+/// Every sign-out here is its own event. Only a repeated notification from the
+/// provider has no further effect.
 pub async fn revoke_browser(conn: &mut PgConnection, sso: &str, user: &str) -> ApiResult<()> {
     apply_logout(
         conn,
-        &hash(format!("browser:{sso}")),
+        &hash(format!("browser:{}", crate::auth::random())),
         Some(sso),
         Some(user),
         Utc::now().timestamp(),
@@ -201,6 +225,7 @@ pub async fn bind_codex(S(s): S<State>, Json(req): Json<Bind>) -> ApiResult<Json
         user,
         claims["sid"].as_str(),
         Some(iat),
+        claims["auth_time"].as_i64(),
     )
     .await?
     .ok_or_else(ApiError::unauthorized)?;

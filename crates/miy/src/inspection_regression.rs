@@ -4,7 +4,7 @@
 use super::{Auth, BrowserPurpose, Discovery, encrypt, random};
 use crate::{State, contract::hash};
 use anyhow::{Result, ensure};
-use axum::{Form, Json, Router, routing::post};
+use axum::{Form, Json, Router, http::StatusCode, routing::post};
 use reqwest::{Client, Method, RequestBuilder, Response};
 use serde_json::{Value, json};
 use sqlx::{Connection, Executor, PgConnection, PgPool, postgres::PgConnectOptions};
@@ -21,12 +21,33 @@ async fn listen(router: Router) -> Result<String> {
     Ok(origin)
 }
 async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
-    let stub = listen(Router::new().route(
-        "/introspect",
-        post(|Form(data): Form<HashMap<String, String>>| async move {
-            Json(json!({"active":true,"sub":data["token"]}))
-        }),
-    ))
+    let web_secret = random();
+    let secret = web_secret.clone();
+    let stub = listen(
+        Router::new()
+            .route(
+                "/introspect",
+                post(|Form(data): Form<HashMap<String, String>>| async move {
+                    Json(json!({"active":true,"sub":data["token"]}))
+                }),
+            )
+            // The provider answers 204 to a client that ends its own sign-in.
+            .route(
+                "/logout",
+                post(
+                    move |Form(data): Form<HashMap<String, String>>| async move {
+                        let sent = |key: &str| data.get(key).map_or("", String::as_str);
+                        if sent("client_id") != "miy-web" || sent("client_secret") != secret {
+                            return StatusCode::UNAUTHORIZED;
+                        }
+                        match sent("refresh_token") {
+                            "" | "unusable" => StatusCode::BAD_REQUEST,
+                            _ => StatusCode::NO_CONTENT,
+                        }
+                    },
+                ),
+            ),
+    )
     .await?;
     let auth = Auth {
         origin: "https://portal.example.test".into(),
@@ -35,7 +56,7 @@ async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
         issuer: stub.clone(),
         development_origin: String::new(),
         development_login: false,
-        web_secret: random(),
+        web_secret,
         resource_secret: random(),
         accounts: None,
         codex_launcher: None,
@@ -58,7 +79,7 @@ async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
             authorization_endpoint: stub.clone(),
             token_endpoint: stub.clone(),
             jwks_uri: stub.clone(),
-            end_session_endpoint: stub,
+            end_session_endpoint: format!("{stub}/logout"),
         },
     };
     Ok(State {
@@ -450,6 +471,76 @@ async fn interactive_roles(
     Ok(())
 }
 
+// A console that was left open may show these, but changes none of them. Each
+// one hands out access, storage or a credential that works without the browser.
+async fn recent_sign_in(s: &State, installation: Uuid) -> Result<()> {
+    let console = Browser::new(s, "chief", BrowserPurpose::Console, None).await?;
+    let on = |name: &str| format!("/installations/{installation}/{name}");
+    let agent = json!({"name":"Agent","appId":"viewer","environment":"prod",
+        "actions":["remove"],"expiresIn":86400});
+    let requests = [
+        (
+            Method::POST,
+            "/groups".to_owned(),
+            json!({"name":"Field team","source":"local"}),
+            Some(200),
+        ),
+        (
+            Method::PUT,
+            on("file-quota"),
+            json!({"maxBytes":4096,"maxFiles":2}),
+            Some(200),
+        ),
+        (Method::POST, "/delegations".to_owned(), agent, Some(200)),
+        // Refused for other reasons, but only after the sign-in was checked.
+        (
+            Method::PUT,
+            on("steward-assignment"),
+            json!({"subjectId":"owner"}),
+            None,
+        ),
+        (Method::POST, "/components".to_owned(), json!({}), None),
+        (Method::DELETE, on("file-quota"), Value::Null, Some(200)),
+    ];
+    let written = || {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT (SELECT count(*) FROM groups)+(SELECT count(*) FROM delegations)
+             +(SELECT count(*) FROM audit WHERE action='file.quota_set')",
+        )
+        .fetch_one(&s.pool)
+    };
+    let before = written().await?;
+    for (minutes, added) in [(12, 0), (0, 4)] {
+        sqlx::query("UPDATE sessions SET verified_at=now()-make_interval(mins=>$2) WHERE csrf=$1")
+            .bind(&console.csrf)
+            .bind(minutes)
+            .execute(&s.pool)
+            .await?;
+        let shown = console.request(Method::GET, &on("file-quota"));
+        status(&shown.send().await?, 200)?;
+        for (method, path, input, expected) in &requests {
+            let mut request = console.request(method.clone(), path);
+            if !input.is_null() {
+                request = request.json(input);
+            }
+            let answer = request.send().await?;
+            let http = answer.status().as_u16();
+            let body = answer.json::<Value>().await.unwrap_or_default();
+            let code = &body["error"]["code"];
+            let stale = http == 403 && code == "reauthentication_required";
+            ensure!(
+                stale == (minutes == 12) && (stale || expected.is_none_or(|v| v == http)),
+                "{method} {path} after {minutes} minutes: {http} {code}"
+            );
+        }
+        ensure!(
+            written().await? == before + added,
+            "after {minutes} minutes"
+        );
+    }
+    Ok(())
+}
+
 #[tokio::test]
 #[ignore = "requires a fresh PostgreSQL container started by scripts/test-inspection.py"]
 async fn administrator_viewer() -> Result<()> {
@@ -499,6 +590,7 @@ async fn administrator_viewer() -> Result<()> {
     );
     ensure!(switched.list().await? == json!([]));
     interactive_roles(&s, prod, dev, &portal, &deploy).await?;
+    recent_sign_in(&s, prod).await?;
     preview_roles(&s).await?;
     ensure!(member.list().await?[0].get("canInspect").is_none());
     ensure!(developer.list().await?[0]["canInspect"] == true);
@@ -813,6 +905,11 @@ async fn session_coverage(s: &State) -> Result<()> {
             .header("origin", &b.origin)
             .header("x-miy-csrf", &b.csrf)
     };
+    let answer = async |response: Response| {
+        status(&response, 200)?;
+        anyhow::Ok(response.json::<Value>().await?["redirect"].clone())
+    };
+    let signed_out = |b: &Browser| json!(format!("{}/?login=signed-out", b.origin));
     let ok = |b: &Browser| b.request(Method::GET, "/me");
     let live = "SELECT count(*) FROM codex_browser_sessions WHERE user_id='sso_test' AND revoked_at IS NULL";
     let local = Browser::new(s, user, BrowserPurpose::Portal, None).await?;
@@ -820,15 +917,21 @@ async fn session_coverage(s: &State) -> Result<()> {
         .bind(&local.csrf)
         .execute(pool)
         .await?;
-    status(&signout(&local, "local").send().await?, 200)?;
+    let done = answer(signout(&local, "local").send().await?).await?;
+    ensure!(done == signed_out(&local));
     status(&ok(&local).send().await?, 401)?;
     status(&ok(&browser).send().await?, 200)?;
     status(&ok(&console).send().await?, 200)?;
     ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 2);
-    status(&signout(&browser, "browser").send().await?, 200)?;
+    let done = answer(signout(&browser, "browser").send().await?).await?;
+    ensure!(
+        done == signed_out(&browser),
+        "sign-out still needs a provider page"
+    );
     status(&ok(&console).send().await?, 401)?;
     status(&ok(&remote).send().await?, 200)?;
     ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 1);
+    signing_in_again(s, user).await?;
     let old = Browser::new(s, user, BrowserPurpose::Console, None).await?;
     sqlx::query("UPDATE sessions SET last_input_at=now()-interval '16 minutes' WHERE csrf=$1")
         .bind(&old.csrf)
@@ -856,6 +959,71 @@ async fn session_coverage(s: &State) -> Result<()> {
         .await
         .is_err()
     );
+    Ok(())
+}
+
+/// The provider can keep one session ID across a sign-out here and a new
+/// password entry. Signing out ends what came before it, not what follows.
+async fn signing_in_again(s: &State, user: &str) -> Result<()> {
+    use crate::session_control::{SSO_ENDED, accept_login};
+    let now = chrono::Utc::now().timestamp();
+    let sign_in = async |at: Option<i64>| {
+        let mut conn = s.pool.acquire().await?;
+        let issuer = &s.auth.issuer;
+        let login = accept_login(&mut conn, issuer, user, Some("one-sid"), Some(now + 60), at);
+        anyhow::Ok(login.await.map_err(|e| (e.status, e.code)))
+    };
+    let refused = Err((StatusCode::UNAUTHORIZED, SSO_ENDED.to_owned()));
+    let sso = sign_in(Some(now - 100)).await?.unwrap();
+    // Twice in a row: portal and console share the sign-in, one signs out.
+    for round in 0..2 {
+        let entered = now - 100 + round * 80;
+        ensure!(
+            sign_in(Some(entered)).await? == Ok(sso.clone()),
+            "round {round}"
+        );
+        let portal = Browser::new(s, user, BrowserPurpose::Portal, None).await?;
+        let console = Browser::new(s, user, BrowserPurpose::Console, None).await?;
+        sqlx::query("UPDATE sessions SET sso_key=$3,refresh_token=$4 WHERE csrf=$1 OR csrf=$2")
+            .bind(&portal.csrf)
+            .bind(&console.csrf)
+            .bind(&sso)
+            .bind(encrypt("unusable")?)
+            .execute(&s.pool)
+            .await?;
+        let response = Client::new()
+            .post(format!("{}/auth/logout?scope=browser", portal.url))
+            .header("cookie", &portal.cookie)
+            .header("origin", &portal.origin)
+            .header("x-miy-csrf", &portal.csrf)
+            .send()
+            .await?;
+        status(&response, 200)?;
+        // The provider did not confirm. Its own page has to finish the job.
+        let next = response.json::<Value>().await?["redirect"].clone();
+        let next = url::Url::parse(next.as_str().unwrap_or_default())?;
+        let query = next.query_pairs().into_owned().collect::<HashMap<_, _>>();
+        ensure!(
+            next.as_str()
+                .starts_with(&s.auth.discovery.end_session_endpoint)
+        );
+        ensure!(query["client_id"] == "miy-web");
+        ensure!(query["post_logout_redirect_uri"] == format!("{}/", portal.origin));
+        for browser in [&portal, &console] {
+            let me = browser.request(Method::GET, "/me").send().await?;
+            status(&me, 401)?;
+        }
+        // The old sign-in, or one of unknown age, opens nothing any more.
+        ensure!(sign_in(Some(entered)).await? == refused);
+        ensure!(sign_in(None).await? == refused);
+        // Move this sign-out to before the next round's password entry.
+        sqlx::query("UPDATE sso_logout_events SET issued_at=to_timestamp($2) WHERE sso_key=$1")
+            .bind(&sso)
+            .bind((now - 50) as f64)
+            .execute(&s.pool)
+            .await?;
+    }
+    ensure!(sign_in(Some(now)).await? == Ok(sso));
     Ok(())
 }
 

@@ -98,9 +98,9 @@ pub(crate) async fn submit(
         row.get("id")
     } else {
         let release = input.release_id;
-        let image = runtime::checked_image(&s.pool, app, release)
-            .await
-            .map_err(|_| ApiError::conflict("release_not_tested_in_dev"))?;
+        let image = runtime::tested_image(&s.pool, app, release)
+            .await?
+            .ok_or_else(|| ApiError::conflict("release_not_tested_in_dev"))?;
         let value = evidence(&s.pool, app, release).await?.ok_or_else(changed)?;
         if !runtime::server_built(&s.pool, app, &image).await?
             || !value["checks"]["checks"]
@@ -243,6 +243,9 @@ pub(crate) async fn review(
     if env == "prod" {
         let id = release.ok_or_else(changed)?;
         let evidence = evidence(pool, app, id).await?;
+        // Going back needs no new proof from dev, which may already run the
+        // next release. Everything else below still applies.
+        let returning = runtime::returning_image(pool, app, id).await?.is_some();
         // Do not expose notes, grants, user IDs or group membership to a
         // reviewer who can deploy but cannot read dev management details.
         let policy:Value=sqlx::query_scalar("SELECT jsonb_build_object(
@@ -254,6 +257,8 @@ pub(crate) async fn review(
             .bind(app).fetch_one(pool).await?;
         inputs["policy"] = policy;
         inputs["evidence"] = json!(evidence);
+        inputs["ranInProduction"] = json!(returning);
+        details["ranInProduction"] = json!(returning);
         // The worker follows the exact consumed request, never a newer one.
         if let Some(row) = sqlx::query(
             "SELECT id,release_id,evidence_hash FROM promotion_requests
@@ -264,18 +269,22 @@ pub(crate) async fn review(
         .fetch_optional(pool)
         .await?
         {
-            let same = row.get::<Uuid, _>("release_id") == id
+            let own = row.get::<Uuid, _>("release_id") == id;
+            let same = own
                 && evidence.is_some()
                 && row.get::<&str, _>("evidence_hash") == hash(serde_json::to_vec(&evidence)?);
-            let request: Uuid = row.get("id");
-            pending = Some(request);
-            details["requestId"] = json!(request);
-            if !same {
+            // A request for another release stays open while production goes back.
+            if own || !returning {
+                let request: Uuid = row.get("id");
+                pending = Some(request);
+                details["requestId"] = json!(request);
+            }
+            if !same && !returning {
                 blocked = true;
                 details["nextAction"] = json!("resubmit_evidence");
             }
         }
-        if evidence.is_none() {
+        if evidence.is_none() && !returning {
             blocked = true;
             details["nextAction"] = json!("verify_development");
         }
@@ -304,12 +313,23 @@ pub(crate) async fn consume(
     job: Uuid,
 ) -> ApiResult<()> {
     lock(tx, app).await?;
-    let pending: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM promotion_requests WHERE app_id=$1 AND decision IS NULL FOR UPDATE",
+    let open: Option<(Uuid, Uuid)> = sqlx::query_as(
+        "SELECT id,release_id FROM promotion_requests WHERE app_id=$1 AND decision IS NULL FOR UPDATE",
     )
     .bind(app)
     .fetch_optional(&mut **tx)
     .await?;
+    let pending = match open {
+        Some((_, wanted))
+            if wanted != release
+                && runtime::returning_image(&mut **tx, app, release)
+                    .await?
+                    .is_some() =>
+        {
+            None
+        }
+        open => open.map(|(id, _)| id),
+    };
     if pending
         != expected
             .review

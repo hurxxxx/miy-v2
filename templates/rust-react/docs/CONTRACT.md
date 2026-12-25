@@ -13,7 +13,7 @@ The host provides AppProps.runtime with installationId, appId, releaseId, basePa
 API paths passed to runtime.api are app relative (for example `/leaves`); the gateway forwards `/api/leaves` to Rust.
 The Rust SDK wraps your router under `/api`, so route definitions use `/leaves`, not `/api/leaves`.
 The SDK requires a valid short-lived platform identity signed for the installation/release. Extract `Extension<Identity>` in handlers. The identity retains `user_id: String` and `admin: bool`; `context` contains the receiving installation/release, optional environment, the verified interactive flag and effective permissions. The business gateway passes the original subject along with a signed request. It grants no continuation to the provider. An admin flag does not grant an application permission to bypass the core's token and installation approval checks. Legacy gateway tokens remain readable but cannot delegate without a core-issued proof.
-Connect using `miy_app_sdk::database()`. Handlers can use `State<PgPool>`. Build your router with `.with_state(pool)` and call `miy_app_sdk::serve(router)`.
+Connect using `miy_app_sdk::database()`. It closes connections that a cancelled request leaves inside an open transaction. Do not create your own pool. Handlers can use `State<PgPool>`. Build your router with `.with_state(pool)` and call `miy_app_sdk::serve(router)`.
 ### Portal access and registered ownership
 
 System administrators and people with a production deployment grant on any registered app can run all enabled apps in the dev and production portals, including private test apps. Deployment and release approval remain scoped to the assigned apps. Keep all normal business checks in place for these reviewers. Their portal identity has `admin=false`.
@@ -142,7 +142,7 @@ Apps built with a bundle before 0.12.0 keep the light theme and Korean document 
 
 ## Delivery
 
-`app build` requires committed clean source (at most 64 MiB) and builds the immutable Docker image on the server. `app deploy` deploys that server image to dev; production receives it only by `app promote` of the accepted release. The client needs no Docker engine. The platform is not restarted. Use `app status` and `job get ID` to check installation, release, image and terminal job state; a running old version is not evidence that an update succeeded.
+`app build` requires committed clean source (at most 64 MiB) and builds the immutable Docker image on the server. `app deploy` deploys that server image to dev; production receives it only by `app promote` of the accepted release or of one that it already ran. The client needs no Docker engine. The platform is not restarted. Use `app status` and `job get ID` to check installation, release, image and terminal job state; a running old version is not evidence that an update succeeded.
 
 After browser/API testing, `app accept --note "actual checks"` records acceptance for the exact dev release. `miy --context CONTEXT --app APP --yes app promote --environment prod --release UUID` deploys that same image to a separate prod installation/database; it does not copy dev data. Only administrators or users granted prod/deploy may promote or control prod. Runtime routes explicitly include environments: `/environments/dev/apps/ID` and `/environments/prod/apps/ID`.
 

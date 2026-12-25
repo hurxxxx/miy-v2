@@ -285,35 +285,39 @@ try {
   await admin("DELETE","business-admin/connections/"+serviceId,undefined,204);
   await invoke("get",{id},403);
   console.log("PASS authorized inbound REST and MCP use one provider, role and row filters, revisions, idempotent writes and live revocation");
-  stage = "Codex session";
   const codexCallback = settings.origin + "/auth/callback";
   // The gateway normally receives its own callback. Inspect only the redirect
   // with this browser's SSO context, never pass its code to the portal handler.
-  const pkce = randomBytes(36).toString("base64url");
-  const nonce = randomBytes(28).toString("base64url");
-  const sessionState = randomBytes(18).toString("hex");
-  const login = new URLSearchParams({client_id:"miy-codex-web",scope:"openid",nonce,
-    redirect_uri:codexCallback,response_type:"code",state:sessionState,code_challenge_method:"S256",
-    code_challenge:createHash("sha256").update(pkce).digest("base64url"),prompt:"none"});
-  const back = await page.request.get(auth.authorization_endpoint + "?" + login, {maxRedirects:0});
-  stage += " redirect " + back.status();
-  assert.equal(back.status(),302);
-  const redirect = new URL(back.headers().location);
-  assert.equal(redirect.origin + redirect.pathname,codexCallback);
-  const reply = redirect.searchParams;
-  assert.equal(reply.get("state"),sessionState);
-  assert(reply.get("code"));
-  stage = "Codex exchange";
-  const codex = await token({client_id:"miy-codex-web",grant_type:"authorization_code",code:reply.get("code"),
-    redirect_uri:codexCallback,code_verifier:pkce});
-  assert(codex.id_token);
+  const codexSignIn = async () => {
+    stage = "Codex session";
+    const pkce = randomBytes(36).toString("base64url");
+    const nonce = randomBytes(28).toString("base64url");
+    const sessionState = randomBytes(18).toString("hex");
+    const login = new URLSearchParams({client_id:"miy-codex-web",scope:"openid",nonce,
+      redirect_uri:codexCallback,response_type:"code",state:sessionState,code_challenge_method:"S256",
+      code_challenge:createHash("sha256").update(pkce).digest("base64url"),prompt:"none"});
+    const back = await page.request.get(auth.authorization_endpoint + "?" + login, {maxRedirects:0});
+    stage += " redirect " + back.status();
+    assert.equal(back.status(),302);
+    const redirect = new URL(back.headers().location);
+    assert.equal(redirect.origin + redirect.pathname,codexCallback);
+    const reply = redirect.searchParams;
+    assert.equal(reply.get("state"),sessionState);
+    assert(reply.get("code"));
+    stage = "Codex exchange";
+    const codex = await token({client_id:"miy-codex-web",grant_type:"authorization_code",code:reply.get("code"),
+      redirect_uri:codexCallback,code_verifier:pkce});
+    assert(codex.id_token);
+    return {codex,nonce};
+  };
+  const {codex,nonce} = await codexSignIn();
   const proof = randomBytes(32).toString("hex");
   const gateway = async (route, data, expected) => {
     const result = await fetch(settings.consoleOrigin + "/auth/codex/" + route,{
       method:"POST",redirect:"error",body:JSON.stringify(data),headers:{"content-type":"application/json"}});
     stage+= " " + route + "=" + result.status;
     assert.equal(result.status,expected);
-    return result.status===200 ? result.json() : null;
+    return result.status===204 ? null : result.json();
   };
   stage = "Codex binding";
   const binding = {proof,nonce,token:codex.id_token};
@@ -331,7 +335,28 @@ try {
   await gateway("check",{proof,subject},401);
   assert.equal((await page.request.get(settings.consoleOrigin+"/api/v1/me")).status(),401);
   assert.equal((await page.request.get(settings.origin+"/api/v1/me")).status(),401);
-  console.log("PASS signed Web Codex identity, nonce, duplicate binding, wrong subject and browser session revocation");
+  // For this reason alone the gateway ends the sign-in at the provider, too.
+  const {error} = await gateway("bind",{...binding,proof:randomBytes(32).toString("hex")},401);
+  assert.equal(error.code,"sso_session_ended");
+  stage = "sign-in form after the end";
+  const form = async () => {
+    await page.goto(settings.origin + "/auth/login");
+    await page.locator("#password").waitFor();
+  };
+  await form();
+  await page.locator("#username").fill("admin");
+  await page.locator("#password").fill(JSON.parse(await readFile(root + "/credentials.json","utf8")).admin);
+  await page.locator("#kc-login").click();
+  await page.waitForURL(url => url.origin === settings.origin && !url.pathname.startsWith("/auth"));
+  assert.equal((await page.request.get(settings.origin+"/api/v1/me")).status(),200);
+  const renewed = await codexSignIn();
+  stage = "sign-out by the gateway";
+  const gone = await fetch(auth.end_session_endpoint,{
+    method:"POST",body:new URLSearchParams({client_id:"miy-codex-web",refresh_token:renewed.codex.refresh_token})});
+  assert.equal(gone.status,204);
+  assert.equal((await page.request.get(settings.origin+"/api/v1/me")).status(),401);
+  await form();
+  console.log("PASS signed Web Codex identity, nonce, duplicate binding, wrong subject, browser session revocation and new sign-in");
   console.log("PASS real PKCE, approval, audience separation, service identity, MCP and logout");
 } catch {
   console.error("FAIL disposable business OAuth at " + stage);

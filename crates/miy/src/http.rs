@@ -894,26 +894,7 @@ async fn session_guard(S(state): S<State>, mut request: Request, next: Next) -> 
             if p.verified_browser()
                 && p.browser_purpose == Some(BrowserPurpose::Console)
                 && !matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS")
-                && matches!(
-                    route.strip_prefix("/api/v1").unwrap_or(route),
-                    "/users/{id}/sign-in-as"
-                        | "/users"
-                        | "/users/{id}"
-                        | "/users/{id}/primary-group"
-                        | "/groups/{id}"
-                        | "/groups/{id}/members"
-                        | "/groups/{id}/parent"
-                        | "/apps/{app}/admission"
-                        | "/apps/{app}/control"
-                        | "/app-registrations/{id}/decision"
-                        | "/admin/databases/jobs"
-                        | "/runtime/jobs/{id}/retry"
-                        | "/users/{id}/state"
-                        | "/account-links"
-                        | "/grants"
-                        | "/group-grants"
-                        | "/installations/{id}/permissions"
-                )
+                && needs_recent_sign_in(route)
                 && let Err(e) = crate::session_control::recent(&state, &p, request.headers()).await
             {
                 return e.into_response();
@@ -959,6 +940,36 @@ async fn session_guard(S(state): S<State>, mut request: Request, next: Next) -> 
         }
         Err(e) => e.into_response(),
     }
+}
+/// Console decisions about accounts, groups, access and what an installation may
+/// do, and credentials that act without this browser. A handler that depends on
+/// the request body checks this itself.
+pub(crate) fn needs_recent_sign_in(route: &str) -> bool {
+    matches!(
+        route.strip_prefix("/api/v1").unwrap_or(route),
+        "/users/{id}/sign-in-as"
+            | "/users"
+            | "/users/{id}"
+            | "/users/{id}/primary-group"
+            | "/users/{id}/state"
+            | "/account-links"
+            | "/groups"
+            | "/groups/{id}"
+            | "/groups/{id}/members"
+            | "/groups/{id}/parent"
+            | "/grants"
+            | "/group-grants"
+            | "/apps/{app}/admission"
+            | "/apps/{app}/control"
+            | "/app-registrations/{id}/decision"
+            | "/installations/{id}/permissions"
+            | "/installations/{id}/steward-assignment"
+            | "/installations/{id}/file-quota"
+            | "/components"
+            | "/delegations"
+            | "/admin/databases/jobs"
+            | "/runtime/jobs/{id}/retry"
+    )
 }
 /// Audit preview startup and reads of directory, file and app connection data.
 /// Match the route template so a caller-chosen path cannot select an audit rule.
@@ -1698,6 +1709,16 @@ async fn callback(
     };
     let (target, session) = match result {
         Ok(session) => (if checking { "/?login=checked" } else { "/" }, session),
+        // This browser signed out here before. A check finds nobody signed in,
+        // and a person who asked to sign in continues at the sign-in form.
+        Err(error) if error.code == crate::session_control::SSO_ENDED => (
+            if checking {
+                "/?login=checked"
+            } else {
+                "/auth/login?prompt=login"
+            },
+            None,
+        ),
         Err(error) => {
             tracing::info!(event = "browser_login_failed", code = %error.code);
             let target = match error.status.as_u16() {

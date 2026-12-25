@@ -100,19 +100,17 @@ async fn overview(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResu
             if let Some(items) = contract["model"]["resources"].as_object() {
                 for (key, value) in items {
                     let r: Resource = serde_json::from_value(value.clone())?;
-                    let digest = fingerprint(&r);
-                    active.insert((inst, key.to_owned()), digest.clone());
                     let fields=r.fields.iter().filter(|(_,f)|f.exposure!=model::Exposure::Local).map(|(name,f)|json!({
                         "name":name,"title":f.title,"external":f.exposure==model::Exposure::Shared,
                         "required":f.required && f.initial.is_none()
                     })).collect::<Vec<_>>();
-                    if fields.is_empty() {
-                        continue;
+                    if !fields.is_empty() {
+                        let operations=r.operations().iter().map(|op|json!({"name":op,"summary":r.summary(op),
+                           "effect":if model::is_write(op){"write"}else if *op=="download"{"download"}else{"read"}})).collect::<Vec<_>>();
+                        resources.push(json!({"name":key,"title":r.title,"description":r.description,"read":r.read,"write":r.write,"readOnly":r.read_only,
+                            "hash":fingerprint(&r),"fields":fields,"operations":operations}));
                     }
-                    let operations=r.operations().iter().map(|op|json!({"name":op,"summary":r.summary(op),
-                       "effect":if model::is_write(op){"write"}else if *op=="download"{"download"}else{"read"}})).collect::<Vec<_>>();
-                    resources.push(json!({"name":key,"title":r.title,"description":r.description,"read":r.read,"write":r.write,"readOnly":r.read_only,
-                        "hash":digest,"fields":fields,"operations":operations}));
+                    active.insert((inst, key.to_owned()), r);
                 }
                 imports = contract["model"]["imports"].clone();
             }
@@ -129,15 +127,18 @@ async fn overview(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResu
         'delayedEvents',coalesce(d.delayed,0),'nextAttemptAt',d.next_attempt)
         FROM business_connections c LEFT JOIN (
              SELECT connection_id,count(*) AS delayed,min(retry_at) AS next_attempt FROM business_delivery
-             WHERE delivered_at IS NULL GROUP BY connection_id
+             GROUP BY connection_id HAVING min(retry_at) IS NOT NULL
         ) d ON d.connection_id=c.id WHERE c.channel<>'native' AND c.revoked_at IS NULL ORDER BY c.created_at DESC")
         .fetch_all(&s.pool).await?;
     for c in &mut connections {
-        let digest = active.get(&(
+        let current = active.get(&(
             id(&c["installationId"])?,
             c["resource"].as_str().unwrap_or_default().to_owned(),
         ));
-        c["changed"] = json!(digest.is_none_or(|d| d != &c["hash"]));
+        let names = |list: &str| serde_json::from_value::<BTreeSet<String>>(c[list].clone());
+        let (fields, operations) = (names("fields")?, names("operations")?);
+        let unchanged = current.is_some_and(|r| covered(r, &fields, &operations) == c["hash"]);
+        c["changed"] = json!(!unchanged);
     }
     let access:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'at',created_at,'actor',actor,'channel',channel,'client',client,
         'installationId',installation_id,'resource',resource,'operation',operation,'outcome',outcome) FROM business_access ORDER BY created_at DESC LIMIT 100")
@@ -267,7 +268,8 @@ async fn approve(
     let connection:Uuid=sqlx::query_scalar("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,
         service_subject,label,operations,fields,record_ids,approved_by,expires_at,subscribe)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING RETURNING id")
-        .bind(req.installation_id).bind(env).bind(&req.resource).bind(req.contract_hash).bind(req.channel.name()).bind(req.client)
+        .bind(req.installation_id).bind(env).bind(&req.resource).bind(covered(&r, &req.fields, &req.operations))
+        .bind(req.channel.name()).bind(req.client)
         .bind(req.service_subject).bind(req.label.trim()).bind(req.operations.into_iter().collect::<Vec<_>>())
         .bind(req.fields.into_iter().collect::<Vec<_>>()).bind(req.record_ids.into_iter().collect::<Vec<_>>()).bind(&p.id)
         .bind(req.expires_at).bind(req.events).fetch_optional(&mut *tx).await?.ok_or_else(||ApiError::conflict("business_connection_exists"))?;
@@ -314,7 +316,7 @@ async fn personal(
             continue;
         };
         let resource: Resource = serde_json::from_value(spec)?;
-        if fingerprint(&resource) != row.get::<&str, _>("contract_hash") {
+        if grants::approved(&row, &resource).is_none() {
             continue;
         }
         let ops = row
@@ -367,7 +369,7 @@ async fn link(
         return Err(denied());
     }
     let mut tx = Write::begin(&s.pool).await?;
-    let row=sqlx::query(&format!("SELECT c.contract_hash,r.business_contract->'model'->'resources'->c.resource AS spec
+    let row=sqlx::query(&format!("SELECT c.contract_hash,c.fields,c.operations,r.business_contract->'model'->'resources'->c.resource AS spec
        FROM business_connections c JOIN installations i ON i.id=c.installation_id AND i.environment=c.environment
        JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
        WHERE c.id=$2 AND c.revoked_at IS NULL AND (c.expires_at IS NULL OR c.expires_at>now())
@@ -378,9 +380,7 @@ async fn link(
         .bind(req.fields.iter().cloned().collect::<Vec<_>>()).fetch_optional(&mut *tx).await?.ok_or_else(denied)?;
     let resource: Resource =
         serde_json::from_value(row.get::<Option<Value>, _>("spec").ok_or_else(stale)?)?;
-    if fingerprint(&resource) != row.get::<&str, _>("contract_hash") {
-        return Err(stale());
-    }
+    grants::approved(&row, &resource).ok_or_else(stale)?;
     if req.operations.contains("create")
         && resource
             .fields

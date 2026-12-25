@@ -580,6 +580,28 @@ fn output_hint(argv: &[std::ffi::OsString]) -> OutputMode {
     mode
 }
 
+/// A closed browser tab cancels its request, possibly while BEGIN is on its
+/// way. sqlx 0.8 then forgets that transaction and lends the connection again:
+/// what the next request writes there looks saved, but is never committed.
+#[cfg(feature = "server")]
+pub(crate) fn database_pool() -> PgPoolOptions {
+    PgPoolOptions::new()
+        .max_connections(10)
+        .after_release(|conn, _| {
+            Box::pin(async move {
+                // A simple query starts together with its own transaction. Bound
+                // arguments would make it start later and close every connection.
+                let sql = "SELECT now()<statement_timestamp()";
+                let row = sqlx::Executor::fetch_one(conn, sql).await?;
+                let abandoned: bool = sqlx::Row::try_get(&row, 0)?;
+                if abandoned {
+                    tracing::warn!(event = "database_transaction_abandoned");
+                }
+                Ok(!abandoned)
+            })
+        })
+}
+
 #[cfg(feature = "server")]
 async fn run_server(command: Command) -> Result<()> {
     // application_name separates core, app and identity connections in pg_stat_activity (V1-O2).
@@ -597,10 +619,7 @@ async fn run_server(command: Command) -> Result<()> {
     let options = std::env::var("DATABASE_URL")?
         .parse::<sqlx::postgres::PgConnectOptions>()?
         .application_name(application);
-    let pool = PgPoolOptions::new()
-        .max_connections(10)
-        .connect_with(options)
-        .await?;
+    let pool = database_pool().connect_with(options).await?;
     if matches!(command, Command::Migrate) {
         sqlx::migrate!("../../migrations/core").run(&pool).await?;
         return Ok(());
