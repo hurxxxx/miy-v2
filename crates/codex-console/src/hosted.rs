@@ -154,8 +154,8 @@ async fn open(s: &App, lease: Uuid, req: Request) -> Result<Response, ErrCode> {
     }
 }
 async fn check(s: &App, gate_hash: &str, lease: Uuid) -> Result<(), ErrCode> {
-    let owner: String = sqlx::query_scalar(
-        "SELECT s.subject FROM preview_browsers p JOIN sessions s ON s.token=p.browser
+    let (owner, browser): (String, String) = sqlx::query_as(
+        "SELECT s.subject,s.token FROM preview_browsers p JOIN sessions s ON s.token=p.browser
          WHERE p.token=? AND p.lease=? AND s.expires>?
          AND (s.subject=? OR EXISTS(
             SELECT 1 FROM demos d JOIN sessions sponsor ON sponsor.token=d.sponsor
@@ -171,6 +171,8 @@ async fn check(s: &App, gate_hash: &str, lease: Uuid) -> Result<(), ErrCode> {
     .await
     .map_err(internal)?
     .ok_or_else(denied)?;
+    live(s, &browser, &owner, false).await?;
+    sponsors(s, &browser).await?;
     if !allowed(s, &owner).await? {
         return Err(denied());
     }
@@ -556,7 +558,7 @@ mod tests {
         let s = Arc::new(App {
             cfg: Config {
                 origin: "https://codex.example.test".into(),
-                issuer: "https://login.example.test".into(),
+                issuer: crate::tests::mock_control().await?,
                 client_id: "test".into(),
                 allowlist,
                 local_owner: "alice".into(),

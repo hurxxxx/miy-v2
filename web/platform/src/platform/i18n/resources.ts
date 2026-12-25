@@ -1,3 +1,5 @@
+import koBusiness from "./locales/ko-KR/business.json";
+import enBusiness from "./locales/en-US/business.json";
 import koCommon from "./locales/ko-KR/common.json";
 import koAuth from "./locales/ko-KR/auth.json";
 import koShell from "./locales/ko-KR/shell.json";
@@ -14,6 +16,6 @@ import enDeployments from "./locales/en-US/deployments.json";
 import enLauncher from "./locales/en-US/launcher.json";
 
 export const resources = {
-  "ko-KR": { common: koCommon, auth: koAuth, shell: koShell, portal: koPortal, console: koConsole, deployments: koDeployments, launcher: koLauncher },
-  "en-US": { common: enCommon, auth: enAuth, shell: enShell, portal: enPortal, console: enConsole, deployments: enDeployments, launcher: enLauncher },
+  "ko-KR": { common: koCommon, auth: koAuth, shell: koShell, portal: koPortal, console: koConsole, deployments: koDeployments, business: koBusiness, launcher: koLauncher },
+  "en-US": { common: enCommon, auth: enAuth, shell: enShell, portal: enPortal, console: enConsole, deployments: enDeployments, business: enBusiness, launcher: enLauncher },
 } as const;

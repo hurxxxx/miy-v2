@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-pub const VERSION: &str = "0.19.0";
+pub const VERSION: &str = "0.20.0";
 // The contextual Rust SDK changes independently of the compatible browser/UI
 // component contract. SDK bundle upgrades remain explicit and hash checked.
 pub fn component_compatible(version: &str) -> bool {
@@ -33,6 +33,7 @@ pub fn component_compatible(version: &str) -> bool {
                 | "0.18.1"
                 | "0.18.2"
                 | "0.18.3"
+                | "0.19.0"
         )
 }
 pub const GUIDANCE: &str = include_str!("../../../templates/rust-react/docs/CONTRACT.md");
@@ -57,7 +58,9 @@ fn protected(path: &str) -> bool {
                 | "rust-toolchain.toml"
                 | "AGENTS.md"
                 | "CLAUDE.md"
+                | "GEMINI.md"
                 | "docs/CONTRACT.md"
+                | "docs/BUSINESS.md"
                 | "docs/CLI.md"
                 | "docs/ACCEPTANCE.md"
                 | "migrations/0001_initial.sql"
@@ -108,6 +111,10 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
         .context("bundle_version_mismatch")?;
     let hashes: Value = match version {
         VERSION => serde_json::to_value(protected_hashes())?,
+        "0.19.0" => {
+            serde_json::from_str::<Value>(include_str!("../bundles/0.19.0.json"))?["protectedFiles"]
+                .clone()
+        }
         "0.18.3" => {
             serde_json::from_str::<Value>(include_str!("../bundles/0.18.3.json"))?["protectedFiles"]
                 .clone()
@@ -154,7 +161,13 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
 }
 // Lex top-level statement tokens, skipping SQL comments, strings and dollar-quoted
 // procedural bodies. This checks the supported migration contract, not SQL semantics.
-fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
+pub(crate) fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
+    lex(sql, false)
+}
+pub(crate) fn table_statements(sql: &str) -> Result<Vec<Vec<String>>> {
+    lex(sql, true)
+}
+fn lex(sql: &str, names: bool) -> Result<Vec<Vec<String>>> {
     let bytes = sql.as_bytes();
     let mut i = 0;
     let mut result = vec![vec![]];
@@ -181,6 +194,7 @@ fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
         } else if matches!(bytes[i], b'\'' | b'"') {
             let quote = bytes[i];
             i += 1;
+            let start = i;
             let mut closed = false;
             while i < bytes.len() {
                 if bytes[i] == quote {
@@ -198,7 +212,15 @@ fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
                 }
             }
             ensure!(closed, "unterminated_migration_string");
-            result.last_mut().unwrap().push("<quoted>".into());
+            let token = if names && quote == b'"' {
+                format!("@{}", sql[start..i - 1].replace("\"\"", "\""))
+            } else {
+                "<quoted>".into()
+            };
+            result.last_mut().unwrap().push(token);
+        } else if names && bytes[i] == b'.' {
+            result.last_mut().unwrap().push(".".into());
+            i += 1;
         } else if bytes[i] == b'$' {
             let start = i;
             i += 1;
@@ -217,9 +239,16 @@ fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
         } else if bytes[i] == b';' {
             result.push(vec![]);
             i += 1;
-        } else if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
+        } else if bytes[i].is_ascii_alphabetic()
+            || bytes[i] == b'_'
+            || (names && !bytes[i].is_ascii())
+        {
             let start = i;
-            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+            while i < bytes.len()
+                && (bytes[i].is_ascii_alphanumeric()
+                    || bytes[i] == b'_'
+                    || (names && (!bytes[i].is_ascii() || bytes[i] == b'$')))
+            {
                 i += 1;
             }
             result

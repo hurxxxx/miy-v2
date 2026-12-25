@@ -95,6 +95,7 @@ string_enum!(FailureCode {
     DatabasePrepareFailed => "database_prepare_failed",
     ContainerOwnershipMismatch => "container_ownership_mismatch",
     ReleaseNotAccepted => "release_not_accepted",
+    ReleaseImpactBlocked => "release_impact_blocked",
     DockerUnavailable => "docker_unavailable",
     DockerTimeout => "docker_timeout",
     NetworkUnavailable => "network_unavailable",
@@ -214,10 +215,19 @@ pub struct ExpectedState {
     /// The company use switch may change while a catalog installation is being reviewed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub official_app_disabled: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<ReviewPin>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReviewPin {
+    pub digest: String,
+    pub promotion_request_id: Option<Uuid>,
 }
 
 string_enum!(StateField {
-    OfficialAppDisabled => "officialAppDisabled",
+    OfficialAppDisabled => "officialAppDisabled", Review => "review",
     AppId => "appId", Environment => "environment", InstallationId => "installationId",
     ReleaseId => "releaseId", Generation => "generation", DesiredState => "desiredState",
     RuntimeStatus => "runtimeStatus", DbStatus => "dbStatus", ImageId => "imageId",
@@ -355,6 +365,9 @@ pub fn compare_expected(
     if expected.target.environment != current.target.environment {
         changed_fields.push(StateField::Environment);
     }
+    if expected.review != current.review {
+        changed_fields.push(StateField::Review);
+    }
     if expected.official_app_disabled != current.official_app_disabled {
         changed_fields.push(StateField::OfficialAppDisabled);
     }
@@ -432,7 +445,7 @@ string_enum!(CheckName {
     Input => "input", Target => "target", Authorization => "authorization",
     PendingOperation => "pendingOperation", CurrentState => "currentState",
     Database => "database", Image => "image", ImagePlatform => "imagePlatform",
-    ReleaseAcceptance => "releaseAcceptance", OfficialRelease => "officialRelease", ContainerOwnership => "containerOwnership",
+    ReleaseImpact => "releaseImpact", ReleaseAcceptance => "releaseAcceptance", OfficialRelease => "officialRelease", ContainerOwnership => "containerOwnership",
     MigrationCompatibility => "migrationCompatibility",
 });
 string_enum!(CheckStatus { Passed => "passed", Failed => "failed", NotChecked => "not_checked" });
@@ -517,6 +530,8 @@ pub struct PreflightResult {
     /// the release without access to the dev installation or its test notes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub official_release: Option<OfficialPromotion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_impact: Option<serde_json::Value>,
 }
 
 /// Produce a plan without I/O or mutations. Caller-supplied checks are trusted
@@ -688,6 +703,7 @@ pub fn preflight(
     };
     Ok(PreflightResult {
         official_release: None,
+        release_impact: None,
         input: input.clone(),
         expected_state: current.clone(),
         can_submit,
@@ -720,6 +736,7 @@ mod tests {
         ExpectedState {
             target: target(Environment::Dev),
             official_app_disabled: None,
+            review: None,
             database: None,
             installation: Some(InstallationState {
                 installation_id: Uuid::from_u128(1),
@@ -835,6 +852,7 @@ mod tests {
         let absent = ExpectedState {
             target: expected.target.clone(),
             official_app_disabled: None,
+            review: None,
             installation: None,
             database: None,
         };
@@ -970,6 +988,7 @@ mod tests {
         let absent = ExpectedState {
             target: snapshot.target.clone(),
             official_app_disabled: None,
+            review: None,
             installation: None,
             database: None,
         };

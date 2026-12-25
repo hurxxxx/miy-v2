@@ -102,6 +102,7 @@ pub fn allowed(path: &str) -> bool {
             | "miy.components.lock.json"
             | "AGENTS.md"
             | "CLAUDE.md"
+            | "GEMINI.md"
     ) || [
         "src/",
         "web/",
@@ -363,9 +364,24 @@ pub fn validate(root: &Path, app_key: &str) -> Result<(Manifest, String)> {
     ensure!(m.id == app_key, "source_app_mismatch");
     crate::app_harness::verify_api_files(root, &m)?;
     let bundle_version = bundle::verify_for_build(root)?;
+    if bundle_version == bundle::VERSION {
+        ensure!(m.api_contract.is_some(), "business_requires_openapi");
+        ensure!(
+            !m.requested_permissions
+                .iter()
+                .any(|v| v.starts_with("app:")),
+            "use_business_import"
+        );
+    }
     let mut actual = BTreeSet::new();
     inventory(root, "sdk", &mut actual)?;
-    let expected: BTreeSet<_> = bundle::protected_hashes()
+    // The verified lock belongs to this exact bundle. New SDK files must
+    // not be required in an otherwise intact, previously published release.
+    let verified_lock: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join("miy.bundle.json"))?)?;
+    let expected: BTreeSet<_> = verified_lock["protectedFiles"]
+        .as_object()
+        .context("bundle_lock_modified")?
         .keys()
         .filter(|p| p.starts_with("sdk/"))
         .map(|p| p.to_string())
@@ -443,6 +459,7 @@ mod tests {
             "src\\a",
             "src/a:b",
             ".codex/config.toml",
+            ".gemini/settings.json",
             ".pi/mcp.json",
             ".opencode/opencode.json",
             ".kilo/kilo.json",

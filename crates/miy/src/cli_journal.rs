@@ -421,6 +421,7 @@ mod tests {
 
     fn session(user: &str) -> Session {
         Session {
+            session_id: None,
             context: Some("dev".into()),
             user_id: Some(user.into()),
             expires_at: None,

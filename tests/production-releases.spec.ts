@@ -57,6 +57,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const root = "/api/v1/app-instances/" + id(1);
   const state = {
     dev, prod: options.first ? undefined : row(1, true), extra: [] as Installation[],
+    resolutions: [] as unknown[], blocked: false, digest: "a".repeat(64),
     accepted: [] as unknown[], plans: [] as unknown[], writes: [] as Record<string, unknown>[],
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
@@ -66,6 +67,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
     appInstanceId: dev.appInstanceId, distribution: dev.distribution, ownerSubject: dev.ownerSubject });
   const expected = () => ({
     target: { appId: dev.appId, environment: "prod" },
+    review: { digest: state.digest, promotionRequestId: dev.promotionRequest?.id ?? null },
     installation: state.prod ? snapshot(state.prod) : null,
     database: state.prod ? { databaseId: id(5000), status: "ready", schemaGeneration: state.schema, schemaFingerprint: "c".repeat(64) } : null,
   });
@@ -110,6 +112,13 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
       expect(req.headers()["x-miy-csrf"]).toBe("fixture");
       expect(req.method()).toBe("POST");
     }
+    if (dev.promotionRequest && path === root + "/promotion-requests/" + dev.promotionRequest.id + "/resolve") {
+      state.resolutions.push(req.postDataJSON());
+      const id = dev.promotionRequest.id;
+      dev.promotionRequest = null;
+      return reply({ status: "rejected", id });
+    }
+    if (path === "/api/v1/me/activity") return route.fulfill({ status: 204, body: "" });
     if (path === root + "/test-acceptance") {
       const data = req.postDataJSON();
       state.accepted.push(data);
@@ -123,9 +132,15 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
       const changes = [prod ? "stop_runtime" : "create_installation", "replace_release", "apply_migrations", "start_runtime"];
       return reply({
         input: { ...input, imageId: null, releaseId: state.corrupt ? id(667) : input.releaseId },
-        expectedState: expected(), canSubmit: !state.fail, changes,
+        expectedState: expected(), canSubmit: !state.fail && !state.blocked, changes,
+        releaseImpact: { environment: "prod", blocked: state.blocked, copiesData: false,
+          requestId: dev.promotionRequest?.id, resources: [], connectionsAffected: 0,
+          nextAction: state.blocked ? "resolve_dependencies" : "continue",
+          dependencies: state.blocked ? [{ provider: id(401), alias: "supply", resource: "items", state: "approval_required",
+            operations: ["get","update"], cycle: false, needsApproval: ["update"] }] : [] },
         desiredState: "running", requiresConfirmation: true, preservesDatabase: true, fullyChecked: false,
         checks: [
+          { name: "releaseImpact", status: state.blocked ? "failed" : "passed", code: state.blocked ? "release_impact_blocked" : null },
           ...["target","authorization","pendingOperation","currentState","input","releaseAcceptance"].map(name =>
             name === "releaseAcceptance" && state.fail ? { name, status: "failed", code: state.fail } : { name, status: "passed" }),
           ...["image","imagePlatform","migrationCompatibility","containerOwnership"].map(name => ({name, status: "not_checked"})),
@@ -268,7 +283,7 @@ test("records real checks for a first release without auto-deploying or granting
   await expect(page.getByRole("dialog")).toContainText("미실행 검사가 1건");
   await commit(page).click();
   await expect(page.getByText("운영 DB 준비 및 변경 적용 중")).toBeVisible();
-  expect(state.writes[0].expectedState).toEqual({ target: { appId: state.dev.appId, environment: "prod" }, installation: null, database: null });
+  expect(state.writes[0].expectedState).toEqual({ target: { appId: state.dev.appId, environment: "prod" }, installation: null, database: null, review: {digest: state.digest, promotionRequestId: null} });
 });
 
 test("the developer can record tests from managed apps and never sees an admin deploy action", async ({ page }) => {
@@ -562,5 +577,38 @@ test("an inspection-only installation never offers a launch action", async ({ pa
   const link = page.getByRole("link", { name: "운영 자료 조회" });
   await expect(link.first()).toHaveAttribute("href", "https://portal.example.test/inspect/" + state.prod!.id);
   await expect(page.getByRole("link", { name: "운영 앱 열기" })).toHaveCount(0);
+  expect(state.writes).toHaveLength(0);
+});
+
+test("a submitted request shows the exact missing approval and can be returned for changes", async ({ page }) => {
+  const { state } = await mock(page);
+  state.dev.promotionRequest = {id: id(844), actor: "writer", submittedAt: new Date().toISOString(),
+    releaseId: state.dev.releaseId, summary: "입출고 내역 동기화 추가"};
+  state.blocked = true;
+  await page.goto(list);
+  await page.getByRole("button", { name: "배포 신청 1" }).click();
+  await expect(page.getByText("신청자 writer")).toBeVisible();
+  await page.goto(detail);
+  await expect(page.getByText("입출고 내역 동기화 추가")).toBeVisible();
+  await expect(page.getByText("승인 필요 · update", { exact: true })).toBeVisible();
+  await expect(review(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "수정 요청", exact: true }).click();
+  const reject = page.getByRole("button", {name: "사유와 함께 반려"});
+  await expect(reject).toBeDisabled();
+  await page.getByLabel("신청자에게 전달할 수정 사항").fill("조회 범위 조정");
+  await reject.click();
+  await page.getByRole("dialog").getByRole("button",{name:"사유와 함께 반려"}).click();
+  await expect(page.getByText("입출고 내역 동기화 추가")).toHaveCount(0);
+  expect(state.resolutions).toEqual([{decision:"rejected",reason:"조회 범위 조정"}]);
+  expect(state.writes).toHaveLength(0);
+});
+
+test("a changed business connection invalidates an in-progress production decision", async ({ page }) => {
+  const { state } = await mock(page);
+  await page.goto(detail);
+  await review(page).click();
+  state.digest = "b".repeat(64);
+  await commit(page).click();
+  await expect(page.getByText(/검토한 앱 또는 운영 상태가 바뀌었습니다/)).toBeVisible();
   expect(state.writes).toHaveLength(0);
 });

@@ -15,7 +15,6 @@ use sqlx::Row;
 use uuid::Uuid;
 
 pub const PREFIX: &str = "miy_call_";
-const MAX_HOPS: usize = 8;
 
 pub async fn audit_rejected(s: &State, token: &str, path: &str) {
     // Unknown random tokens do not create unbounded audit rows. Never store the
@@ -136,13 +135,21 @@ pub fn allowed_route(context: &Context, path: &str, method: &Method) -> bool {
     if crate::storage::allowed_route(suffix, method) {
         return true;
     }
-    suffix.strip_prefix("connections/").is_some_and(|p| {
-        p.split_once("/api/")
-            .is_some_and(|(target, tail)| contract::valid_id(target) && !tail.is_empty())
-    }) && matches!(
-        *method,
-        Method::GET | Method::HEAD | Method::POST | Method::PUT | Method::PATCH | Method::DELETE
-    )
+    *method == Method::POST
+        && context.callers.is_empty()
+        && context.origin.as_ref().is_some_and(|o| o.kind == "frame")
+        && suffix
+            .strip_prefix("connections/")
+            .and_then(|p| p.split_once("/api/business/"))
+            .is_some_and(|(alias, op)| {
+                use crate::business_contract::model::identifier;
+                if alias == "self" {
+                    op.split_once('/')
+                        .is_some_and(|(r, o)| identifier(r) && matches!(o, "attach" | "download"))
+                } else {
+                    contract::valid_id(alias) && identifier(alias) && identifier(op)
+                }
+            })
 }
 
 pub async fn authenticate(s: &State, token: &str) -> ApiResult<(Principal, Context)> {
@@ -228,10 +235,7 @@ pub(crate) async fn current_origin(
     p: &Principal,
     c: &Context,
 ) -> ApiResult<()> {
-    if c.callers.len() > MAX_HOPS
-        || c.callers.len() != c.permissions_used.len()
-        || c.expires_at <= Utc::now()
-    {
+    if !c.callers.is_empty() || !c.permissions_used.is_empty() || c.expires_at <= Utc::now() {
         return Err(ApiError::forbidden());
     }
     if let Some(session) = p.cli_session_id {
@@ -265,11 +269,7 @@ pub(crate) async fn current_origin(
             .bind(&origin.digest)
             .bind(&p.id);
         if origin.kind == "frame" {
-            let (installation, release) = c
-                .callers
-                .first()
-                .map(|caller| (caller.installation_id, caller.release_id))
-                .unwrap_or((c.installation_id, c.release_id));
+            let (installation, release) = (c.installation_id, c.release_id);
             query = query
                 .bind(development_login)
                 .bind(installation)
@@ -290,57 +290,16 @@ async fn current(s: &State, p: &Principal, c: &Context) -> ApiResult<Vec<String>
         let mut conn = s.pool.acquire().await?;
         current_origin(&mut conn, s.auth.development_login, p, c).await?;
     }
-    for (hop, permission) in c.permissions_used.iter().enumerate() {
-        let target = c
-            .callers
-            .get(hop + 1)
-            .map_or(c.installation_id, |v| v.installation_id);
-        for source in &c.callers[..=hop] {
-            if permissions::connection_target(
-                &s.pool,
-                source.installation_id,
-                source.release_id,
-                permission,
-            )
-            .await?
-                != target
-            {
-                return Err(permissions::denied());
-            }
-        }
-        let caller = &c.callers[hop];
-        permissions::require(
-            &s.pool,
-            caller.installation_id,
-            caller.release_id,
-            permission,
-        )
-        .await?;
-    }
-    let mut effective = c.effective_permissions.clone();
-    let mut ids = std::collections::HashSet::new();
-    for (id, release, app) in c
-        .callers
-        .iter()
-        .map(|v| (v.installation_id, v.release_id, Some(v.app_id.as_str())))
-        .chain(std::iter::once((c.installation_id, c.release_id, None)))
+    let inst = domain::installation(s, p, c.installation_id).await?;
+    if inst.get::<Uuid, _>("release_id") != c.release_id
+        || inst.get::<String, _>("environment") != c.environment
     {
-        if !ids.insert(id) {
-            return Err(ApiError::forbidden());
-        }
-        let inst = domain::installation(s, p, id).await?;
-        if inst.get::<Uuid, _>("release_id") != release
-            || inst.get::<String, _>("environment") != c.environment
-            || app.is_some_and(|app| inst.get::<String, _>("app_id") != app)
-        {
-            return Err(ApiError::forbidden());
-        }
-        effective = intersection(
-            &effective,
-            &permissions::effective(&s.pool, id, release).await?,
-        );
+        return Err(ApiError::forbidden());
     }
-    Ok(effective)
+    Ok(intersection(
+        &c.effective_permissions,
+        &permissions::effective(&s.pool, c.installation_id, c.release_id).await?,
+    ))
 }
 
 pub async fn require(
@@ -357,70 +316,6 @@ pub async fn require(
         return Err(permissions::denied());
     }
     Ok(())
-}
-
-/// Append the source only after its requested+approved permission was checked.
-pub async fn forward(
-    s: &State,
-    p: &Principal,
-    source: &sqlx::postgres::PgRow,
-    target: &sqlx::postgres::PgRow,
-    prior: Option<&Context>,
-    origin: Option<&Origin>,
-    permission: &str,
-) -> ApiResult<ForwardContext> {
-    let source_id: Uuid = source.get("id");
-    let source_release: Uuid = source.get("release_id");
-    let target_id: Uuid = target.get("id");
-    let mut callers = prior.map(|v| v.callers.clone()).unwrap_or_default();
-    let mut permissions_used = prior
-        .map(|v| v.permissions_used.clone())
-        .unwrap_or_default();
-    if callers.len() >= MAX_HOPS
-        || source_id == target_id
-        || callers.iter().any(|v| v.installation_id == target_id)
-    {
-        return Err(ApiError::forbidden());
-    }
-    let effective = match prior {
-        Some(c) => current(s, p, c).await?,
-        None => permissions::effective(&s.pool, source_id, source_release).await?,
-    };
-    for actor in &callers {
-        if permissions::connection_target(
-            &s.pool,
-            actor.installation_id,
-            actor.release_id,
-            permission,
-        )
-        .await?
-            != target_id
-        {
-            return Err(permissions::denied());
-        }
-    }
-    callers.push(Caller {
-        app_id: source.get("app_id"),
-        installation_id: source_id,
-        release_id: source_release,
-    });
-    permissions_used.push(permission.to_owned());
-    let target_permissions =
-        permissions::effective(&s.pool, target_id, target.get("release_id")).await?;
-    Ok(ForwardContext(Context {
-        installation_id: target_id,
-        release_id: target.get("release_id"),
-        environment: source.get("environment"),
-        callers,
-        permissions_used,
-        effective_permissions: intersection(&effective, &target_permissions),
-        expires_at: prior
-            .map(|v| v.expires_at)
-            .unwrap_or_else(|| Utc::now() + Duration::seconds(30)),
-        origin: prior
-            .and_then(|v| v.origin.clone())
-            .or_else(|| origin.cloned()),
-    }))
 }
 
 pub async fn identity(
@@ -462,8 +357,14 @@ pub async fn identity(
     let effective = current(s, p, &context).await?;
     let token = if issue
         && (p.cli_session_id.is_some() || context.origin.is_some())
-        && !effective.is_empty()
-        && context.callers.len() < MAX_HOPS
+        && (!effective.is_empty()
+            || sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS(SELECT FROM releases r WHERE r.id=$1
+            AND r.business_contract->'model'->'imports'<>'{}'::jsonb)",
+            )
+            .bind(release)
+            .fetch_one(&s.pool)
+            .await?)
     {
         let mut tx = crate::policy::Write::begin(&s.pool).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
@@ -500,6 +401,8 @@ pub async fn identity(
         effective_permissions: effective,
         delegation_token: token,
         platform: false,
+        business: None,
+        interactive: false,
         groups: None,
     })
 }
@@ -534,13 +437,18 @@ mod tests {
             &format!("{prefix}/steward-assignment"),
             &Method::PUT
         ));
+        let resource = format!("{prefix}/connections/target/api/business/get");
+        assert!(allowed_route(&frame, &resource, &Method::POST));
+        assert!(!allowed_route(&c, &resource, &Method::POST));
+        assert!(!allowed_route(&frame, &resource, &Method::GET));
         frame.callers.push(Caller {
             app_id: "another".into(),
             installation_id: Uuid::new_v4(),
             release_id: Uuid::new_v4(),
         });
         assert!(!allowed_route(&frame, &nomination, &Method::POST));
-        assert!(allowed_route(
+        assert!(!allowed_route(&frame, &resource, &Method::POST));
+        assert!(!allowed_route(
             &c,
             &format!("{prefix}/connections/target/api/items"),
             &Method::POST

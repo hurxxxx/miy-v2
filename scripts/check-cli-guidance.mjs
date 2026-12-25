@@ -5,7 +5,7 @@ import {execFileSync,spawn,spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync,readFileSync,writeFileSync,copyFileSync,chmodSync,statSync,rmSync,existsSync} from 'node:fs';
 import {resolve,join} from 'node:path';
-const root=resolve(import.meta.dirname,'..'),out=join(root,'.local/evidence/cli-guidance',Date.now().toString(36));mkdirSync(out,{recursive:true});
+const root=resolve(import.meta.dirname,'..'),out=join(process.env.MIY_EVIDENCE_DIR||join(root,'.local/evidence'),'cli-guidance',Date.now().toString(36));mkdirSync(out,{recursive:true});
 const suffix=process.platform==='win32'?'.exe':'',binary=join(out,'miy'+suffix);copyFileSync(process.env.MIY_CLI_BINARY||join(root,'target/debug/miy'+suffix),binary);
 const env={...process.env,MIY_CONFIG_DIR:join(out,'config'),MIY_CREDENTIAL_BACKEND:'file',CI:'true'};delete env.MIY_CONTEXT;
 const checks=[],hash=p=>createHash('sha256').update(readFileSync(p)).digest('hex');
@@ -39,7 +39,7 @@ async function mcp(cwd){
   assert.equal(mismatch.result.isError,true);
   assert.equal(JSON.parse(mismatch.result.content[0].text).error.code,'mcp_project_mismatch');
   const docs=(await call('resources/list')).result.resources;
-  assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow']);
+  assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow','miy://guides/business']);
   const bundled=new Map();
   for(const {uri,mimeType} of docs){
    const entry=(await call('resources/read',{uri})).result.contents[0];
@@ -58,8 +58,11 @@ async function mcp(cwd){
   assert(contract.guidance.includes('component update ui --version '+defaultUi));
   assert.equal(bundled.get('miy://guides/api'),cli(['describe','--topic','api'],cwd).guide);
   assert.equal((await call('resources/read',{uri:'miy://guides/unknown'})).error.code,-32002);
+  const business=bundled.get('miy://guides/business');
+  assert.equal(business,cli(['describe','--topic','business'],cwd).guide);
+  for(const file of ['docs/BUSINESS.md','.agents/skills/miy-cli/references/business.md','.claude/skills/miy-cli/references/business.md'])assert.equal(readFileSync(join(cwd,file),'utf8'),business);
   const prompts=(await call('prompts/list')).result.prompts;
-  assert.deepEqual(prompts.map(p=>p.name),['develop_app','review_dev_release','verify_isolation']);
+  assert.deepEqual(prompts.map(p=>p.name),['develop_app','review_dev_release','verify_isolation','connect_business_data']);
   for(const {name} of prompts){
    const messages=(await call('prompts/get',{name,arguments:{}})).result.messages;
    assert.equal(messages.length,1);assert.equal(messages[0].role,'user');
@@ -67,7 +70,7 @@ async function mcp(cwd){
   }
   for(const params of [{name:'unknown'},{name:'develop_app',arguments:{unexpected:'value'}}])
    assert.equal((await call('prompts/get',params)).error.code,-32602);
-  for(const [arguments_,args] of [[{},['describe']],[{command:'app deploy'},['describe','--command','app deploy']],[{search:'job'},['describe','--search','job']],[{topic:'updates'},['describe','--topic','updates']],[{topic:'harness'},['describe','--topic','harness']],[{topic:'api'},['describe','--topic','api']]]){
+  for(const [arguments_,args] of [[{},['describe']],[{command:'app deploy'},['describe','--command','app deploy']],[{search:'job'},['describe','--search','job']],[{topic:'updates'},['describe','--topic','updates']],[{topic:'harness'},['describe','--topic','harness']],[{topic:'api'},['describe','--topic','api']],[{topic:'business'},['describe','--topic','business']]]){
    const reply=await call('tools/call',{name:'get_cli_help',arguments:arguments_});assert(!reply.result.isError);assert.deepEqual(JSON.parse(reply.result.content[0].text),cli(args,cwd));
   }
  }finally{child.stdin.end();await new Promise(resolve=>child.on('exit',resolve));}
@@ -186,7 +189,7 @@ for(const [path,expected]of Object.entries(lock.files))assert.equal(hash(join(fr
 assert.equal(readFileSync(join(fresh,'.agents/skills/miy-cli/SKILL.md'),'utf8'),readFileSync(join(fresh,'.claude/skills/miy-cli/SKILL.md'),'utf8'));
 const normalizedHelp=text=>text.replace(/Usage: miy\.exe\b/g,'Usage: miy').replace(/\s+/g,' ').trim();
 for(const row of all.commands){const actual=run(binary,[...row.command.split(' '),'--help'],fresh);assert.equal(normalizedHelp(actual),normalizedHelp(row.help),row.command);}
-for(const [file,skill]of [['AGENTS.md','.agents/skills/miy-cli/SKILL.md'],['CLAUDE.md','.claude/skills/miy-cli/SKILL.md']]){const text=readFileSync(join(fresh,file),'utf8');assert(text.includes(skill));assert(existsSync(join(fresh,skill)));}
+for(const [file,skill]of [['AGENTS.md','.agents/skills/miy-cli/SKILL.md'],['CLAUDE.md','.claude/skills/miy-cli/SKILL.md'],['GEMINI.md','.agents/skills/miy-cli/SKILL.md']]){const text=readFileSync(join(fresh,file),'utf8');assert(text.includes(skill));assert(existsSync(join(fresh,skill)));}
 const manual=readFileSync(join(fresh,'docs/CLI-REFERENCE.md'),'utf8');assert(manual.includes('miy auth login'));assert(manual.includes('miy job watch'));
 fails(['app','deploy','--environment','prod'],fresh,CLI_EXIT.usage,/invalid_arguments/);
 fails(['app','login'],fresh,CLI_EXIT.usage,/removed_command/);
@@ -222,7 +225,7 @@ app(['setup'],existing);
 for(const path of ['.gitignore','.dockerignore']) {
   assert.equal(hash(join(existing,path)),hash(join(fresh,path)));
 }
-const sensitive=['.miy/context.json','.miy/app-instance.json','.miy/preview/private','.miy-tools/miy'+suffix,'.codex/config.toml','.mcp.json','.pi/mcp.json','.opencode/opencode.json','.kilo/kilo.json','.miy-tools/cline-mcp.json'];
+const sensitive=['.miy/context.json','.miy/app-instance.json','.miy/preview/private','.miy-tools/miy'+suffix,'.codex/config.toml','.mcp.json','.gemini/settings.json','.pi/mcp.json','.opencode/opencode.json','.kilo/kilo.json','.miy-tools/cline-mcp.json'];
 run('git',['init','-q'],existing);
 for (const path of sensitive) run('git',['check-ignore','-q','--',path],existing);
 for (const path of [gitIgnore,dockerIgnore]) writeFileSync(path,'# keep\nlocal-path');
@@ -230,7 +233,7 @@ app(['setup'],existing);
 for (const path of sensitive) run('git',['check-ignore','-q','--',path],existing);
 for (const path of [gitIgnore,dockerIgnore]) assert(readFileSync(path,'utf8').startsWith('# keep\nlocal-path\n'));
 const rules=readFileSync(dockerIgnore,'utf8').split('\n');
-for(const path of ['.miy','.miy-tools','.git','.codex','.mcp.json','.pi','.opencode','.kilo']) assert(rules.includes(path));
+for(const path of ['.miy','.miy-tools','.git','.codex','.mcp.json','.gemini','.pi','.opencode','.kilo']) assert(rules.includes(path));
 const ignoreHashes=[gitIgnore,dockerIgnore].map(hash);
 app(['setup'],existing);
 assert.deepEqual([gitIgnore,dockerIgnore].map(hash),ignoreHashes);
@@ -281,6 +284,11 @@ ok('refresh keeps original template provenance even when a different scaffold is
 const codex=join(fresh,'.codex/config.toml'),claude=join(fresh,'.mcp.json'),pi=join(fresh,'.pi/mcp.json');
 const customCodex=readFileSync(codex,'utf8')+'\n# user-owned setting preserved\n';writeFileSync(codex,customCodex);
 const customClaude=JSON.parse(readFileSync(claude));customClaude.mcpServers.other={command:'other-mcp',env:{TOKEN:'synthetic-fixture-only'}};writeFileSync(claude,JSON.stringify(customClaude));
+const gemini=join(fresh,'.gemini/settings.json');
+const customGemini=JSON.parse(readFileSync(gemini));
+assert.deepEqual(customGemini.mcpServers.miy_app,customClaude.mcpServers.miy_app);
+customGemini.ui={theme:'Default'};
+writeFileSync(gemini,JSON.stringify(customGemini));
 const customPi=JSON.parse(readFileSync(pi));
 const pin=customPi.mcpServers.miy_app;
 assert.equal(pin.exposure,'direct');
@@ -331,10 +339,11 @@ customPi.mcpServers.other=customClaude.mcpServers.other;
 writeFileSync(pi,JSON.stringify(customPi));
 if(process.platform!=='win32')for(const path of [codex,claude,pi])chmodSync(path,0o600);
 const clients=app(['setup'],fresh);
-assert.deepEqual(clients.configured,['Codex','Claude Code','Pi','OpenCode v2','Kilo']);
+assert.deepEqual(clients.configured,['Codex','Claude Code','Gemini CLI','Pi','OpenCode v2','Kilo']);
 assert.deepEqual(clients.cline,initialized.cline);
 assert.deepEqual(JSON.parse(readFileSync(cline)),{mcpServers:{miy_app:clineEntry}});
 assert.equal(clients.globalSettingsChanged,false);
+assert.deepEqual(JSON.parse(readFileSync(gemini)),customGemini);
 assert(!JSON.stringify(clients).includes('synthetic-fixture-only'));
 assert.equal(readFileSync(codex,'utf8'),customCodex);
 assert.deepEqual(JSON.parse(readFileSync(claude)).mcpServers.other,customClaude.mcpServers.other);

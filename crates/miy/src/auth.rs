@@ -84,6 +84,7 @@ pub enum BrowserPurpose {
 #[derive(Clone, Copy, PartialEq)]
 pub enum LoginAction {
     SignIn,
+    Reauthenticate,
     CheckSession,
     ChangePassword,
 }
@@ -143,6 +144,8 @@ pub struct Tokens {
 struct Claims {
     sub: String,
     iat: Option<i64>,
+    sid: Option<String>,
+    auth_time: Option<i64>,
     #[serde(default)]
     scope: String,
     #[serde(default)]
@@ -170,7 +173,7 @@ pub struct Auth {
     discovery: Discovery,
     web_secret: String,
     resource_secret: String,
-    jwks: JwkSet,
+    jwks: tokio::sync::Mutex<(JwkSet, Option<std::time::Instant>)>,
 }
 
 pub fn encrypt(value: &str) -> anyhow::Result<String> {
@@ -308,7 +311,7 @@ impl Auth {
             issuer,
             client,
             discovery,
-            jwks,
+            jwks: tokio::sync::Mutex::new((jwks, None)),
             web_secret: std::env::var("MIY_WEB_SECRET")?,
             resource_secret: std::env::var("MIY_RESOURCE_SECRET")?,
         })
@@ -337,20 +340,54 @@ impl Auth {
             max_age,
         )
     }
-    fn claims(&self, token: &str, audience: &str) -> ApiResult<Claims> {
+    // The only key source is the validated discovery endpoint. Coalesce
+    // refreshes and limit misses so unknown kids cannot force repeated I/O.
+    pub(crate) async fn signed<T: serde::de::DeserializeOwned>(
+        &self,
+        token: &str,
+        audiences: &[&str],
+    ) -> ApiResult<T> {
         let header = jsonwebtoken::decode_header(token).map_err(|_| ApiError::unauthorized())?;
-        let jwk = self
-            .jwks
-            .find(header.kid.as_deref().unwrap_or(""))
+        if header.alg != Algorithm::RS256 {
+            return Err(ApiError::unauthorized());
+        }
+        let kid = header
+            .kid
+            .filter(|v| !v.is_empty() && v.len() <= 256)
             .ok_or_else(ApiError::unauthorized)?;
+        let mut cache = self.jwks.lock().await;
+        if cache.0.find(&kid).is_none() && cache.1.is_none_or(|last| last.elapsed().as_secs() >= 15)
+        {
+            cache.1 = Some(std::time::Instant::now());
+            let keys = self
+                .client
+                .get(&self.discovery.jwks_uri)
+                .send()
+                .await
+                .and_then(reqwest::Response::error_for_status)
+                .map_err(|_| ApiError::unavailable("identity_unavailable"))?
+                .json::<JwkSet>()
+                .await
+                .map_err(|_| ApiError::unavailable("identity_unavailable"))?;
+            if !keys.keys.is_empty() {
+                cache.0 = keys;
+            }
+        }
+        let jwk = cache.0.find(&kid).ok_or_else(ApiError::unauthorized)?;
         let key = DecodingKey::from_jwk(jwk).map_err(|_| ApiError::unauthorized())?;
+        drop(cache);
         let mut validation = Validation::new(Algorithm::RS256);
-        validation.set_audience(&[audience]);
+        validation.set_audience(audiences);
         validation.set_issuer(&[&self.issuer]);
+        validation.set_required_spec_claims(&["aud", "iss", "exp"]);
+        validation.validate_nbf = true;
         validation.leeway = 0;
-        jsonwebtoken::decode::<Claims>(token, &key, &validation)
+        jsonwebtoken::decode::<T>(token, &key, &validation)
             .map(|d| d.claims)
             .map_err(|_| ApiError::unauthorized())
+    }
+    async fn claims(&self, token: &str, audience: &str) -> ApiResult<Claims> {
+        self.signed(token, &[audience]).await
     }
     async fn active(&self, token: &str, web: bool) -> ApiResult<String> {
         let resource_id = format!("{}/mcp", self.origin);
@@ -359,6 +396,14 @@ impl Auth {
         } else {
             (resource_id.as_str(), &self.resource_secret)
         };
+        self.introspect_as(token, client_id, secret).await
+    }
+    pub(crate) async fn introspect_as(
+        &self,
+        token: &str,
+        client_id: &str,
+        secret: &str,
+    ) -> ApiResult<String> {
         let r = self
             .client
             .post(&self.discovery.introspection_endpoint)
@@ -387,7 +432,7 @@ impl Auth {
         Ok(data.sub)
     }
     pub async fn bearer(&self, pool: &sqlx::PgPool, token: &str) -> ApiResult<Principal> {
-        let c = self.claims(token, &format!("{}/mcp", self.origin))?;
+        let c = self.claims(token, &format!("{}/mcp", self.origin)).await?;
         if self.active(token, false).await? != c.sub {
             return Err(ApiError::unauthorized());
         }
@@ -454,6 +499,10 @@ impl Auth {
                 url.query_pairs_mut()
                     .append_pair("kc_action", "UPDATE_PASSWORD");
             }
+            LoginAction::Reauthenticate => {
+                url.query_pairs_mut()
+                    .extend_pairs([("prompt", "login"), ("max_age", "0")]);
+            }
             LoginAction::SignIn => {}
         }
         Ok((url.into(), value))
@@ -495,13 +544,15 @@ impl Auth {
                 ("code_verifier", &verifier),
             ])
             .await?;
-        let id = self.claims(
-            tokens
-                .id_token
-                .as_deref()
-                .ok_or_else(ApiError::unauthorized)?,
-            "miy-web",
-        )?;
+        let id = self
+            .claims(
+                tokens
+                    .id_token
+                    .as_deref()
+                    .ok_or_else(ApiError::unauthorized)?,
+                "miy-web",
+            )
+            .await?;
         if id.nonce != row.get::<String, _>("nonce") {
             return Err(ApiError::unauthorized());
         }
@@ -520,10 +571,19 @@ impl Auth {
         if crate::accounts::reset_pending(&mut tx, &id.sub).await? {
             return Err(ApiError::unavailable("password_reset_in_progress"));
         }
+        let sso_key = crate::session_control::accept_login(
+            &mut tx,
+            &self.issuer,
+            &id.sub,
+            id.sid.as_deref(),
+            id.iat,
+        )
+        .await?;
         let session = random();
-        sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,user_agent,last_seen_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())")
+        sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,user_agent,last_seen_at,sso_key,verified_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),$9,to_timestamp($10))")
             .bind(hash(&session)).bind(id.sub).bind(encrypt(&tokens.access_token)?).bind(encrypt(tokens.refresh_token.as_deref().unwrap_or(""))?)
             .bind(random()).bind(Utc::now()+Duration::seconds(tokens.expires_in)).bind(purpose.as_str()).bind(user_agent(headers))
+            .bind(sso_key).bind(id.auth_time.map(|t| t as f64))
             .execute(&mut *tx).await?;
         tx.commit().await?;
         Ok(session)
@@ -628,7 +688,7 @@ impl Auth {
         {
             return Err(ApiError::unauthorized());
         }
-        let row=sqlx::query("SELECT * FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 AND created_at>now()-interval '8 hours' FOR UPDATE")
+        let row=sqlx::query("SELECT * FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 AND created_at>now()-interval '8 hours' AND (browser_purpose!='console' OR last_input_at>now()-interval '15 minutes') FOR UPDATE")
             .bind(session_hash).bind(purpose.as_str()).fetch_optional(&mut *tx).await?.ok_or_else(ApiError::unauthorized)?;
         let id: String = row.get("user_id");
         // A switched session holds no identity provider tokens. Both users
@@ -675,6 +735,7 @@ impl Auth {
         state: &State,
         headers: &HeaderMap,
         purpose: BrowserPurpose,
+        local_only: bool,
     ) -> ApiResult<String> {
         let development = self.development_login
             && cookie(headers, &self.cookie_name(purpose, "development")).is_some();
@@ -687,14 +748,21 @@ impl Auth {
         }
         let mut signed_in_at_provider = false;
         if let Some(session) = cookie(headers, &self.cookie_name(purpose, "session")) {
-            signed_in_at_provider = sqlx::query_scalar::<_, bool>(
-                "DELETE FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 RETURNING impersonator_user_id IS NULL",
-            )
-            .bind(hash(session))
-            .bind(purpose.as_str())
-            .fetch_optional(&state.pool)
-            .await?
-            .unwrap_or(false);
+            let mut tx = state.pool.begin().await?;
+            crate::session_control::serialize(&mut tx).await?;
+            let row: Option<(bool,Option<String>,String)> = sqlx::query_as(
+                "DELETE FROM sessions WHERE id_hash=$1 AND browser_purpose=$2 RETURNING impersonator_user_id IS NULL,sso_key,user_id",
+            ).bind(hash(session)).bind(purpose.as_str()).fetch_optional(&mut *tx).await?;
+            if let Some((direct, key, user)) = row
+                && direct
+                && !local_only
+            {
+                signed_in_at_provider = true;
+                if let Some(key) = key {
+                    crate::session_control::revoke_browser(&mut tx, &key, &user).await?;
+                }
+            }
+            tx.commit().await?;
         }
         // Only end a provider login when this request actually ended a session
         // that signed in there. A switched session has no provider login.

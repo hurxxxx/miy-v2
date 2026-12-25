@@ -27,7 +27,10 @@ if args[:2]==['image','inspect'] and args[2] in ['postgres:18.3','python:3.14-sl
 elif args[0]=='ps':
  if s['baseline']: print(json.dumps({'ID':'baseline'}))
 elif args[0]=='inspect':
- print(json.dumps([descriptor(name) for name in args[1:]]))
+ assert args[1]=='--format'
+ if 'HostPort' in args[2]: print('19999')
+ else:
+  for name in args[3:]: print(json.dumps(descriptor(name)))
 elif args[:2]==['network','create']:
  s['prefix']=args[-1];s['networks']=[args[-1]];print('fixture-network')
 elif args[0]=='run':

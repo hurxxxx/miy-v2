@@ -251,6 +251,9 @@ async fn probe(
     match claims {
         Some(claims) => {
             backend.capture.lock().unwrap().push(claims);
+            if path == "_miy/business" {
+                return Json(json!({"items":[],"nextCursor":null})).into_response();
+            }
             Json(json!({"verified":true})).into_response()
         }
         None => Json(json!({"verified":false})).into_response(),
@@ -474,16 +477,51 @@ impl Harness<'_> {
         )
         .await
     }
-    /// A backend continuation call with an issued `miy_call_` proof.
-    async fn call(&self, proof: &str, from: &App, to: &App) -> Result<Response> {
+    /// Create a single approved search on a signed probe. SDK transactions
+    /// and the real management endpoints are covered by business_regression.
+    async fn search_grant(&self, from: &App, to: &App, approver: &str) -> Result<()> {
+        use crate::business_contract::{fingerprint, model::Resource};
+        let pool = &self.state.pool;
+        let resource: Resource = serde_json::from_value(json!({
+          "title":"Items","description":"A fixture","fields":{"name":{"kind":"text","title":"Name"}}
+        }))?;
+        let digest = fingerprint(&resource);
+        let uuid = |app: &App| {
+            sqlx::query_scalar::<_, Uuid>("SELECT app_instance_id FROM apps WHERE id=$1")
+                .bind(app.app.clone())
+                .fetch_one(pool)
+        };
+        let alias = json!({"provider":uuid(to).await?,"resource":"items","contractHash":digest,"operations":["search"]});
+        for (release, model) in [
+            (from.release, json!({"version":1,"imports":{"items":alias}})),
+            (
+                to.release,
+                json!({"version":1,"resources":{"items":resource}}),
+            ),
+        ] {
+            sqlx::query("UPDATE releases SET business_contract=$2 WHERE id=$1")
+                .bind(release)
+                .bind(json!({"model":model,"operations":[]}))
+                .execute(pool)
+                .await?;
+        }
+        sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,
+          label,operations,fields,approved_by) VALUES($1,'dev','items',$2,'app',$3,'Fixture','{search}','{name}',$4)")
+            .bind(to.installation).bind(digest).bind(uuid(from).await?.to_string()).bind(approver)
+            .execute(pool).await?;
+        Ok(())
+    }
+
+    async fn call(&self, proof: &str, from: &App) -> Result<Response> {
         Ok(self
             .client
-            .get(format!(
-                "{}/api/v1/installations/{}/connections/{}/api/probe",
-                self.portal, from.installation, to.app
+            .post(format!(
+                "{}/api/v1/installations/{}/connections/items/api/business/search",
+                self.portal, from.installation
             ))
             .bearer_auth(proof)
             .header("x-miy-release", from.release.to_string())
+            .json(&json!({}))
             .send()
             .await?)
     }
@@ -567,15 +605,9 @@ pub async fn run(
         format!("frame-b-{suffix}"),
         format!("frame-c-{suffix}"),
     );
-    // A continuation keeps only what every earlier hop was approved for, so A and
-    // B also request what C is called with.
     let directory = "platform:directory:read".to_owned();
-    let a_permissions = [
-        format!("app:{b_id}:read"),
-        format!("app:{c_id}:read"),
-        directory.clone(),
-    ];
-    let b_permissions = [format!("app:{c_id}:read"), directory.clone()];
+    let a_permissions = [directory.clone()];
+    let b_permissions = [directory.clone()];
     let a = h.app(&a_id, &a_permissions).await?;
     let b = h.app(&b_id, &b_permissions).await?;
     let c = h.app(&c_id, std::slice::from_ref(&directory)).await?;
@@ -908,11 +940,15 @@ pub async fn run(
     }
     passed.push("frame requests need their registered installation host, same-origin Fetch Metadata for reads and the exact frame Origin for writes; null, portal and sibling Origins, another installation's host, unregistered pool origins and other Core APIs refuse a frame token; only Core's own 401 carries the refusal mark, and app responses stop at 4 MiB with or without Content-Length".into());
 
-    // 3. Another app only through the approved connection; callers start at A.
+    // 3. A continuation can invoke only a declared, approved operation.
     let before = b.calls();
+    let retired = format!("/_miy/connections/{b_id}/api/probe");
+    let connection = "/_miy/connections/items/api/business/search";
+    status(frame.request(Method::GET, &retired).send().await?, 410).await?;
     status(
         frame
-            .request(Method::GET, &format!("/_miy/connections/{b_id}/api/probe"))
+            .request(Method::POST, connection)
+            .json(&json!({}))
             .send()
             .await?,
         403,
@@ -933,9 +969,14 @@ pub async fn run(
     h.approve(&a, &a_permissions).await?;
     h.approve(&b, &b_permissions).await?;
     h.approve(&c, std::slice::from_ref(&directory)).await?;
+    let approver:String = sqlx::query_scalar("SELECT approved_by FROM installation_permissions WHERE installation_id=$1 AND release_id=$2")
+        .bind(a.installation).bind(a.release).fetch_one(&state.pool).await?;
+    h.search_grant(&a, &b, &approver).await?;
+    status(frame.request(Method::GET, &retired).send().await?, 410).await?;
     json(
         frame
-            .request(Method::GET, &format!("/_miy/connections/{b_id}/api/probe"))
+            .request(Method::POST, connection)
+            .json(&json!({}))
             .send()
             .await?,
         200,
@@ -945,27 +986,36 @@ pub async fn run(
     ensure!(
         identity["sub"] == user.as_str()
             && identity["admin"] == false
-            && identity["callers"][0]["installation_id"] == json!(a.installation),
-        "frame connection did not start its chain at the frame installation"
+            && identity["business"].is_string()
+            && b.proof().is_err()
+            && identity["callers"] == json!([])
+            && identity["effective_permissions"] == json!([]),
+        "provider did not receive an isolated, signed command for the original user"
     );
+    json(
+        frame.request(Method::GET, "/_miy/api/probe").send().await?,
+        200,
+    )
+    .await?;
+    let a_proof = a.proof()?;
+    json(h.call(&a_proof, &a).await?, 200).await?;
+    json(
+        b_frame
+            .request(Method::GET, "/_miy/api/probe")
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
     let b_proof = b.proof()?;
-    json(h.call(&b_proof, &b, &c).await?, 200).await?;
-    let identity = c.last()?;
-    ensure!(
-        identity["admin"] == false
-            && identity["callers"]
-                .as_array()
-                .is_some_and(|callers| callers.len() == 2),
-        "frame-originated continuation lost its chain or carried administrator status"
-    );
-    let c_proof = c.proof()?;
+    status(h.call(&b_proof, &a).await?, 403).await?;
     json(
         client
             .get(format!(
                 "{portal}/api/v1/installations/{}/platform/directory",
-                c.installation
+                b.installation
             ))
-            .bearer_auth(&c_proof)
+            .bearer_auth(&b_proof)
             .send()
             .await?,
         200,
@@ -983,7 +1033,7 @@ pub async fn run(
         users["users"].is_array(),
         "approved frame directory changed shape"
     );
-    passed.push("an app frame reaches another app and the directory only through its own approvals; the chain starts at the frame installation and every hop is non-admin".into());
+    passed.push("a frame and its backend can call an approved same-environment search, never raw paths; another frame cannot reuse it and providers cannot forward their identity".into());
 
     // 4. Revocation: parent logout, frame revocation, use revocation, release change.
     let logout = status(
@@ -1012,7 +1062,7 @@ pub async fn run(
         401,
     )
     .await?;
-    for (proof, target) in [(&b_proof, &c), (&c_proof, &c)] {
+    for (proof, target) in [(&a_proof, &a), (&b_proof, &b)] {
         let code = client
             .get(format!(
                 "{portal}/api/v1/installations/{}/platform/directory",
@@ -1058,18 +1108,15 @@ pub async fn run(
     h.grant(&user, &a).await?;
     let frame = h.open(&dev, &a).await?;
     let next = Uuid::new_v4();
-    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'1.0.1',artifact_hash,manifest FROM releases WHERE id=$2")
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,business_contract) SELECT $1,app_id,'1.0.1',artifact_hash,manifest,business_contract FROM releases WHERE id=$2")
         .bind(next).bind(a.release).execute(&state.pool).await?;
-    // Release activation carries the grants, while stale frames still require a reload.
+    // The same import is carried into the next release, but old proof remains stale.
     json(
-        frame
-            .request(Method::GET, &format!("/_miy/connections/{b_id}/api/probe"))
-            .send()
-            .await?,
+        frame.request(Method::GET, "/_miy/api/probe").send().await?,
         200,
     )
     .await?;
-    let proof = b.proof()?;
+    let proof = a.proof()?;
     // Keep a previously validated context as an in-flight backend request would.
     let (principal, mut continuation) = crate::app_calls::authenticate(state, &proof)
         .await
@@ -1089,13 +1136,12 @@ pub async fn run(
         "release change lost its reload code"
     );
     let before = (a.calls(), b.calls());
-    let connection = format!("/_miy/connections/{b_id}/api/probe");
     for (method, path) in [
         (Method::HEAD, "/_miy/api/probe"),
         (Method::POST, "/_miy/api/probe"),
-        (Method::GET, connection.as_str()),
-        (Method::HEAD, connection.as_str()),
-        (Method::POST, connection.as_str()),
+        (Method::GET, connection),
+        (Method::HEAD, connection),
+        (Method::POST, connection),
         (Method::GET, "/_miy/platform/directory"),
     ] {
         status(frame.request(method, path).send().await?, 409).await?;
@@ -1104,19 +1150,16 @@ pub async fn run(
         (a.calls(), b.calls()) == before,
         "an old frame reached a backend after its source release changed"
     );
-    let before = c.calls();
-    status(h.call(&proof, &b, &c).await?, 403).await?;
+    let before = b.calls();
+    status(h.call(&proof, &a).await?, 403).await?;
     ensure!(
-        c.calls() == before,
+        b.calls() == before,
         "a continuation survived a source release change"
     );
-
-    // Re-resolving the first caller to the replacement release must also fail:
-    // every hop remains bound to the immutable source frame, not just to whatever
-    // installation/release pair the immediate caller context happens to carry.
-    continuation.callers[0].release_id = next;
+    // Re-resolving a release cannot rebind the original frame.
+    continuation.release_id = next;
     let rebound =
-        crate::app_calls::require(state, &principal, &continuation, b.installation, &directory)
+        crate::app_calls::require(state, &principal, &continuation, a.installation, &directory)
             .await;
     ensure!(
         rebound.is_err(),
@@ -1158,16 +1201,20 @@ pub async fn run(
         a.last()?["release_id"] == json!(next),
         "new frame identity did not use its authenticated release"
     );
+    let before = b.calls();
     json(
-        replacement.request(Method::GET, &connection).send().await?,
+        replacement
+            .request(Method::POST, connection)
+            .json(&json!({}))
+            .send()
+            .await?,
         200,
     )
     .await?;
     ensure!(
-        b.last()?["callers"][0]["release_id"] == json!(next),
-        "new frame connection did not start at the replacement release"
+        b.calls() == before + 1 && b.last()?["business"].is_string(),
+        "replacement frame did not use its approved operation"
     );
-    json(h.call(&b.proof()?, &b, &c).await?, 200).await?;
     json(
         replacement
             .request(Method::GET, "/_miy/platform/directory")

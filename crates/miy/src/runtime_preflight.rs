@@ -82,7 +82,7 @@ pub async fn inspect(
     if !exists {
         return Err(ApiError::not_found());
     }
-    let current = snapshot(&state.pool, app, environment).await?;
+    let mut current = snapshot(&state.pool, app, environment).await?;
     let busy:bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM runtime_jobs WHERE app_id=$1 AND environment=$2 AND status IN ('queued','running'))")
         .bind(app).bind(environment).fetch_one(&state.pool).await?;
     use runtime_contract::{CheckName, PreflightCheck};
@@ -146,8 +146,28 @@ pub async fn inspect(
             runtime_contract::FailureCode::ServerBuildRequired,
         ));
     }
+    let impact = crate::promotion::review(
+        &state.pool,
+        app,
+        &mut current,
+        input.release_id,
+        input.image_id.as_deref(),
+        None,
+    )
+    .await?;
+    if let Some(details) = &impact {
+        checks.push(if details["blocked"] == true {
+            PreflightCheck::failed(
+                CheckName::ReleaseImpact,
+                runtime_contract::FailureCode::ReleaseImpactBlocked,
+            )
+        } else {
+            PreflightCheck::passed(CheckName::ReleaseImpact)
+        });
+    }
     let mut plan = runtime_contract::preflight(&input, &current, checks)
         .map_err(|_| ApiError::bad("invalid_runtime_request"))?;
+    plan.release_impact = impact;
     if input.action == runtime_contract::Operation::Promote && plan.can_submit {
         let row = sqlx::query(
             r#"SELECT v.version,v.source_commit,v.archive_sha256,c.checks @> '[{"result":"passed"}]'::jsonb AS structured

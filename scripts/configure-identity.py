@@ -4,12 +4,15 @@ import argparse,ipaddress,json,os,ssl,urllib.request,urllib.parse
 from pathlib import Path
 from server_addresses import canonical_origin
 parser=argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--previous-origin', help='Previous portal origin when renaming the MCP resource client')
-parser.add_argument('--site-brand-only', action='store_true',
+parser.add_argument('--previous-origin', help='Previous portal origin when moving the development and business audiences')
+scope=parser.add_mutually_exclusive_group()
+scope.add_argument('--platform-access-only', action='store_true',
+                    help='Add business resource clients, their OAuth scopes and browser revocation without changing users, roles or login policy')
+scope.add_argument('--site-brand-only', action='store_true',
                     help='Attach the installed login theme only, preserving a custom theme and all client settings')
 args=parser.parse_args()
-if args.site_brand_only and args.previous_origin:
- parser.error('Use --site-brand-only separately from origin changes')
+if (args.site_brand_only or args.platform_access_only) and args.previous_origin:
+ parser.error('Apply partial updates separately from origin changes')
 previous_origin=canonical_origin(args.previous_origin, True) if args.previous_origin else None
 root=Path(__file__).resolve().parent.parent
 local=Path(os.getenv('MIY_STATE_DIR',str(root/'.local'))).resolve()
@@ -28,6 +31,8 @@ if (not web or web['redirectUris']!=[value+'/auth/callback' for value in origins
     or web['webOrigins']!=origins[:2]
     or web['attributes']['post.logout.redirect.uris']!='##'.join(value+'/' for value in origins)):
  raise SystemExit('Generated identity client does not match the three exact configured origins')
+web['attributes'].update({'backchannel.logout.url':settings['consoleOrigin']+'/auth/backchannel',
+                          'backchannel.logout.session.required':'true'})
 # Administrative credentials only cross a loopback connection. The public
 # issuer stays canonical even when the application's realm permits HTTP.
 origin=settings['identityAdminUrl']
@@ -46,6 +51,11 @@ def call(path,method='GET',body=None):
  r=urllib.request.Request(origin+'/admin/realms/miy'+path,method=method,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},data=json.dumps(body).encode() if body is not None else None)
  with opener.open(r,timeout=15) as response:
   data=response.read();return json.loads(data) if data else None
+if args.platform_access_only:
+ from business_identity import upgrade_access
+ upgrade_access(call,realm,web,settings['origin'])
+ print('Platform access configuration verified.')
+ raise SystemExit(0)
 if args.site_brand_only:
  # A realm import cannot change the theme on an existing installation. Check
  # the actual running IdP before selecting the theme. No client/user writes.
@@ -65,18 +75,14 @@ if args.site_brand_only:
  raise SystemExit(0)
 
 existing_clients={x['clientId']:x for x in call('/clients')}
-resource=settings['origin']+'/mcp'
+audience_updates=[]
 if previous_origin and previous_origin!=settings['origin']:
- old_resource=previous_origin+'/mcp'
- old=existing_clients.get(old_resource)
- if old:
-  if resource in existing_clients or old.get('publicClient') is not False or old.get('attributes',{}).get('resource_url')!=old_resource:
-   raise SystemExit('MCP resource client conflict; no resource client was renamed')
-  # The PUT below changes clientId in place instead of leaving an old audience
-  # client behind. The new realm uses the same resource_client secret.
-  existing_clients[resource]=old
- elif resource not in existing_clients:
-  raise SystemExit('Previous MCP resource client was not found')
+ from business_identity import plan_origin_change
+ try:
+  remap,audience_updates=plan_origin_change(call,existing_clients,previous_origin,settings['origin'])
+ except ValueError as problem:
+  raise SystemExit(str(problem)) from None
+ existing_clients.update(remap)
 
 # Imports do not update existing realms. Replace a stale frontendUrl too, while
 # retaining unrelated attributes and every realm/user/client subject.
@@ -122,6 +128,10 @@ for client in realm['clients']:
  mappers('/clients/'+existing[client['clientId']]['id'],client.get('protocolMappers',[]))
  for kind,key in [('default','defaultClientScopes'),('optional','optionalClientScopes')]:
   for name in client[key]:call(f"/clients/{existing[client['clientId']]['id']}/{kind}-client-scopes/{scopes[name]}",'PUT')
+for path,mapper in audience_updates:
+ call(path,'PUT',mapper)
+ if call(path)['config'].get('included.custom.audience') != mapper['config']['included.custom.audience']:
+  raise SystemExit('Business audience change was not confirmed')
 # Account links: the service client may manage this realm's users and nothing
 # else (no realm settings, clients or other realms).
 accounts=existing.get('miy-accounts')

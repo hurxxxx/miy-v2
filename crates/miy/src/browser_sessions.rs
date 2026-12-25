@@ -14,7 +14,7 @@ use uuid::Uuid;
 const LIVE: &str = concat!(
     "SELECT id,browser_purpose,created_at,created_at+interval '8 hours' AS expires_at,\
      last_seen_at,user_agent,id_hash FROM sessions s \
-     WHERE user_id=$1 AND created_at>now()-interval '8 hours' AND ",
+     WHERE user_id=$1 AND created_at>now()-interval '8 hours' AND (browser_purpose!='console' OR last_input_at>now()-interval '15 minutes') AND ",
     crate::user_switch::issuer_current_sql!(),
     " UNION ALL SELECT id,browser_purpose,created_at,expires_at,last_seen_at,user_agent,id_hash \
      FROM development_sessions WHERE user_id=$1 AND expires_at>now()"

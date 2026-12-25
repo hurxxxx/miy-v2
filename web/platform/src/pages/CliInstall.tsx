@@ -224,11 +224,15 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
     </div>
     <Step key={"pi-" + windows} title="mcpPi" body="mcpPiBody" command={pi} />
     <Step key={"hermes-" + windows} title="mcpHermes" body="mcpHermesBody" command={hermes} />
+    <Step title="mcpGemini" body="mcpGeminiBody" command="gemini mcp list" />
     <Step title="mcpTools" body="mcpToolsBody" command={'get_cli_help({"topic":"api"})\nget_contract({})'} />
     <p><Trans t={t} i18nKey="cliInstall.agentBinding" components={markup} /></p>
     <Step title="mcpRemote" body="mcpRemoteBody" command={new URL("/mcp", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.mcpRemoteVerify" components={markup} /></p>
-    <GuideLink chapter="maintenance" />
+    <Step title="businessLocal" body="businessLocalBody" command="miy business setup miy-work" />
+    <Step title="businessRemote" body="businessRemoteBody" command={new URL("/mcp/business", guide.serverUrl).href} />
+    <p><Trans t={t} i18nKey="cliInstall.businessVerify" components={markup} /></p>
+    <p><NewTabLink href={new URL("/settings/business", guide.serverUrl).href}>{t("cliInstall.businessLink")}</NewTabLink> · <GuideLink chapter="maintenance" /></p>
   </>;
 }
 

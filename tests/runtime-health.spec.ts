@@ -41,8 +41,14 @@ test("service health changes independently from process controls", async ({
   };
   let writes = 0;
   await page.route("**/api/**", async (route) => {
-    if (route.request().method() !== "GET") writes++;
-    const url = new URL(route.request().url());
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/api/v1/me/activity") {
+      expect(request.method()).toBe("POST");
+      expect(request.headers()["x-miy-csrf"]).toBe("fixture");
+      return route.fulfill({ status: 204 });
+    }
+    if (request.method() !== "GET") writes++;
     const value =
       url.pathname === "/api/v1/me"
         ? browserUser(route, { id: "fixture", name: "검증 관리자", admin: true, csrf: "fixture" })

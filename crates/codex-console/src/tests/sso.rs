@@ -120,11 +120,19 @@ async fn existing_identity_requires_console_permission_and_logout_pauses_automat
     let oidc = Router::new()
         .route(
             "/protocol/openid-connect/token",
-            post(|| async { Json(json!({"access_token":"fixture"})) }),
+            post(|| async { Json(json!({"id_token":"fixture"})) }),
         )
         .route(
-            "/protocol/openid-connect/userinfo",
-            get(move || async move { Json(json!({"sub":identity})) }),
+            "/auth/codex/bind",
+            post(move |Json(data): Json<Value>| async move {
+                assert_eq!(data["token"], "fixture");
+                assert_eq!(data["nonce"].as_str().unwrap().len(), 64);
+                Json(json!({"subject":identity}))
+            }),
+        )
+        .route(
+            "/auth/codex/check",
+            post(|| async { StatusCode::NO_CONTENT }),
         );
     let provider = tokio::spawn(async move { axum::serve(listener, oidc).await.unwrap() });
     let (state, flow) = begin(&app, true, HeaderMap::new()).await;

@@ -104,11 +104,13 @@ async fn submit(
     key: &str,
 ) -> Result<Uuid> {
     let mut request = req(action, env, image, release, key);
-    request.expected_state = Some(
-        crate::runtime_preflight::snapshot(&s.pool, "audit-runtime", env)
-            .await
-            .map_err(|e| anyhow::anyhow!(e.code))?,
-    );
+    let mut current = crate::runtime_preflight::snapshot(&s.pool, "audit-runtime", env)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.code))?;
+    crate::promotion::review(&s.pool, "audit-runtime", &mut current, release, image, None)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.code))?;
+    request.expected_state = Some(current);
     let v = runtime::request(s, p, "audit-runtime", request)
         .await
         .map_err(|e| anyhow::anyhow!(e.code))?;

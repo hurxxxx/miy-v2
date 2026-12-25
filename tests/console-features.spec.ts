@@ -371,18 +371,16 @@ test("a new release lists only added permissions as awaiting review", async ({ p
   await expect(page.getByRole("button", { name: "선택한 대로 저장" })).toBeEnabled();
 });
 
-test("a connection approval pins the selected owner's instance for a duplicate app key", async ({ page }) => {
+test("old app key permissions cannot be reapproved as a data connection", async ({ page }) => {
   const { puts } = await open(page, { path: "/admin/apps/ledger/installations", connection: true });
-  const approval = page.getByRole("group").filter({ has: page.getByLabel("연결할 앱") });
-  const all = approval.getByRole("button", { name: "모두 승인" });
-  await expect(all).toBeDisabled();
-  const select = approval.getByLabel("연결할 앱");
-  await expect(select.getByRole("option", { name: /재고 · 민수/ })).toHaveCount(1);
-  await select.selectOption(connectionApps[1].appInstanceId);
-  await all.click();
-  await expect.poll(() => puts).toContainEqual(expect.objectContaining({ body: expect.objectContaining({
-    connectionTargets: { "app:inventory:read": connectionApps[1].appInstanceId },
-  }) }));
+  await expect(page.locator(".permission-approval").getByRole("link", { name: /에이전트 연결 관리/ }).first()).toHaveAttribute("href","/admin/business");
+  await expect(page.getByLabel("연결할 앱")).toHaveCount(0);
+  await expect(page.getByText("app:inventory:read", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "모두 승인" }).first().click();
+  await expect.poll(() => puts.length).toBe(1);
+  expect(puts[0].body).toEqual({
+    releaseId: installation.releaseId, expectedRevision: 0, permissions: ["platform:directory:read","platform:files:read"],
+  });
 });
 
 test("an administrator approves a release's requested platform permissions in place", async ({ page }) => {

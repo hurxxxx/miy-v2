@@ -384,7 +384,7 @@
         "build": "Read the checks and the dev deployment plan. Building alone leaves the deployment unchanged.",
         "deploy": "Review any confirmation prompts before approving. Check the release and runtime state below once deployment finishes.",
         "verify": "If the request is missing, check your account, app key and development database before entering anything else.",
-        "handoff": "For a real app, send a review request to the person responsible for production through your organization's usual channel."
+        "handoff": "For a real app, record dev acceptance and request review with miy app request-promotion. Skip submission during this tutorial."
       },
       "prompts": {
         "create": "Implement the MIY supply request app in this folder. First check the app key {{key}} and instance {{instance}} using miy_app get_development_context and get_contract. Stop and tell me if they differ or the project cannot be verified.\n\nUse the shared UI components. Save an item and a positive integer quantity, then show only the signed-in user's own requests, newest first. Verify identity on the server and store requests in the app DB so they survive refresh. Follow the project instructions for SQL migrations, API contracts and validation tests.\n\nRun miy app fmt and miy app check and report the results. Hold off on commits, server builds and deployment.",
@@ -444,7 +444,7 @@
           "short": "Production request",
           "title": "Draft a production deployment request",
           "lead": "Send this to {{agent}} to draft a message for the release manager about the dev version you just checked.",
-          "tip": "The tutorial ends with reviewing the draft. For real apps, check the content and permissions, then use your organization’s channel to contact the release manager."
+          "tip": "The tutorial ends with reviewing the draft. For a real app, record dev acceptance and then ask your agent to submit with request_production_review and check progress with get_production_requests."
         }
       },
       "withName": "Show {{agent}} on the approval screen.",
@@ -571,6 +571,15 @@
   "settings": {
     "passwordOnIdentityProvider": "Opens the sign-in server's password change page.",
     "cliSessions": "CLI connections",
+    "thisBrowser": "Sign out",
+    "signOutScope": "Keep other services signed in, or sign out of all portals and web Codex sharing this browser session.",
+    "signOutLocal": "This surface only",
+    "signOutBrowser": "This browser",
+    "emergency": "Secure account",
+    "revokeAllScope": "Revoke web sign-ins on all devices, CLI sessions, AI connections and delegated work. Completed changes remain.",
+    "revokeAll": "Revoke all access",
+    "revokeAllConfirm": "Sign out on all devices and revoke delegated work? Sign-in is paused until the identity provider confirms.",
+    "signOutFailed": "Sign-out failed. Refresh and try again.",
     "cliSessionsDescription": "Review and disconnect the CLIs and agents signed in with this account in the admin console.",
     "openCliSessions": "Manage CLI connections"
   },
@@ -884,6 +893,14 @@
     "mcpHermes": "2d. Connect a Hermes profile",
     "mcpHermesBody": "Run this from the app root. Check the target before confirming replacement, then confirm the tools. Cancelling can exit with code 0. Switch profiles or reconnect when switching checkouts, then restart Hermes.",
     "agentBinding": "After registration, compare <code>target.appInstanceId</code> from the agent’s <code>get_development_context</code> with <code>miy app dev-context</code>. Different checkouts can share the same app ID. When available, also compare <code>projectFingerprint</code> from the CLI and project MCP.",
+    "mcpGemini": "2e. Verify in Gemini CLI",
+    "mcpGeminiBody": "Check the command and paths in <code>.gemini/settings.json</code> in the app folder. Approve execution only for a trusted project and verify that <code>miy_app</code> is connected.",
+    "businessLocal": "Business data on your computer",
+    "businessLocalBody": "The project MCP has no business data permissions. Sign in with CLI 0.31.0 or later and link only the operations and fields you need to this CLI session in portal settings. Run this command outside a project to create a private folder and open <code>miy-work</code> in Codex, Claude Code or Gemini CLI. Create a new folder when you replace the login session.",
+    "businessRemote": "Business data over remote MCP",
+    "businessRemoteBody": "If your client supports remote connections, add the following Streamable HTTP server. Sign in with the business OAuth client registered by your administrator, then link that client in portal settings. Development credentials cannot access this endpoint.",
+    "businessVerify": "Ask the agent to call <code>search_capabilities</code> to check permitted operations and the target environment. If the list is empty, check the administrator approval and your personal connection. Before editing, review the result of <code>prepare_change</code>.",
+    "businessLink": "Manage agent connections in the portal",
     "mcpTools": "3. Call the tools from the agent",
     "mcpToolsBody": "Ask the agent to call both tools on <code>miy_app</code>. The first returns local API guidance without signing in. The second verifies the project bundle and returns the <code>platformBundleVersion</code> read from the server.",
     "mcpRemote": "Connect an external MCP client over HTTP",

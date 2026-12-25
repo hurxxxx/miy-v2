@@ -112,6 +112,8 @@ fn identity(user: &str, environment: &str, installation: &str, admin: bool) -> I
                 "platform:stewards:claim".into(),
             ],
             platform: false,
+            business: None,
+            interactive: false,
             groups: None,
         },
         delegation_token: Some(format!("proof:{user}:{environment}")),

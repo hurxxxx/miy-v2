@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.31.0",
+      "bundleVersion": "0.20.0",
+      "rustSdkVersion": "0.9.0",
+      "date": "2026-12-25",
+      "ko": {
+        "change": "개발 계약 검색과 앱 간 기능 가져오기, 별도 업무 MCP와 API가 추가됩니다. 기존 앱 API는 명세만 수집하며 승인 없이 데이터가 공개되지 않습니다.",
+        "action": "새 CLI로 miy catalog search를 실행해 재사용할 기능을 확인하세요. 이전 프로젝트는 변경 사항을 검토하고 커밋한 뒤 miy app upgrade를 실행하세요. 새 템플릿에서 src/business.json을 편집한 뒤 pnpm api:generate와 miy app check를 실행하세요. 실제 업무용 miy business mcp는 사용할 CLI 세션을 포털에서 별도로 연결하세요."
+      },
+      "en": {
+        "change": "Discover reusable development contracts and import them into an app. A separate business MCP and API serve approved operations. Existing APIs are inventoried without publishing data.",
+        "action": "Run miy catalog search before creating a new resource. Review and commit existing work before miy app upgrade. Edit src/business.json in a new template, run pnpm api:generate and miy app check, and restart MCP. Link a specific CLI session in the portal before using miy business mcp."
+      }
+    },
+    {
       "cliVersion": "0.30.0",
       "bundleVersion": "0.19.0",
       "rustSdkVersion": "0.8.0",

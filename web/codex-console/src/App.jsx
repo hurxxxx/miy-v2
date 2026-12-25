@@ -486,6 +486,21 @@ export function App() {
     setAccess(e.message);
     setHome(null);
   }, []);
+  const signedIn = Boolean(home);
+  useEffect(() => {
+    if (!signedIn) return;
+    let last = 0;
+    const activity = (event) => {
+      if (!event.isTrusted || document.hidden || Date.now() - last < 45000) return;
+      last = Date.now();
+      void fetch("/auth/activity", { method: "POST", credentials: "same-origin" })
+        .then((r) => { if (r.status === 401) onAuth(new Error("login_required")); })
+        .catch(() => undefined);
+    };
+    const events = ["pointerdown", "keydown", "wheel"];
+    events.forEach((type) => window.addEventListener(type, activity, { passive: true }));
+    return () => events.forEach((type) => window.removeEventListener(type, activity));
+  }, [signedIn, onAuth]);
   const fail = useCallback(
     (e) => {
       if (authErrors.includes(e.message)) onAuth(e);

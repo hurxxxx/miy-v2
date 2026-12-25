@@ -64,16 +64,6 @@ struct PermissionRead {
 }
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PermissionSet {
-    installation_id: Uuid,
-    release_id: Uuid,
-    expected_revision: u64,
-    permissions: Vec<String>,
-    #[serde(default)]
-    connection_targets: std::collections::BTreeMap<String, Uuid>,
-}
-#[derive(Deserialize, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DevRegistration {
     app_key: String,
     name: String,
@@ -119,8 +109,90 @@ struct DevRemoval {
     idempotency_key: Uuid,
     confirmed: bool,
 }
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReviewRequest {
+    app_instance_id: Uuid,
+    submission: crate::acceptance_contract::PromotionSubmission,
+}
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AcceptanceInput {
+    app_instance_id: Uuid,
+    evidence: crate::acceptance_contract::ReleaseCheck,
+}
+async fn review_target(state: &State, instance: Uuid) -> Result<String, ApiError> {
+    crate::app_identity::storage_id(&state.pool, instance)
+        .await?
+        .ok_or_else(ApiError::not_found)
+}
 #[tool_router]
 impl Mcp {
+    #[tool(
+        description = "Record structured evidence for checks actually performed against this healthy dev release. Mark skipped checks not_run. Do not invent evidence or record acceptance after a failure.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn record_dev_acceptance(
+        &self,
+        Parameters(v): Parameters<AcceptanceInput>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let p = principal(&ctx)?;
+        result(
+            async {
+                let app = review_target(&self.state, v.app_instance_id).await?;
+                crate::runtime::check_release(&self.state, &p, &app, v.evidence).await
+            }
+            .await,
+        )
+    }
+    #[tool(
+        description = "Submit an accepted dev release for human review. Reuse requestId on retry. Never deploys or approves a release.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn request_production_review(
+        &self,
+        Parameters(v): Parameters<ReviewRequest>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let p = principal(&ctx)?;
+        result(
+            async {
+                let app = review_target(&self.state, v.app_instance_id).await?;
+                crate::promotion::submit(&self.state, &p, &app, v.submission).await
+            }
+            .await,
+        )
+    }
+    #[tool(
+        description = "Check a dev app's recent review submissions, decisions and next actions. Does not return production data.",
+        annotations(read_only_hint = true)
+    )]
+    async fn get_production_requests(
+        &self,
+        Parameters(v): Parameters<DevContext>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        let p = principal(&ctx)?;
+        result(
+            async {
+                let app = review_target(&self.state, v.app_instance_id).await?;
+                crate::promotion::list(&self.state, &p, &app).await
+            }
+            .await,
+        )
+    }
+
     #[tool(
         description = "Read the authorized dev context by appInstanceId. Returns the target, actions, preview, database status, deployed release, permissionReview and your latest visible build. Local project files are available only through the project CLI.",
         annotations(read_only_hint = true)
@@ -363,29 +435,6 @@ impl Mcp {
         )
     }
     #[tool(
-        description = "Review the active release and replace this installation’s durable approvals using its observed revision. Requires a non-delegated administrator; an empty list revokes all external calls."
-    )]
-    async fn set_installation_permissions(
-        &self,
-        Parameters(v): Parameters<PermissionSet>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        result(
-            crate::permissions::update(
-                &self.state,
-                &principal(&ctx)?,
-                v.installation_id,
-                crate::permissions::PermissionUpdate {
-                    release_id: v.release_id,
-                    expected_revision: v.expected_revision,
-                    permissions: v.permissions,
-                    connection_targets: v.connection_targets,
-                },
-            )
-            .await,
-        )
-    }
-    #[tool(
         description = "Search live component releases and compatibility; this catalog is independent of CLI releases.",
         annotations(read_only_hint = true)
     )]
@@ -431,6 +480,22 @@ impl Mcp {
         Parameters(input): Parameters<crate::contract::ContractInput>,
     ) -> Result<CallToolResult, McpError> {
         result(Ok(input.response()))
+    }
+    #[tool(
+        description = "Search reusable dev resources or describe one operation by provider UUID, resource and operation. Returns contracts and synthetic examples only. To consume a result run miy app import.",
+        annotations(
+            read_only_hint = true,
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn search_business_catalog(
+        &self,
+        Parameters(q): Parameters<crate::business_contract::CatalogQuery>,
+        ctx: RequestContext<RoleServer>,
+    ) -> Result<CallToolResult, McpError> {
+        result(crate::business::developer(&self.state, &principal(&ctx)?, q).await)
     }
     #[tool(
         description = "Search the supported V0-V1 public APIs by ID or description",
@@ -527,7 +592,7 @@ impl ServerHandler for Mcp {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::default();
         info.capabilities = crate::mcp_guidance::capabilities();
-        info.with_instructions("Use get_contract first, then search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. Read get_development_context with its appInstanceId to check effective actions and permissionReview. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Permissions in a manifest are requests, not grants. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
+        info.with_instructions("Use get_contract first. Use search_business_catalog for development schemas and examples. User data belongs on the separately authorized /mcp/business endpoint. Use search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. Read get_development_context with its appInstanceId to check effective actions and permissionReview. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Review permissions in get_installation_permissions. This server cannot approve access. When requested, record_dev_acceptance and request_production_review for the exact validated release. Follow get_production_requests for the result. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
     }
     crate::mcp_guidance::handlers!();
 }

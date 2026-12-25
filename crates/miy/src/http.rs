@@ -208,6 +208,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::materials::content),
         )
         .route("/me/preferences", axum::routing::patch(update_preferences))
+        .route(
+            "/me/activity",
+            axum::routing::post(crate::session_control::activity),
+        )
         .route("/me/sessions", axum::routing::get(browser_sessions))
         .route("/live", axum::routing::get(crate::notifications::live))
         .route(
@@ -454,6 +458,14 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/openapi.json", axum::routing::get(openapi))
         .route("/database/prepare", axum::routing::post(prepare))
         .route("/jobs/{id}", axum::routing::get(get_job))
+        .route(
+            "/apps/{app}/promotion-requests",
+            axum::routing::get(crate::promotion::history).post(crate::promotion::create),
+        )
+        .route(
+            "/apps/{app}/promotion-requests/{id}/resolve",
+            axum::routing::post(crate::promotion::resolve),
+        )
         .route("/apps/{app}/runtime", axum::routing::post(runtime_request))
         .route(
             "/apps/{app}/runtime/preflight",
@@ -502,6 +514,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/app-frames/{id}",
             axum::routing::get(crate::app_frames::active_features).delete(crate::app_frames::close),
         )
+        .merge(crate::business::private_router())
         .route_layer(middleware::from_fn_with_state(state.clone(), session_guard));
     let artifacts = Router::new()
         .route("/artifacts/{hash}/ui/{*path}", axum::routing::get(ui_asset))
@@ -541,6 +554,21 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/auth/options", axum::routing::get(login_options))
         .route("/auth/development", axum::routing::post(development_login))
         .route("/auth/callback", axum::routing::get(callback))
+        .route(
+            "/auth/backchannel",
+            axum::routing::post(crate::session_control::backchannel)
+                .layer(axum::extract::DefaultBodyLimit::max(32768)),
+        )
+        .route(
+            "/auth/codex/bind",
+            axum::routing::post(crate::session_control::bind_codex)
+                .layer(axum::extract::DefaultBodyLimit::max(32768)),
+        )
+        .route(
+            "/auth/codex/check",
+            axum::routing::post(crate::session_control::check_codex)
+                .layer(axum::extract::DefaultBodyLimit::max(1024)),
+        )
         .route("/auth/logout", axum::routing::post(logout))
         .route(
             "/auth/switch",
@@ -560,6 +588,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/api/health",
             axum::routing::get(|| async { Json(json!({"status":"ok"})) }),
         )
+        .merge(crate::business::public_router(state.clone()))
         .merge(crate::mcp::router(state.clone()))
         .merge(artifacts)
         .layer(middleware::from_fn_with_state(purpose, browser_boundary))
@@ -862,6 +891,33 @@ async fn session_guard(S(state): S<State>, mut request: Request, next: Next) -> 
                 .map(|p| p.as_str())
                 .unwrap_or("");
             let allowed = p.delegation_id.is_none() || delegated_route(route, request.method());
+            if p.verified_browser()
+                && p.browser_purpose == Some(BrowserPurpose::Console)
+                && !matches!(method.as_str(), "GET" | "HEAD" | "OPTIONS")
+                && matches!(
+                    route.strip_prefix("/api/v1").unwrap_or(route),
+                    "/users/{id}/sign-in-as"
+                        | "/users"
+                        | "/users/{id}"
+                        | "/users/{id}/primary-group"
+                        | "/groups/{id}"
+                        | "/groups/{id}/members"
+                        | "/groups/{id}/parent"
+                        | "/apps/{app}/admission"
+                        | "/apps/{app}/control"
+                        | "/app-registrations/{id}/decision"
+                        | "/admin/databases/jobs"
+                        | "/runtime/jobs/{id}/retry"
+                        | "/users/{id}/state"
+                        | "/account-links"
+                        | "/grants"
+                        | "/group-grants"
+                        | "/installations/{id}/permissions"
+                )
+                && let Err(e) = crate::session_control::recent(&state, &p, request.headers()).await
+            {
+                return e.into_response();
+            }
             let audited_read = audited_read_route(route);
             request.extensions_mut().insert(p);
             let mut response = if request
@@ -954,6 +1010,7 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
             | "/builds/{id}"
             | "/builds/{id}/logs"
             | "/apps/{app}/build-requests/{request}"
+            | "/apps/{app}/promotion-requests"
             | "/dev-sessions/{id}"
             | "/apps/{app}/dev-sessions/by-request/{request}"
             | "/preview/apps/{app}/browser/context"
@@ -962,6 +1019,7 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
         (
             &Method::POST,
             "/contracts/validate"
+            | "/catalog/search"
             | "/apps/{app}/runtime"
             | "/apps/{app}/runtime/preflight"
             | "/dev/jobs/{id}/cancel"
@@ -971,6 +1029,8 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
             | "/apps/{app}/dev-sessions"
             | "/dev-sessions/{id}/heartbeat"
             | "/apps/{app}/test-acceptance"
+            | "/apps/{app}/promotion-requests"
+            | "/apps/{app}/promotion-requests/{id}/resolve"
             | "/database/prepare"
             | "/preview/apps/{app}/browser/start"
             | "/preview/apps/{app}/browser/exchange"
@@ -1201,8 +1261,14 @@ async fn runtime_request(
     S(s): S<State>,
     axum::Extension(p): P,
     Path(app): Path<String>,
+    headers: HeaderMap,
     Json(v): Json<crate::runtime::RuntimeRequest>,
 ) -> ApiResult<Json<Value>> {
+    if p.browser_purpose == Some(BrowserPurpose::Console)
+        && matches!(v.action.as_str(), "promote" | "remove")
+    {
+        crate::session_control::recent(&s, &p, &headers).await?;
+    }
     Ok(Json(crate::runtime::request(&s, &p, &app, v).await?))
 }
 async fn runtime_preflight(
@@ -1470,6 +1536,8 @@ async fn login(
 ) -> ApiResult<Response> {
     let action = if query.prompt.as_deref() == Some("none") {
         LoginAction::CheckSession
+    } else if query.prompt.as_deref() == Some("login") {
+        LoginAction::Reauthenticate
     } else {
         LoginAction::SignIn
     };
@@ -1501,6 +1569,11 @@ async fn sign_in(
                 .is_some_and(|dest| dest != "document"))
     {
         return Err(ApiError::forbidden());
+    }
+    if action == LoginAction::CheckSession
+        && crate::auth::cookie(&headers, &s.auth.cookie_name(purpose, "signed_out")).is_some()
+    {
+        return Ok(Redirect::to("/?login=signed-out").into_response());
     }
     let (url, value) = s.auth.login(&s, purpose, action).await?;
     let mut r = Redirect::to(&url).into_response();
@@ -1640,6 +1713,23 @@ async fn callback(
     r.headers_mut()
         .insert(header::CACHE_CONTROL, "no-store".parse().unwrap());
     if let Some(session) = session {
+        if checking
+            && crate::auth::cookie(&headers, &s.auth.cookie_name(purpose, "signed_out")).is_some()
+        {
+            sqlx::query("DELETE FROM sessions WHERE id_hash=$1")
+                .bind(crate::contract::hash(&session))
+                .execute(&s.pool)
+                .await?;
+            return Ok(Redirect::to("/?login=signed-out").into_response());
+        }
+        if !checking
+            && crate::auth::cookie(&headers, &s.auth.cookie_name(purpose, "signed_out")).is_some()
+        {
+            r.headers_mut().append(
+                header::SET_COOKIE,
+                s.auth.cookie(purpose, "signed_out", "", 0).parse().unwrap(),
+            );
+        }
         r.headers_mut().append(
             header::SET_COOKIE,
             s.auth
@@ -1657,8 +1747,21 @@ async fn callback(
     );
     Ok(r)
 }
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum SignOutScope {
+    Local,
+    Browser,
+    All,
+}
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignOutQuery {
+    scope: Option<SignOutScope>,
+}
 async fn logout(
     S(s): S<State>,
+    Query(q): Query<SignOutQuery>,
     axum::Extension(purpose): axum::Extension<BrowserPurpose>,
     headers: HeaderMap,
 ) -> ApiResult<Response> {
@@ -1668,8 +1771,27 @@ async fn logout(
     {
         return Err(ApiError::forbidden());
     }
-    let url = s.auth.logout(&s, &headers, purpose).await?;
-    let mut r = Json(json!({"redirect":url})).into_response();
+    let local = matches!(q.scope, Some(SignOutScope::Local));
+    let all = matches!(q.scope, Some(SignOutScope::All));
+    if all && (!p.verified_browser() || s.auth.accounts.is_none()) {
+        return Err(ApiError::forbidden_code("account_revocation_unavailable"));
+    }
+    let url = if all {
+        crate::session_control::emergency(&s.pool, &p.id).await?;
+        format!("{}/?login=signed-out", s.auth.browser_origin(purpose))
+    } else {
+        s.auth.logout(&s, &headers, purpose, local).await?
+    };
+    let mut r = Json(json!({"redirect":url, "revocationPending":all})).into_response();
+    if local || all {
+        r.headers_mut().append(
+            header::SET_COOKIE,
+            s.auth
+                .cookie(purpose, "signed_out", "1", 28800)
+                .parse()
+                .unwrap(),
+        );
+    }
     r.headers_mut().append(
         header::SET_COOKIE,
         s.auth.cookie(purpose, "session", "", 0).parse().unwrap(),

@@ -125,6 +125,9 @@ pub struct Installation {
     pub last_operation: Option<LastOperation>,
     /// The release's recorded test acceptance; present only with `canManage`.
     pub acceptance: Option<AcceptanceRecord>,
+    /// Pending review for the app. Only present on the dev management view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_request: Option<PromotionReview>,
     /// The company switch stops use of this app (0.7.0 servers: runtime management list only).
     #[serde(default)]
     pub app_disabled: bool,
@@ -893,4 +896,14 @@ mod tests {
         assert!(!item.can_open && !item.app_disabled && item.ui.entry.is_empty());
         assert!(item.health.error_code.is_none());
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PromotionReview {
+    pub id: Uuid,
+    pub release_id: Uuid,
+    pub actor: String,
+    pub submitted_at: DateTime<Utc>,
+    pub summary: String,
 }

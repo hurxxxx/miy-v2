@@ -36,6 +36,10 @@ REASONS = {
 
 # (module, function): reason key
 TRANSACTIONS = {
+    ("auth.rs","logout"): "own",
+    ("session_control.rs","bind_codex"): "identity",
+    ("session_control.rs","backchannel"): "identity",
+    ("session_control.rs","emergency"): "own",
     ("accounts.rs", "request_signup"): "signup-intake",
     ("support.rs", "submit"): "support-intake",
     ("accounts.rs", "complete"): "account-link",
@@ -75,6 +79,7 @@ TRANSACTIONS = {
     ("policy.rs", "begin"): "write-type",
 }
 WRITERS = {
+    ("session_control.rs","activity"): "identity",
     ("preview_auth.rs", "start"): "identity",
     ("preview_auth.rs", "authorize"): "identity",
     ("preview_auth.rs", "exchange"): "identity",

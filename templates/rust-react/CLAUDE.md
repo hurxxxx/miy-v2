@@ -1,5 +1,7 @@
 @AGENTS.md
 
+Before creating a new data source or connecting apps, read `docs/BUSINESS.md` or `miy describe --topic business`. Start with `search_business_catalog`. Declare shared models and pinned imports in `src/business.json` and regenerate with `pnpm api:generate`. Keep data in the provider. A production review request ends with `miy app request-promotion --input @review.json` and a status check. Do not promote in response to a review request.
+
 Before CLI work, read [.claude/skills/miy-cli/SKILL.md](.claude/skills/miy-cli/SKILL.md) and [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md), available locally before MCP login or connection. Read the miy-app skill for implementation and SDK contracts, and use miy_app MCP get_contract and get_cli_help before development. Follow AGENTS.md for CLI updates and reopen the agent session afterward.
 
 No server address is assumed. Register one with `miy context init` if needed. Ask who should test the dev app before its first registration. Use `miy app register --dev-visibility private` for restricted testing or `--dev-visibility shared` for signed-in staff. The creator receives dev access immediately. Check `app dev-context` for separate installation approvals. `app dev` uses the server development DB; development deployment retains that same DB and data. Use `app dev-stop` before build/deploy. Schema changes may stop the deployed dev app. Only explicit `--runtime docker --database local` creates a separate local DB; production always uses a separate server DB.

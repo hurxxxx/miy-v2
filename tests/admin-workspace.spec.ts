@@ -52,10 +52,8 @@ async function workspace(page: Page, admin = true) {
       const target = environments.find(item => path.includes(item.id))!;
       return json({
         installationId: target.id, releaseId: state.otherRelease ? "old-release" : target.releaseId,
-        requestedPermissions: ["database", "app:inventory:read"], approvedPermissions: body?.permissions ?? [],
-        unreviewedPermissions: body ? [] : ["app:inventory:read"], revision: body ? 2 : 1,
-        connectionCandidates: [{ name: "연결 대상 ".repeat(20), appKey: "inventory", ownerSubject: "supplier",
-          ownerName: "중복 이름 확인 담당자", appInstanceId: instance }], connectionTargets: body?.connectionTargets ?? {},
+        requestedPermissions: ["database", "platform:directory:read"], approvedPermissions: body?.permissions ?? [],
+        unreviewedPermissions: body ? [] : ["platform:directory:read"], revision: body ? 2 : 1,
       });
     }
     if (path.endsWith("/file-quota")) return json({ installationId: "install-prod", maxBytes: 1024, usedBytes: 0, maxFiles: 100, usedFiles: 0 });
@@ -104,12 +102,10 @@ test("administrator starts with pending work and the production scope survives e
   await expect(page).toHaveTitle("MIY Console · 앱·권한");
   await expect(page.locator(".admin-installation")).toHaveCount(1);
   await expect(page.locator(".admin-installation")).toContainText("release-prod");
-  const select = page.getByLabel("연결할 앱");
-  await select.selectOption(instance);
   const all = page.getByRole("button", { name: "모두 승인" });
   await all.click();
   const dialog = page.getByRole("dialog", { name: "운영 권한 변경 확인" });
-  for (const detail of [application.name, "release-prod", "중복 이름 확인 담당자", instance]) await expect(dialog).toContainText(detail);
+  for (const detail of [application.name, "release-prod", "사용자·그룹 디렉터리 읽기"]) await expect(dialog).toContainText(detail);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(all).toBeFocused();
@@ -118,7 +114,7 @@ test("administrator starts with pending work and the production scope survives e
   await dialog.getByRole("button", { name: "운영 권한 저장" }).click();
   await expect.poll(() => calls.length).toBe(1);
   expect(calls[0]).toEqual({ path: "/installations/install-prod/permissions", csrf: "sample-csrf", data: {
-    releaseId: "release-prod", expectedRevision: 1, permissions: ["app:inventory:read"], connectionTargets: { "app:inventory:read": instance },
+    releaseId: "release-prod", expectedRevision: 1, permissions: ["platform:directory:read"],
   } });
   await page.locator(".app-detail-tabs a[href*='/runtime']").click();
   await expect(page).toHaveURL(/\/runtime\?environment=prod$/);
@@ -128,14 +124,13 @@ test("administrator starts with pending work and the production scope survives e
   await expect(page.locator(".admin-installation.is-prod")).toHaveCount(0);
 });
 
-test("long connection labels never overlap or intercept the other environment's selector", async ({ page }) => {
+test("platform permission controls stay visible and clickable in each environment", async ({ page }) => {
   await workspace(page);
   await page.goto("/admin/apps/ledger/installations");
-  const selects = page.locator(".permission-approval select");
+  const selects = page.locator(".permission-approval-actions button.ui-button-primary");
   await expect(selects).toHaveCount(2);
   for (const width of [1024, 1280, 1366, 1440, 1536, 1920, 1024, 1440]) {
     await page.setViewportSize({ width, height: 800 });
-    await selects.first().selectOption(instance);
     for (const control of await selects.all()) {
       await control.scrollIntoViewIfNeeded();
       const dimensions = await control.evaluate(el => {
@@ -144,7 +139,7 @@ test("long connection labels never overlap or intercept the other environment's 
         const title = el.closest("fieldset")!.querySelector("legend")!.getBoundingClientRect();
         return {
           titleFits: title.left >= parent.left && title.right <= parent.right && title.width > 0,
-          fits: bounds.left >= parent.left && bounds.right <= parent.right && bounds.width > 90,
+          fits: bounds.left >= parent.left && bounds.right <= parent.right && bounds.width > 60,
           hits: document.elementFromPoint(bounds.right - 10, bounds.top + bounds.height / 2) === el,
           overflow: document.documentElement.scrollWidth > window.innerWidth,
         };

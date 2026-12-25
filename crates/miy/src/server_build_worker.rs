@@ -496,7 +496,7 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
     let expected_hash: String = row.get("archive_hash");
     let expected_size: i64 = row.get("size_bytes");
     let check_scratch = Arc::clone(&scratch);
-    let (manifest, bundle_version) = tokio::task::spawn_blocking(move || {
+    let (manifest, bundle_version, business) = tokio::task::spawn_blocking(move || {
         let _scratch_guard = check_scratch;
         ensure!(
             std::fs::metadata(&check_archive)?.len() == expected_size as u64
@@ -504,7 +504,9 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
             "archive_hash_mismatch"
         );
         source_archive::extract(&check_archive, &check_context)?;
-        source_archive::validate(&check_context, &check_app)
+        let (manifest, version) = source_archive::validate(&check_context, &check_app)?;
+        let business = crate::business_contract::compile(&check_context)?;
+        Ok::<_, anyhow::Error>((manifest, version, business))
     })
     .await
     .context("source_validation_failed")?
@@ -526,8 +528,8 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
     crate::worker::verify_development_migrations(pool, &app, &context.join("migrations"))
         .await
         .context("migration_history_validation_failed")?;
-    sqlx::query("UPDATE app_builds SET version=$2,bundle_version=$3,updated_at=now() WHERE id=$1 AND status='running'")
-        .bind(id).bind(&manifest.version).bind(&bundle_version).execute(pool).await?;
+    sqlx::query("UPDATE app_builds SET version=$2,bundle_version=$3,business_contract=$4,updated_at=now() WHERE id=$1 AND status='running'")
+        .bind(id).bind(&manifest.version).bind(&bundle_version).bind(&business).execute(pool).await?;
     let build = json!({"bundleVersion":bundle_version,"sourceCommit":row.get::<String,_>("source_commit"),"sourceArchiveHash":row.get::<String,_>("archive_hash"),"appId":manifest.id,"appInstanceId":app_instance_id,"version":manifest.version});
     let iid = control.join("image.iid");
     let unique_tag = tag(id);

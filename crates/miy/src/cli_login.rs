@@ -103,7 +103,7 @@ pub enum DelegationCommand {
     Create {
         #[arg(long, value_parser=["dev","prod"])]
         environment: String,
-        #[arg(long="action", required=true, value_parser=["read","app_read","app_write","directory_read","build","dev_session","prepare_database","accept","deploy","promote","start","stop","restart","remove","logs"])]
+        #[arg(long="action", required=true, value_parser=["read","app_read","app_write","directory_read","build","dev_session","prepare_database","accept","deploy","start","stop","restart","remove","logs"])]
         actions: Vec<String>,
         #[arg(long)]
         name: String,
@@ -351,6 +351,7 @@ fn reauthentication_required() -> anyhow::Error {
 
 fn as_session(name: &str, context: &cli_config::Context, credential: &Credential) -> Session {
     Session {
+        session_id: Some(credential.session_id),
         context: Some(name.into()),
         user_id: Some(credential.user_id.clone()),
         expires_at: Some(credential.expires_at),
@@ -447,6 +448,16 @@ pub async fn refreshed(saved: &Session) -> Result<Session> {
         lock_with_timeout(&root, &credential_key(&context, user), REFRESH_LOCK_WAIT).await?;
     // Reload after taking the interprocess lock: another process may already have rotated.
     let mut credential = read_credential(&root, &context, user)?;
+    if saved
+        .session_id
+        .is_some_and(|id| id != credential.session_id)
+    {
+        return Err(auth_error(
+            "context_identity_changed",
+            "This CLI login changed. Reconnect using the intended session.",
+        )
+        .into());
+    }
     usable(&credential)?;
     if credential.expires_at > now() + REFRESH_MARGIN {
         return Ok(as_session(name, &context, &credential));

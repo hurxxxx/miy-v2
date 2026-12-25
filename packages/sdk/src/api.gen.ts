@@ -363,6 +363,8 @@ export interface Installation {
   ownerSubject: string | null;
   /** Side-panel screens the release declares (`panels` in its manifest). */
   panels: InstallationPanel[];
+  /** Pending review for the app. Only present on the dev management view. */
+  promotionRequest?: PromotionReview | null;
   releaseId: string;
   runtimeStatus: string;
   sourceCommit: string | null;
@@ -509,6 +511,14 @@ export interface PreviewContext {
   /** Also used for the first dev installation. Possession grants no platform permissions. */
   installationId: string;
   subjectId: string;
+}
+
+export interface PromotionReview {
+  actor: string;
+  id: string;
+  releaseId: string;
+  submittedAt: string;
+  summary: string;
 }
 
 /** A document, PMS space or task the caller recently viewed and may still open. */

@@ -321,22 +321,24 @@ impl Acl {
         if inserted != 1 {
             return Err(error("acl_resource_exists", 409));
         }
-        insert_grants(&mut **tx, &s, key, &grants).await?;
+        insert_grants(tx, &s, key, &grants).await?;
         let stored = Stored {
             owner: identity.user_id.clone(),
             revision: 1,
             grants,
         };
         audit(
-            &mut **tx,
+            tx,
             &s,
             key,
             &identity.user_id,
-            "create",
-            None,
-            &[],
-            &stored.grants,
-            1,
+            AuditChange {
+                action: "create",
+                request_id: None,
+                before: &[],
+                after: &stored.grants,
+                revision: 1,
+            },
         )
         .await?;
         Ok(self.snapshot(&stored, &names))
@@ -380,7 +382,7 @@ impl Acl {
         if !identifier(action) {
             return Err(invalid());
         }
-        let stored = load(&mut **tx, &scope(identity)?, key, false).await?;
+        let stored = load(tx, &scope(identity)?, key, false).await?;
         let actor = actor(identity, Some(&group_ids(&stored.grants))).await?;
         if !self.permits(&actor, &stored.grants, action) {
             return Err(denied());
@@ -458,14 +460,14 @@ impl Acl {
         }
         let entries = self.normalize(entries)?;
         let s = scope(identity)?;
-        let stored = load(&mut **tx, &s, key, true).await?;
+        let stored = load(tx, &s, key, true).await?;
         let actor = actor(identity, Some(&group_ids(&stored.grants))).await?;
         if !self.permits(&actor, &stored.grants, MANAGE) {
             return Err(denied());
         }
         let payload = json!({"expectedRevision":expected_revision,"entries":entries});
         if let Some((previous_actor, previous_payload, result)) =
-            change(&mut **tx, &s, key, request_id).await?
+            change(tx, &s, key, request_id).await?
         {
             if previous_actor != identity.user_id || previous_payload != payload {
                 return Err(error("acl_request_conflict", 409));
@@ -483,7 +485,7 @@ impl Acl {
             .ok_or_else(|| error("acl_revision_conflict", 409))?;
         sqlx::query("DELETE FROM app.miy_acl_grants WHERE installation_id=$1::uuid AND environment=$2 AND kind=$3 AND resource_id=$4")
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).execute(&mut **tx).await.map_err(database)?;
-        insert_grants(&mut **tx, &s, key, &entries).await?;
+        insert_grants(tx, &s, key, &entries).await?;
         sqlx::query("UPDATE app.miy_acl_resources SET revision=$5 WHERE installation_id=$1::uuid AND environment=$2 AND kind=$3 AND resource_id=$4")
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(revision).execute(&mut **tx).await.map_err(database)?;
         let result = self.snapshot(
@@ -499,15 +501,17 @@ impl Acl {
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(request_id).bind(&identity.user_id).bind(payload.to_string()).bind(result_json)
             .execute(&mut **tx).await.map_err(database)?;
         audit(
-            &mut **tx,
+            tx,
             &s,
             key,
             &identity.user_id,
-            "replace",
-            Some(request_id),
-            &stored.grants,
-            &entries,
-            revision,
+            AuditChange {
+                action: "replace",
+                request_id: Some(request_id),
+                before: &stored.grants,
+                after: &entries,
+                revision,
+            },
         )
         .await?;
         Ok(result)
@@ -802,17 +806,27 @@ async fn insert_grants(
     }
     Ok(())
 }
+struct AuditChange<'a> {
+    action: &'static str,
+    request_id: Option<&'a str>,
+    before: &'a [Grant],
+    after: &'a [Grant],
+    revision: i64,
+}
 async fn audit(
     connection: &mut PgConnection,
     s: &Scope<'_>,
     key: &ResourceKey,
     actor: &str,
-    action: &str,
-    request_id: Option<&str>,
-    before: &[Grant],
-    after: &[Grant],
-    revision: i64,
+    change: AuditChange<'_>,
 ) -> Result<()> {
+    let AuditChange {
+        action,
+        request_id,
+        before,
+        after,
+        revision,
+    } = change;
     sqlx::query("INSERT INTO app.miy_acl_audit(installation_id,environment,kind,resource_id,actor_id,action,request_id,before_grants,after_grants,revision) VALUES($1::uuid,$2,$3,$4,$5,$6,$7::uuid,$8::jsonb,$9::jsonb,$10)")
         .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(actor).bind(action).bind(request_id)
         .bind(serde_json::to_string(before).map_err(|_| invalid())?).bind(serde_json::to_string(after).map_err(|_| invalid())?).bind(revision)
@@ -849,6 +863,8 @@ mod tests {
                 callers: vec![],
                 effective_permissions: vec![],
                 platform,
+                business: None,
+                interactive: false,
                 groups,
             },
             delegation_token: None,
@@ -942,13 +958,13 @@ mod tests {
         };
         let active = BTreeMap::from([(owner.subject.clone(), "Owner".into())]);
         assert_eq!(
-            acl.validate_replacement(&stored, &[reader.clone()], &active)
+            acl.validate_replacement(&stored, std::slice::from_ref(&reader), &active)
                 .unwrap_err()
                 .code,
             "acl_owner_protected"
         );
         assert_eq!(
-            acl.validate_replacement(&stored, &[owner.clone()], &BTreeMap::new())
+            acl.validate_replacement(&stored, std::slice::from_ref(&owner), &BTreeMap::new())
                 .unwrap_err()
                 .code,
             "acl_last_manager"

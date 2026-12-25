@@ -127,7 +127,7 @@ async fn deployable_build(
     image: &str,
 ) -> sqlx::Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT b.source_commit,b.archive_hash,v.version AS official_version,a.app_key,a.app_instance_id
+        "SELECT b.source_commit,b.archive_hash,b.business_contract,v.version AS official_version,a.app_key,a.app_instance_id
          FROM app_builds b JOIN apps a ON a.id=b.app_id LEFT JOIN official_apps o ON o.app_id=b.app_id
          LEFT JOIN official_app_versions v ON v.app_id=b.app_id AND v.version=b.version
                AND v.source_commit=b.source_commit AND v.archive_sha256=b.archive_hash
@@ -277,9 +277,22 @@ pub async fn request(
         if v.environment == "dev" && crate::development::active_for_app(&state.pool, app).await? {
             return Err(ApiError::conflict("active_dev_session"));
         }
-        let current = crate::runtime_preflight::snapshot(&state.pool, app, &v.environment).await?;
+        let mut current =
+            crate::runtime_preflight::snapshot(&state.pool, app, &v.environment).await?;
+        let impact = crate::promotion::review(
+            &state.pool,
+            app,
+            &mut current,
+            v.release_id,
+            v.image_id.as_deref(),
+            None,
+        )
+        .await?;
         crate::runtime_contract::compare_expected(expected, &current)
             .map_err(|_| ApiError::conflict("state_changed"))?;
+        if impact.is_some_and(|details| details["blocked"] == true) {
+            return Err(ApiError::conflict("release_impact_blocked"));
+        }
         use crate::runtime_contract::{CheckName, PreflightCheck, PreflightInput, RuntimeTarget};
         let input = PreflightInput {
             target: RuntimeTarget {
@@ -325,6 +338,17 @@ pub async fn request(
         || row.get::<Option<Uuid>, _>("delegation_id") != p.delegation_id
     {
         return Err(ApiError::conflict("idempotency_conflict"));
+    }
+    if v.action == "promote" {
+        crate::promotion::consume(
+            &mut tx,
+            &p.id,
+            app,
+            v.expected_state.as_ref().unwrap(),
+            v.release_id.unwrap(),
+            row.get("id"),
+        )
+        .await?;
     }
     // Decide after waiting for locks, while denial can still roll back the job, and
     // return this authorized receipt without a second authorization after commit.
@@ -588,9 +612,24 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         .is_none()
         && let Some(expected) = &expected
     {
-        let current = crate::runtime_preflight::snapshot(pool, &app, &env)
+        let mut current = crate::runtime_preflight::snapshot(pool, &app, &env)
             .await
             .map_err(|_| RuntimeFailure::new(FailureCode::StateChanged))?;
+        if matches!(action.as_str(), "deploy" | "promote") {
+            let impact = crate::promotion::review(
+                pool,
+                &app,
+                &mut current,
+                job.get("release_id"),
+                job.get("image_id"),
+                Some(id),
+            )
+            .await
+            .map_err(|_| RuntimeFailure::new(FailureCode::StateChanged))?;
+            if impact.is_some_and(|v| v["blocked"] == true) {
+                return Err(RuntimeFailure::new(FailureCode::ReleaseImpactBlocked).into());
+            }
+        }
         crate::runtime_contract::compare_expected(expected, &current)
             .map_err(|_| RuntimeFailure::new(FailureCode::StateChanged))?;
         sqlx::query("UPDATE runtime_jobs SET expected_checked_at=now() WHERE id=$1")
@@ -838,9 +877,9 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         row.get::<Uuid, _>("id")
     } else {
         let release = Uuid::new_v4();
-        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version,business_contract) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")
             .bind(release).bind(&app).bind(&manifest.version).bind(&hash)
-            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version)
+            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version).bind(receipt.get::<Option<serde_json::Value>,_>("business_contract"))
             .execute(pool).await?;
         release
     };
@@ -1495,10 +1534,6 @@ pub(crate) async fn app_target(
     path: &str,
     invalid_path: &str,
 ) -> ApiResult<(i32, String)> {
-    let preview = parts.extensions.get::<crate::connections::PreviewCall>();
-    if let Some(preview) = preview {
-        crate::connections::recheck_preview(state, p, preview, id).await?;
-    }
     let (inst, app_owner) = domain::installation_access(state, p, id).await?;
     if inst.get::<String, _>("runtime_status") != "running"
         || inst.get::<String, _>("desired_state") != "running"
@@ -1547,13 +1582,13 @@ pub(crate) async fn app_target(
         &inst,
         forward,
         parts.extensions.get::<crate::app_calls::Origin>(),
-        preview.is_none(),
+        true,
     )
     .await?;
     // Only the original, verified app frame. An app calling a second app,
     // a preview callback or a platform request never inherits owner authority.
-    context.app_owner =
-        app_owner && p.frame_id().is_some() && preview.is_none() && context.callers.is_empty();
+    context.interactive = p.frame_id().is_some() && context.callers.is_empty();
+    context.app_owner = app_owner && context.interactive;
     let browser_chain = p.browser_purpose.is_some()
         || forward.is_some_and(|f| crate::app_calls::browser_origin(&f.0));
     let token = crate::identity::sign_identity_context(

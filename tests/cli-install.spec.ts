@@ -233,6 +233,10 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await expect(chapter.getByRole("link", { name: "콘솔에서 내 CLI 연결 열기" })).toHaveAttribute("href", serverUrl + "/cli/sessions");
   await page.goBack();
   await expect(chapter).toContainText("claude mcp get miy_app");
+  await expect(chapter).toContainText("gemini mcp list");
+  await expect(chapter).toContainText("miy business setup miy-work");
+  await expect(chapter).toContainText(serverUrl + "/mcp/business");
+  await expect(chapter.getByRole("link", { name: "포털에서 에이전트 연결 관리" })).toHaveAttribute("href", serverUrl + "/settings/business");
   await expect(chapter).toContainText('pi mcp add miy_app --local');
   await expect(chapter).toContainText('hermes mcp add miy_app --command "$PWD/.miy-tools/miy"');
   await expect(chapter).toContainText('get_development_context');

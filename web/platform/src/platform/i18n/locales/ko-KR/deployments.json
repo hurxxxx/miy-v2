@@ -10,7 +10,8 @@
     "untested": "검증 필요",
     "busy": "진행 중",
     "attention": "확인 필요",
-    "current": "운영 반영됨"
+    "current": "운영 반영됨",
+    "submitted": "배포 신청"
   },
   "search": "앱 이름, 키, 소유자 검색",
   "noMatches": "조건에 맞는 앱이 없습니다.",
@@ -125,7 +126,32 @@
   "recheck": "다시 점검",
   "jobId": "작업 ID",
   "impact": "운영 변경 사항",
-  "data": "데이터베이스와 파일",
+  "data": {
+    "title": "업무 데이터와 앱 연결",
+    "intro": "운영 환경의 데이터 정의와 연결을 비교했습니다. 개발 데이터와 연결 권한은 복사되지 않습니다.",
+    "affected": "기존 연결 {{count}}개에 영향",
+    "provider": "제공 앱",
+    "actions": "사용할 작업",
+    "approval": "승인 필요",
+    "added": "추가",
+    "removed": "제거",
+    "changed": "변경",
+    "modified": "속성 변경",
+    "ready": "사용 가능",
+    "review_connections": "기존 연결이 중단됩니다. 영향받는 앱을 확인하고 기존 승인을 회수한 뒤 다시 검토하세요.",
+    "resolve_dependencies": "제공 앱의 운영판과 연결 승인을 확인하고 다시 점검하세요.",
+    "resubmit_evidence": "신청 이후 버전이나 검증 근거가 바뀌었습니다. 최신 버전으로 다시 신청해야 합니다.",
+    "verify_development": "현재 개발판의 실행 상태와 검증 근거를 확인하세요.",
+    "app_disabled": "사용이 중지된 앱입니다.",
+    "provider_missing": "운영에 미설치",
+    "provider_unavailable": "제공 앱 중지",
+    "self_reference": "같은 앱 참조",
+    "contract_changed": "데이터 계약 변경",
+    "operation_missing": "지원하지 않는 작업",
+    "approval_required": "운영 승인 필요",
+    "cycle": "서로 참조하는 앱입니다. 연쇄 호출은 허용되지 않습니다.",
+    "open": "업무 데이터 연결 관리"
+  },
   "schema": {
     "new": "새 운영 DB에 앱의 마이그레이션을 적용합니다.",
     "different": "개발과 운영의 DB 변경 이력이 다릅니다. 배포 전에 마이그레이션과 백업을 확인하세요.",
@@ -168,7 +194,8 @@
     "image": "이미지 소유 앱",
     "imagePlatform": "실행 환경 호환성",
     "containerOwnership": "컨테이너 소유권",
-    "migrationCompatibility": "DB 변경 이력 호환성"
+    "migrationCompatibility": "DB 변경 이력 호환성",
+    "releaseImpact": "업무 데이터와 연결 확인"
   },
   "issues": {
     "state_changed": "검토한 앱 또는 운영 상태가 바뀌었습니다. 최신 정보로 다시 확인해 주세요.",
@@ -201,7 +228,9 @@
     "image_unavailable": "배포 이미지를 찾을 수 없습니다. 서버 빌드와 개발 배포 결과를 확인하세요.",
     "image_platform_mismatch": "배포 이미지와 실행 환경이 호환되지 않습니다. 서버에서 다시 빌드하세요.",
     "container_ownership_mismatch": "실행 환경의 소유 앱이 일치하지 않아 작업을 멈췄습니다. 실행 상태를 확인하세요.",
-    "runtime_operation_failed": "배포 작업을 마치지 못했습니다. 실행 상태에서 최근 작업과 설치 버전을 확인하세요."
+    "runtime_operation_failed": "배포 작업을 마치지 못했습니다. 실행 상태에서 최근 작업과 설치 버전을 확인하세요.",
+    "release_impact_blocked": "업무 데이터 변경 또는 신청 내용을 확인해야 합니다.",
+    "promotion_review_changed": "신청이 변경되었습니다. 새로고침 후 다시 검토하세요."
   },
   "additional": "배포 후 새 플랫폼 권한 {{count}}건을 검토하세요.",
   "shareHint": "이 릴리스를 관리자가 검토할 수 있도록 링크를 복사합니다.",
@@ -218,5 +247,16 @@
   "policyUnavailable": "운영 사용자와 승인 상태를 불러올 수 없습니다. 새로고침하거나 각 설정에서 확인하세요.",
   "checkActual": "작업은 끝났지만 운영 버전이 정상 동작하는지 확인되지 않았습니다. 실행 상태에서 설치와 최근 작업을 확인하세요.",
   "canOpenProd": "상단에서 운영 앱을 열어 주요 기능도 확인하세요.",
-  "pendingReview": "검토 필요"
+  "pendingReview": "검토 필요",
+  "submission": {
+    "title": "운영 배포 신청",
+    "by": "신청자 {{name}}",
+    "revise": "수정 요청",
+    "reject": "사유와 함께 반려",
+    "rejectTitle": "이 신청을 반려할까요?",
+    "reason": "신청자에게 전달할 수정 사항",
+    "failed": "신청 상태가 바뀌었을 수 있습니다. 새로고침 후 다시 확인하세요.",
+    "stale": "현재 개발판과 다른 버전의 신청입니다. 신청 버전",
+    "cancel": "취소"
+  }
 }

@@ -37,6 +37,7 @@ web_checks() {
 
 script_checks() {
   python3 scripts/check-doc-links.py
+  python3 scripts/test-business-identity.py
   for script in scripts/*.sh scripts/runtime-regression/*.sh; do bash -n "$script"; done
   for script in scripts/*.mjs scripts/lib/*.mjs scripts/runtime-regression/*.mjs; do node --check "$script"; done
   python3 -c 'import ast, sys; [ast.parse(open(f, encoding="utf-8").read(), f) for f in sys.argv[1:]]' \

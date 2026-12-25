@@ -12,6 +12,7 @@ dist/image.json
 .claude
 .agents
 .mcp.json
+.gemini
 .pi
 .opencode
 .kilo

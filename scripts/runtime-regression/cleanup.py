@@ -6,7 +6,7 @@ import pathlib
 import re
 import subprocess
 import uuid
-from workdir import lock, process_users, prune, require
+from workdir import BASELINE, lock, process_users, prune, require
 
 root = pathlib.Path(os.environ["MIY_AUDIT_ROOT"])
 owner_lock = lock(root)
@@ -111,7 +111,7 @@ baseline = ev / "baseline-containers.json"
 if baseline.exists():
     for b in json.loads(baseline.read_text()):
         def compare(b=b):
-            m = meta("container", b["Id"])
+            m = json.loads(docker("container", "inspect", b["Id"], "--format", "[" + BASELINE + "]"))[0]
             after.append({k: m[k] for k in ["Id", "Name", "Image", "State"]})
             row = {"name": b["Name"], "sameId": m["Id"] == b["Id"], "sameImage": m["Image"] == b["Image"], "sameStartedAt": m["State"]["StartedAt"] == b["State"]["StartedAt"], "stillRunning": m["State"]["Running"]}
             comparisons.append(row)

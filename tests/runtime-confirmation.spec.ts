@@ -29,6 +29,7 @@ async function harness(page: Page, holdPreflight = false) {
   let installationReads = 0;
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/me/activity") return route.fulfill({ status: 204, body: "" });
     if (route.request().method() !== "GET") writes.push(path);
     if (path === "/api/v1/me")
       return route.fulfill({

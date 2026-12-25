@@ -43,3 +43,12 @@ pub fn validate(value: &ReleaseCheck) -> Result<(), &'static str> {
     }
     validate_checks(&value.checks)
 }
+
+/// An application to review a tested dev release. It has no execution authority.
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PromotionSubmission {
+    pub release_id: Uuid,
+    pub request_id: Uuid,
+    pub summary: String,
+}

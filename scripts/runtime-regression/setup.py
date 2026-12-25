@@ -1,4 +1,5 @@
 import json, os, pathlib, secrets, subprocess, time, hashlib
+from workdir import BASELINE
 
 ROOT = pathlib.Path(os.environ['MIY_AUDIT_ROOT']).resolve()
 EV = ROOT / 'evidence'
@@ -10,7 +11,7 @@ def cmd(*args, input=None):
 def snapshot():
     rows=json.loads(cmd('docker','ps','--format','{{json .}}').replace('\n',',').join(['[',']']))
     ids=[r['ID'] for r in rows]
-    return [{k:m[k] for k in ['Id','Name','Image','State']} for m in json.loads(cmd('docker','inspect',*ids))] if ids else []
+    return [json.loads(line) for line in cmd('docker','inspect','--format',BASELINE,*ids).splitlines()] if ids else []
 
 baseline=snapshot()
 (EV/'baseline-containers.json').write_text(json.dumps(baseline,indent=2))
@@ -20,14 +21,15 @@ cfg={'prefix':PREFIX,'databaseContainer':db,'images':{},'network':PREFIX,'baseli
 config=ROOT/'config.json'
 config.write_text(json.dumps(cfg,indent=2))
 cmd('docker','network','create','--label','miy.audit='+PREFIX,PREFIX)
-cmd('docker','run','-d','--name',db,'--label','miy.audit='+PREFIX,'--network',PREFIX,'--memory','512m','--cpus','1','--pids-limit','128','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD='+password,'-e','POSTGRES_DB=miy_audit_core','--tmpfs','/var/lib/postgresql:rw,size=768m','postgres:18.3')
+os.environ['POSTGRES_PASSWORD'] = password
+cmd('docker','run','-d','--name',db,'--label','miy.audit='+PREFIX,'--network',PREFIX,'--memory','512m','--cpus','1','--pids-limit','128','-p','127.0.0.1::5432','-e','POSTGRES_PASSWORD','-e','POSTGRES_DB=miy_audit_core','--tmpfs','/var/lib/postgresql:rw,size=768m','postgres:18.3')
+del os.environ['POSTGRES_PASSWORD']
 for _ in range(60):
     r=subprocess.run(['docker','exec',db,'pg_isready','-h','127.0.0.1','-U','postgres'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if r.returncode==0: break
     time.sleep(.25)
 else: raise RuntimeError('isolated postgres not ready')
-meta=json.loads(cmd('docker','inspect',db))[0]
-port=meta['NetworkSettings']['Ports']['5432/tcp'][0]['HostPort']
+port=cmd('docker','inspect','--format','{{(index (index .NetworkSettings.Ports "5432/tcp") 0).HostPort}}',db)
 cfg['databasePort']=int(port)
 cmd('docker','exec','-i',db,'psql','-U','postgres','-d','postgres','-v','ON_ERROR_STOP=1',input=b'REVOKE CONNECT ON DATABASE postgres FROM PUBLIC; REVOKE CONNECT ON DATABASE template1 FROM PUBLIC; REVOKE CONNECT ON DATABASE miy_audit_core FROM PUBLIC;')
 subprocess.run(['openssl','req','-x509','-newkey','rsa:2048','-nodes','-keyout',str(ROOT/'fixture-ca.key'),'-out',str(ROOT/'fixture-ca.pem'),'-days','1','-subj','/CN=Isolated runtime audit'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)

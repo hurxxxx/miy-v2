@@ -18,6 +18,8 @@ import { createRoot } from "react-dom/client";
 import { loadRemote, registerRemotes } from "@module-federation/enhanced/runtime";
 import {
   UI_CONTRACT,
+  businessUploadRequest,
+  type BusinessUpload,
   ApiError,
   appTarget,
   checkedResponse,
@@ -593,10 +595,16 @@ const frameSession = {
     return completeDirectoryPage(await json<T>("/_miy/platform/directory" + directoryQuery(query), options), query);
   },
   directory: (query, options) => json("/_miy/platform/directory" + directoryQuery(query), options),
-  appApi: <T,>(target: string, path: string, init?: RequestInit) => {
-    if (!/^[a-z][a-z0-9-]{0,47}$/.test(target)) throw new Error("invalid_api_path");
-    return json<T>(`/_miy/connections/${target}/api${apiPath(path)}`, init);
+  business: <T,>(alias: string, operation: string, input: Record<string, unknown>) => {
+    if (!/^[a-z][a-z0-9]{0,47}$/.test(alias) || !/^[a-z][a-z0-9_]{0,47}$/.test(operation)) throw new Error("invalid_import");
+    return json<T>('/_miy/connections/' + alias + '/api/business/' + operation, {
+      method: "POST", body: JSON.stringify(input), headers: { "content-type": "application/json" },
+    });
   },
+  businessUpload: (async (target, file, input) => {
+    const { path, init } = await businessUploadRequest(target, file, input);
+    return json("/_miy" + path, init);
+  }) satisfies BusinessUpload,
   live,
   liveBinary: (handlers: BinaryHandlers) => connectBinary(handlers, async () => {
     if (Date.now() > tokenExpiresAt - 5_000) await renew();

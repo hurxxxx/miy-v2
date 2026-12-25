@@ -19,9 +19,17 @@ type Database = {
 };
 type Target = { appId: string; environment: string };
 type Check = { name: string; status: "passed" | "failed" | "not_checked"; code: string | null };
+export type DataImpact = {
+  environment: "prod"; blocked: boolean; copiesData: false; nextAction: string; requestId?: string;
+  resources: Array<{resource: string; change: string; activeConnectionsAffected: boolean; added: string[]; removed: string[]; modified: string[]}>;
+  dependencies: Array<{alias: string; provider: string; resource: string; state: string; operations: string[]; needsApproval: string[]; cycle: boolean}>;
+  connectionsAffected: number;
+};
 type Plan = {
+  releaseImpact: DataImpact;
   input: { target: Target; action: string; releaseId: string; imageId?: string | null };
-  expectedState: { target: Target; installation: Snapshot | null; database: Database | null; officialAppDisabled?: boolean };
+  expectedState: { target: Target; installation: Snapshot | null; database: Database | null; officialAppDisabled?: boolean;
+    review: {digest: string; promotionRequestId: string | null} };
   canSubmit: boolean;
   requiresConfirmation: boolean;
   preservesDatabase: boolean;
@@ -71,7 +79,7 @@ function matches(item: Snapshot | null, row?: Installation) {
     item.dbStatus === row.dbStatus && item.imageId === row.imageId;
 }
 
-const required = ["target", "authorization", "pendingOperation", "releaseAcceptance", "currentState", "input"];
+const required = ["target", "authorization", "pendingOperation", "releaseAcceptance", "currentState", "input", "releaseImpact"];
 const validTarget = (target: Target, dev: Installation) =>
   target?.appId === dev.appId && target.environment === "prod";
 
@@ -87,7 +95,14 @@ function verifyPlan(plan: Plan, { dev, prod }: Pair) {
         plan.checks.some(c => c.status !== "passed" && c.status !== "not_checked")))) {
     throw new Error("invalid_plan");
   }
-  if (!matches(plan.expectedState.installation, prod)) throw new Error("state_changed");
+  const pin = plan.expectedState.review;
+  const data = plan.releaseImpact;
+  if (!pin || !/^[0-9a-f]{64}$/.test(pin.digest) || data?.environment !== "prod" ||
+      data.copiesData !== false || !Array.isArray(data.dependencies) || !Array.isArray(data.resources) ||
+      (plan.canSubmit && data.blocked !== false)) throw new Error("invalid_plan");
+  if (!matches(plan.expectedState.installation, prod) || pin.promotionRequestId !== (dev.promotionRequest?.id ?? null) ||
+      (data.requestId ?? null) !== pin.promotionRequestId ||
+      (plan.canSubmit && dev.promotionRequest && dev.promotionRequest.releaseId !== dev.releaseId)) throw new Error("state_changed");
 }
 
 const strings = (value: unknown): value is string[] =>
@@ -174,7 +189,7 @@ export async function readReview(pair: Pair, csrf: string, signal?: AbortSignal)
     !plan.canSubmit ? plan.checks.find(c => c.status === "failed")?.code ?? "preflight_failed" : undefined;
   // Compare only fields shown in the review or used in the decision. Never send
   // the dev approval, audience, secrets or a client-constructed snapshot to prod.
-  const signature = JSON.stringify([plan.expectedState, plan.changes, plan.checks, testDb,
+  const signature = JSON.stringify([plan.expectedState, plan.releaseImpact, plan.changes, plan.checks, testDb,
     permissions, approval?.revision, users, groups, audience]);
   return { plan, schema, permissions, audience, blocked, signature };
 }

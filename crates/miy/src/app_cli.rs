@@ -19,6 +19,10 @@ pub struct RemovedArgs {
 pub enum AppCommand {
     #[command(flatten)]
     Remote(crate::cli_remote::RemoteAppCommand),
+    /// Inventory this app offline. Optionally draft an unshared resource from an OpenAPI object.
+    DataPlan(crate::business_plan::Plan),
+    /// Pin a verified provider contract and generate typed import helpers. Grants are separate.
+    Import(crate::business_cli::ImportArgs),
     /// Create a Rust + React starter. With --app-instance UUID, verify and bind an existing dev target.
     #[command(
         long_about = "Create a starter in a new or empty directory. Use --id for the manifest key, not the storage ID. For an existing app, --app-instance UUID verifies dev access and the key before writing the starter. This does not register an app or restore deployed code. To continue work on a release, use app source checkout instead."
@@ -36,7 +40,7 @@ pub enum AppCommand {
     },
     /// Transactionally update the compatible project CLI, guidance and MCP settings.
     #[command(
-        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure project MCP for Codex, Claude Code, Pi, OpenCode v2 and Kilo. For Cline CLI, launch cline with the returned cline.environment for this process only. For Hermes, review the returned hermes.connect arguments for the intended profile. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
+        long_about = "Copy this executable and its CLI guidance into the current compatible project, and configure project MCP for Codex, Claude Code, Gemini CLI, Pi, OpenCode v2 and Kilo. For Cline CLI, launch cline with the returned cline.environment for this process only. For Hermes, review the returned hermes.connect arguments for the intended profile. First update the global CLI using your server's installer, then run the new global miy app setup here. This command does not download a newer CLI or reset authentication. Restart the agent afterward. See miy describe --topic updates; a different SDK bundle requires an explicit app upgrade."
     )]
     Setup,
     /// Upgrade a supported SDK bundle while preserving business code and applied SQL.
@@ -95,6 +99,20 @@ pub enum AppCommand {
         #[arg(long)]
         name: String,
     },
+    /// Send an accepted dev release to the production review queue. Never deploys.
+    RequestPromotion {
+        /// JSON {releaseId,requestId,summary} from @file or stdin (-). Reuse requestId on retry.
+        #[arg(long)]
+        input: String,
+    },
+    /// Review up to 25 recent submissions and their decisions for this dev app.
+    PromotionStatus,
+    /// Withdraw your own pending review before it is approved.
+    WithdrawPromotion {
+        /// Server id returned by request-promotion.
+        #[arg(long)]
+        id: uuid::Uuid,
+    },
     /// Record evidence for a dev release before promotion.
     Accept {
         /// Inspect the selected dev release, version and evidence without recording acceptance.
@@ -144,6 +162,8 @@ pub enum AppCommand {
 }
 #[derive(Serialize, Deserialize, Clone)]
 pub(crate) struct Session {
+    #[serde(skip)]
+    pub session_id: Option<uuid::Uuid>,
     #[serde(default)]
     pub context: Option<String>,
     #[serde(default)]
@@ -436,6 +456,12 @@ async fn accept(
 
 pub async fn execute(command: AppCommand) -> Result<Outcome> {
     match command {
+        AppCommand::DataPlan(args) => {
+            return crate::business_plan::inspect(Path::new("."), args).map(Outcome::Data);
+        }
+        AppCommand::Import(args) => {
+            return crate::business_cli::import(args).await.map(Outcome::Data);
+        }
         AppCommand::Remote(command) => {
             return Box::pin(crate::cli_remote::execute_app(command)).await;
         }
@@ -501,6 +527,38 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 )
                 .await?,
             ));
+        }
+        AppCommand::RequestPromotion { input } => {
+            let value: crate::acceptance_contract::PromotionSubmission =
+                crate::cli_input::read(&input)?;
+            let app = selected_app().await?;
+            return api(
+                &session()?,
+                &format!("/api/v1/apps/{app}/promotion-requests"),
+                Some(json!(value)),
+            )
+            .await
+            .map(Outcome::Data);
+        }
+        AppCommand::PromotionStatus => {
+            let app = selected_app().await?;
+            return api(
+                &session()?,
+                &format!("/api/v1/apps/{app}/promotion-requests"),
+                None,
+            )
+            .await
+            .map(Outcome::Data);
+        }
+        AppCommand::WithdrawPromotion { id } => {
+            let app = selected_app().await?;
+            return api(
+                &session()?,
+                &format!("/api/v1/apps/{app}/promotion-requests/{id}/resolve"),
+                Some(json!({"decision":"withdrawn"})),
+            )
+            .await
+            .map(Outcome::Data);
         }
         AppCommand::Accept {
             dry_run,
@@ -613,7 +671,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 } else {
                     "Confirm who may test the dev app. Run miy app register --dev-visibility private for the owner and existing grants, or --dev-visibility shared for all signed-in staff."
                 },
-                "Open Codex, Claude Code, Pi, OpenCode v2 or Kilo in the project. For Cline CLI, use cline.environment for this process only. For Hermes, review hermes.connect for the intended profile.",
+                "Open Codex, Claude Code, Gemini CLI, Pi, OpenCode v2 or Kilo in the project. For Cline CLI, use cline.environment for this process only. For Hermes, review hermes.connect for the intended profile.",
                 "Compare miy app dev-context with MCP get_development_context before coding. Read docs/API.md before implementing app API changes.",
                 ".miy-tools/miy app check",
             ]);

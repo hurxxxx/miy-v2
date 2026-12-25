@@ -53,7 +53,11 @@ def register(profile, http):
         "serviceAccountsEnabled": False,
         "redirectUris": [profile["origin"] + "/auth/callback"],
         "webOrigins": [],
-        "attributes": {"pkce.code.challenge.method": "S256"},
+        "attributes": {
+            "pkce.code.challenge.method": "S256",
+            "backchannel.logout.url": parse.urljoin(profile["issuer"], "/auth/backchannel"),
+            "backchannel.logout.session.required": "true",
+        },
     }
     with http.open(
         request.Request(endpoint + "?clientId=miy-codex-web", headers=headers), timeout=10
@@ -66,6 +70,15 @@ def register(profile, http):
             or existing[0].get("attributes", {}).get("pkce.code.challenge.method") != "S256"
         ):
             raise ValueError("existing client does not match dedicated configuration")
+        attrs = existing[0].get("attributes", {})
+        if not spec["attributes"].items() <= attrs.items():
+            document = {**existing[0], "attributes": {**attrs, **spec["attributes"]}}
+            with http.open(request.Request(
+                endpoint + "/" + parse.quote(document["id"], safe=""), headers=headers,
+                data=json.dumps(document).encode(), method="PUT"
+            ), timeout=10) as reply:
+                if reply.status != 204:
+                    raise ValueError("backchannel registration failed")
     else:
         with http.open(
             request.Request(endpoint, headers=headers, data=json.dumps(spec).encode()), timeout=10

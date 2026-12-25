@@ -1,4 +1,4 @@
-import { AppWindow, ClipboardList, Database, LayoutDashboard, LayoutGrid, LifeBuoy, Network, Rocket, UserRound, UsersRound } from "lucide-react";
+import { AppWindow, Cable, ClipboardList, Database, LayoutDashboard, LayoutGrid, LifeBuoy, Network, Rocket, UserRound, UsersRound } from "lucide-react";
 
 /** The menu and command palette use the same set of administrator destinations. */
 export const adminSections = [
@@ -8,6 +8,7 @@ export const adminSections = [
   { id: "groups", to: "/admin/groups", icon: UsersRound, group: "directory" },
   { id: "apps", to: "/admin/apps", icon: AppWindow, group: "platform" },
   { id: "deployments", to: "/admin/deployments", icon: Rocket, group: "platform" },
+  { id: "business", to: "/admin/business", icon: Cable, group: "platform" },
   { id: "launcher", to: "/admin/launcher", icon: LayoutGrid, group: "platform" },
   { id: "databases", to: "/admin/databases", icon: Database, group: "operations" },
   { id: "audit", to: "/admin/audit", icon: ClipboardList, group: "operations" },

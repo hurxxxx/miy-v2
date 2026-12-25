@@ -1,3 +1,6 @@
+// Historical pre-frame reproduction referenced by the archived implementation report.
+// Its legacy API fixtures target a retired local validation stack. For current
+// checks use scripts/test-business.py and scripts/runtime-regression/run.py.
 import { fixtureEnv, workflowArgs, workflowData, fixtureCredential, collectApiPage, contextName, selectContext, checkedRuntimeBody } from "./lib/cli-workflow.mjs";
 // Structural acceptance tests use only new synthetic apps. Secrets stay in .local/.miy.
 import assert from "node:assert/strict";

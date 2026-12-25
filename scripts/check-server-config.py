@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -438,9 +439,17 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
         {'name': 'firstName', 'required': {'roles': ['user']}, 'validations': {'length': {'max': 255}}},
         {'name': 'lastName', 'required': {'roles': ['user']}},
     ], 'groups': [{'name': 'user-metadata'}]}
-    if previous_origin:
-        current_clients[2] = {**current_clients[2], 'clientId': previous_origin + '/mcp',
-                              'attributes': {'resource_url': previous_origin + '/mcp'}}
+    accounts_id = next(c["id"] for c in current_clients if c["clientId"] == "miy-accounts")
+    resource_ids = {}
+    for index, client in enumerate(current_clients):
+        endpoint = client.get("attributes", {}).get("resource_url")
+        if not endpoint:
+            continue
+        resource_ids[str(index)] = client["clientId"]
+        if previous_origin:
+            path = urllib.parse.urlsplit(endpoint).path
+            current_clients[index] = {**client, 'clientId': previous_origin + path,
+                                      'attributes': {'resource_url': previous_origin + path}}
     requests = []
     selected = dict(operator_policy or {})
 
@@ -456,8 +465,9 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
                 data = {'access_token': 'fixture-admin-token'}
             elif method == 'PUT' and self.path == '/identity/admin/realms/miy':
                 selected.update(json.loads(body))
-            elif method == 'PUT' and self.path == '/identity/admin/realms/miy/clients/2':
-                current_clients[2] = json.loads(body)
+            elif (method == 'PUT' and self.path.startswith('/identity/admin/realms/miy/clients/')
+                  and self.path.rsplit('/', 1)[1] in resource_ids):
+                current_clients[int(self.path.rsplit('/', 1)[1])] = json.loads(body)
             elif method == 'GET':
                 if self.path == '/identity/admin/realms/miy':
                     data = {'attributes': {'frontendUrl': 'https://old.example/identity', 'keep': 'present'},
@@ -466,14 +476,14 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
                     data = {'themes': {'login': [{'name': 'miy'}] if installed else []}}
                 elif self.path.endswith('/clients?clientId=realm-management'):
                     data = [{'id': 'management', 'clientId': 'realm-management'}]
-                elif self.path.endswith('/clients/3/service-account-user'):
+                elif self.path.endswith(f'/clients/{accounts_id}/service-account-user'):
                     data = {'id': 'accounts-service', 'username': 'service-account-miy-accounts'}
                 elif self.path.endswith('/clients/management/roles/manage-users'):
                     data = {'id': 'manage-users-role', 'name': 'manage-users'}
                 elif self.path.endswith('/users/profile'):
                     data = profile
                 elif self.path.endswith('/client-scopes'):
-                    data = [{'id': name, 'name': name} for name in ['miy.read', 'miy.dev', 'offline_access']]
+                    data = [{'id': name, 'name': name} for name in [s['name'] for s in realm['clientScopes']]]
                 elif self.path.endswith('/roles'):
                     data = [{'id': 'offline', 'name': 'offline_access'}]
                 elif self.path.endswith('/roles/offline_access'):
@@ -548,7 +558,7 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
             'Identity synchronization replaced existing user subjects')
     # Account links: one realm role for the service account, and no profile field
     # that would stop an invited person's first sign-in.
-    accounts = realm['clients'][3]
+    accounts = next(client for client in realm['clients'] if client['clientId']=='miy-accounts')
     require(accounts['clientId'] == 'miy-accounts' and accounts['serviceAccountsEnabled'] is True
             and accounts['standardFlowEnabled'] is False and accounts['directAccessGrantsEnabled'] is False
             and accounts['publicClient'] is False and accounts['defaultClientScopes'] == []
@@ -571,6 +581,10 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
     resource = next(client for client in clients if client.get('clientId') == settings['origin'] + '/mcp')
     require(resource['id'] == '2' and resource['secret'] == realm['clients'][2]['secret'],
             'Moving the MCP resource changed the internal client ID or secret')
+    for ident, endpoint in resource_ids.items():
+        require(any(c.get('clientId') == endpoint and c.get('id') == ident
+                    and c['attributes']['resource_url'] == endpoint for c in clients),
+                'Moving the portal did not preserve every resource ID')
     require(not any(method == 'POST' and path.endswith('/clients') for method, path, _ in requests),
             'Identity move created a duplicate resource client')
 
@@ -619,9 +633,17 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     require(compose['MIY_CADDY_CONFIG'].endswith('Caddyfile.http'), 'Wrong HTTP proxy configuration')
     require(compose['MIY_STATE_DIR'] == str(state), 'Space-containing state path was corrupted')
     require(runtime['MIY_CLI_INSTALLER_DIR'] == str(state / 'cli-installers'), 'Installer directory was not configured')
+    identities = {c['clientId']:c for c in realm['clients']}
+    for path, env_key in [('/api/v1/business','MIY_BUSINESS_API_SECRET'),('/mcp/business','MIY_BUSINESS_MCP_SECRET')]:
+        client = identities[runtime['MIY_ORIGIN']+path]
+        require(not client['publicClient'] and not client['standardFlowEnabled'] and not client['serviceAccountsEnabled']
+                and not client['defaultClientScopes'] and client['secret']==runtime[env_key],
+                'Incorrect business resource client')
+    require(runtime['MIY_BUSINESS_API_SECRET']!=runtime['MIY_BUSINESS_MCP_SECRET'], 'Business resources share a credential')
+    require(identities['miy-web']['attributes']['backchannel.logout.url']==runtime['MIY_CONSOLE_ORIGIN']+'/auth/backchannel',
+            'Incorrect browser logout endpoint')
     require(runtime['MIY_IDENTITY_ADMIN_URL'] == 'http://127.0.0.1:18189/identity'
-            and runtime['MIY_ACCOUNTS_SECRET'] == realm['clients'][3]['secret']
-            and realm['clients'][3]['clientId'] == 'miy-accounts',
+            and runtime['MIY_ACCOUNTS_SECRET'] == identities['miy-accounts']['secret'],
             'Account links are not configured with the loopback identity address and the service client secret')
     require(runtime['MIY_CONSOLE_ORIGIN'] == 'http://10.2.3.4:8081'
             and runtime['MIY_CONSOLE_BIND_ADDR'] == '127.0.0.1:18081'

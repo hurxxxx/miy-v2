@@ -99,6 +99,11 @@ async function mock(page: Page) {
     const url = new URL(request.url());
     const path = url.pathname;
     const method = request.method();
+    if (path === "/api/v1/me/activity") {
+      expect(method).toBe("POST");
+      expect(request.headers()["x-miy-csrf"]).toBe(admin.csrf);
+      return route.fulfill({ status: 204 });
+    }
     if (path === "/api/v1/users/directory" && method === "GET") {
       return route.fulfill({ json: mockAdminUserPage(accounts, groups, url.searchParams) });
     }

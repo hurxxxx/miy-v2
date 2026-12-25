@@ -45,6 +45,13 @@ mod browser_boundary_regression;
 #[cfg(feature = "server")]
 mod browser_sessions;
 mod bundle;
+#[cfg(feature = "server")]
+mod business;
+mod business_cli;
+mod business_contract;
+mod business_plan;
+mod business_tools;
+mod business_workspace;
 mod cli_app_instance;
 mod cli_app_permissions;
 #[cfg(feature = "server")]
@@ -152,6 +159,8 @@ mod preview;
 #[cfg(feature = "server")]
 mod preview_auth;
 #[cfg(feature = "server")]
+mod promotion;
+#[cfg(feature = "server")]
 mod read_api;
 #[cfg(feature = "server")]
 mod registration;
@@ -179,6 +188,8 @@ mod server_build_regression;
 mod server_build_worker;
 #[cfg(feature = "server")]
 mod server_origin;
+#[cfg(feature = "server")]
+mod session_control;
 mod source_archive;
 #[cfg(feature = "server")]
 mod storage;
@@ -248,6 +259,16 @@ enum Command {
     Completion {
         #[arg(value_enum)]
         shell: clap_complete::Shell,
+    },
+    /// Discover reusable development contracts and synthetic examples.
+    Catalog {
+        #[command(subcommand)]
+        command: business_cli::Catalog,
+    },
+    /// Use approved business data as the current user. Requires an explicitly linked CLI session.
+    Business {
+        #[command(subcommand)]
+        command: business_cli::Business,
     },
     /// Discover and synchronize reusable components.
     Component {
@@ -424,7 +445,12 @@ async fn main() -> Result<()> {
     }
     let raw = matches!(
         &args.command,
-        Command::Mcp | Command::InternalDbTunnel | Command::Completion { .. }
+        Command::Mcp
+            | Command::Business {
+                command: business_cli::Business::Mcp { .. }
+            }
+            | Command::InternalDbTunnel
+            | Command::Completion { .. }
     );
     let notice = if raw || mode == OutputMode::Jsonl {
         None
@@ -444,6 +470,10 @@ async fn main() -> Result<()> {
         Command::Report { command, outbox } => Box::pin(cli_report::execute(command, outbox))
             .await
             .map(cli_output::Outcome::Data),
+        Command::Catalog { command } => Box::pin(business_cli::catalog(command))
+            .await
+            .map(cli_output::Outcome::Data),
+        Command::Business { command } => Box::pin(business_cli::business(command)).await,
         Command::Component { command } => Box::pin(component_cli::execute(command))
             .await
             .map(cli_output::Outcome::Data),

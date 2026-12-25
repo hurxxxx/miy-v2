@@ -61,62 +61,18 @@ pub async fn directory(
 pub async fn connect(
     S(s): S<State>,
     axum::Extension(p): axum::Extension<Principal>,
-    Path((id, target, path)): Path<(Uuid, String, String)>,
-    mut req: Request,
+    Path((id, alias, path)): Path<(Uuid, String, String)>,
+    req: Request,
 ) -> ApiResult<Response> {
-    let access = if matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    ) {
-        "read"
-    } else {
-        "write"
-    };
-    let permission = format!("app:{target}:{access}");
-    let inst = source(&s, &p, id, &permission).await?;
-    if let Some(c) = req.extensions().get::<crate::app_calls::Context>() {
-        crate::app_calls::require(&s, &p, c, id, &permission).await?;
-    }
-    let current = inst.get::<Uuid, _>("release_id");
-    if access == "write"
-        && req
-            .headers()
-            .get("x-miy-release")
-            .and_then(|h| h.to_str().ok())
-            != Some(current.to_string().as_str())
-    {
-        return Err(ApiError::conflict("release_changed_reload_required"));
-    }
-    forward(&s, &p, &inst, &permission, &path, &mut req).await
+    crate::business::app_call(&s, &p, Some(id), None, alias, &path, req).await
 }
-// Preview uses the browser subject and the current dev installation approvals.
 pub async fn preview_connect(
     S(s): S<State>,
     axum::Extension(p): axum::Extension<Principal>,
-    Path((app, target, path)): Path<(String, String, String)>,
-    mut req: Request,
+    Path((app, alias, path)): Path<(String, String, String)>,
+    req: Request,
 ) -> ApiResult<Response> {
-    crate::preview_auth::recheck(&s, &p, &app).await?;
-    let id = dev_installation(&s, &app).await?;
-    let access = if matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    ) {
-        "read"
-    } else {
-        "write"
-    };
-    let permission = format!("app:{target}:{access}");
-    let inst = source(&s, &p, id, &permission).await?;
-    // Local-preview code is not the installed release. Preserve its viewer
-    // context but do not issue a backend continuation proof for that assertion.
-    req.extensions_mut().insert(PreviewCall {
-        app_id: app,
-        installation_id: id,
-        release_id: inst.get("release_id"),
-        permission: permission.clone(),
-    });
-    forward(&s, &p, &inst, &permission, &path, &mut req).await
+    crate::business::app_call(&s, &p, None, Some(app), alias, &path, req).await
 }
 pub async fn preview_context(
     S(s): S<State>,
@@ -166,60 +122,6 @@ pub async fn preview_directory(
     }
     Ok(Json(page))
 }
-async fn forward(
-    s: &State,
-    p: &Principal,
-    source: &sqlx::postgres::PgRow,
-    permission: &str,
-    path: &str,
-    req: &mut Request,
-) -> ApiResult<Response> {
-    let target = crate::permissions::connection_target(
-        &s.pool,
-        source.get("id"),
-        source.get("release_id"),
-        permission,
-    )
-    .await?;
-    let row = domain::installation(s, p, target).await?;
-    if req.extensions().get::<PreviewCall>().is_none() {
-        let context = crate::app_calls::forward(
-            s,
-            p,
-            source,
-            &row,
-            req.extensions().get::<crate::app_calls::Context>(),
-            req.extensions().get::<crate::app_calls::Origin>(),
-            permission,
-        )
-        .await?;
-        req.extensions_mut().insert(context);
-    }
-    // The browser signs its source release. The gateway resolves the target's current release.
-    req.headers_mut().insert(
-        "x-miy-release",
-        row.get::<Uuid, _>("release_id")
-            .to_string()
-            .parse()
-            .unwrap(),
-    );
-    let request = std::mem::replace(req, Request::new(axum::body::Body::empty()));
-    crate::runtime::proxy(
-        S(s.clone()),
-        axum::Extension(p.clone()),
-        Path((row.get("id"), path.into())),
-        request,
-    )
-    .await
-}
-
-#[derive(Clone)]
-pub struct PreviewCall {
-    app_id: String,
-    installation_id: Uuid,
-    release_id: Uuid,
-    permission: String,
-}
 /// The local preview carries a CLI or scoped delegation credential. Recheck the
 /// actual credential after body reads, not just the user's still-existing grants.
 pub(crate) async fn require_host(s: &State, p: &Principal, app: &str) -> ApiResult<()> {
@@ -245,30 +147,6 @@ pub(crate) async fn require_host(s: &State, p: &Principal, app: &str) -> ApiResu
     .await
 }
 
-pub async fn recheck_preview(
-    s: &State,
-    p: &Principal,
-    call: &PreviewCall,
-    target: Uuid,
-) -> ApiResult<()> {
-    crate::preview_auth::recheck(s, p, &call.app_id).await?;
-    let inst = source(s, p, call.installation_id, &call.permission).await?;
-    if crate::permissions::connection_target(
-        &s.pool,
-        call.installation_id,
-        call.release_id,
-        &call.permission,
-    )
-    .await?
-        != target
-        || inst.get::<Uuid, _>("release_id") != call.release_id
-        || inst.get::<String, _>("environment") != "dev"
-        || inst.get::<String, _>("app_id") != call.app_id
-    {
-        return Err(ApiError::forbidden());
-    }
-    Ok(())
-}
 async fn dev_installation(s: &State, app: &str) -> ApiResult<Uuid> {
     sqlx::query_scalar("SELECT id FROM installations WHERE app_id=$1 AND environment='dev'")
         .bind(app)

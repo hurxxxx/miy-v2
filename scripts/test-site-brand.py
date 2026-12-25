@@ -13,6 +13,9 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import runpy
+import uuid
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,7 +54,7 @@ def stop(process):
         process.wait()
 
 
-def scenario(root, binary, web, existing):
+def scenario(root, binary, web, existing, business):
     name = "miy-brand-test-" + secrets.token_hex(6)
     portal, console, dev, identity, database, core, admin, test, frame, pool = ports(10)
     bind = lambda port: f"127.0.0.1:{port}"
@@ -76,9 +79,30 @@ def scenario(root, binary, web, existing):
     # Old installations have no theme selected. Keep the actual generated
     # files intact, booting Keycloak from its previous realm definition.
     imported = root / "realm.json"
-    if existing:
+    if business:
+        # Exercise the same public PKCE client and logout settings as the
+        # separately installed Web Codex gateway on a temporary callback.
+        realm["clients"].append({"clientId":"miy-codex-web","protocol":"openid-connect",
+            "enabled":True,"publicClient":True,"standardFlowEnabled":True,"directAccessGrantsEnabled":False,
+            "implicitFlowEnabled":False,"serviceAccountsEnabled":False,"redirectUris":[url(portal)+"/auth/callback"],
+            "webOrigins":[],"attributes":{"pkce.code.challenge.method":"S256",
+                "backchannel.logout.url":url(console)+"/auth/backchannel",
+                "backchannel.logout.session.required":"true"}})
+    if existing or business:
         imported = root / "previous-realm.json"
-        realm.pop("loginTheme")
+        if existing:
+            realm.pop("loginTheme")
+            if business:
+                # Old IdP, new generated installation files. Reconcile only
+                # platform access; leave unrelated realm configuration intact.
+                realm["clients"] = [c for c in realm["clients"] if not c["clientId"].endswith(
+                    ("/api/v1/business","/mcp/business"))]
+                realm["clientScopes"] = [s for s in realm["clientScopes"] if not s["name"].startswith("miy.business.")]
+                for client in realm["clients"]:
+                    if client["clientId"] in ("miy-web","miy-codex-web"):
+                        client["attributes"] = {k:v for k,v in client["attributes"].items()
+                                                if not k.startswith("backchannel.logout.")}
+                        client["protocolMappers"] = [m for m in client.get("protocolMappers",[]) if m["name"]!="auth_time"]
         imported.write_text(json.dumps(realm))
         imported.chmod(0o644)
     subprocess.run(["python3", "scripts/render-server-config.py", "--state-dir", root,
@@ -115,6 +139,10 @@ def scenario(root, binary, web, existing):
                           keycloak, "start-dev", "--import-realm", "--http-relative-path=/identity",
                           "--hostname=" + url(console) + "/identity", "--proxy-headers=xforwarded"],
                   {"KC_BOOTSTRAP_ADMIN_PASSWORD": fixture["identity_admin"]})
+        if business:
+            observed, close = runpy.run_path(str(ROOT / "scripts/test-backchannel.py"))["start"](
+                root, console, name+"-id", container)
+            stack.callback(close)
         proxy = subprocess.Popen(["nginx", "-p", str(root) + "/", "-c", "nginx.conf", "-g", "daemon off;"],
                                  cwd=root, env=env, **quiet)
         stack.callback(stop, proxy)
@@ -131,9 +159,70 @@ def scenario(root, binary, web, existing):
             if expected not in sync.stdout:
                 raise RuntimeError("login theme selection was not idempotent")
         print("PASS login theme on", "existing realm" if existing else "new realm", flush=True)
+        if business:
+            sys.path.insert(0, str(ROOT / "ops/codex-console"))
+            registration = runpy.run_path(str(ROOT / "ops/codex-console/register-client.py"))
+            settings = json.loads((root / "server.json").read_text())
+            profile = {"identity_admin_url": settings["identityAdminUrl"], "core_state": str(root),
+                       "issuer": url(console)+"/identity/realms/miy", "origin": url(portal)}
+            http = urllib.request.build_opener(urllib.request.ProxyHandler({}), registration["NoRedirect"]())
+            for _ in range(2):
+                subprocess.run(["python3", "scripts/configure-identity.py", "--platform-access-only"],
+                               **commands, stdout=subprocess.DEVNULL)
+                registration["register"](profile,http)
+            print("PASS narrow platform and Codex identity configuration twice", flush=True)
         server = subprocess.Popen([binary, "serve"], env=runtime, cwd=ROOT, **quiet)
         stack.callback(stop, server)
         wait_for("core", lambda: available(url(portal) + "/api/health"))
+        if business:
+            callback = url(portal) + "/oauth-test"
+            for channel, kind in (("agent", "mcp"), ("service", "api")):
+                run = ["python3", "scripts/configure-business-client.py", "--channel", channel,
+                       "--transport", kind, "--client-id", "test-" + kind, "--write", "--files"]
+                if channel == "agent":
+                    run.extend(["--redirect-uri", callback])
+                else:
+                    run.extend(["--new-secret-file", str(root / "service.key")])
+                output = subprocess.run(run, **commands, stdout=subprocess.PIPE, text=True)
+                result = json.loads(output.stdout)
+                if result["businessAccessGranted"] or (channel == "service" and not result["serviceSubject"]):
+                    raise RuntimeError("unexpected business client registration")
+            # Compile the provider and test driver without any service credentials.
+            build = dict(env)
+            build["CARGO_TARGET_DIR"] = str(Path(build.get("CARGO_TARGET_DIR", ROOT / "target")).resolve())
+            runpy.run_path(str(ROOT / "scripts/test-business.py"))["build_provider"](build, root)
+            target = subprocess.run(["cargo","test","--locked","--offline","-p","miy","--no-run","--message-format=json"],
+                                     env=build, cwd=ROOT, check=True, text=True, stdout=subprocess.PIPE)
+            executable, = [item["executable"] for item in map(json.loads,target.stdout.splitlines())
+                           if item.get("executable") and item["target"]["name"]=="miy" and item["profile"]["test"]]
+            marker = str(uuid.uuid4())
+            subprocess.run(["docker", "exec", "-i", name + "-db", "psql", "-v", "ON_ERROR_STOP=1",
+                            "-U", "postgres", "-d", "miy_core"], input=(
+                                "CREATE TABLE public.disposable_business_test(marker uuid);"
+                                f"INSERT INTO public.disposable_business_test VALUES ('{marker}');").encode(),
+                           check=True, **quiet)
+            test = {k:build[k] for k in ["MIY_BUSINESS_FIXTURE","MIY_BUSINESS_PROVIDER"]}
+            test.update(MIY_PG_ADMIN_PASSWORD=fixture['pg_admin'], MIY_BUSINESS_TEST_PORT=str(database), MIY_TEST_MARKER=marker, MIY_BUSINESS_TEST_ORIGIN=url(portal))
+            process = subprocess.Popen([executable, "business_regression::oauth_provider", "--ignored"],
+                                       env={**runtime, **test}, cwd=ROOT, **quiet)
+            try:
+                def ready():
+                    if process.poll() is not None:
+                        raise RuntimeError("isolated OAuth provider exited")
+                    return (root / "provider.ready").is_file()
+                wait_for("business provider",ready)
+                subprocess.run(["node", "scripts/test-business-oauth.mjs", str(root), result["serviceSubject"]], **commands)
+            finally:
+                (root / "provider.stop").touch()
+                try:
+                    process.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    stop(process)
+            if process.returncode:
+                raise RuntimeError("isolated provider failed")
+            if not observed or any(pair != [200,200] for pair in observed):
+                raise RuntimeError(f"backchannel status {observed}")
+            print("PASS real signed Keycloak backchannel and repeated delivery",flush=True)
         subprocess.run(["node", "scripts/test-site-brand.mjs", str(root)], **commands)
 
 
@@ -142,6 +231,7 @@ if __name__ == "__main__":
     parser.add_argument("--binary", type=Path, help="already built server-enabled binary")
     parser.add_argument("--web", type=Path, help="existing platform build to test")
     parser.add_argument("--existing", action="store_true", help="simulate an existing installation without the theme")
+    parser.add_argument("--business", action="store_true", help="test real isolated business OAuth and MCP clients")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="miy-branding-") as folder:
         root = Path(folder).resolve()
@@ -152,4 +242,4 @@ if __name__ == "__main__":
             args.web = root / "site"
             subprocess.run(["pnpm", "--filter", "@miy/platform", "exec", "vite", "build", "--outDir", args.web],
                            cwd=ROOT, check=True)
-        scenario(root, args.binary.resolve(strict=True), args.web.resolve(strict=True), args.existing)
+        scenario(root, args.binary.resolve(strict=True), args.web.resolve(strict=True), args.existing, args.business)

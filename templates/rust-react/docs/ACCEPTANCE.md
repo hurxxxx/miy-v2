@@ -22,12 +22,17 @@ checks and legacy/unstructured status to app managers.
 
 Consider these integration boundaries for the app's actual changes:
 
-- Local preview: login, real local DB and authorized platform/other-app API calls.
+- Local preview: browser identity, the selected dev DB and approved platform or business operations.
 - Preview lifecycle: dev → dev-stop → dev; port/lock released and local data retained.
 - Identity: ordinary users, another owner, anonymous and denied users; verify server results.
 - Navigation: app links, platform menu, back/forward, refresh; cancel and allow with dirty and saved state.
 - Update: existing records and migration history survive a new dev release; verify version/image.
 - Delivery: status and deployed browser route, not job submission alone. Production is a separate authorized action.
+- Connections: test user and field scope, isolation, stale revision, replay and revocation. Use synthetic records. Report any incomplete checks explicitly.
+
+## Request review
+
+For a requested production review, use the accepted release above. Create `review.json` with a new UUID in `requestId`, the exact `releaseId` and a short `summary` of the change and its observed limits. Run `miy app request-promotion --input @review.json` once. On uncertainty check `miy app promotion-status` and retry only with the same request. Withdraw an obsolete request with `miy app withdraw-promotion --id ID`. Keep the job ID for follow-up. Only the authorized reviewer decides whether to promote. A development delegation cannot make that decision.
 
 Use not_run and a reason when a boundary was not exercised; do not invent a pass.
 The checklist is development guidance. `app check` cannot replace browser/DB tests.

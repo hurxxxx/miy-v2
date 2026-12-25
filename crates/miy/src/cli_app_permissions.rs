@@ -137,7 +137,7 @@ mod tests {
         json!({
             "installation":{"installationId":id,"releaseId":release},
             "permissionReview":{"installationId":id,"releaseId":release,
-                "requestedPermissions":["platform:files:read","platform:directory:read","app:tasks:read"],
+                "requestedPermissions":["platform:files:read","platform:directory:read","platform:stewards:claim"],
                 "effectivePermissions":["platform:files:read"],
                 "unreviewedPermissions":["platform:directory:read"],
                 "history":["PRIVATE-SENTINEL"]}
@@ -148,7 +148,7 @@ mod tests {
     fn distinguishes_first_deployment_new_requests_pending_and_denied_access() {
         let read = "platform:files:read".to_owned();
         let directory = "platform:directory:read".to_owned();
-        let connection = "app:tasks:read".to_owned();
+        let steward = "platform:stewards:claim".to_owned();
         let write = "platform:files:write".to_owned();
         let empty = json!({"installation":null});
         assert_eq!(
@@ -188,14 +188,14 @@ mod tests {
             "review_required"
         );
         assert_eq!(
-            report(std::slice::from_ref(&connection), &ctx)["status"],
+            report(std::slice::from_ref(&steward), &ctx)["status"],
             "not_approved"
         );
         let mixed = report(
             &[
                 read,
                 directory.clone(),
-                connection.clone(),
+                steward.clone(),
                 write.clone(),
                 write.clone(),
             ],
@@ -204,7 +204,7 @@ mod tests {
         assert_eq!(mixed["approved"], false);
         assert_eq!(mixed["needsDeployment"], json!([write]));
         assert_eq!(mixed["pendingReview"], json!([directory]));
-        assert_eq!(mixed["notApproved"], json!([connection]));
+        assert_eq!(mixed["notApproved"], json!([steward]));
         assert!(!mixed.to_string().contains("PRIVATE-SENTINEL"));
     }
 

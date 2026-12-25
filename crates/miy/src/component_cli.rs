@@ -915,6 +915,7 @@ mod tests {
             );
             let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
             let session = Session {
+                session_id: None,
                 context: None,
                 user_id: None,
                 expires_at: None,
@@ -947,6 +948,7 @@ mod tests {
         )
         .unwrap();
         let session = Session {
+            session_id: None,
             context: None,
             user_id: None,
             expires_at: None,

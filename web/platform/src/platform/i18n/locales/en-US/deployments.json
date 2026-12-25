@@ -10,7 +10,8 @@
     "untested": "Needs testing",
     "busy": "In progress",
     "attention": "Needs attention",
-    "current": "Live"
+    "current": "Live",
+    "submitted": "Submitted"
   },
   "search": "Search name, key or owner",
   "noMatches": "No matching apps",
@@ -125,7 +126,32 @@
   "recheck": "Check again",
   "jobId": "Job ID",
   "impact": "Production impact",
-  "data": "Database and files",
+  "data": {
+    "title": "Business data and app connections",
+    "intro": "Compared against production. Development data and grants stay in development.",
+    "affected": "Affected connections · {{count}}",
+    "provider": "Provider",
+    "actions": "Requested operations",
+    "approval": "Needs approval",
+    "added": "Added",
+    "removed": "Removed",
+    "changed": "Changed",
+    "modified": "Modified fields",
+    "ready": "Ready",
+    "review_connections": "The release would disable active connections. Review the affected clients and revoke their approvals before proceeding.",
+    "resolve_dependencies": "Check provider deployments and approvals in production, then retry the review.",
+    "resubmit_evidence": "The release or its evidence changed since submission. Request a new submission.",
+    "verify_development": "Check the current development release and its acceptance evidence.",
+    "app_disabled": "This app is disabled.",
+    "provider_missing": "Missing in production",
+    "provider_unavailable": "Offline",
+    "self_reference": "Self reference",
+    "contract_changed": "Contract changed",
+    "operation_missing": "Unknown operation",
+    "approval_required": "Needs production approval",
+    "cycle": "These apps reference each other. Chained calls are blocked.",
+    "open": "Manage business data connections"
+  },
   "schema": {
     "new": "Migrations will run on a new production database.",
     "different": "Migration histories differ. Review migrations and backups before deploying.",
@@ -168,7 +194,8 @@
     "image": "image ownership",
     "imagePlatform": "platform compatibility",
     "containerOwnership": "container ownership",
-    "migrationCompatibility": "migration compatibility"
+    "migrationCompatibility": "migration compatibility",
+    "releaseImpact": "Data and connection review"
   },
   "issues": {
     "state_changed": "The app or production state changed. Review the latest information.",
@@ -201,7 +228,9 @@
     "image_unavailable": "The deployment image is unavailable. Check the server build and development release.",
     "image_platform_mismatch": "The image does not support this platform. Run a new server build.",
     "container_ownership_mismatch": "The runtime belongs to a different app. Inspect runtime details before continuing.",
-    "runtime_operation_failed": "Deployment did not finish. Check the installed release and most recent job in runtime details."
+    "runtime_operation_failed": "Deployment did not finish. Check the installed release and most recent job in runtime details.",
+    "release_impact_blocked": "Review the data changes or the submitted evidence before deployment.",
+    "promotion_review_changed": "The request changed. Refresh and review it again."
   },
   "additional": "Review {{count}} new platform permissions after deployment.",
   "shareHint": "Copy the administrator review link for this release.",
@@ -218,5 +247,16 @@
   "policyUnavailable": "Production access and approval details are unavailable. Refresh or open the settings.",
   "checkActual": "The job has finished. Check the deployed release and health in the runtime details.",
   "canOpenProd": "Open the production app above to verify the main workflows.",
-  "pendingReview": "Needs review"
+  "pendingReview": "Needs review",
+  "submission": {
+    "title": "Request for production release",
+    "by": "Submitted by {{name}}",
+    "revise": "Request changes",
+    "reject": "Return with reason",
+    "rejectTitle": "Return this request for changes?",
+    "reason": "Changes for the submitter",
+    "failed": "The request may have changed. Refresh and check its status.",
+    "stale": "The submission is for a different release. Submitted version",
+    "cancel": "Cancel"
+  }
 }

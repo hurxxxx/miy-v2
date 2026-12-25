@@ -27,7 +27,10 @@ pub async fn key(pool: &PgPool, internal: &str) -> Result<String, sqlx::Error> {
         .await
 }
 
-async fn storage_id(pool: &PgPool, instance: Uuid) -> Result<Option<String>, sqlx::Error> {
+pub(crate) async fn storage_id(
+    pool: &PgPool,
+    instance: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar("SELECT id FROM apps WHERE app_instance_id=$1")
         .bind(instance)
         .fetch_optional(pool)

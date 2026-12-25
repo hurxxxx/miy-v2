@@ -154,23 +154,4 @@
   > *, .permission-approval-row span { min-width: 0; overflow-wrap: anywhere; }
   .permission-approval-row { align-items: baseline; }
   .permission-approval-row code { color: var(--portal-muted); }
-  .permission-approval-target {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    padding: 7px 0 6px 21px;
-    font-size: 13px;
-    color: var(--ui-color-ink-muted);
-  }
-  .permission-approval-target select {
-    max-width: 100%;
-    width: 100%;
-    min-width: 0;
-    border: 1px solid var(--ui-color-border-strong);
-    background: var(--ui-color-surface);
-    color: var(--ui-color-ink);
-    border-radius: 7px;
-    padding: 8px 10px;
-    text-overflow: ellipsis;
-  }
 }

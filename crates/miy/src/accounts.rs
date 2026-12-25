@@ -245,10 +245,7 @@ impl IdentityAdmin {
     }
 
     async fn end_sessions(&self, subject: &str) -> bool {
-        let Ok(token) = self.token().await else {
-            return false;
-        };
-        self.logout(subject, &token).await.is_ok()
+        self.revoke_before_reactivation(subject).await.is_ok()
     }
 
     async fn logout(&self, subject: &str, token: &str) -> ApiResult<()> {
@@ -822,6 +819,9 @@ pub(crate) fn start_reset_monitor(state: State) -> Option<ResetMonitor> {
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             interval.tick().await;
+            if crate::session_control::reconcile(&state).await.is_err() {
+                tracing::warn!(event = "identity_revocation_check_failed");
+            }
             if reconcile_resets(&state).await.is_err() {
                 tracing::warn!(event = "password_reset_reconcile_failed");
             }

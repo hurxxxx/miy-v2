@@ -79,7 +79,10 @@ try:
         run_child([cargo, "build", "--offline", "--locked", "-p", "miy"], cwd=repo, env=env,
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     binary = root / "bin/miy"
-    shutil.copy2(repo / "target/debug/miy", binary)
+    target = pathlib.Path(env.get("CARGO_TARGET_DIR", "target"))
+    if not target.is_absolute():
+        target = repo / target
+    shutil.copy2(target / "debug/miy", binary)
     env["MIY_CLI_TEST_BINARY"] = str(binary)
     (root / "evidence/cli-identity.json").write_text(json.dumps({
         "sourceCommit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip(),
@@ -113,7 +116,7 @@ try:
     with (root / "evidence/integration.log").open("w") as log:
         result_code = run_child(args, cwd=repo, env=env, stdout=log,
                                      stderr=subprocess.STDOUT).returncode
-    print((root / "evidence/integration.log").read_text()[-14000:])
+    # Test output stays in this private directory. Print only the structured summary.
     observations = root / "evidence/results.jsonl"
     rows = [json.loads(line) for line in observations.read_text().splitlines()] if observations.exists() else []
     summary = summarize(rows)

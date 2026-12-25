@@ -81,6 +81,9 @@ async function httpError(response: Response, init: RequestInit): Promise<ApiErro
     // Proxy HTML and empty errors remain HTTP errors; never echo their content.
   }
   const code = safeCode(payload?.error?.code) ? payload.error.code : `http_${response.status}`;
+  if (response.status === 403 && code === "reauthentication_required" && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("miy:reauthenticate"));
+  }
   const headerId = response.headers.get("x-request-id");
   const requestId = safeRequestId(headerId)
     ? headerId

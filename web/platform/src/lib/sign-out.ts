@@ -2,9 +2,9 @@ import { request } from "@miy/sdk";
 import { clearAllAppGuards, confirmLeaveAllApps } from "./navigation-guards";
 
 /** Sign out of this surface, asking first when an open app has unsaved work. */
-export async function signOut(csrf: string) {
+export async function signOut(csrf: string, scope: "browser" | "local" | "all" = "browser") {
   if (!confirmLeaveAllApps()) return;
-  const data = await request<{ redirect: string }>("/auth/logout", csrf, { method: "POST" });
+  const data = await request<{ redirect: string }>(scope === "browser" ? "/auth/logout" : "/auth/logout?scope=" + scope, csrf, { method: "POST" });
   clearAllAppGuards();
   window.location.assign(data.redirect);
 }

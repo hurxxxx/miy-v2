@@ -45,6 +45,7 @@ pub async fn run() -> Result<Value> {
         Some("0.9.0") => include_str!("../bundles/0.9.0.json"),
         Some("0.10.0") => include_str!("../bundles/0.10.0.json"),
         Some("0.11.0") => include_str!("../bundles/0.11.0.json"),
+        Some("0.19.0") => include_str!("../bundles/0.19.0.json"),
         Some("0.18.3") => include_str!("../bundles/0.18.3.json"),
         Some("0.18.2") => include_str!("../bundles/0.18.2.json"),
         Some("0.18.1") => include_str!("../bundles/0.18.1.json"),
@@ -106,6 +107,7 @@ pub async fn run() -> Result<Value> {
         Some("0.3.0" | "0.4.0" | "0.5.0")
     ) {
         let mut changes = crate::agent_tools::setup_changes(&root, None)?;
+        changes.extend(business_files(&root)?);
         for (path, content) in crate::bundle::template() {
             if !protected.contains_key(path) {
                 continue;
@@ -329,6 +331,7 @@ pub async fn run() -> Result<Value> {
         )?;
     }
     let mut changes = crate::agent_tools::setup_changes(&root, None)?;
+    changes.extend(business_files(&root)?);
     changes.extend(crate::cli_error::validation(
         resolve_sdk_lock(
             &root,
@@ -359,13 +362,16 @@ fn validate_guidance_change(path: &str, unchanged: bool) -> Result<()> {
             path,
             "AGENTS.md"
                 | "CLAUDE.md"
+                | "GEMINI.md"
                 | "Dockerfile"
                 | "sdk/browser/live-binary.ts"
                 | "sdk/browser/index.ts"
                 | "sdk/browser/api.gen.ts"
                 | "sdk/browser/directory.ts"
+                | "sdk/browser/business.ts"
                 | "sdk/browser/transport.ts"
                 | "sdk/preview/main.tsx"
+                | "sdk/preview/business.ts"
                 | "sdk/preview/preview.css"
                 | "sdk/preview/tokens.css"
                 | "sdk/preview/vite.config.ts"
@@ -382,7 +388,8 @@ fn validate_guidance_change(path: &str, unchanged: bool) -> Result<()> {
                 | "sdk/rust/Cargo.toml"
                 | "sdk/ui/index.tsx"
                 | "miy.components.json"
-        ) || path.starts_with("sdk/collab/")
+        ) || path.starts_with("sdk/rust/src/business/")
+            || path.starts_with("sdk/collab/")
             || path.starts_with("docs/")
             || path.starts_with(".agents/skills/")
             || path.starts_with(".claude/skills/"),
@@ -624,6 +631,72 @@ fn collect_component_files(
         }
     }
     Ok(())
+}
+
+/// Introduce an empty sharing contract without changing any table or
+/// exposing historical data. Hook only the exact stock OpenAPI generator.
+/// Custom routers can keep their handlers and select a generator explicitly.
+fn business_files(root: &Path) -> Result<Vec<crate::file_transaction::Change>> {
+    use crate::{
+        business_contract::{self as bc, generate, model},
+        file_transaction::Change,
+    };
+    let tables = bc::internal_tables(root)?;
+    let model = model::Model {
+        version: model::FORMAT,
+        resources: Default::default(),
+        imports: Default::default(),
+        internal_tables: tables,
+    };
+    model.validate()?;
+    let (rust, web) = generate::generated(&model)?;
+    let mut changes = vec![];
+    for (name, source) in [
+        (model::MODEL, serde_json::to_string_pretty(&model)? + "\n"),
+        (generate::RUST_TYPES, rust),
+        (generate::WEB_TYPES, web),
+    ] {
+        crate::cli_guidance::safe_target(root, name)?;
+        ensure!(
+            !root.join(name).try_exists()?,
+            CliError::new(
+                Category::Conflict,
+                "business_file_conflict",
+                format!(
+                    "Review and move the existing {name} before upgrading. No files were changed."
+                )
+            )
+        );
+        changes.push(Change::new(name, source).expecting(None));
+    }
+    let path = "src/api.rs";
+    crate::cli_guidance::safe_target(root, path)?;
+    if root.join(path).is_file() {
+        let actual = std::fs::read(root.join(path))?;
+        let old = std::str::from_utf8(&actual)?;
+        let next = include_str!("../../../templates/rust-react/src/api.rs");
+        if let (Some(old_block), Some(next_block)) = (stock_handler(old), stock_handler(next)) {
+            const STOCK_HASH: &str =
+                "571920e6241ae011e6c382f4443f3aa1f860158c5fd68a06736a3fba62225be2";
+            if crate::contract::hash(old_block.replace("\r\n", "\n")) == STOCK_HASH {
+                let block = if old_block.contains("\r\n") {
+                    next_block.replace('\n', "\r\n")
+                } else {
+                    next_block.to_owned()
+                };
+                let updated = old.replacen(old_block, &block, 1);
+                changes.push(
+                    Change::new(path, updated).expecting(Some(crate::contract::hash(&actual))),
+                );
+            }
+        }
+    }
+    Ok(changes)
+}
+fn stock_handler(file: &str) -> Option<&str> {
+    let start = file.find("pub(super) fn handle_cli(")?;
+    let end = start + file[start..].find("\n}")? + 2;
+    Some(&file[start..end])
 }
 
 #[cfg(test)]

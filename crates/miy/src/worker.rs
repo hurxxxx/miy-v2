@@ -39,6 +39,7 @@ pub async fn run(pool: sqlx::PgPool) -> Result<()> {
             tokio::try_join!(
                 control_loop(&pool),
                 crate::runtime::monitor_database(&pool),
+                crate::business::monitor(&pool),
                 crate::database_lifecycle::run(&pool)
             )?;
             Ok(())

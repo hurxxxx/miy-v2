@@ -541,6 +541,25 @@ async fn catalog_promotion(
         .bind(checks)
         .execute(pool)
         .await?;
+    // A successful older run and acceptance cannot approve a new dev job
+    // that has not yet finished and passed health checks.
+    let in_progress = response(preflight().send().await?, 200).await?;
+    ensure!(
+        in_progress["canSubmit"] == false
+            && in_progress["releaseImpact"]["nextAction"] == "verify_development"
+    );
+    sqlx::query("UPDATE runtime_jobs SET status='succeeded' WHERE id=$1")
+        .bind(serde_json::from_value::<Uuid>(retried["id"].clone())?)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "UPDATE installations SET runtime_image=$2, db_status='ready', desired_state='running',
+        runtime_status='running', health_status='healthy' WHERE id=$1",
+    )
+    .bind(installation)
+    .bind(image)
+    .execute(pool)
+    .await?;
     let reviewed = response(preflight().send().await?, 200).await?;
     ensure!(
         reviewed["officialRelease"]
@@ -993,7 +1012,7 @@ async fn legacy_binary(h: &Harness) -> Result<()> {
     Ok(())
 }
 
-/// Approvals address a particular target even when a second owner chooses the same key.
+/// Legacy coarse permissions stay inert even with an explicit target UUID.
 async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Result<()> {
     let pool = &h.state.pool;
     let key = "peer-db";
@@ -1061,63 +1080,23 @@ async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Res
         h.request(admin,Method::PUT,&path)
         .json(&json!({"releaseId":release,"expectedRevision":revision,"permissions":[permission],"connectionTargets":binding}))
     };
-    error(
-        approve(0, release, json!({})).send().await?,
-        400,
-        "connection_target_required",
-    )
-    .await?;
-    let chosen = &targets[0];
-    response(
-        approve(0, release, json!({(permission):chosen.0}))
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    ensure!(
-        crate::permissions::connection_target(pool, installation, release, permission)
-            .await
-            .map_err(|e| anyhow::anyhow!(e.code))?
-            == chosen.1
-    );
-    sqlx::query("UPDATE installations SET release_id=$1 WHERE id=$2")
-        .bind(releases[1])
-        .bind(installation)
-        .execute(pool)
+    for binding in [
+        json!({}),
+        json!({(permission):targets[0].0}),
+        json!({(permission):targets[1].0}),
+    ] {
+        error(
+            approve(0, release, binding).send().await?,
+            400,
+            "invalid_installation_permissions",
+        )
         .await?;
-    ensure!(
-        crate::permissions::connection_target(pool, installation, releases[1], permission)
-            .await
-            .map_err(|e| anyhow::anyhow!(e.code))?
-            == chosen.1
-    );
+    }
     let current = response(h.request(admin, Method::GET, &path).send().await?, 200).await?;
     ensure!(
-        current["connectionTargets"][permission] == chosen.0
-            && current["connectionCandidates"]
-                .as_array()
-                .is_some_and(|a| a.len() == 2)
+        current["requestedPermissions"] == json!([]) && current["approvedPermissions"] == json!([])
     );
-    let peer = &targets[1];
-    response(
-        approve(
-            current["revision"].as_i64().context("revision")?,
-            releases[1],
-            json!({(permission):peer.0}),
-        )
-        .send()
-        .await?,
-        200,
-    )
-    .await?;
-    ensure!(
-        crate::permissions::connection_target(pool, installation, releases[1], permission)
-            .await
-            .map_err(|e| anyhow::anyhow!(e.code))?
-            == peer.1
-    );
-    passed("same-key connection targets, explicit consent, carry across release and rebinding");
+    passed("same-key legacy grants rejected even with explicit bindings");
     Ok(())
 }
 

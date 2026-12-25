@@ -13,6 +13,7 @@ import { RecordAcceptance } from "./Acceptance";
 import { AudienceSummary, ReleaseImpact, PlanChecks, ProductionReadiness } from "./ReleaseImpact";
 import { instancePath, isLive, readPair, running, testable, type Pair } from "./releases";
 import { usePromotion } from "./usePromotion";
+import { ConnectionImpact, PromotionRequest } from "./PromotionRequest";
 
 export function ReleaseReview({ uuid, csrf, back, requested }: {
   uuid: string; csrf: string; requested: unknown; back: { q?: string; view?: string };
@@ -115,7 +116,8 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
   const pending = !!tracker.receipt || activeJob?.status === "queued" || activeJob?.status === "running";
   const waiting = !pending && !healthy && tracker.job?.status === "succeeded" &&
     tracker.job.releaseId === dev.releaseId && !dev.appDisabled;
-  const blocked = stale || pending || waiting || !ready;
+  const [editing, edit] = useState<string>();
+  const blocked = stale || pending || waiting || !ready || (!!editing && editing === dev.promotionRequest?.id);
   const actions = <div className="release-config">
     <Link to="/admin/apps/$appId/$tab" params={{ appId: uuid, tab: "access" }} search={{ environment: "prod" }}>{t("access")}</Link>
     {prod && <Link to="/admin/apps/$appId/$tab" params={{ appId: uuid, tab: "installations" }} search={{ environment: "prod" }}>{t("approvals")}</Link>}
@@ -136,6 +138,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
         </div>
         <p>{t(prod ? "updateImpact" : "firstImpact")}</p>
         {review && ["different", "unknown"].includes(review.schema) && <p>{t("schema." + review.schema)}</p>}
+        {dev.promotionRequest && <p>{t("submission.by", { name: dev.promotionRequest.actor })} · {dev.promotionRequest.summary}</p>}
         {review && <AudienceSummary audience={review.audience} />}
         {added > 0 && <p>{t("additional", { count: added })}</p>}
         {extra && <p>{t(dev.acceptance?.structured ? "skipped" : "noteOnly", { count: untested })}</p>}
@@ -162,6 +165,9 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
     </div>
     <div className="release-columns">
       <div className="release-column">
+        {dev.promotionRequest && <PromotionRequest dev={dev} csrf={csrf} key={dev.promotionRequest.id} refresh={refresh}
+          disabled={stale || sending || pending || waiting} onEdit={value => edit(value ? dev.promotionRequest?.id : undefined)} />}
+        {review && !waiting && <ConnectionImpact value={review.plan.releaseImpact} />}
         <Evidence dev={dev} csrf={csrf} refresh={refresh} disabled={!canView || sending} allowRecord={retest && !healthy} />
         {review && !waiting && <ReleaseImpact review={review} />}
         {healthy && !stale && !pending && <ProductionReadiness pair={pair} revision={revision} />}

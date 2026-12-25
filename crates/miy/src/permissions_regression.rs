@@ -314,74 +314,35 @@ impl Harness<'_> {
         )
         .await
     }
-    async fn call(&self, token: &str, source: &App, target: &App) -> Result<()> {
-        let value = response(
-            self.request(token, Method::GET, &source.connection(target))
-                .send()
-                .await?,
+    async fn app_proof(&self, actor: &Actor, app: &App) -> Result<String> {
+        let r = response(
+            self.request(
+                &actor.token,
+                Method::GET,
+                &format!("/api/v1/installations/{}/api/probe", app.installation),
+            )
+            .send()
+            .await?,
             200,
         )
         .await?;
+        ensure!(r["verified"] == true && app.last_identity()?["sub"] == actor.id);
+        app.proof()
+    }
+    async fn retired(&self, actor: &Actor, source: &App, target: &App) -> Result<()> {
+        let before = target.calls();
+        let value = response(
+            self.request(&actor.token, Method::GET, &source.connection(target))
+                .send()
+                .await?,
+            410,
+        )
+        .await?;
         ensure!(
-            value["verified"] == true,
-            "backend did not verify the core-signed identity"
+            value["error"]["code"] == "use_business_import" && before == target.calls(),
+            "a raw connection reached an app"
         );
         Ok(())
-    }
-    async fn pending_write(
-        &self,
-        actor: &Actor,
-        source: &App,
-        target: &App,
-    ) -> Result<tokio::net::TcpStream> {
-        self.pending_body(
-            &actor.token,
-            source.release,
-            &source.connection(target),
-            None,
-        )
-        .await
-    }
-    async fn pending_body(
-        &self,
-        token: &str,
-        release: Uuid,
-        path: &str,
-        instance: Option<Uuid>,
-    ) -> Result<tokio::net::TcpStream> {
-        let base = url::Url::parse(self.base)?;
-        ensure!(
-            base.scheme() == "http" && base.host_str() == Some("127.0.0.1"),
-            "streaming probe requires the isolated loopback HTTP fixture"
-        );
-        let port = base.port().context("fixture API port is missing")?;
-        let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await?;
-        // Hyper emits 100 Continue when the handler first polls the body. This
-        // barrier establishes an actual in-flight body read without a sleep or
-        // exposing the credential in subprocess arguments, logs, or evidence.
-        let extra = instance
-            .map(|id| format!("X-Miy-Preview-Instance: {id}\r\n"))
-            .unwrap_or_default();
-        let request = format!(
-            "POST {} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAuthorization: Bearer {}\r\nX-Miy-Release: {}\r\n{extra}Content-Type: application/json\r\nContent-Length: 2\r\nExpect: 100-continue\r\nConnection: close\r\n\r\n",
-            path, token, release
-        );
-        stream.write_all(request.as_bytes()).await?;
-        let mut interim = Vec::new();
-        tokio::time::timeout(Duration::from_secs(5), async {
-            while !interim.ends_with(b"\r\n\r\n") {
-                ensure!(interim.len() < 4096, "oversized interim fixture response");
-                interim.push(stream.read_u8().await?);
-            }
-            Ok::<_, anyhow::Error>(())
-        })
-        .await
-        .context("core did not begin reading the held request body")??;
-        ensure!(
-            interim.starts_with(b"HTTP/1.1 100 "),
-            "fixture did not receive the HTTP body-read barrier"
-        );
-        Ok(stream)
     }
     async fn mcp(&self, actor: &Actor, tool: &str, arguments: Value) -> Result<Value> {
         let init=self.request(&actor.token,Method::POST,"/mcp")
@@ -448,14 +409,11 @@ pub async fn run(
     let c_name = format!("permission-c-{suffix}");
     let a_permissions = vec![
         "platform:directory:read".into(),
-        format!("app:{b_name}:read"),
-        format!("app:{b_name}:write"),
-        format!("app:{c_name}:read"),
+        "platform:files:read".into(),
+        "platform:files:write".into(),
+        "platform:notifications:write".into(),
     ];
-    let b_permissions = vec![
-        "platform:directory:read".into(),
-        format!("app:{c_name}:read"),
-    ];
+    let b_permissions = vec!["platform:directory:read".into()];
     let directory_permission = vec!["platform:directory:read".into()];
     let a = h
         .app(format!("permission-a-{suffix}"), "dev", &a_permissions)
@@ -495,12 +453,7 @@ pub async fn run(
             .await?,
     )
     .await?;
-    denied(
-        h.request(&user.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
+    h.retired(&user, &a, &b).await?;
     denied(h.update(&user, &a, a.release, 0, &a_permissions).await?).await?;
     ensure!(b.calls() == 0, "unapproved app call reached backend");
     passed.push(
@@ -579,7 +532,7 @@ pub async fn run(
     );
     let next_release = Uuid::new_v4();
     let mut next_permissions = a_permissions[..3].to_vec();
-    next_permissions.push(format!("app:{}:write", c.app));
+    next_permissions.push("platform:stewards:claim".into());
     next_permissions.push("frame:microphone".into());
     sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'2.0.0',artifact_hash,jsonb_set(jsonb_set(manifest,'{version}','\"2.0.0\"'::jsonb),'{requestedPermissions}',$2) FROM releases WHERE id=$3")
         .bind(next_release).bind(json!(next_permissions)).bind(a.release).execute(&state.pool).await?;
@@ -594,7 +547,7 @@ pub async fn run(
         .await?;
     let advanced = h.read(&admin, &a, next_release).await?;
     ensure!(
-        advanced["unreviewedPermissions"] == json!([format!("app:{}:write", c.app)])
+        advanced["unreviewedPermissions"] == json!(["platform:stewards:claim"])
             && advanced["automaticPermissions"] == json!(["frame:microphone"])
             && advanced["history"][0]["inheritedFromReleaseId"] == json!(a.release)
             && advanced["history"][0]["actor"].is_null()
@@ -620,12 +573,7 @@ pub async fn run(
         200,
     )
     .await?;
-    denied(
-        h.request(&user.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
+    h.retired(&user, &a, &b).await?;
     sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
         .bind(a.installation)
         .bind(a.release)
@@ -637,12 +585,7 @@ pub async fn run(
             && rolled_back["unreviewedPermissions"] == json!([&a_permissions[3]]),
         "rollback restored a revoked or removed permission"
     );
-    denied(
-        h.request(&user.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
+    h.retired(&user, &a, &b).await?;
     h.replace(&admin, &a, a.release, &a_permissions).await?;
     let prod = h.app(a.app.clone(), "prod", &a_permissions).await?;
     sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
@@ -659,400 +602,54 @@ pub async fn run(
     )
     .await?;
     h.replace(&admin, &prod, a.release, &a_permissions).await?;
-    let missing_prod_target = response(
-        h.request(&user.token, Method::GET, &prod.connection(&b))
-            .send()
-            .await?,
-        403,
-    )
-    .await?;
-    ensure!(
-        missing_prod_target["error"]["code"] == "installation_permission_denied",
-        "an approved connection without a target installation must fail closed"
-    );
+    h.retired(&user, &prod, &b).await?;
     passed.push("approvals reject foreign releases and undeclared grants; release activation carries only continuing permissions; new requests, revocation, rollback and independent prod approval".into());
 
-    h.call(&user.token, &a, &b).await?;
-    let identity = b.last_identity()?;
-    ensure!(
-        identity["sub"] == user.id
-            && identity["admin"] == false
-            && identity["environment"] == "dev"
-            && identity["installation_id"] == b.installation.to_string()
-            && identity["release_id"] == b.release.to_string(),
-        "signed destination identity changed original user or environment"
-    );
-    ensure!(
-        identity["callers"].as_array().is_some_and(|v| v.len() == 1)
-            && identity["callers"][0]["installation_id"] == a.installation.to_string()
-            && identity["callers"][0]["release_id"] == a.release.to_string()
-            && identity["callers"][0]["app_id"] == a.app,
-        "source caller was not signed into destination context"
-    );
-    let before = b.calls();
-    response(
-        h.request(&user.token, Method::POST, &a.connection(&b))
-            .header("x-miy-release", Uuid::new_v4().to_string())
-            .json(&json!({}))
-            .send()
-            .await?,
-        409,
-    )
-    .await?;
-    ensure!(b.calls() == before, "stale source write reached target");
-    let forged = response(
-        h.request(&user.token, Method::POST, &a.connection(&b))
-            .header("x-miy-release", a.release.to_string())
-            .header("x-miy-identity", "forged")
-            .header("x-miy-user", admin.id.as_str())
-            .header("x-miy-environment", "prod")
-            .json(&json!({}))
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    ensure!(
-        forged["verified"] == true
-            && b.last_identity()?["sub"] == user.id
-            && b.last_identity()?["environment"] == "dev",
-        "untrusted caller headers changed signed authority"
-    );
-    sqlx::query("DELETE FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='dev'")
-        .bind(&user.id)
-        .bind(&b.app)
-        .execute(&state.pool)
-        .await?;
-    denied(
-        h.request(&user.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
-    h.grant(&user, &b, "dev").await?;
-    h.replace(&admin, &a, a.release, &[]).await?;
-    denied(
-        h.request(&user.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&admin.token, Method::GET, &a.connection(&b))
-            .send()
-            .await?,
-    )
-    .await?;
-    h.replace(&admin, &a, a.release, &a_permissions).await?;
-    let before = b.calls();
-    let mut pending = h.pending_write(&user, &a, &b).await?;
-    h.replace(&admin, &a, a.release, &[]).await?;
-    pending.write_all(b"{}").await?;
-    let mut denied_response = Vec::new();
-    tokio::time::timeout(
-        Duration::from_secs(5),
-        pending.read_to_end(&mut denied_response),
-    )
-    .await
-    .context("held request did not terminate after its body completed")??;
-    ensure!(
-        denied_response.starts_with(b"HTTP/1.1 403 ") && b.calls() == before,
-        "approval revoked during body read reached the target backend"
-    );
-    h.replace(&admin, &a, a.release, &a_permissions).await?;
-    let preview_path = format!(
-        "/api/v1/preview/apps/{}/connections/{}/api/probe",
-        a.app, b.app
-    );
-    sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop') ON CONFLICT DO NOTHING")
-        .bind(&user.id).bind(&a.app).execute(&state.pool).await?;
-    denied(
-        h.request(&user.token, Method::POST, &preview_path)
-            .json(&json!({}))
-            .send()
-            .await?,
-    )
-    .await?;
-    let instance = Uuid::new_v4();
-    let proof = format!(
-        "{}{}",
-        crate::preview_auth::PREFIX,
-        crate::identity::random()
-    );
-    let parent = hash(crate::identity::random());
-    sqlx::query("INSERT INTO development_sessions(id_hash,user_id,csrf,expires_at,browser_purpose) VALUES($1,$2,$3,now()+interval '5 minutes','dev_portal')")
-        .bind(&parent).bind(&user.id).bind(crate::identity::random()).execute(&state.pool).await?;
-    sqlx::query("INSERT INTO preview_browser_logins(app_id,instance_id,host_user,cli_session,port,state,challenge,grant_hash,session_hash,development) VALUES($1,$2,$3,$4,23456,'fixture','fixture',$5,$6,true)")
-        .bind(&a.app).bind(instance).bind(&user.id).bind(user.session).bind(hash(&proof)).bind(&parent).execute(&state.pool).await?;
-    let preview = response(
-        h.request(&proof, Method::POST, &preview_path)
-            .header("x-miy-preview-instance", instance.to_string())
-            .json(&json!({}))
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    ensure!(
-        preview["verified"] == true && b.last_identity()?.get("delegation_token").is_none(),
-        "preview backend did not receive a signed identity without a continuation proof"
-    );
-    for boundary in ["development grant", "installation approval", "CLI session"] {
-        let before = b.calls();
-        let mut pending = h
-            .pending_body(&proof, a.release, &preview_path, Some(instance))
-            .await?;
-        if boundary == "development grant" {
-            sqlx::query("DELETE FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='dev' AND permission='develop'")
-                .bind(&user.id).bind(&a.app).execute(&state.pool).await?;
-        } else if boundary == "CLI session" {
-            sqlx::query("UPDATE cli_sessions SET revoked_at=clock_timestamp() WHERE id=$1")
-                .bind(user.session)
-                .execute(&state.pool)
-                .await?;
-        } else {
-            h.replace(&admin, &a, a.release, &[]).await?;
-        }
-        pending.write_all(b"{}").await?;
-        let mut result = Vec::new();
-        tokio::time::timeout(Duration::from_secs(5), pending.read_to_end(&mut result))
-            .await
-            .context("held preview request did not finish")??;
-        ensure!(
-            result.starts_with(if boundary == "CLI session" {
-                b"HTTP/1.1 401 "
-            } else {
-                b"HTTP/1.1 403 "
-            }) && b.calls() == before,
-            "preview {boundary} revoked during body read reached the target backend"
-        );
-        sqlx::query("INSERT INTO grants(user_id,app_id,environment,permission) VALUES($1,$2,'dev','develop') ON CONFLICT DO NOTHING")
-            .bind(&user.id).bind(&a.app).execute(&state.pool).await?;
-        if boundary == "CLI session" {
-            sqlx::query("UPDATE cli_sessions SET revoked_at=NULL WHERE id=$1")
-                .bind(user.session)
-                .execute(&state.pool)
-                .await?;
-        }
-        h.replace(&admin, &a, a.release, &a_permissions).await?;
-    }
-    sqlx::query("DELETE FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='dev' AND permission='develop'")
-        .bind(&user.id).bind(&a.app).execute(&state.pool).await?;
-    passed.push("signed caller identity and stale-release writes fail closed; current user and approval revocations apply".into());
-
+    // Direct continuations remain scoped to the originating installation.
+    // Cross-application reads and writes are exercised by test-business.py.
     h.replace(&admin, &b, b.release, &b_permissions).await?;
-    h.replace(&admin, &c, c.release, &directory_permission)
-        .await?;
-    h.call(&user.token, &a, &b).await?;
-    let b_proof = b.proof()?;
-    h.call(&b_proof, &b, &c).await?;
-    let c_proof = c.proof()?;
-    let identity = c.last_identity()?;
-    ensure!(
-        identity["sub"] == user.id
-            && identity["environment"] == "dev"
-            && identity["admin"] == false
-            && identity["callers"].as_array().is_some_and(|v| v.len() == 2)
-            && identity["callers"][0]["installation_id"] == a.installation.to_string()
-            && identity["callers"][1]["installation_id"] == b.installation.to_string(),
-        "multi-hop identity lost original subject or ordered source chain"
-    );
+    let proof = h.app_proof(&user, &b).await?;
     response(
-        h.request(&c_proof, Method::GET, &c.directory())
+        h.request(&proof, Method::GET, &b.directory())
             .send()
             .await?,
         200,
     )
     .await?;
     denied(
-        h.request(&b_proof, Method::GET, &a.connection(&b))
+        h.request(&proof, Method::GET, &a.directory())
             .send()
             .await?,
     )
     .await?;
+    h.replace(&admin, &b, b.release, &[]).await?;
     denied(
-        h.request(&b_proof, Method::GET, "/api/v1/me")
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&b_proof, Method::PUT, &b.permissions())
-            .json(&json!({"releaseId":b.release,"expectedRevision":1,"permissions":b_permissions}))
-            .send()
-            .await?,
-    )
-    .await?;
-    let bogus = format!("miy_call_{}", auth::random());
-    denied(
-        h.request(&bogus, Method::GET, &b.connection(&c))
-            .send()
-            .await?,
-    )
-    .await?;
-    let a_without_edge: Vec<_> = a_permissions
-        .iter()
-        .filter(|permission| **permission != format!("app:{}:read", b.app))
-        .cloned()
-        .collect();
-    h.replace(&admin, &a, a.release, &a_without_edge).await?;
-    denied(
-        h.request(&b_proof, Method::GET, &b.connection(&c))
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&c_proof, Method::GET, &c.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    h.replace(&admin, &a, a.release, &a_permissions).await?;
-    h.replace(&admin, &b, b.release, &directory_permission)
-        .await?;
-    denied(
-        h.request(&c_proof, Method::GET, &c.directory())
+        h.request(&proof, Method::GET, &b.directory())
             .send()
             .await?,
     )
     .await?;
     h.replace(&admin, &b, b.release, &b_permissions).await?;
-    sqlx::query("DELETE FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='dev'")
-        .bind(&user.id)
-        .bind(&a.app)
-        .execute(&state.pool)
-        .await?;
+    let forged = format!("miy_call_{}", auth::random());
     denied(
-        h.request(&c_proof, Method::GET, &c.directory())
+        h.request(&forged, Method::GET, &b.directory())
             .send()
             .await?,
     )
     .await?;
-    h.grant(&user, &a, "dev").await?;
-    sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
-        .bind(a.installation)
-        .bind(next_release)
-        .execute(&state.pool)
-        .await?;
-    denied(
-        h.request(&c_proof, Method::GET, &c.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
-        .bind(a.installation)
-        .bind(a.release)
-        .execute(&state.pool)
-        .await?;
-    let b_next_release = Uuid::new_v4();
-    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'2.0.0',artifact_hash,jsonb_set(manifest,'{version}','\"2.0.0\"'::jsonb) FROM releases WHERE id=$2")
-        .bind(b_next_release).bind(b.release).execute(&state.pool).await?;
-    sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
-        .bind(b.installation)
-        .bind(b_next_release)
-        .execute(&state.pool)
-        .await?;
-    denied(
-        h.request(&b_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&c_proof, Method::GET, &c.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
-        .bind(b.installation)
-        .bind(b.release)
-        .execute(&state.pool)
-        .await?;
-    passed.push("opaque multi-hop proofs retain ordered identity and recheck every source grant, approval and release".into());
-
-    // The target's wider authority must never widen its caller's capability.
-    let narrow: Vec<_> = a_permissions
-        .iter()
-        .filter(|permission| **permission != format!("app:{}:read", c.app))
-        .cloned()
-        .collect();
-    h.replace(&admin, &a, a.release, &narrow).await?;
-    h.call(&user.token, &a, &b).await?;
-    let narrow_proof = b.proof()?;
-    denied(
-        h.request(&narrow_proof, Method::GET, &b.connection(&c))
-            .send()
-            .await?,
-    )
-    .await?;
-    response(
-        h.request(&narrow_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    h.replace(&admin, &a, a.release, &a_permissions).await?;
-    // An issued narrow proof cannot gain newly approved authority later.
-    denied(
-        h.request(&narrow_proof, Method::GET, &b.connection(&c))
-            .send()
-            .await?,
-    )
-    .await?;
-    sqlx::query("UPDATE app_call_tokens SET expires_at=clock_timestamp()-interval '1 second' WHERE token_hash=$1")
-        .bind(hash(&narrow_proof)).execute(&state.pool).await?;
-    denied(
-        h.request(&narrow_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-
-    let names: Vec<_> = (0..9)
-        .map(|index| format!("permission-hop-{index}-{suffix}"))
-        .collect();
-    let all_permissions: Vec<_> = std::iter::once("platform:directory:read".into())
-        .chain(names.iter().map(|name| format!("app:{name}:read")))
-        .collect();
-    let mut hops = Vec::new();
-    for name in names {
-        let hop = h.app(name, "dev", &all_permissions).await?;
-        h.grant(&user, &hop, "dev").await?;
-        hops.push(hop);
-    }
-    // Every approved connection names a registered target instance.
-    for hop in &hops {
-        h.replace(&admin, hop, hop.release, &all_permissions)
-            .await?;
-    }
-    h.call(&user.token, &hops[0], &hops[1]).await?;
-    denied(
-        h.request(
-            &hops[1].proof()?,
-            Method::GET,
-            &hops[1].connection(&hops[0]),
+    let wrong_release = h
+        .request(
+            &user.token,
+            Method::POST,
+            &format!("/api/v1/installations/{}/api/probe", a.installation),
         )
+        .header("x-miy-release", b.release.to_string())
+        .json(&json!({}))
         .send()
-        .await?,
-    )
-    .await?;
-    for index in 1..8 {
-        h.call(&hops[index].proof()?, &hops[index], &hops[index + 1])
-            .await?;
-    }
-    let final_identity = hops[8].last_identity()?;
-    ensure!(
-        final_identity["callers"]
-            .as_array()
-            .is_some_and(|v| v.len() == 8)
-            && final_identity.get("delegation_token").is_none(),
-        "maximum-hop identity issued further authority"
-    );
-    h.call(&user.token, &a, &b).await?;
+        .await?;
+    response(wrong_release, 409).await?;
+    passed.push("Raw forwarding is retired. Signed app continuations require the current permission and installation. Stale writes are refused.".into());
+    h.app_proof(&user, &b).await?;
     let template_hash = hash(b.proof()?);
     let fixture = Uuid::new_v4();
     let expired_hashes: Vec<_> = (0..3001)
@@ -1064,7 +661,7 @@ pub async fn run(
         inserted == 3001,
         "expired-proof quota fixture was not completely seeded"
     );
-    h.call(&user.token, &a, &b).await?;
+    h.app_proof(&user, &b).await?;
     ensure!(
         b.proof()?.starts_with("miy_call_"),
         "expired proof backlog blocked a fresh continuation"
@@ -1079,7 +676,7 @@ pub async fn run(
         remaining >= 1001,
         "quota probe did not retain an expired backlog beyond the cleanup batch"
     );
-    passed.push("continuation authority narrows; expiry, cycles and eight-hop bounds hold while expired backlogs do not consume live quota".into());
+    passed.push("expired continuation backlogs do not consume live quota".into());
 
     let use_only_mcp = h
         .mcp(
@@ -1104,39 +701,13 @@ pub async fn run(
         mcp["isError"] == false && mcp["data"] == http,
         "MCP permission reader differs from HTTP policy"
     );
-    let revision = http["revision"]
-        .as_u64()
-        .context("missing MCP comparison revision")?;
-    let arguments = json!({"installationId":a.installation,"releaseId":a.release,"expectedRevision":revision,"permissions":a_permissions});
-    let denied_mcp = h
-        .mcp(&user, "set_installation_permissions", arguments.clone())
-        .await?;
-    ensure!(
-        denied_mcp["isError"] == true && denied_mcp["data"]["error"]["code"] == "forbidden",
-        "MCP allowed non-admin approval"
-    );
-    let approved_mcp = h
-        .mcp(&admin, "set_installation_permissions", arguments)
-        .await?;
-    ensure!(
-        approved_mcp["isError"] == false && approved_mcp["data"]["revision"] == revision + 1,
-        "MCP administrator approval failed"
-    );
-    let stale=h.mcp(&admin,"set_installation_permissions",json!({"installationId":a.installation,"releaseId":a.release,"expectedRevision":revision,"permissions":[]})).await?;
-    ensure!(
-        stale["isError"] == true && stale["data"]["error"]["code"] == "permission_revision_changed",
-        "MCP did not enforce approval CAS"
-    );
-    ensure!(
-        h.read(&admin, &a, a.release).await? == approved_mcp["data"],
-        "MCP write was not visible through HTTP"
-    );
-    passed.push("HTTP and MCP share permission reads, administrator checks, committed updates and CAS conflicts".into());
-
-    h.call(&user.token, &a, &b).await?;
-    let proof = b.proof()?;
+    ensure!(h.read(&admin, &a, a.release).await? == http);
+    passed.push("HTTP and development MCP share read policies. Installation approval requires a separate administrative channel.".into());
+    let revoked = h.actor(false).await?;
+    h.grant(&revoked, &b, "dev").await?;
+    let proof = h.app_proof(&revoked, &b).await?;
     sqlx::query("UPDATE users SET enabled=false WHERE id=$1")
-        .bind(&user.id)
+        .bind(&revoked.id)
         .execute(&state.pool)
         .await?;
     denied(
@@ -1145,62 +716,19 @@ pub async fn run(
             .await?,
     )
     .await?;
-    sqlx::query("UPDATE users SET enabled=true WHERE id=$1")
-        .bind(&user.id)
+    let signed_out = h.actor(false).await?;
+    h.grant(&signed_out, &b, "dev").await?;
+    let proof = h.app_proof(&signed_out, &b).await?;
+    sqlx::query("UPDATE cli_sessions SET revoked_at=now() WHERE id=$1")
+        .bind(signed_out.session)
         .execute(&state.pool)
         .await?;
-    // Disabling the owner revokes sessions permanently; re-enabling must not
-    // reactivate the previously issued proof or the original access token.
     denied(
         h.request(&proof, Method::GET, &b.directory())
             .send()
             .await?,
     )
     .await?;
-    denied(
-        h.request(&user.token, Method::GET, &a.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    let revoked: bool =
-        sqlx::query_scalar("SELECT revoked_at IS NOT NULL FROM cli_sessions WHERE id=$1")
-            .bind(user.session)
-            .fetch_one(&state.pool)
-            .await?;
-    ensure!(
-        revoked,
-        "user disable did not revoke the proof's parent session"
-    );
-    // Explicit parent revocation is independent of account disable.
-    h.call(&admin.token, &a, &b).await?;
-    let admin_proof = b.proof()?;
-    let before = b.calls();
-    let mut pending = h.pending_write(&admin, &a, &b).await?;
-    sqlx::query("UPDATE cli_sessions SET revoked_at=clock_timestamp(),revocation_reason='audit' WHERE id=$1")
-        .bind(admin.session).execute(&state.pool).await?;
-    pending.write_all(b"{}").await?;
-    let mut held_response = Vec::new();
-    tokio::time::timeout(
-        Duration::from_secs(5),
-        pending.read_to_end(&mut held_response),
-    )
-    .await
-    .context("held request did not terminate after parent revocation")??;
-    ensure!(
-        (held_response.starts_with(b"HTTP/1.1 401 ")
-            || held_response.starts_with(b"HTTP/1.1 403 "))
-            && b.calls() == before,
-        "session revoked during body read reached the target backend"
-    );
-    denied(
-        h.request(&admin_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    // An administrator's portal session must not hand administrator status to
-    // the destination or to any continuation hop of the same browser chain.
     let browser = h.actor(true).await?;
     for app in [&a, &b, &c] {
         h.grant(&browser, app, "dev").await?;
@@ -1255,8 +783,8 @@ pub async fn run(
     );
     sqlx::query("INSERT INTO development_sessions(id_hash,user_id,csrf,expires_at,browser_purpose) VALUES($1,$2,$3,now()+interval '5 minutes','dev_portal')")
         .bind(hash(&session)).bind(&browser.id).bind(&csrf).execute(&state.pool).await?;
-    // Business apps run in frames: the dev portal session opens A's frame, and A's
-    // frame calls B through its approved connection.
+    // The frame of a user with administrative responsibilities
+    // must never receive the platform administrator claim.
     let frame = crate::app_frames_regression::open(
         client,
         state,
@@ -1270,7 +798,7 @@ pub async fn run(
         a.installation,
     )
     .await?;
-    let called = response(
+    response(
         frame
             .request(
                 Method::GET,
@@ -1278,24 +806,28 @@ pub async fn run(
             )
             .send()
             .await?,
+        410,
+    )
+    .await?;
+    let called = response(
+        frame.request(Method::GET, "/_miy/api/probe").send().await?,
         200,
     )
     .await?;
     ensure!(
-        called["verified"] == true,
-        "browser app call lacked signed identity"
+        called["verified"] == true
+            && a.last_identity()?["sub"] == browser.id
+            && a.last_identity()?["admin"] == false
+            && a.last_identity()?.get("interactive").is_none()
     );
-    ensure!(
-        b.last_identity()?["sub"] == browser.id && b.last_identity()?["admin"] == false,
-        "portal browser call carried administrator status"
-    );
-    let browser_proof = b.proof()?;
-    h.call(&browser_proof, &b, &c).await?;
-    ensure!(
-        c.last_identity()?["sub"] == browser.id && c.last_identity()?["admin"] == false,
-        "browser-originated continuation carried administrator status"
-    );
-    let browser_child = c.proof()?;
+    let browser_proof = a.proof()?;
+    response(
+        h.request(&browser_proof, Method::GET, &a.directory())
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
     response(
         client
             .post(format!("{dev_portal}/auth/logout"))
@@ -1308,13 +840,7 @@ pub async fn run(
     )
     .await?;
     denied(
-        h.request(&browser_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&browser_child, Method::GET, &c.directory())
+        h.request(&browser_proof, Method::GET, &a.directory())
             .send()
             .await?,
     )
@@ -1326,36 +852,10 @@ pub async fn run(
             .await?;
     ensure!(!remains, "browser logout retained its source session");
 
-    let legacy = format!("miy_cli_{}", auth::random());
-    sqlx::query("INSERT INTO cli_tokens(token_hash,user_id) VALUES($1,$2)")
-        .bind(hash(&legacy))
-        .bind(&browser.id)
-        .execute(&state.pool)
-        .await?;
-    h.call(&legacy, &a, &b).await?;
-    let legacy_proof = b.proof()?;
-    h.call(&legacy_proof, &b, &c).await?;
-    let legacy_child = c.proof()?;
-    response(
-        h.request(&legacy, Method::POST, "/api/v1/cli/logout")
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    denied(
-        h.request(&legacy_proof, Method::GET, &b.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    denied(
-        h.request(&legacy_child, Method::GET, &c.directory())
-            .send()
-            .await?,
-    )
-    .await?;
-    passed.push("user disable and CLI/browser/legacy logout revoke issued continuations, including held requests and child proofs".into());
+    passed.push(
+        "User disable, CLI session revocation and browser logout revoke issued continuations."
+            .into(),
+    );
     groups(&mut h, suffix, &mut passed).await?;
     // Independent fixtures: a failing check here does not hide the others.
     let mut stopped = Vec::new();
@@ -3742,6 +3242,9 @@ async fn policy_matrix(h: &mut Harness<'_>, suffix: &str, passed: &mut Vec<Strin
             .execute(&h.state.pool)
             .await?;
     }
+    h.json(&deployer.token,Method::POST,"/api/v1/delegations",json!({
+      "name":"Forbidden promotion","appId":app,"environment":"prod","actions":["read","promote"],"expiresIn":3600
+    }),403).await?;
     let delegate = |actor: &Actor, environment: &'static str, actions: &'static [&'static str]| {
         let body = json!({"name":"Policy matrix","appId":app,"environment":environment,"actions":actions,"expiresIn":3600});
         let token = actor.token.clone();
@@ -3818,11 +3321,11 @@ async fn policy_matrix(h: &mut Harness<'_>, suffix: &str, passed: &mut Vec<Strin
         },
         PolicyCase {
             name: "delegated deployer",
-            token: delegate(&deployer, "prod", &["read", "promote"]).await?,
+            token: delegate(&deployer, "prod", &["read"]).await?,
             open: [&[], &[]],
             observe: [&["prod"], &["prod"]],
             manage: &["prod"],
-            promote: true,
+            promote: false,
         },
     ];
     for (state, disabled) in [(0, false), (1, true)] {

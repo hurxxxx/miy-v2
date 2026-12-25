@@ -1,4 +1,9 @@
 {
+  "reauthentication": {
+    "title": "Sign in again",
+    "body": "This action requires a recent sign-in to protect your account. Your changes have not been saved. Review and submit them again after signing in.",
+    "continue": "Sign in again"
+  },
   "environments": {
     "dev": "Test",
     "prod": "Production"
@@ -16,6 +21,7 @@
       "groups": "Access groups",
       "apps": "Apps and access",
       "launcher": "Portal launcher",
+      "business": "Data connections",
       "deployments": "Production releases",
       "databases": "Databases",
       "audit": "Audit",
@@ -30,6 +36,7 @@
       "organization": "department membership org chart",
       "groups": "groups membership teams",
       "apps": "apps access permissions registration requests approvals releases installation storage quota",
+      "business": "app sharing business data API MCP agent external service approval audit",
       "deployments": "production release promotion deployment review acceptance",
       "launcher": "launcher categories and order",
       "databases": "DB archive backup restore verify purge jobs",
@@ -326,11 +333,8 @@
     "assign": "Nominate first steward"
   },
   "permissionApproval": {
-    "targetChanged": "The target app changed. Choose a target from the refreshed list.",
-    "target": "Target app",
-    "chooseTarget": "Choose an app and owner",
-    "platformOwner": "Platform",
-    "scope": "Choices carry over while the app requests the same permission in this environment. Platform data and app connections require administrator approval.",
+    "business": "Manage connections between apps and agents",
+    "scope": "Permissions requested again in the next release stay in effect for this environment.",
     "title": "Platform permissions",
     "none": "This release requests no platform permissions.",
     "loadFailed": "Could not load the permission approval.",

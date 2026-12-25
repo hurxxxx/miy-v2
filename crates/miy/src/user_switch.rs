@@ -92,6 +92,7 @@ pub async fn start(
     S(s): S<State>,
     axum::Extension(p): axum::Extension<Principal>,
     Path(id): Path<String>,
+    headers: HeaderMap,
     Json(input): Json<Start>,
 ) -> ApiResult<Json<Value>> {
     if p.browser_purpose != Some(BrowserPurpose::Console) {
@@ -119,16 +120,22 @@ pub async fn start(
     sqlx::query("DELETE FROM user_switch_codes WHERE expires_at<clock_timestamp()")
         .execute(&mut *tx)
         .await?;
+    let parent:Option<uuid::Uuid>=sqlx::query_scalar("SELECT id FROM sessions WHERE id_hash=$1 AND user_id=$2 AND browser_purpose='console' AND impersonator_user_id IS NULL FOR SHARE")
+        .bind(s.auth.session_hash(&headers,BrowserPurpose::Console)).bind(&p.id).fetch_optional(&mut *tx).await?;
+    if !p.development && parent.is_none() {
+        return Err(ApiError::unauthorized());
+    }
     let code = random();
     let expires_at: DateTime<Utc> = sqlx::query_scalar(
-        "INSERT INTO user_switch_codes(code_hash,target_user_id,impersonator_user_id,browser_purpose,expires_at) \
-         VALUES($1,$2,$3,$4,clock_timestamp()+make_interval(secs=>$5)) RETURNING expires_at",
+        "INSERT INTO user_switch_codes(code_hash,target_user_id,impersonator_user_id,browser_purpose,expires_at,parent_session) \
+         VALUES($1,$2,$3,$4,clock_timestamp()+make_interval(secs=>$5),$6) RETURNING expires_at",
     )
     .bind(hash(&code))
     .bind(&id)
     .bind(&p.id)
     .bind(purpose.as_str())
     .bind(CODE_SECONDS)
+    .bind(parent)
     .fetch_one(&mut *tx)
     .await?;
     crate::audit::record(
@@ -176,15 +183,15 @@ pub async fn exchange(
     }
     let code_hash = hash(&input.code);
     let mut tx = s.pool.begin().await?;
-    let users: Option<(String, String)> = sqlx::query_as(
-        "SELECT target_user_id,impersonator_user_id FROM user_switch_codes \
+    let users: Option<(String, String, Option<uuid::Uuid>)> = sqlx::query_as(
+        "SELECT target_user_id,impersonator_user_id,parent_session FROM user_switch_codes \
          WHERE code_hash=$1 AND browser_purpose=$2",
     )
     .bind(&code_hash)
     .bind(purpose.as_str())
     .fetch_optional(&mut *tx)
     .await?;
-    let (target, issuer) = users.ok_or_else(ApiError::unauthorized)?;
+    let (target, issuer, parent) = users.ok_or_else(ApiError::unauthorized)?;
     // Lock the users before touching their code or sessions. The account
     // writers revoke switched credentials in exactly this order.
     let (target_enabled, issuer_allowed) = lock_users(&mut tx, &target, &issuer).await?;
@@ -232,8 +239,8 @@ pub async fn exchange(
     // platform's own user records instead (auth::session).
     let empty = encrypt("").map_err(|_| ApiError::unavailable("identity_unavailable"))?;
     sqlx::query(
-        "INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,user_agent,last_seen_at,impersonator_user_id) \
-         VALUES($1,$2,$3,$3,$4,clock_timestamp()+interval '8 hours',$5,$6,clock_timestamp(),$7)",
+        "INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,user_agent,last_seen_at,impersonator_user_id,parent_session) \
+         VALUES($1,$2,$3,$3,$4,clock_timestamp()+interval '8 hours',$5,$6,clock_timestamp(),$7,$8)",
     )
     .bind(hash(&session))
     .bind(&target)
@@ -242,6 +249,7 @@ pub async fn exchange(
     .bind(purpose.as_str())
     .bind(crate::auth::user_agent(&headers))
     .bind(&issuer)
+    .bind(parent)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;

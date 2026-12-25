@@ -353,7 +353,9 @@ impl Facts {
     /// The user's own right behind a delegated action: the management grant for
     /// management actions, any grant for reads.
     pub fn delegable(&self, app: &str, env: &str, action: Action) -> bool {
-        if self.browser_purpose.is_some_and(BrowserPurpose::portal) {
+        // A delegated dev agent can submit evidence for review. The decision
+        // to run that artifact in prod belongs to a direct deployer.
+        if action == Action::Promote || self.browser_purpose.is_some_and(BrowserPurpose::portal) {
             return false;
         }
         let grants = self.grants(app, env);
@@ -651,6 +653,15 @@ impl Write {
     }
 
     /// Decide a platform action for `p`.
+    /// Bytes are staged only against a previously validated attach operation.
+    /// The sealed permit rechecks the live grant after acquiring file locks.
+    pub async fn decide_upload(
+        mut self,
+        permit: &crate::business::Upload<'_>,
+    ) -> ApiResult<Decided> {
+        permit.authorize(&mut self.0).await?;
+        Ok(Decided(self.0))
+    }
     pub async fn decide_platform(
         mut self,
         p: &Principal,
@@ -803,6 +814,7 @@ mod tests {
         fn granted(c: &Case, action: Action) -> bool {
             let Some(u) = c.facts.user else { return false };
             u.enabled
+                && action != Action::Promote
                 && (u.admin
                     || if action.management() {
                         grant(c, if c.env == "prod" { "deploy" } else { "develop" })

@@ -60,7 +60,6 @@ impl ApiError {
         }
     }
     /// A retired contract: the caller must upgrade rather than retry.
-    #[cfg(feature = "server")]
     pub fn gone(code: &str) -> Self {
         Self {
             status: StatusCode::GONE,

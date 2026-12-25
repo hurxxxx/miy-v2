@@ -7,7 +7,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useTranslation } from "react-i18next";
+import { useConfirm } from "../ui";
 import type { DateFormat, Locale, ThemePreference } from "@miy/frame-protocol";
+import { loginReturnPath, saveLoginReturn } from "../lib/paths";
 import { useDisplaySettings } from "./settings";
 
 // Two business-app portals (prod and dev) and the management console are three
@@ -151,6 +154,8 @@ async function readSession(
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<SessionState>({ status: "loading" });
+  const { t } = useTranslation("console");
+  const { confirm, dialog, cancel } = useConfirm();
   const display = useDisplaySettings();
   const adopt = display.update;
   const [options, setOptions] = useState<LoginOptions>();
@@ -165,6 +170,38 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
   }, []);
+  const consoleCsrf = state.status === "ready" && state.user.browserPurpose === "console" ? state.user.csrf : null;
+  useEffect(() => {
+    if (!consoleCsrf || options?.developmentLogin) return;
+    let last = 0;
+    const activity = (event: Event) => {
+      if (!event.isTrusted || Date.now() - last < 45000 || document.hidden) return;
+      last = Date.now();
+      void fetch("/api/v1/me/activity", {
+        method: "POST", headers: { "x-miy-csrf": consoleCsrf }, credentials: "same-origin",
+      }).then((r) => { if (r.status === 401 && isCurrentSession(consoleCsrf)) retry(); }).catch(() => undefined);
+    };
+    const reauthenticate = async () => {
+      if (!isCurrentSession(consoleCsrf)) return;
+      const approved = await confirm({
+        title: t("reauthentication.title"), body: t("reauthentication.body"),
+        confirmLabel: t("reauthentication.continue"),
+      });
+      if (approved && isCurrentSession(consoleCsrf)) {
+        const target = window.location.pathname + window.location.search + window.location.hash;
+        saveLoginReturn(loginReturnPath(target, window.location.origin, "console"));
+        window.location.assign("/auth/login?prompt=login");
+      }
+    };
+    window.addEventListener("miy:reauthenticate", reauthenticate);
+    const events = ["pointerdown", "keydown", "wheel"];
+    events.forEach((type) => window.addEventListener(type, activity, { passive: true }));
+    return () => {
+      cancel();
+      window.removeEventListener("miy:reauthenticate", reauthenticate);
+      events.forEach((type) => window.removeEventListener(type, activity));
+    };
+  }, [consoleCsrf, options?.developmentLogin, isCurrentSession, retry, t, confirm, cancel]);
   useEffect(() => {
     const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(SESSION_CHANNEL);
     channel?.addEventListener("message", (event) => {
@@ -250,6 +287,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={{ state, options, retry, isCurrentSession, updateUser }}>
       {children}
+      {dialog}
     </SessionContext.Provider>
   );
 }

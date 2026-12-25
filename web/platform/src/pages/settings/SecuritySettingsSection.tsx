@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useConfirm } from '../../ui';
 import { ExternalLink, KeyRound, Terminal } from 'lucide-react';
 import { Button, StatusSlot } from '@miy/ui';
 
@@ -12,6 +14,8 @@ import {
 
 export function SecuritySettingsSection({
   cliSessionsHref,
+  onSignOut,
+  emergencyAvailable,
   i18nLanguage,
   onChangePassword,
   onRevoke,
@@ -21,6 +25,8 @@ export function SecuritySettingsSection({
   timeZone,
 }: {
   cliSessionsHref: string;
+  onSignOut: (scope: "browser" | "local" | "all") => Promise<void>;
+  emergencyAvailable: boolean;
   i18nLanguage: string;
   onChangePassword: () => void;
   onRevoke: (sessionId: string) => Promise<void>;
@@ -29,12 +35,30 @@ export function SecuritySettingsSection({
   t: SettingsTranslator;
   timeZone: string;
 }) {
+  const { confirm, dialog } = useConfirm();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function end(scope: "browser" | "local" | "all") {
+    if (busy) return;
+    if (scope === "all" && !await confirm({
+      title: t("portal:settings.emergency"),
+      body: t("portal:settings.revokeAllConfirm"),
+      confirmLabel: t("portal:settings.revokeAll"),
+      tone: "danger",
+    })) return;
+    setBusy(true);
+    setError("");
+    try { await onSignOut(scope); }
+    catch { setError(t("portal:settings.signOutFailed")); }
+    finally { setBusy(false); }
+  }
   const { hiddenCount, shownSessions } = selectVisibleAuthSessions(
     state.sessions,
   );
 
   return (
     <div>
+      {dialog}
       <SettingsSectionHeader
         title={t('auth:settings.security')}
         description={t(
@@ -45,6 +69,18 @@ export function SecuritySettingsSection({
       />
 
       <div className="border-t border-app-border">
+        <SettingsFieldRow label={t("portal:settings.thisBrowser")} description={t("portal:settings.signOutScope")}>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} variant="secondary" onClick={() => void end("local")}>{t("portal:settings.signOutLocal")}</Button>
+            <Button disabled={busy} variant="secondary" onClick={() => void end("browser")}>{t("portal:settings.signOutBrowser")}</Button>
+          </div>
+        </SettingsFieldRow>
+        {emergencyAvailable ? (
+          <SettingsFieldRow label={t("portal:settings.emergency")} description={t("portal:settings.revokeAllScope")}>
+            <button disabled={busy} type="button" className="app-control text-app-danger" onClick={() => void end("all")}>{t("portal:settings.revokeAll")}</button>
+          </SettingsFieldRow>
+        ) : null}
+        <StatusSlot message={error} tone="error" announce="assertive" size="regular" />
         {passwordUrl ? (
           <SettingsFieldRow
             label={t('auth:settings.updatePassword')}

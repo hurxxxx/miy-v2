@@ -31,6 +31,7 @@ class RegisterClient(unittest.TestCase):
             "core_state": str(state),
             "identity_admin_url": "http://127.0.0.1:18181/identity",
             "origin": "https://codex.example.test",
+            "issuer": "https://console.example.test/identity/realms/miy",
         }
         self.http = Mock()
 
@@ -46,7 +47,11 @@ class RegisterClient(unittest.TestCase):
         document = json.loads(sent.data)
         self.assertEqual(document["clientId"], "miy-codex-web")
         self.assertEqual(document["redirectUris"], ["https://codex.example.test/auth/callback"])
-        self.assertEqual(document["attributes"], {"pkce.code.challenge.method": "S256"})
+        self.assertEqual(document["attributes"], {
+            "pkce.code.challenge.method": "S256",
+            "backchannel.logout.url": "https://console.example.test/auth/backchannel",
+            "backchannel.logout.session.required": "true",
+        })
 
     def test_remote_identity_administrator_is_rejected_before_connecting(self):
         self.profile["identity_admin_url"] = "https://identity.example.test/identity"

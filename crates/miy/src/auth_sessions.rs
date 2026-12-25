@@ -104,7 +104,7 @@ fn code_hash(id: Uuid, code: &str) -> String {
 /// Called on issuance, refresh and every authenticated request. Absence and
 /// database failure fail closed; the Core switch is checked without a cache.
 pub async fn ensure_active(pool: &PgPool, user: &str) -> ApiResult<()> {
-    let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled FROM users WHERE id=$1")
+    let enabled: Option<bool> = sqlx::query_scalar("SELECT enabled AND NOT EXISTS(SELECT FROM password_resets WHERE user_id=$1) AND NOT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1) FROM users WHERE id=$1")
         .bind(user)
         .fetch_optional(pool)
         .await?;
@@ -117,7 +117,7 @@ pub(crate) async fn active_mcp_identity(
     issued_at: Option<i64>,
 ) -> ApiResult<()> {
     let row: Option<(bool, Option<DateTime<Utc>>)> =
-        sqlx::query_as("SELECT enabled,browser_login_after FROM users WHERE id=$1")
+        sqlx::query_as("SELECT enabled AND NOT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1) AND NOT EXISTS(SELECT FROM password_resets WHERE user_id=$1),browser_login_after FROM users WHERE id=$1")
             .bind(user)
             .fetch_optional(pool)
             .await?;
@@ -148,7 +148,7 @@ fn active_result(enabled: Option<bool>) -> ApiResult<()> {
 
 pub(crate) async fn active_locked(connection: &mut PgConnection, user: &str) -> ApiResult<()> {
     let enabled: Option<bool> =
-        sqlx::query_scalar("SELECT enabled FROM users WHERE id=$1 FOR SHARE")
+        sqlx::query_scalar("SELECT enabled AND NOT EXISTS(SELECT FROM password_resets WHERE user_id=$1) AND NOT EXISTS(SELECT FROM identity_revocations WHERE user_id=$1) FROM users WHERE id=$1 FOR SHARE")
             .bind(user)
             .fetch_optional(connection)
             .await?;

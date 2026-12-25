@@ -1,8 +1,8 @@
 import { isApiError, request, type AppDetail, type Installation, type LastOperation } from "@miy/sdk";
 
-export const filters = ["all", "ready", "untested", "busy", "attention", "current"] as const;
+export const filters = ["all", "submitted", "ready", "untested", "busy", "attention", "current"] as const;
 export type Filter = (typeof filters)[number];
-export type ReleaseStatus = Exclude<Filter, "all">;
+export type ReleaseStatus = Exclude<Filter, "all" | "submitted">;
 export type Pair = { dev: Installation; prod?: Installation };
 export const instancePath = (uuid: string) => "/api/v1/app-instances/" + encodeURIComponent(uuid);
 const busy = (job?: LastOperation | null) => job?.status === "queued" || job?.status === "running";
@@ -40,7 +40,7 @@ export function releasePairs(items: Installation[]) {
   const priority = { busy: 0, ready: 1, untested: 2, attention: 3, current: 4 };
   return items.filter(hasDevelopmentInstall)
     .map(dev => ({ dev, prod: production.get(dev.appInstanceId) }))
-    .sort((a, b) => priority[releaseStatus(a)] - priority[releaseStatus(b)] ||
+    .sort((a, b) => Number(!!b.dev.promotionRequest) - Number(!!a.dev.promotionRequest) || priority[releaseStatus(a)] - priority[releaseStatus(b)] ||
       (b.dev.acceptance?.checkedAt ?? "").localeCompare(a.dev.acceptance?.checkedAt ?? "") ||
       a.dev.name.localeCompare(b.dev.name));
 }
@@ -71,7 +71,7 @@ export function installationKey(row?: Installation) {
   return row && JSON.stringify([row.appInstanceId, row.appId, row.id, row.name, row.releaseId,
     row.imageId, row.sourceCommit, row.version, row.generation, row.runtimeStatus, row.dbStatus,
     row.desiredState, row.appDisabled, row.canManage, row.canPromote, row.health?.status,
-    row.environment === "dev" ? row.acceptance : null, row.lastOperation?.id, row.lastOperation?.status]);
+    row.environment === "dev" ? [row.acceptance, row.promotionRequest] : null, row.lastOperation?.id, row.lastOperation?.status]);
 }
 
 export function issue(error: unknown) {

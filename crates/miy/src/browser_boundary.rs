@@ -7,6 +7,7 @@ use axum::http::Method;
 pub enum Access {
     /// Resolved before dispatch. Only the resolved app route can grant access.
     ResolveApp,
+    IdentityServer,
     Public,
     Shared,
     Portal,
@@ -20,6 +21,7 @@ pub enum Access {
     // Let MCP issue its published 401 + resource_metadata challenge before the
     // client has a bearer. The MCP guard never authenticates browser cookies.
     BearerChallenge,
+    Business,
 }
 
 /// Matched route templates, not user-supplied app IDs or forwarded headers.
@@ -34,6 +36,23 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         "/support/reports" | "/support/reports/{id}" => Access::Console,
         // The two anonymous account-link calls also require the console's own
         // page as Origin in their handlers; the portals never serve them.
+        "/auth/backchannel" | "/auth/codex/bind" | "/auth/codex/check" => Access::IdentityServer,
+        "/me/activity"
+        | "/business-admin"
+        | "/business-admin/installations/{installation}/releases/{release}/operations"
+        | "/business-admin/connections"
+        | "/business-admin/connections/{id}" => Access::Console,
+        "/me/business" | "/me/business/{id}" => Access::ProductionPortalBrowser,
+        "/me/business/downloads/{ticket}" => Access::PortalBrowser,
+        "/catalog/search" => Access::NonBrowser,
+        "/.well-known/oauth-protected-resource/mcp/business"
+        | "/.well-known/oauth-protected-resource/api/v1/business" => Access::Portal,
+        "/mcp/business"
+        | "/business/{tool}"
+        | "/business/openapi.json"
+        | "/business/invoke/{connection}/{operation}"
+        | "/business/files/{ticket}"
+        | "/business/uploads/{connection}" => Access::Business,
         "/signup-requests"
         | "/signup-requests/{id}/reject"
         | "/account-links"
@@ -143,6 +162,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/legacy-sessions"
         | "/cli/legacy-sessions/{id}"
         | "/apps/{app}/test-acceptance"
+        | "/apps/{app}/promotion-requests"
+        | "/apps/{app}/promotion-requests/{id}/resolve"
         | "/apps/{app}/builds"
         | "/builds/{id}"
         | "/builds/{id}/logs"
@@ -227,6 +248,7 @@ pub fn allowed(
     }
     match access {
         Access::ResolveApp => false,
+        Access::IdentityServer => purpose == BrowserPurpose::Console && !bearer && !origin_present,
         Access::Public | Access::Shared => true,
         // The console never serves application-controlled active responses,
         // even when a client sends a bearer instead of browser credentials.
@@ -238,6 +260,7 @@ pub fn allowed(
         // The console never serves application-controlled responses, bearer or not.
         Access::PortalBearer => purpose == BrowserPurpose::Portal && bearer && !origin_present,
         Access::BearerChallenge => !origin_present,
+        Access::Business => purpose == BrowserPurpose::Portal && !origin_present,
     }
 }
 

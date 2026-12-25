@@ -7,6 +7,7 @@ pub(crate) enum Lock {
     Build = 73490125,
     AuthLimits = 73490126,
     DeviceAdmission = 73490127,
+    Sso = 73490128,
     Account = 73490130,
     Hierarchy = 73490140,
     Signup = 76432935,

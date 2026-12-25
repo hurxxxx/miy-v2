@@ -121,6 +121,35 @@ fn open_verified(path: &FsPath, size: u64, hash: &str) -> io::Result<Option<File
     Ok(Some(file))
 }
 
+/// Upgrade an older release's *inventory* without checking out the project
+/// or executing its code. A receipt and complete file digest are mandatory.
+/// In particular, extensions in an archived spec are never trusted grants.
+pub async fn inventory(pool: &PgPool, app: &str, release: Uuid) -> Result<Value> {
+    let source = receipt(pool, app, release)
+        .await
+        .map_err(|_| anyhow::anyhow!("missing_receipt"))?;
+    let archive = path(&crate::server_build::root()?, app, &source.hash)?;
+    tokio::task::spawn_blocking(move || {
+        let file = open_verified(&archive, source.size, &source.hash)?.context("missing_source")?;
+        let mut spec = Value::Null;
+        for entry in tar::Archive::new(file).entries()? {
+            let entry = entry?;
+            if entry.path()?.as_ref() != FsPath::new("docs/openapi.json") {
+                continue;
+            }
+            ensure!(
+                spec.is_null()
+                    && entry.header().entry_type().is_file()
+                    && entry.size() <= 4 * 1024 * 1024,
+                "invalid_spec"
+            );
+            spec = serde_json::from_reader(entry)?;
+        }
+        crate::business_contract::inventory(&spec, None)
+    })
+    .await?
+}
+
 enum ArchiveInput<'a> {
     Build(&'a FsPath),
     Recovery(NamedTempFile),

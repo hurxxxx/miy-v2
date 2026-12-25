@@ -490,3 +490,29 @@
   .release-columns { grid-template-columns: minmax(0,1fr); }
   .release-action { position: static; }
 }
+
+.release-submission form,
+.release-submission label,
+.release-data-change {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.release-submission form,
+.release-data-change {
+  border-top: 1px solid var(--ui-color-border);
+  margin-top: 14px;
+  padding-top: 14px;
+  overflow-wrap: anywhere;
+}
+.release-submission textarea {
+  border: 1px solid var(--ui-color-border);
+  border-radius: 8px;
+  background: var(--ui-color-surface);
+  color: var(--ui-color-ink);
+  padding: 10px;
+  resize: vertical;
+  font: inherit;
+}
+.release-data .release-data-change p { margin: 0; }
+.release-data-link { display: inline-block; margin-top: 16px; text-decoration: underline; }

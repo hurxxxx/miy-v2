@@ -74,6 +74,33 @@ try {
       await page.waitForURL(url => url.origin === settings.consoleOrigin && !url.pathname.startsWith("/identity"));
       await page.goto(settings.consoleOrigin + "/admin");
       await page.locator(".console-brand .site-wordmark").waitFor();
+      stage = "signed session and recent login check";
+      const who = await page.request.get(settings.consoleOrigin + "/api/v1/me");
+      stage += " me=" + who.status();
+      assert.equal(who.status(), 200);
+      const { csrf } = await who.json();
+      const guard = await page.request.put(settings.consoleOrigin + "/api/v1/grants", {
+        headers: { origin: settings.consoleOrigin, "x-miy-csrf": csrf }, data: {},
+      });
+      // Correctly authenticated but malformed writes must reach DTO validation.
+      stage += " guard=" + guard.status();
+      if (guard.status() === 403 && (await guard.json()).error?.code === "reauthentication_required") stage += " missing auth_time";
+      assert([400, 422].includes(guard.status()));
+      const portal = page;
+      stage += " cross-portal";
+      await portal.goto(settings.origin + "/auth/login?prompt=none");
+      await portal.waitForURL(url => url.origin === settings.origin && !url.pathname.startsWith("/auth"));
+      const session = await portal.request.get(settings.origin + "/api/v1/me");
+      stage += " portal=" + session.status();
+      assert.equal(session.status(), 200);
+      const out = await portal.request.post(settings.origin + "/auth/logout", {
+        headers: { origin: settings.origin, "x-miy-csrf": (await session.json()).csrf },
+      });
+      stage += " logout=" + out.status();
+      assert.equal(out.status(), 200);
+      assert.equal((await page.request.get(settings.consoleOrigin + "/api/v1/me")).status(), 401);
+      // Close the shared browser below.
+      console.log("PASS recent authentication and cross-surface sign out");
     }
     await page.close();
   }

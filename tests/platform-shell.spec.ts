@@ -253,6 +253,7 @@ test("runtime confirmation is a keyboard modal: Escape cancels and focus returns
   const writes: string[] = [];
   await page.route("**/api/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/me/activity") return route.fulfill({ status: 204, body: "" });
     if (route.request().method() !== "GET") writes.push(path);
     if (path === "/api/v1/me") return route.fulfill({ json: browserUser(route, { ...user, admin: true }) });
     if (path === "/api/v1/runtime/installations") return route.fulfill({ json: [prod] });

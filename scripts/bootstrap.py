@@ -167,6 +167,10 @@ else:
     s = {k: secrets.token_hex(24) for k in ['pg_admin', 'core', 'identity', 'identity_admin', 'web_client', 'resource_client', 'accounts_client', 'admin', 'developer', 'alice', 'bob']}
     s['encryption_key'] = secrets.token_hex(32)
     credential_text = json.dumps(s, indent=2)
+for key in ["business_mcp", "business_api"]:
+    if key not in s:
+        s[key] = secrets.token_hex(32)
+        credential_text = json.dumps(s, indent=2)
 private_write(OUTPUT / 'credentials.json', credential_text)
 
 
@@ -263,6 +267,7 @@ runtime = {**{key: value for key, value in existing_env('runtime.env').items()
     'MIY_FRAME_RUNTIME_DIR': LOCAL / 'frame-runtime',
     'MIY_DEV_LOGIN': 'shared' if shared_development_login else '1' if development_login else '0',
     'MIY_DEV_ORIGIN': development_origin,
+    'MIY_BUSINESS_MCP_SECRET': s['business_mcp'], 'MIY_BUSINESS_API_SECRET': s['business_api'],
     'MIY_WEB_SECRET': s['web_client'], 'MIY_RESOURCE_SECRET': s['resource_client'],
     # Account links: Core creates sign-in accounts and sets passwords through the
     # loopback identity address with a client limited to this realm's users.
@@ -290,13 +295,18 @@ GRANT CONNECT ON DATABASE miy_identity TO miy_identity;
 """)
 audience = {'name':'audience','protocol':'openid-connect','protocolMapper':'oidc-audience-mapper','config':{'included.custom.audience':origin+'/mcp','access.token.claim':'true','id.token.claim':'false'}}
 subject = {'name':'subject','protocol':'openid-connect','protocolMapper':'oidc-sub-mapper','config':{'access.token.claim':'true','introspection.token.claim':'true'}}
+auth_time={'name':'auth_time','protocol':'openid-connect','protocolMapper':'oidc-usersessionmodel-note-mapper',
+           'config':{'user.session.note':'AUTH_TIME','claim.name':'auth_time','jsonType.label':'long',
+                     'id.token.claim':'true','access.token.claim':'true','introspection.token.claim':'true'}}
 clients = [
-    {'clientId':'miy-web','secret':s['web_client'],'publicClient':False,'standardFlowEnabled':True,'redirectUris':[value+'/auth/callback' for value in [origin,console_origin,dev_portal_origin]],'webOrigins':[origin,console_origin],'attributes':{'pkce.code.challenge.method':'S256','post.logout.redirect.uris':'##'.join(value+'/' for value in [origin,console_origin,dev_portal_origin])},'protocolMappers':[{'name':'web-audience','protocol':'openid-connect','protocolMapper':'oidc-audience-mapper','config':{'included.custom.audience':'miy-web','access.token.claim':'true','id.token.claim':'false'}}]},
+    {'clientId':'miy-web','secret':s['web_client'],'publicClient':False,'standardFlowEnabled':True,'redirectUris':[value+'/auth/callback' for value in [origin,console_origin,dev_portal_origin]],'webOrigins':[origin,console_origin],'attributes':{'pkce.code.challenge.method':'S256','post.logout.redirect.uris':'##'.join(value+'/' for value in [origin,console_origin,dev_portal_origin]),'backchannel.logout.url':console_origin+'/auth/backchannel','backchannel.logout.session.required':'true'},'protocolMappers':[auth_time,{'name':'web-audience','protocol':'openid-connect','protocolMapper':'oidc-audience-mapper','config':{'included.custom.audience':'miy-web','access.token.claim':'true','id.token.claim':'false'}}]},
     {'clientId':'miy-codex','publicClient':True,'standardFlowEnabled':True,'directAccessGrantsEnabled':False,'redirectUris':['http://127.0.0.1:18555/callback'],'attributes':{'pkce.code.challenge.method':'S256'},'protocolMappers':[audience]},
     {'clientId':origin+'/mcp','secret':s['resource_client'],'publicClient':False,'standardFlowEnabled':False,'serviceAccountsEnabled':False,'attributes':{'resource_url':origin+'/mcp'}},
 ]
 for c in clients:
     c.update({'enabled':True,'protocol':'openid-connect','fullScopeAllowed':False,'defaultClientScopes':['miy.read'],'optionalClientScopes':['miy.dev','offline_access']})
+from business_identity import SCOPES as BUSINESS_SCOPES, resource_clients
+clients.extend(resource_clients(origin,s))
 # Service client for account links. It carries no miy.* scope, so its tokens are
 # not platform API credentials; configure-identity.py gives its service account
 # the realm's manage-users role (full scope: that role must reach the token).
@@ -311,7 +321,7 @@ protections = {'bruteForceProtected':True,'permanentLockout':False,'failureFacto
     'internationalizationEnabled':True,'supportedLocales':['ko','en'],'defaultLocale':'ko'}
 realm = {'realm':'miy','enabled':True,'attributes':{'frontendUrl':console_origin+'/identity'},'sslRequired':'none' if parsed.scheme == 'http' else 'external','registrationAllowed':False,'accessTokenLifespan':45,'ssoSessionIdleTimeout':1800,'revokeRefreshToken':True,'refreshTokenMaxReuse':0,
  **protections,
- 'clients':clients,'clientScopes':[{'name':n,'protocol':'openid-connect','attributes':{'include.in.token.scope':'true'},'protocolMappers':[subject]} for n in ['miy.read','miy.dev','offline_access']],
+ 'clients':clients,'clientScopes':[{'name':n,'protocol':'openid-connect','attributes':{'include.in.token.scope':'true'},'protocolMappers':[subject]} for n in ['miy.read','miy.dev','offline_access',*BUSINESS_SCOPES]],
  'roles':{'realm':[{'name':'offline_access','description':'Allow explicit developer OAuth refresh grants'}]},
  'users':[{'id':f'00000000-0000-4000-8000-{i:012d}','username':n,'enabled':True,'emailVerified':True,'firstName':n,'lastName':'Validation','email':n+'@miy.invalid','realmRoles':['offline_access'] if n=='developer' else [],'credentials':[{'type':'password','value':s[n],'temporary':False}]} for i,n in enumerate(['admin','developer','alice','bob'],1)]}
 if branding:

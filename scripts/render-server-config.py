@@ -161,6 +161,8 @@ def security_headers(indent='    ', console=False, portal=False):
         # parent's frame-src to it).
         policy += f'; frame-src {frame_sources} blob:'
         extra = f'{indent}add_header Referrer-Policy strict-origin-when-cross-origin always;\n'
+    if tls:
+        extra += f'{indent}add_header Strict-Transport-Security "max-age=3600" always;\n'
     return (f'{indent}add_header X-Content-Type-Options nosniff always;\n'
             f'{indent}add_header X-Frame-Options DENY always;\n'
             f'{indent}add_header Content-Security-Policy "{policy}" always;\n' + extra)
@@ -201,6 +203,15 @@ def server(public, trusted=False, dev_portal=False):
     location ~ ^/cli/(authorize|device)(/|$) {{ return 404; }}
 '''
     file_routes = '' if trusted else f'''    # Backend storage and app file transfers keep request bodies streaming.
+    location ~ ^/api/v1/(business/(uploads|files)|me/business/downloads)/[^/]+$ {{
+        client_max_body_size 2048m;
+        client_body_timeout 60s;
+        proxy_pass {upstream};
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_read_timeout 125s;
+{forwarding(public)}    }}
     location ~ ^/api/v1/(installations/[^/]+|preview/apps/[^/]+)/(platform/files/[^/]+/(content|parts)$|files/) {{
         client_max_body_size 12m;
         client_body_timeout 60s;

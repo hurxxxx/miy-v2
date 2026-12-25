@@ -80,8 +80,8 @@ publishing a long-running build result. A running irreversible action is not und
 
 Read metadata requires `read`; app requests additionally require `app_read` or
 `app_write`, and directory access requires `directory_read`. Other actions are
-`build`, `dev_session`, `prepare_database`, `accept`, `deploy`, `promote`,
-`start`, `stop`, `restart`, `remove` and `logs`. Production operations still require
+`build`, `dev_session`, `prepare_database`, `accept`, `deploy`,
+`start`, `stop`, `restart`, `remove` and `logs`. Production promotion requires a direct reviewer and cannot be delegated. Production operations still require
 explicit target confirmation. Local stdio MCP uses the selected CLI credential;
 the HTTP MCP endpoint accepts the same scoped Core access credential as well as
 its existing OIDC authentication. Neither transport changes authorization.
@@ -343,12 +343,18 @@ retry: inspect `job logs BUILD_ID`, fix and commit the source, then run `app bui
 Use `app status`/`show`, release/image/version and the real deployed URL as evidence;
 an old running installation or an accepted submission is not proof of success.
 
+## Data reuse
+
+Use `miy describe --topic business`, `miy://guides/business` or `docs/BUSINESS.md`. Discover the dev contract with `miy catalog search TERM` before adding a new source or copying data. Use `miy app import` for typed calls. A personal data connection is separate from dev authentication and from app grants.
+
 ## Acceptance, production and lifecycle
 
 Record actual testing with `app accept --note 'observed checks' --report FILE`, or
 `app accept --input @FILE` with `{releaseId,note,checks}`. See `docs/ACCEPTANCE.md`.
 Evidence is user attestation for an exact healthy dev release and database schema, not an automated
 business-quality verdict. Unchecked scopes must remain `not_run` with a reason.
+
+For a production review request, provide structured acceptance evidence, then submit `miy app request-promotion --input @review.json` with `requestId`, `releaseId` and `summary`. The MCP equivalent is `request_production_review`. Reuse the same request ID on retry. Return the stored ID and `miy app promotion-status` result. Stop there. An authorized reviewer checks the currently accepted release, permission, schema and dependency changes before approving production. A stale review must be refreshed.
 
 ```sh
 miy --context work --app-instance INSTANCE_UUID app promote --environment prod --release RELEASE_UUID --dry-run
@@ -459,4 +465,4 @@ Inspect `miy auth status` for the MIY user, context, delegation scope and expiry
 
 Commit the intended revision before `app source-pin` and `app build`. A finished plan or source pin does not produce a server build receipt. If a submitted build has finished but `localBuild.status` is `missing`, recover its original request with `miy job resume REQUEST_ID` in the bound project. A `stale` result requires checking the current actor, instance, checkout and commit before using the receipt. For a matching checkout, `serverVerification` records whether the active credential can verify the original immutable server job. A replacement delegation can only recover jobs within its own scope. Inspect an authorized dev deployment with `app deploy --environment dev --dry-run`.
 
-For scanners and other external devices, document the app endpoint, supported payload, installation UUID and identity used for the test. Discover `app_api_get` and `app_api_post` through project MCP `get_api`. An authorized non-browser client calls `/api/v1/installations/{installationUuid}/api/{path}`. Mutations carry the current installation release in `X-Miy-Release`. A delegated client needs the corresponding `app_read` or `app_write` action. Store the credential on the client in its private credential storage. Record simulated input and physical-device acceptance as separate checks.
+For a scanner or external system, use an approved inbound client of `/api/v1/business`. Retrieve `/api/v1/business/openapi.json` using its own bearer. Service changes use `Idempotency-Key` and, except for creates, an `If-Match` header with the quoted revision. Use the authenticated file route with that same identity. Keep the credential private. Document physical-device and simulated acceptance separately. Consult `miy describe --topic business` before implementing an integration.

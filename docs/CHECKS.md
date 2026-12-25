@@ -79,6 +79,16 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 
 단일 IP HTTPS는 인증서 반입·CA 신뢰/IP SAN·만료 거부·수동 교체, 실제 OIDC/CLI, 포트 공유 쿠키·잘못된 목적/중복 인증 쿠키 거부·기본 복구를 확인한다. 쿠키 가용성 잔여를 기록하고 자동 CA·전 기기 스트레스는 후속으로 둔다. [공통 ACL·PLM 연계](CORE-PERMISSIONS.md#대표-인수와-검토할-결정)는 G4·G5·G6·Invoke·서비스·이벤트·파일의 해당 기능을 구현할 때 검사하며 모두를 최소 경계의 선행 조건으로 묶지 않는다. 기존 HTTP IP 결과로 새 HTTPS 인수를 대신하지 않는다.
 
+## 업무 데이터·인증·운영 신청 검사
+
+- `python3 scripts/test-business-identity.py`는 네트워크 없이 콜백, 서비스·사용자 구분과 설치 주소 이동을 검사한다.
+- `python3 scripts/test-business.py`는 일회용 PostgreSQL과 실제 SDK 앱으로 CLI 생성·설치, 명세 검색·가져오기, 프레임, 파일 버전, 이벤트, 승인·회수, 사용자 분리와 운영 신청을 검사한다. SDK와 CLI 의존성이 로컬 캐시에 필요하다. `--permissions`는 같은 격리 방식으로 설치·프레임 회귀를 검사한다.
+- `python3 scripts/test-business.py --harnesses`는 Codex, Claude Code와 Gemini CLI가 PATH에 있고 외부 통신이 차단된 루프백 전용 환경에서 실행한다. 실제 클라이언트와 결정적인 모의 모델 응답을 사용한다. `MIY_TEST_QUICK=1`을 쓴 실행은 전체 `miy app check`의 대체 검사가 아니다.
+- `python3 scripts/test-site-brand.py --business --binary PATH --web DIST`는 새 Keycloak, Nginx, 코어, Chromium과 임시 DB로 OAuth와 브라우저 회수를 검사한다. `--existing`을 추가하면 이전 realm 설정을 가정하고 좁은 구성 변경의 재적용을 확인한다. `python3 scripts/test-inspection.py`는 별도 세션·회수 경계를 검사한다.
+- `python3 scripts/check-server-builds.py`와 `python3 scripts/runtime-regression/run.py`는 각자 소유하는 임시 자원에서 빌드·권한·이전 작업 복구·dev/prod 실행을 확인한다. `tests/business-connections.spec.ts`와 `tests/production-releases.spec.ts`는 브라우저의 표시·조작용 모의 API 검사다.
+- 이전 SDK 작업본의 호스팅 미리보기는 `MIY_HOSTED_TEST_PINNED_CLI`에 검증한 이전 실행 파일 경로와 `MIY_HOSTED_TEST_BUNDLE`에 예상 번들 버전을 지정하고 `cargo test --locked -p miy hosted_previous_sdk_build -- --ignored`로 검사한다. 이전 CLI 0.25.0에는 0.17.1, 0.30.0에는 0.19.0을 사용한다. 새 번들 미리보기는 `scripts/test-business.py`에서 별도로 빌드한다.
+- 호스트 규칙을 따른다. 기존 설치의 서비스·데이터, 기본 Compose 프로젝트에 이 검사를 연결하지 않는다. [업무 데이터 연결](BUSINESS-DATA.md)의 사용 예와 설치 순서를 함께 점검한다.
+
 ## CLI·앱 개발 인수의 구분
 
 고장 신고·인증 저장소 변경은 `python3 scripts/check-cli-reports.py --cli target/debug/miy`(비로그인 전송·저장소 장애·응답 유실·재전송·크기 제한)와 `check-cli-output.py`의 교환 후 저장소 읽기 실패/새 세션 회수 경로를 추가한다. 실제 DB·관리자 조회·CSRF·중복·접수량·화면 처리는 `server-ui.config.ts`의 신고 인수에서 검사한다. 이 검사들은 Mac의 Keychain/Background 복구를 대신하지 않는다.

@@ -1276,6 +1276,7 @@ mod tests {
     use super::*;
     fn session() -> Session {
         Session {
+            session_id: None,
             context: Some("fixture".into()),
             user_id: Some("developer".into()),
             origin: "https://platform.example".into(),

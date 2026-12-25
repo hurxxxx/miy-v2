@@ -235,6 +235,7 @@ pub async fn stop() -> Result<Value> {
 }
 #[derive(Clone)]
 struct Preview {
+    business: Option<crate::business_contract::model::Model>,
     session: Session,
     manifest: contract::Manifest,
     app_id: String,
@@ -479,7 +480,13 @@ fn build_browser(previous_sdk: bool) -> Result<()> {
         r#"import base from "../sdk/preview/vite.config.ts";
 import {{ resolve }} from "node:path";
 const entry = resolve("sdk/preview/main.tsx");
-export default {{ ...base, plugins: [{{name:"miy-hosted-preview",enforce:"pre", load(id) {{
+// Earlier bundles have no managed business contracts or browser APIs.
+// Use their verified SDK without adding any new connection capabilities.
+const empty = "\0miy-hosted-no-business";
+export default {{ ...base, plugins: [{{name:"miy-hosted-preview",enforce:"pre", resolveId(id, importer) {{
+  if (importer === entry && id === "./business") return empty;
+}}, load(id) {{
+  if (id === empty) return "export function businessRuntime() {{ return {{}}; }}";
   if (id === entry) return {entry};
 }} }}, ...base.plugins] }};"#
     )?;
@@ -719,6 +726,7 @@ async fn serve_preview(
             None => format!("http://127.0.0.1:{port}"),
         };
         let state = Arc::new(Preview {
+            business: crate::business_contract::read(std::path::Path::new("."))?,
             session,
             manifest: m.clone(),
             app_id: target.app_id.clone(),
@@ -1561,27 +1569,66 @@ async fn file_forward(
     crate::file_transfer::response(upstream, slot)
 }
 
+#[derive(Clone)]
+struct PreviewImport(String);
 async fn connection(
     State(s): State<Arc<Preview>>,
     Path((target, path)): Path<(String, String)>,
     req: Request,
 ) -> ApiResult<Response> {
-    let access = if matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    ) {
-        "read"
-    } else {
-        "write"
+    use crate::business_contract::{
+        fingerprint,
+        model::{Import, identifier},
     };
-    if !contract::valid_id(&target)
-        || !s
-            .manifest
-            .requested_permissions
-            .contains(&format!("app:{target}:{access}"))
-    {
+    let operation = path
+        .strip_prefix("business/")
+        .ok_or_else(|| ApiError::gone("use_business_import"))?;
+    if !contract::valid_id(&target) || req.method() != axum::http::Method::POST {
         return Err(ApiError::forbidden());
     }
+    let (resource, operation) = if target == "self" {
+        let (r, o) = operation
+            .split_once('/')
+            .filter(|(r, _)| identifier(r))
+            .ok_or_else(ApiError::forbidden)?;
+        (Some(r), o)
+    } else {
+        (None, operation)
+    };
+    let upload = operation == "_upload";
+    let op = if upload { "attach" } else { operation };
+    if !identifier(op) || (!upload && req.uri().query().is_some()) {
+        return Err(ApiError::forbidden());
+    }
+    let model = s.business.as_ref().ok_or_else(ApiError::forbidden)?;
+    let mut pin = if let Some(key) = resource {
+        if s.local_files.is_some() || !matches!(op, "attach" | "download") {
+            return Err(ApiError::forbidden());
+        }
+        let r = model
+            .resources
+            .get(key)
+            .filter(|r| r.files && r.operations().contains(&op))
+            .ok_or_else(ApiError::forbidden)?;
+        Import {
+            provider: s.app_instance_id.to_string(),
+            contract_hash: fingerprint(r),
+            resource: key.into(),
+            operations: [op.to_owned()].into(),
+            projection: Default::default(),
+        }
+    } else {
+        model
+            .imports
+            .get(&target)
+            .filter(|dep| dep.operations.contains(op))
+            .ok_or_else(ApiError::forbidden)?
+            .clone()
+    };
+    let mut req = req;
+    pin.projection.clear();
+    req.extensions_mut()
+        .insert(PreviewImport(serde_json::to_string(&pin)?));
     forward(
         &s,
         &format!(
@@ -1613,10 +1660,31 @@ async fn forward(
     );
     let method = req.method().clone();
     let content_type = req.headers().get(header::CONTENT_TYPE).cloned();
+    let business = req.extensions().get::<PreviewImport>().cloned();
     let browser = req.extensions().get::<Browser>().cloned();
-    let bytes = to_bytes(req.into_body(), 4 * 1024 * 1024)
-        .await
-        .map_err(|_| ApiError::bad("request_too_large"))?;
+    let upload = business.is_some() && req.uri().path().ends_with("/_upload");
+    let mut transfer = axum::http::HeaderMap::new();
+    if upload {
+        for key in ["x-content-sha256", "if-match", "idempotency-key"] {
+            transfer.insert(
+                key,
+                req.headers()
+                    .get(key)
+                    .ok_or_else(|| ApiError::bad("invalid_upload"))?
+                    .clone(),
+            );
+        }
+    }
+    let bytes = to_bytes(
+        req.into_body(),
+        if upload {
+            8 * 1024 * 1024
+        } else {
+            4 * 1024 * 1024
+        },
+    )
+    .await
+    .map_err(|_| ApiError::bad("request_too_large"))?;
     let client = if identity.is_some() {
         reqwest::Client::builder()
             .no_proxy()
@@ -1629,6 +1697,11 @@ async fn forward(
         crate::cli_client::client(s.session.ca_file.as_deref(), 20)?
     };
     let mut request = client.request(method, url).body(bytes);
+    if let Some(import) = business {
+        request = request
+            .header("x-miy-preview-import", import.0)
+            .headers(transfer);
+    }
     if let Some(ct) = content_type {
         request = request.header(header::CONTENT_TYPE, ct)
     }
@@ -1688,6 +1761,11 @@ pub(crate) mod tests {
     fn hosted_previous_sdk_build() -> Result<()> {
         let cli =
             std::env::var_os("MIY_HOSTED_TEST_PINNED_CLI").context("previous_cli_required")?;
+        let expected = std::env::var("MIY_HOSTED_TEST_BUNDLE").unwrap_or_else(|_| "0.17.1".into());
+        ensure!(
+            expected != crate::bundle::VERSION,
+            "previous_bundle_required"
+        );
         let temp = tempfile::tempdir()?;
         let root = temp.path().join("project");
         let config = temp.path().join("config");
@@ -1706,7 +1784,7 @@ pub(crate) mod tests {
             ])
             .status()?;
         ensure!(status.success(), "previous_project_init_failed");
-        ensure!(crate::bundle::verify_for_build(&root)? == "0.17.1");
+        ensure!(crate::bundle::verify_for_build(&root)? == expected);
         // Supply the same registry files that room preparation component sync installs.
         let pins: Value =
             serde_json::from_slice(&std::fs::read(root.join("miy.components.json"))?)?;
@@ -1733,7 +1811,7 @@ pub(crate) mod tests {
             )?;
             build_browser(true)?;
             ensure!(root.join("dist/preview/index.html").is_file());
-            ensure!(crate::bundle::verify_for_build(&root)? == "0.17.1");
+            ensure!(crate::bundle::verify_for_build(&root)? == expected);
             Ok(())
         })();
         std::env::set_current_dir(old_cwd)?;
@@ -1872,6 +1950,7 @@ pub(crate) mod tests {
 
     fn test_preview() -> Preview {
         Preview {
+            business:None,
             session: serde_json::from_value(json!({"origin":"http://127.0.0.1:1"})).unwrap(),
             app_id: "test-app".into(),
             app_instance_id: Uuid::new_v4(),

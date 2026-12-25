@@ -39,7 +39,7 @@ async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
         resource_secret: random(),
         accounts: None,
         codex_launcher: None,
-        jwks: serde_json::from_value(json!({"keys":[]}))?,
+        jwks: tokio::sync::Mutex::new((serde_json::from_value(json!({"keys":[]}))?, None)),
         client: Client::new(),
         frames: crate::app_frames::Config::parse(
             "https://app-{key}.example.test",
@@ -83,8 +83,8 @@ impl Browser {
     ) -> Result<Self> {
         let key = random();
         let csrf = random();
-        sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,impersonator_user_id)
-            VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',$6,$7)")
+        sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,impersonator_user_id,verified_at)
+            VALUES($1,$2,$3,$4,$5,now()+interval '1 hour',$6,$7,now())")
             .bind(hash(&key)).bind(user).bind(encrypt(user)?).bind(encrypt(&random())?).bind(&csrf)
             .bind(purpose.as_str()).bind(issuer).execute(&s.pool).await?;
         Ok(Self {
@@ -298,6 +298,21 @@ async fn interactive_roles(
         ensure!(claims["delegation_token"].is_null());
         let choice = json!({"releaseId":review["releaseId"],"expectedRevision":0,
             "permissions":["platform:directory:read",keep]});
+        sqlx::query("UPDATE sessions SET verified_at=now()-interval '12 minutes' WHERE csrf=$1")
+            .bind(&console.csrf)
+            .execute(pool)
+            .await?;
+        let rejected = console
+            .request(Method::PUT, &url)
+            .json(&choice)
+            .send()
+            .await?;
+        status(&rejected, 403)?;
+        ensure!(rejected.json::<Value>().await?["error"]["code"] == "reauthentication_required");
+        sqlx::query("UPDATE sessions SET verified_at=now() WHERE csrf=$1")
+            .bind(&console.csrf)
+            .execute(pool)
+            .await?;
         let saved = console
             .request(Method::PUT, &url)
             .json(&choice)
@@ -459,6 +474,7 @@ async fn administrator_viewer() -> Result<()> {
     pool.execute("INSERT INTO users(id,name,admin) VALUES('chief','Admin',true),('peer','Peer',true),('deploy','Deployer',false),('member','Member',false),('owner','Owner',false),('stranger','Stranger',false);
         INSERT INTO apps(id,name,owner_subject) VALUES('viewer','Viewer','owner'),('assigned','Assigned',NULL);
         INSERT INTO grants(user_id,app_id,environment,permission) VALUES('deploy','assigned','prod','deploy'),('member','viewer','prod','use')").await?;
+    session_coverage(&s).await?;
     let manifest = json!({"contractVersion":"miy.app/v1alpha1","id":"viewer","name":"Viewer","version":"1.0.0",
         "runtime":{"profile":"rust-web-v1"},"ui":{"delivery":"module","moduleEntry":"viewer.js","moduleExport":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
         "resources":{"database":"postgresql"},"migrations":{"directory":"migrations"},"requestedPermissions":["platform:directory:read","frame:microphone","frame:camera"]});
@@ -773,3 +789,75 @@ async fn administrator_viewer() -> Result<()> {
     ensure!(portal.list().await?[0].get("canInspect").is_none());
     Ok(())
 }
+
+async fn session_coverage(s: &State) -> Result<()> {
+    let user = "sso_test";
+    let pool = &s.pool;
+    pool.execute("INSERT INTO users(id,name) VALUES ('sso_test','Sessions')")
+        .await?;
+    let browser = Browser::new(s, user, BrowserPurpose::Portal, None).await?;
+    let console = Browser::new(s, user, BrowserPurpose::Console, None).await?;
+    let remote = Browser::new(s, user, BrowserPurpose::DevPortal, None).await?;
+    sqlx::query("UPDATE sessions SET sso_key='first' WHERE csrf=$1 OR csrf=$2")
+        .bind(&browser.csrf)
+        .bind(&console.csrf)
+        .execute(pool)
+        .await?;
+    pool.execute("UPDATE sessions SET sso_key='other' WHERE user_id='sso_test' AND sso_key IS NULL;
+        INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES(gen_random_uuid(),'sso_test',gen_random_uuid(),'Local');
+        INSERT INTO codex_browser_sessions(proof_hash,token_hash,user_id,sso_key) VALUES ('p1','t1','sso_test','first'),('p2','t2','sso_test','other')").await?;
+    let signout = |b: &Browser, scope: &str| {
+        Client::new()
+            .post(format!("{}/auth/logout?scope={scope}", b.url))
+            .header("cookie", &b.cookie)
+            .header("origin", &b.origin)
+            .header("x-miy-csrf", &b.csrf)
+    };
+    let ok = |b: &Browser| b.request(Method::GET, "/me");
+    let live = "SELECT count(*) FROM codex_browser_sessions WHERE user_id='sso_test' AND revoked_at IS NULL";
+    let local = Browser::new(s, user, BrowserPurpose::Portal, None).await?;
+    sqlx::query("UPDATE sessions SET sso_key='first' WHERE csrf=$1")
+        .bind(&local.csrf)
+        .execute(pool)
+        .await?;
+    status(&signout(&local, "local").send().await?, 200)?;
+    status(&ok(&local).send().await?, 401)?;
+    status(&ok(&browser).send().await?, 200)?;
+    status(&ok(&console).send().await?, 200)?;
+    ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 2);
+    status(&signout(&browser, "browser").send().await?, 200)?;
+    status(&ok(&console).send().await?, 401)?;
+    status(&ok(&remote).send().await?, 200)?;
+    ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 1);
+    let old = Browser::new(s, user, BrowserPurpose::Console, None).await?;
+    sqlx::query("UPDATE sessions SET last_input_at=now()-interval '16 minutes' WHERE csrf=$1")
+        .bind(&old.csrf)
+        .execute(pool)
+        .await?;
+    status(&ok(&old).send().await?, 401)?;
+    crate::session_control::emergency(pool, user)
+        .await
+        .map_err(|e| anyhow::anyhow!(e.code))?;
+    status(&ok(&remote).send().await?, 401)?;
+    ensure!(sqlx::query_scalar::<_, i64>(live).fetch_one(pool).await? == 0);
+    ensure!(
+        sqlx::query_scalar::<_, bool>(
+            "SELECT revoked_at IS NOT NULL FROM cli_sessions WHERE user_id='sso_test'"
+        )
+        .fetch_one(pool)
+        .await?
+    );
+    ensure!(
+        crate::auth_sessions::active_mcp_identity(
+            pool,
+            user,
+            Some(chrono::Utc::now().timestamp() + 10)
+        )
+        .await
+        .is_err()
+    );
+    Ok(())
+}
+
+#[path = "business_regression.rs"]
+mod business_regression;

@@ -7,12 +7,13 @@ import {
 } from '../../platform/time/time-utils';
 import type { User } from '../../data/session';
 
-export type SettingsSection = 'profile' | 'appearance' | 'security' | 'notifications';
+export type SettingsSection = 'profile' | 'appearance' | 'security' | 'notifications' | 'business';
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   'profile',
   'appearance',
   'security',
   'notifications',
+  'business',
 ];
 
 export type SettingsTranslator = (

@@ -14,6 +14,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::time::Duration;
 
 pub mod acl;
+pub mod business;
 pub mod notifications;
 pub mod stewards;
 pub mod storage;
@@ -48,6 +49,10 @@ pub struct InvocationContext {
     /// for the signed-in person (for example to recheck notifications). Such a
     /// call is read-only and carries no token for further platform calls.
     pub platform: bool,
+    /// Digest of the exact Core business request. Never a delegation token.
+    pub business: Option<String>,
+    /// A directly opened app frame or an authenticated local preview.
+    pub interactive: bool,
     /// On such a platform call, when the app is approved to read the
     /// directory: the person's current group IDs (lowercase). The SDK ACL
     /// uses them because the call cannot ask the directory. None otherwise.
@@ -94,6 +99,10 @@ struct Claims {
     #[serde(default)]
     platform: bool,
     #[serde(default)]
+    business: Option<String>,
+    #[serde(default)]
+    interactive: bool,
+    #[serde(default)]
     groups: Option<Vec<String>>,
 }
 fn verify_identity(
@@ -113,7 +122,13 @@ fn verify_identity(
     )
     .ok()?
     .claims;
-    if claims.installation_id != installation
+    if (claims.interactive
+        && (claims.admin
+            || claims.platform
+            || claims.business.is_some()
+            || !claims.callers.is_empty()
+            || claims.environment.is_none()))
+        || claims.installation_id != installation
         || claims.release_id != release
         || claims.sub.is_empty()
         || claims.callers.len() > 8
@@ -141,6 +156,8 @@ fn verify_identity(
             callers: claims.callers,
             effective_permissions: claims.effective_permissions,
             platform: claims.platform,
+            business: claims.business,
+            interactive: claims.interactive,
             groups: claims.groups,
         },
         delegation_token: claims.delegation_token,
@@ -179,6 +196,15 @@ pub struct CallError {
 /// Core error codes the SDK passes on, so an app can tell a full quota from
 /// a stale upload offset. Any other refusal stays `core_call_rejected`.
 const CORE_CODES: &[&str] = &[
+    "business_access_denied",
+    "business_contract_changed",
+    "record_changed",
+    "record_in_use",
+    "business_provider_unavailable",
+    "transition_not_allowed",
+    "invalid_business_input",
+    "request_id_reused",
+    "transition_not_allowed",
     "file_quota_exceeded",
     "file_storage_low",
     "file_transfer_busy",
@@ -317,7 +343,20 @@ fn preview_url(origin: &str, suffix: &str) -> Result<reqwest::Url, CallError> {
         return Err(call_error("invalid_preview_origin"));
     }
     let path = suffix.split('?').next().unwrap_or_default();
-    if !(path == "platform/directory"
+    let imported = path
+        .strip_prefix("connections/")
+        .and_then(|tail| tail.split_once("/api/business/"))
+        .is_some_and(|(alias, op)| {
+            if alias == "self" {
+                op.split_once('/').is_some_and(|(r, o)| {
+                    business::model::identifier(r) && matches!(o, "attach" | "download")
+                })
+            } else {
+                valid_app_id(alias) && business::model::identifier(op)
+            }
+        });
+    if !(imported
+        || path == "platform/directory"
         || path == "platform/files"
         || path.starts_with("platform/files/")
         || path == "platform/notifications"
@@ -343,32 +382,20 @@ fn first_page_only(page: &serde_json::Value) -> bool {
     page.get("nextCursor")
         .is_some_and(|cursor| !cursor.is_null())
 }
-fn app_suffix(app: &str, path: &str) -> Result<String, CallError> {
-    if !valid_app_id(app)
-        || !path.starts_with('/')
-        || path.starts_with("//")
-        || path.contains(['\\', '#'])
-        || path.bytes().any(|c| c.is_ascii_control())
-    {
-        return Err(call_error("invalid_api_path"));
+fn app_suffix(alias: &str, operation: &str) -> Result<String, CallError> {
+    let valid = if alias == "self" {
+        operation.split_once('/').is_some_and(|(resource, op)| {
+            business::model::identifier(resource) && matches!(op, "download" | "attach")
+        })
+    } else {
+        valid_app_id(alias)
+            && business::model::identifier(alias)
+            && business::model::identifier(operation)
+    };
+    if !valid {
+        return Err(call_error("invalid_import"));
     }
-    // Reject encoded separators/dot segments as well as plain traversal before
-    // the URL implementation has an opportunity to normalize them away.
-    let route = path
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if route
-        .split('/')
-        .any(|segment| matches!(segment, "." | ".."))
-        || ["%2e", "%2f", "%5c", "%25"]
-            .iter()
-            .any(|encoded| route.contains(encoded))
-    {
-        return Err(call_error("invalid_api_path"));
-    }
-    Ok(format!("connections/{app}/api{path}"))
+    Ok(format!("connections/{alias}/api/business/{operation}"))
 }
 
 impl Identity {
@@ -384,27 +411,32 @@ impl Identity {
         self.delegation_token.as_deref()
     }
 
-    pub async fn app_api(
+    /// Resolve an import against this installation's environment and current release.
+    pub async fn business(
         &self,
-        app: &str,
-        path: &str,
-        method: Method,
-        body: Option<&serde_json::Value>,
+        alias: &str,
+        operation: &str,
+        input: &serde_json::Value,
     ) -> Result<serde_json::Value, CallError> {
-        if !matches!(
-            method,
-            Method::GET
-                | Method::HEAD
-                | Method::POST
-                | Method::PUT
-                | Method::PATCH
-                | Method::DELETE
-        ) {
-            return Err(call_error("unsupported_api_method"));
+        if !business::model::identifier(alias) || !business::model::identifier(operation) {
+            return Err(call_error("invalid_import"));
         }
-        self.call(&app_suffix(app, path)?, method, body).await
+        self.call(&app_suffix(alias, operation)?, Method::POST, Some(input))
+            .await
     }
 
+    /// Type-checked at the generated call site, with schema validation repeated at the provider.
+    pub async fn business_as<I: serde::Serialize, O: serde::de::DeserializeOwned>(
+        &self,
+        alias: &str,
+        operation: &str,
+        input: &I,
+    ) -> Result<O, CallError> {
+        let value =
+            serde_json::to_value(input).map_err(|_| call_error("invalid_business_input"))?;
+        let output = self.business(alias, operation, &value).await?;
+        serde_json::from_value(output).map_err(|_| call_error("invalid_business_response"))
+    }
     /// Untyped read of the first directory page. It cannot pass a cursor, so a
     /// directory that does not fit in one page is an error (`directory_page_incomplete`)
     /// rather than a silently shortened list. Use [`Identity::directory`] to
@@ -540,10 +572,21 @@ impl Identity {
     }
 }
 pub async fn database() -> anyhow::Result<PgPool> {
-    Ok(PgPoolOptions::new()
-        .max_connections(5)
-        .connect(&std::env::var("DATABASE_URL")?)
-        .await?)
+    // One installation process owns one pool. Managed handlers share the
+    // application's existing connection budget.
+    static DATABASE: tokio::sync::OnceCell<PgPool> = tokio::sync::OnceCell::const_new();
+    let pool = DATABASE
+        .get_or_try_init(|| async {
+            let url = std::env::var("DATABASE_URL")?;
+            Ok::<PgPool, anyhow::Error>(
+                PgPoolOptions::new()
+                    .max_connections(5)
+                    .connect(&url)
+                    .await?,
+            )
+        })
+        .await?;
+    Ok(pool.clone())
 }
 pub async fn serve(api: Router) -> anyhow::Result<()> {
     serve_with_shutdown(api, async { Ok(()) }).await
@@ -558,6 +601,7 @@ pub async fn serve_with_shutdown(
         std::env::var("MIY_GATEWAY_SECRET")?.len() >= 32,
         "missing_gateway_secret"
     );
+    let api = business::mount(api).await?;
     let app = Router::new()
         .nest("/api", api.route_layer(middleware::from_fn(identity)))
         .route("/health",get(|| async { Json(json!({"status":"ok","releaseId":std::env::var("MIY_RELEASE_ID").unwrap_or_default()})) }));
@@ -747,14 +791,14 @@ mod tests {
             "/a\\b",
             "/a#fragment",
         ] {
-            assert!(app_suffix("target-app", path).is_err(), "accepted {path}");
+            assert!(app_suffix("supply", path).is_err(), "accepted {path}");
         }
-        let suffix = app_suffix("target-app", "/records?limit=10").unwrap();
+        let suffix = app_suffix("supply", "search").unwrap();
         let url = core_url("https://miy.example", INSTALLATION, &suffix, false).unwrap();
         assert_eq!(
             url.as_str(),
             format!(
-                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/target-app/api/records?limit=10"
+                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/supply/api/business/search"
             )
         );
         assert!(core_url("http://127.0.0.1:1", INSTALLATION, &suffix, false).is_err());

@@ -39,10 +39,10 @@ function ReleaseList({ q, filter }: { q: string; filter: Filter }) {
   const words = q.trim().split(/\s+/).map(appMatcher);
   const matches = pairs.filter(({ dev, prod }) => {
     const text = [dev.name, dev.appKey, dev.ownerSubject, dev.appInstanceId, dev.releaseId, prod?.releaseId,
-      dev.version, prod?.version, dev.sourceCommit, prod?.sourceCommit].join(" ");
+      dev.version, prod?.version, dev.sourceCommit, prod?.sourceCommit, dev.promotionRequest?.actor, dev.promotionRequest?.summary].join(" ");
     return words.every(matchesWord => matchesWord(text));
   });
-  const filtered = (view: Filter) => view === "all" ? matches : matches.filter(pair => releaseStatus(pair) === view);
+  const filtered = (view: Filter) => view === "all" ? matches : matches.filter(pair => view === "submitted" ? !!pair.dev.promotionRequest : releaseStatus(pair) === view);
   const visible = filtered(filter);
   const query = (value: string, view: Filter) => ({ q: value || undefined, view: view === "all" ? undefined : view });
   function update(value: string, view: Filter) {
@@ -103,7 +103,7 @@ function ReleaseList({ q, filter }: { q: string; filter: Filter }) {
                   {dev.acceptance.recordedBy}
                   <small>{formatDateTime(dev.acceptance.checkedAt, { dateStyle: "short", timeStyle: "short" })}</small>
                 </> : <span className="release-muted">{t("noRecord")}</span>}</td>
-                <td><ReleaseBadge status={phase} /></td>
+                <td><ReleaseBadge status={phase} />{dev.promotionRequest && <small>{t("submission.by", { name: dev.promotionRequest.actor })}</small>}</td>
                 <td>
                   <Link className={"release-row-link" + (phase === "ready" ? " is-ready" : "")}
                     to="/admin/deployments/$appId" params={{ appId: dev.appInstanceId! }} search={{ ...query(q, filter), release: dev.releaseId }}>

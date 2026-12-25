@@ -100,6 +100,61 @@ async fn launcher_allowed(
         Err(denied())
     }
 }
+fn proof(browser: &str) -> String {
+    hash(&format!("codex-status/{browser}"))
+}
+fn control_url(s: &App, endpoint: &str) -> Result<url::Url, ErrCode> {
+    url::Url::parse(&s.cfg.issuer)
+        .map_err(internal)?
+        .join(&format!("/auth/codex/{endpoint}"))
+        .map_err(internal)
+}
+
+async fn live(s: &App, browser: &str, id: &str, activity: bool) -> Result<(), ErrCode> {
+    let result = s
+        .client
+        .post(control_url(s, "check")?)
+        .json(&json!({"proof":proof(browser),"subject":id,"activity":activity}))
+        .send()
+        .await
+        .map_err(internal)?;
+    match result.status() {
+        StatusCode::NO_CONTENT => Ok(()),
+        StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
+            sqlx::query("DELETE FROM sessions WHERE token=?")
+                .bind(browser)
+                .execute(&s.db)
+                .await
+                .map_err(internal)?;
+            Err((StatusCode::UNAUTHORIZED, "login_required"))
+        }
+        _ => Err(internal(())),
+    }
+}
+async fn sponsors(s: &App, browser: &str) -> Result<(), ErrCode> {
+    let sponsor:Option<(String,String)>=sqlx::query_as("SELECT s.token,s.subject FROM demos d JOIN sessions s ON s.token=d.sponsor WHERE d.browser=? AND s.expires>?")
+        .bind(browser).bind(now()).fetch_optional(&s.db).await.map_err(internal)?;
+    if let Some((token, owner)) = sponsor {
+        if !allowed(s, &owner).await? {
+            return Err(denied());
+        }
+        live(s, &token, &owner, false).await?;
+    }
+    Ok(())
+}
+
+async fn activity(State(s): State<Shared>, h: HeaderMap) -> Result<StatusCode, ErrCode> {
+    same_origin(&s, &h)?;
+    let owner = subject(&s, &h).await?;
+    live(
+        &s,
+        &hash(cookie(&h, "__Host-miycodex").ok_or_else(denied)?),
+        &owner,
+        true,
+    )
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
 async fn subject(s: &App, h: &HeaderMap) -> Result<String, ErrCode> {
     let token = cookie(h, "__Host-miycodex").ok_or((StatusCode::UNAUTHORIZED, "login_required"))?;
     let id: String = sqlx::query_scalar("SELECT subject FROM sessions WHERE token=? AND expires>?")
@@ -111,6 +166,11 @@ async fn subject(s: &App, h: &HeaderMap) -> Result<String, ErrCode> {
         .ok_or((StatusCode::UNAUTHORIZED, "login_required"))?;
     if !allowed(s, &id).await? {
         return Err(denied());
+    }
+    let browser = hash(token);
+    live(s, &browser, &id, false).await?;
+    if id != s.cfg.local_owner {
+        sponsors(s, &browser).await?;
     }
     Ok(id)
 }
@@ -173,6 +233,7 @@ async fn login(
         .append_pair("response_type", "code")
         .append_pair("scope", "openid")
         .append_pair("state", &state)
+        .append_pair("nonce", &hash(&verifier))
         .append_pair("code_challenge_method", "S256")
         .append_pair(
             "code_challenge",
@@ -266,10 +327,16 @@ async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode
         .json()
         .await
         .map_err(internal)?;
+    let session = random();
+    // The issuer is hosted on the trusted Core management origin. Only Core
+    // verifies the ID token and binds its sid, nonce and subject to the gateway.
     let user: Value = s
         .client
-        .get(format!("{base}/userinfo"))
-        .bearer_auth(token["access_token"].as_str().ok_or_else(denied)?)
+        .post(control_url(s, "bind")?)
+        .json(
+            &json!({"token":token["id_token"].as_str().ok_or_else(denied)?,
+            "nonce":hash(verifier), "proof":proof(&hash(&session))}),
+        )
         .send()
         .await
         .map_err(internal)?
@@ -278,11 +345,10 @@ async fn exchange(s: &App, code: &str, verifier: &str) -> Result<String, ErrCode
         .json()
         .await
         .map_err(internal)?;
-    let id = user["sub"].as_str().ok_or_else(denied)?;
+    let id = user["subject"].as_str().ok_or_else(denied)?;
     if !allowed(s, id).await? {
         return Err(denied());
     }
-    let session = random();
     sqlx::query("DELETE FROM sessions WHERE expires<=?")
         .bind(now())
         .execute(&s.db)
@@ -667,6 +733,7 @@ async fn main() -> Result<()> {
         .route("/auth/login", get(login))
         .route("/auth/callback", get(callback))
         .route("/auth/logout", post(logout))
+        .route("/auth/activity", post(activity))
         .route("/auth/preview", get(hosted::confirm))
         .route("/api/{action}", post(api))
         .layer(DefaultBodyLimit::max(48 * 1024))
@@ -685,7 +752,28 @@ async fn main() -> Result<()> {
             app.clone(),
             hosted::dispatch,
         ))
-        .with_state(app);
+        .with_state(app.clone());
+    // Expire sponsor links even when their browser has no open tab.
+    let watcher = app.clone();
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(Duration::from_secs(10));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tick.tick().await;
+            if let Ok(rows) = sqlx::query_as::<_, (String, String)>(
+                "SELECT token,subject FROM sessions WHERE expires>?
+                AND token IN (SELECT browser FROM demos UNION SELECT sponsor FROM demos)",
+            )
+            .bind(now())
+            .fetch_all(&watcher.db)
+            .await
+            {
+                for (browser, id) in rows {
+                    let _ = live(&watcher, &browser, &id, false).await;
+                }
+            }
+        }
+    });
     let web = axum::serve(tokio::net::TcpListener::bind(addr).await?, router);
     if let Some((listener, routes)) = launcher {
         tokio::try_join!(
@@ -705,6 +793,18 @@ mod tests {
 
     mod sso;
 
+    pub(super) async fn mock_control() -> Result<String> {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let base = format!("http://{}", listener.local_addr()?);
+        let router = Router::new().route(
+            "/auth/codex/check",
+            post(|| async { StatusCode::NO_CONTENT }),
+        );
+        tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+        Ok(base)
+    }
     async fn test_app(issuer: &str) -> Result<(Shared, PathBuf, String, String)> {
         let folder = std::env::temp_dir().join(format!("miy-codex-test-{}", Uuid::new_v4()));
         std::fs::create_dir(&folder)?;
@@ -731,12 +831,13 @@ mod tests {
             enrollment: Default::default(),
         });
         sqlx::raw_sql("CREATE TABLE sessions(token TEXT PRIMARY KEY, subject TEXT, expires INTEGER); CREATE TABLE flows(browser TEXT,state TEXT,verifier TEXT,expires INTEGER);").execute(&app.db).await?;
+        sqlx::query(DEMO_SCHEMA).execute(&app.db).await?;
         Ok((app, folder, alice, bob))
     }
 
     #[tokio::test]
     async fn browser_cookie_allowlist_and_callback_state_are_independent() -> Result<()> {
-        let (app, folder, alice, bob) = test_app("https://id.example").await?;
+        let (app, folder, alice, bob) = test_app(&mock_control().await?).await?;
         let mut headers = HeaderMap::new();
         for who in [&alice, &bob] {
             let token = random();

@@ -95,13 +95,42 @@ test("security lists own sessions with this one first and ends another with the 
   await expect(cards).toBeVisible();
   await expect(page.getByText("Chrome on Windows")).toBeVisible();
   // Only the other session offers an end button.
-  await expect(page.getByRole("button", { name: "종료" })).toHaveCount(1);
-  await page.getByRole("button", { name: "종료" }).click();
+  await expect(page.getByRole("button", { name: "종료", exact: true })).toHaveCount(1);
+  await page.getByRole("button", { name: "종료", exact: true }).click();
   await expect(page.getByText("세션을 종료했습니다.").first()).toBeVisible();
   await expect(page.getByText("Chrome on Windows")).toHaveCount(0);
   expect(deletes).toEqual([{ path: "/api/v1/me/sessions/s-console", csrf: "settings-csrf" }]);
   await expect(page.getByRole("button", { name: "비밀번호 변경" })).toBeVisible();
 });
+
+for (const [title, scope] of [
+  ["이 화면만 종료", "local"], ["이 브라우저 전체 종료", "browser"], ["모든 기기와 위임 회수", "all"],
+] as const) {
+  test(`security signs out of the selected scope · ${scope}`, async ({ page }) => {
+    await open(page, "/settings/security");
+    const sent: string[] = [];
+    await page.route("**/auth/logout*", route => {
+      const request = route.request();
+      expect(request.method()).toBe("POST");
+      expect(request.headers()["x-miy-csrf"]).toBe("settings-csrf");
+      sent.push(new URL(request.url()).searchParams.get("scope") ?? "browser");
+      return route.fulfill({ json: { redirect: "/?login=signed-out" } });
+    });
+    const button = page.getByRole("button", { name: title, exact: true });
+    await button.click();
+    if (scope === "all") {
+      const dialog = page.getByRole("dialog", { name: "계정 긴급 보호" });
+      await expect(dialog).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+      expect(sent).toEqual([]);
+      await button.click();
+      await dialog.getByRole("button", { name: title }).click();
+    }
+    await expect(page).toHaveURL(/\?login=signed-out$/);
+    expect(sent).toEqual([scope]);
+  });
+}
 
 test("the shell links the account name to the settings page", async ({ page }) => {
   await open(page, "/");

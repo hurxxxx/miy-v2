@@ -4,6 +4,12 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## CLI 0.31.0 소스 후보
+
+개발 번들 0.20.0, Rust SDK 0.9.0, 안내 1.8.0과 함께 검증하는 변경이다. `miy catalog`, `miy app data-plan`, `miy app import`, `miy business`와 개발 인수 기반 운영 검토를 추가한다. 개인 업무용 폴더와 프로젝트 MCP의 신뢰 범위를 구분한다. 이전 번들 0.19.0의 고정 해시는 유지한다. 기존 프로젝트는 변경을 검토한 뒤 전역 `miy app upgrade`로 전환한다. 임의 경로를 전달하는 앱 연결은 [업무 데이터 연결](BUSINESS-DATA.md) 방식으로 전환해야 한다.
+
+이 버전은 아직 설치 페이지·GitHub에 게시하지 않았다. 실제 게시 시에는 CLI와 SDK용 새 배포물, 코어·worker, 프레임, 본인 연결과 승인 UI, IdP와 웹 Codex를 함께 버전 확인한다. 서버의 온라인 설치 API가 현재 소스 버전과 다운로드 매니페스트 일치를 요구하므로 게시 전 실제 타깃별 설치·업그레이드와 해시를 확인한다.
+
 ## miy.works 개인 CLI 0.30.0
 
 2026-12-22 UTC에 서울 코어와 워커, [포털 설치 파일](https://portal.miy.works/cli/install#cli-setup), 서버 개인 CLI와 웹 Codex 전용 CLI를 0.30.0으로 갱신했다. [CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/50928109791), [Windows GUI 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/50930338920), 코어와 웹은 같은 소스 `1973731`에서 만들었다. [배포 파일과 해시](releases/miy-works-0.30.0-2026-12-22.json) · [앱 실행·녹음·설치 검증](releases/miy-works-portal-access-2026-12-22.md)

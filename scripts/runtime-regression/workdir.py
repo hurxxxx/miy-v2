@@ -126,6 +126,11 @@ def candidates(root):
     return result
 
 
+# Avoid fetching container environment, health logs or full diagnostics.
+BASELINE = ('{"Id":{{json .Id}},"Name":{{json .Name}},"Image":{{json .Image}},'
+            '"State":{"Running":{{json .State.Running}},"StartedAt":{{json .State.StartedAt}}}}')
+
+
 def prune(root, docker):
     root = owned(root)
     require(shutil.rmtree.avoids_symlink_attacks, 'safe_directory_removal_unavailable')
@@ -135,7 +140,7 @@ def prune(root, docker):
     # Reject even a stopped container's bind mount: it could be restarted later.
     containers = docker('container', 'ls', '--all', '--quiet', '--no-trunc').splitlines()
     for identifier in containers:
-        container = json.loads(docker('container', 'inspect', identifier))[0]
+        container = json.loads(docker('container', 'inspect', identifier, '--format', '[{"Mounts":{{json .Mounts}}}]'))[0]
         for mount in container.get('Mounts', []):
             source = mount.get('Source', '')
             if mount.get('Type') == 'bind':
