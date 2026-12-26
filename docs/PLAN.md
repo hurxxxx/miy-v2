@@ -19,7 +19,7 @@
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
-[개인 CLI와 웹 Codex 전용 CLI 0.33.0](CLI-RELEASE.md#miyworks-개인-cli-0330)을 제공한다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-0.33.0-2026-12-26.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
+[개인 CLI와 웹 Codex 전용 CLI 0.34.0](CLI-RELEASE.md#miyworks-개인-cli-0340)을 제공한다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-0.34.0-2026-12-26.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 
 CLI 로그인에서 [사용하는 코딩 도구의 이름](RUNNING.md)을 선택적으로 보낼 수 있다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
 

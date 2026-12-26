@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "version": "0.33.0",
-  "bundleVersion": "0.22.0",
-  "sourceCommit": "c9d06975c4686e8336a65c0ed827a18e970cddee",
+  "version": "0.34.0",
+  "bundleVersion": "0.23.0",
+  "sourceCommit": "7f42f5e82d919832a0a5a2bd3f70311dfed317b1",
   "origin": "https://portal.miy.works",
-  "cliReleaseRun": 51898359174,
-  "record": "miy-works-0.33.0-2026-12-26.json"
+  "cliReleaseRun": 51904820020,
+  "record": "miy-works-0.34.0-2026-12-26.json"
 }

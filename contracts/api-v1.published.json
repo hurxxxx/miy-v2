@@ -1,7 +1,7 @@
 {
   "publishedCli": {
-    "version": "0.30.0",
-    "sourceCommit": "19737319a92e052b62673f82044585968844dedb"
+    "version": "0.34.0",
+    "sourceCommit": "7f42f5e82d919832a0a5a2bd3f70311dfed317b1"
   },
   "removable": [],
   "$defs": {
@@ -1198,6 +1198,17 @@
           },
           "type": "array"
         },
+        "promotionRequest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromotionReview"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pending review for the app. Only present on the dev management view."
+        },
         "releaseId": {
           "format": "uuid",
           "type": "string"
@@ -1701,6 +1712,36 @@
         "environment",
         "subjectId",
         "installationId"
+      ],
+      "type": "object"
+    },
+    "PromotionReview": {
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "releaseId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "submittedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "releaseId",
+        "actor",
+        "submittedAt",
+        "summary"
       ],
       "type": "object"
     },
