@@ -1,13 +1,13 @@
 # miy 추진 계획
 
-- 작성일: 2026-10-20 · 정리일: 2026-12-25
+- 작성일: 2026-10-20 · 정리일: 2026-12-26
 - 기준: 소스 구현·격리 검증·게시·개발 서버 반영을 구분한다. 호스트별 소스·버전·복구 경로는 [서버 운영 안내](SERVER-OPERATIONS.md)가 관리한다.
 
 이 문서가 **완료 요약·진행 상태·남은 작업·착수 순서의 정본**이다. 상세 설계와 인수 기준은 [문서 지도](README.md)의 담당 문서, 실제 배포 상태는 [서버 운영 안내](SERVER-OPERATIONS.md), CLI 후보·게시 상태는 [CLI 릴리스](CLI-RELEASE.md)가 관리한다.
 
 ## 전체 작업 현황
 
-[앱과 에이전트의 업무 데이터 연결](BUSINESS-DATA.md)과 [세션 보호](APP-BOUNDARIES.md#브라우저-로그인과-회수)를 CLI 0.31.0·개발 번들 0.20.0·schema 53 소스에 추가했다. 개발 배포 인수와 운영 검토 신청을 연결했다. 실제 사이트의 기존 앱·권한·데이터는 자동 이전하지 않는다. [통합 검사 결과](releases/business-data-2026-12-25.md)에는 에이전트, 원격 인증, 운영 검토와 기존 앱 분석 범위가 있다. [후속 검토](releases/platform-review-2026-12-25.md)에 세션 회수, 승격 승인 중 재검증, 이벤트 보류와 DB 복구 검사 결과를 정리했다. 현재 설치와 새 소스 후보의 구분은 [CLI 릴리스](CLI-RELEASE.md)를 따른다.
+[앱과 에이전트의 업무 데이터 연결](BUSINESS-DATA.md)과 [세션 보호](APP-BOUNDARIES.md#브라우저-로그인과-회수)를 CLI 0.31.0·개발 번들 0.20.0·schema 53으로 [서울 서버에 반영했다](releases/miy-works-business-2026-12-26.md). 개발 배포 인수와 운영 검토 신청을 연결했다. 실제 사이트의 기존 앱·권한·데이터는 자동 이전하지 않는다. [통합 검사 결과](releases/business-data-2026-12-25.md)에는 에이전트, 원격 인증, 운영 검토와 기존 앱 분석 범위가 있다. [후속 검토](releases/platform-review-2026-12-25.md)에 세션 회수, 승격 승인 중 재검증, 이벤트 보류와 DB 복구 검사 결과를 정리했다. 설치 파일과 갱신 순서는 [CLI 릴리스](CLI-RELEASE.md#miyworks-개인-cli-0310)를 따른다.
 
 [사이트별 브랜딩](SETUP.md#사이트-브랜딩)은 저장소 밖의 설치별 폴더에서 관리한다. 포털·개발 포털·관리 콘솔·웹 Codex와 로그인 테마가 같은 공개 파일을 읽는다. [코딩 에이전트용 변경 방법](../branding/AGENTS.md)과 [검증 기록](releases/site-branding-20261222.md)을 제공한다. [현재 서버에 반영](releases/site-branding-20261225.md)했고 기존 기본 이름과 디자인을 유지한다.
 
@@ -19,7 +19,7 @@
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
-[개인 CLI와 웹 Codex 전용 CLI 0.30.0](CLI-RELEASE.md#miyworks-개인-cli-0300)을 게시하고 서울 서버에 반영했다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-0.30.0-2026-12-22.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
+[개인 CLI와 웹 Codex 전용 CLI 0.31.0](CLI-RELEASE.md#miyworks-개인-cli-0310)을 제공한다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-0.30.0-2026-12-22.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 
 CLI 로그인에서 [사용하는 코딩 도구의 이름](RUNNING.md)을 선택적으로 보낼 수 있다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
 

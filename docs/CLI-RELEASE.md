@@ -4,11 +4,15 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
-## CLI 0.31.0 소스 후보
+## miy.works 개인 CLI 0.31.0
 
-개발 번들 0.20.0, Rust SDK 0.9.0, 안내 1.8.0과 함께 검증하는 변경이다. `miy catalog`, `miy app data-plan`, `miy app import`, `miy business`와 개발 인수 기반 운영 검토를 추가한다. 코어 0.31.0에서는 `miy app promote`로 [운영을 이전 릴리스로 되돌릴](RUNNING.md#운영을-이전-릴리스로-되돌리기) 수 있다. 개인 업무용 폴더와 프로젝트 MCP의 신뢰 범위를 구분한다. 이전 번들 0.19.0의 고정 해시는 유지한다. 기존 프로젝트는 변경을 검토한 뒤 전역 `miy app upgrade`로 전환한다. 임의 경로를 전달하는 앱 연결은 [업무 데이터 연결](BUSINESS-DATA.md) 방식으로 전환해야 한다.
+2026-12-26 UTC에 [포털 설치 페이지](https://portal.miy.works/cli/install#cli-setup)와 서버의 개인 CLI, 웹 Codex 전용 CLI를 0.31.0으로 갱신했다. 개발 번들 0.20.0, Rust SDK 0.9.0, 개발 지침 1.8.0이 포함된다. `miy catalog`, `miy app data-plan`, `miy app import`, `miy business`와 개발 인수 기반 운영 검토를 추가한다. 코어 0.31.0에서는 `miy app promote`로 [운영을 이전 릴리스로 되돌릴](RUNNING.md#운영을-이전-릴리스로-되돌리기) 수 있다. 개인 업무용 폴더와 프로젝트 MCP의 신뢰 범위를 구분한다. 이전 번들 0.19.0의 고정 해시는 유지한다. 기존 프로젝트는 변경을 검토한 뒤 전역 `miy app upgrade`로 전환한다. 임의 경로를 전달하는 앱 연결은 [업무 데이터 연결](BUSINESS-DATA.md) 방식으로 전환해야 한다.
 
-이 버전은 아직 설치 페이지·GitHub에 게시하지 않았다. 실제 게시 시에는 CLI와 SDK용 새 배포물, 코어·worker, 프레임, 본인 연결과 승인 UI, IdP와 웹 Codex를 함께 버전 확인한다. 서버의 온라인 설치 API가 현재 소스 버전과 다운로드 매니페스트 일치를 요구하므로 게시 전 실제 타깃별 설치·업그레이드와 해시를 확인한다.
+[5개 CLI와 Linux 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/51864222723) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/51867961237) · [서버 반영과 복구](releases/miy-works-business-2026-12-26.md) · [파일과 SHA-256](releases/miy-works-0.31.0-2026-12-26.json)
+
+업무용 MCP를 사용하려면 [업무 데이터 연결](BUSINESS-DATA.md)을 확인한다. 앱 개발 프로젝트는 `miy_app`, 승인된 사용자 업무는 프로젝트 밖의 별도 폴더에서 `miy_business`를 사용한다. 설치와 로그인만으로 앱 데이터가 공유되지는 않는다.
+
+Windows Server 2022 자동 검사 24개가 통과했다. Windows 11 사용자 인수와 GitHub 정식 릴리스는 이번 게시에 포함하지 않았다.
 
 ## miy.works 개인 CLI 0.30.0
 
@@ -61,9 +65,9 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
-miy.works는 **Core 0.30.0, schema 47**에서 **개인 CLI 0.30.0, SDK 번들 0.19.0, Rust SDK 0.8.0, 개발 지침 1.7.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+miy.works는 **Core 0.31.0, schema 53**에서 **개인 CLI 0.31.0, SDK 번들 0.20.0, Rust SDK 0.9.0, 개발 지침 1.8.0**를 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
-게시된 0.30.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+게시된 0.31.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 포털의 ‘릴리스 노트’(`/cli/install#release-notes`)는 설치 API의 게시 버전에 맞는 항목을 먼저 표시하고 이전 버전은 접어서 제공한다. 게시 버전이 목록에 없으면 다른 버전의 적용 방법을 대신 표시하지 않는다. 현재 사용자의 갱신과 연결 절차는 `/cli/install#maintenance`에서 안내한다. 같은 릴리스 노트 원본은 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 

@@ -1,0 +1,402 @@
+{
+  "schemaVersion": 1,
+  "version": "0.31.0",
+  "bundleVersion": "0.20.0",
+  "sourceCommit": "8600d41a39c1d5a8c028418e87daaf1fddefc4d0",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.9.0",
+  "guidanceVersion": "1.8.0",
+  "component": {
+    "name": "ui",
+    "version": "2.1.2",
+    "sha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af"
+  },
+  "recordedAtUtc": "2026-12-26T00:10:47Z",
+  "cliReleaseRun": 51864222723,
+  "windowsInstallerRun": 51867961237,
+  "workflowSource": "8600d41a39c1d5a8c028418e87daaf1fddefc4d0",
+  "serverSource": "8600d41a39c1d5a8c028418e87daaf1fddefc4d0",
+  "portalSource": "8600d41a39c1d5a8c028418e87daaf1fddefc4d0",
+  "nginxSource": "ee07e42fa5f1160dce1090a269b4a0fa7816ed75",
+  "publication": {
+    "cli": "https://portal.miy.works/cli/install#cli-setup",
+    "installer": "https://portal.miy.works/cli/installers/8600d41a39c1d5a8c028418e87daaf1fddefc4d0/MiySetup-0.31.0-windows-x64.exe",
+    "cliWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/51864222723",
+    "windowsWorkflow": "https://github.com/hurxxxx/miy-v2/actions/runs/51867961237",
+    "githubRelease": "NOT_RUN",
+    "aggregateDigest": "sha256:10eabd6e4de595b245f0ed9d7558ee1035ade96ec49efc6df45c59c49fd48939",
+    "installerArtifactDigest": "sha256:dbc86cd0dfd0bdc26956a1425f09f240c8d4d8249a4def0b68e82d902a6a0563",
+    "stagingRunsPerPackage": 2
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "44989c6bbca1f358e5ca3ba5b4d7238201192df954687dcc9512302e3772a385",
+  "archives": [
+    {
+      "target": "aarch64-apple-darwin",
+      "binarySha256": "1d2663348c80cb90736c35a493ffad830d78e3ba73d000f430bde750d70a6b5a",
+      "file": "miy-0.31.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "6f974e44e3c899501d429b0ae085e48858302553c15cbe86f0fdd448ddf40fff"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "binarySha256": "b31d76504b9aeab87609c7a5c722e72855e13fc21b1b0b2dddad3a332485635f",
+      "file": "miy-0.31.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "acb0c57febb091b853c7c7970f1b86a409a31c5d012a77d2e8c808fe1af8f7da"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "binarySha256": "20e1ece0d1f28eff00a1728111917612150b82d07888cfc39e1cbaa862012cf9",
+      "file": "miy-0.31.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "2f7c746d3223bb567eceac8bd5940d0203f40ed50402b3f337b74487731bfc9e"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "binarySha256": "c59d1a269a17a6a3f1deb503b7f492cdfdcc103fd0cc231789ed02ed2d8ea9bc",
+      "file": "miy-0.31.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "44eaa5fcbefbf6986ee38008dae0f867e3d9466eec25c1f37001ed8a0d064127"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "binarySha256": "44989c6bbca1f358e5ca3ba5b4d7238201192df954687dcc9512302e3772a385",
+      "file": "miy-0.31.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "9b301b49c1210c038854c9a7225550075a8646efa3907e5be53428fd233ff5e1"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.31.0-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "63630e4ff4421f1ae9990e4c4e897d01d7327d3a0843faa80eb0c5235043b38e",
+      "configSha256": "1e014b59ff9852be1eb67bd89e844dee9fbb15618fc721f7d34d3080ed624085"
+    },
+    {
+      "file": "miy-db-tunnel-0.31.0-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "9c7f4cfc90ab7b416199cf952f7ac7acf533843f7b0d10c05e89bead0695a129",
+      "configSha256": "5a216cdf5b0cf7d9fb69610b91b804d06ea0f6fb60fa2eb3090247585db0b55e"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.31.0-windows-x64.exe",
+    "bytes": 8683008,
+    "sha256": "6af3db338b24488fefdd8f14606f1c118c048b8bed327f226395e7b8f88740ff",
+    "nativeRunner": "windows-2022",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 53,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker",
+      "miy-codex-web",
+      "miy-codex-runtime",
+      "miy-codex-owner.socket",
+      "nginx"
+    ],
+    "serverBinarySha256": "19f23c3eabbf432619bac6850cb0d53d691ece9c365c60260b6f2a488e7cdd8d",
+    "portalIndexSha256": "69e8ab3793ebf3a321449b3b6044ab6b17122198e4d96e029922eed0c0bcd7bd",
+    "frameIndexSha256": "54c147a0e2b4e121f9abd0e7a4665cee895dd95b1e25c51367bc2c378c79be7f",
+    "startedAt": "2026-12-26T00:04:28Z",
+    "readyAt": "2026-12-26T00:04:31Z",
+    "activationSeconds": 2.648,
+    "portalChecks": [
+      {
+        "additionalHtmlPaths": [
+          "/admin",
+          "/admin/users",
+          "/admin/apps",
+          "/admin/business",
+          "/admin/deployments",
+          "/admin/support",
+          "/admin/databases",
+          "/admin/organization",
+          "/admin/audit",
+          "/admin/launcher",
+          "/admin/groups",
+          "/cli/install"
+        ],
+        "brandMatches": true,
+        "host": "console.miy.works",
+        "hsts": true,
+        "sha256Matches": 121
+      },
+      {
+        "additionalHtmlPaths": [
+          "/settings/business",
+          "/cli/install",
+          "/materials",
+          "/environments/prod",
+          "/environments/prod/library"
+        ],
+        "brandMatches": true,
+        "host": "portal.miy.works",
+        "hsts": true,
+        "sha256Matches": 121
+      },
+      {
+        "additionalHtmlPaths": [
+          "/environments/dev",
+          "/cli/install"
+        ],
+        "brandMatches": true,
+        "host": "dev.miy.works",
+        "hsts": true,
+        "sha256Matches": 121
+      }
+    ],
+    "frames": {
+      "blockedForeignOrigin": true,
+      "registeredRunningFrames": 18,
+      "runtimeAssets": 109
+    },
+    "runningDev": 13,
+    "runningProd": 7,
+    "productionReleasesUnchanged": true,
+    "rolesAndGrantsUnchanged": true,
+    "appDatabaseBindingsUnchanged": true,
+    "completedFileInventoryUnchanged": true,
+    "comparison": {
+      "changed": [],
+      "containers": 20,
+      "databaseCount": 48,
+      "healthy": {
+        "dev": 13,
+        "prod": 7
+      },
+      "unchanged": [
+        "app_builds",
+        "app_files",
+        "apps",
+        "containers",
+        "databases",
+        "db_resources",
+        "grants",
+        "group_grants",
+        "group_members",
+        "groups",
+        "healthy",
+        "idp_user_entity",
+        "idp_user_group_membership",
+        "idp_user_role_mapping",
+        "installation_permissions",
+        "installation_steward_assignments",
+        "installations",
+        "jobs",
+        "releases",
+        "runtime_jobs",
+        "users"
+      ],
+      "fileMetadata": {
+        "addedNullableColumns": 8,
+        "changedFields": {
+          "verified_at": 10
+        },
+        "nonemptyNewFields": 0,
+        "previousColumns": 20,
+        "rows": 11
+      },
+      "appFilesBasis": "Original columns except the worker verification timestamp. All new fields checked for NULL.",
+      "initialDifference": {
+        "different": [
+          "app_files"
+        ],
+        "reason": "Migration 49 added eight nullable fields. The worker rechecked the ten attached files and refreshed verified_at."
+      }
+    },
+    "webCodex": {
+      "addedSDK": "0.20.0",
+      "catalogVersionsPreserved": 12,
+      "cli": "0.31.0",
+      "clientSha256": "44989c6bbca1f358e5ca3ba5b4d7238201192df954687dcc9512302e3772a385",
+      "filesVerified": 374,
+      "health": {
+        "unauthenticatedConsole": 401,
+        "unauthenticatedPreview": 403,
+        "web": 200
+      },
+      "indexSha256": "e0b23b1c627976768efc2bed94f1c3725ddf7819bf9c2e87cd19debb64044157",
+      "rollbackVerification": "PASS",
+      "sqliteIntegrity": "PASS",
+      "static": {
+        "additionalHtmlPaths": [],
+        "brandMatches": true,
+        "host": "codex.miy.works",
+        "hsts": true,
+        "sha256Matches": 364
+      },
+      "gatewaySha256": "55fead1e5323c20cea0a73c9fb1e42674c5d1f4bccbf7667bbc8b47649338223"
+    },
+    "business": {
+      "connections": 0,
+      "links": 0,
+      "promotionRequests": 0
+    },
+    "identity": {
+      "accountsOrRolesChanged": false,
+      "authTimeMappers": 2,
+      "businessScopes": 3,
+      "logoutCallbacks": 2,
+      "resourceClients": 2
+    }
+  },
+  "backup": "/srv/miy-backups/online/20261225T232525Z",
+  "rollbackEvidence": "/srv/miy-prod/evidence/business-0310-20261225T232525Z",
+  "platformBackup": "/srv/miy-backups/platform/business-0310-20261225T232525Z",
+  "webCodexBackup": "/srv/miy-backups/codex-console/business-0310-20261225T232525Z",
+  "verification": {
+    "restoreAndMigrate": {
+      "originalTablesCompared": 69,
+      "originalRowsCompared": 42572,
+      "changedOriginalRows": 0,
+      "migrateRuns": 2,
+      "result": "PASS"
+    },
+    "storage": {
+      "bytes": 299209765,
+      "count": 3937,
+      "matchesBefore": true,
+      "matchesOnlineBackup": true
+    },
+    "downloadedBytes": 277944682,
+    "oauthDiscovery": {
+      "anonymousMcpAndApi": 401,
+      "businessResources": 2,
+      "businessScopes": 3,
+      "logoutSupported": true,
+      "managementDenied": true,
+      "otherSitesDenied": true
+    },
+    "installer": {
+      "cliVersion": "0.31.0",
+      "immutableOldInstallers": true,
+      "native": 5,
+      "tunnels": 2,
+      "windowsInstaller": true
+    },
+    "linuxClient": {
+      "fresh": "0.31.0",
+      "upgradeFrom": "0.30.0",
+      "bundle": "0.20.0",
+      "ui": "2.1.2",
+      "guidance": "1.8.0",
+      "targetPreserved": true,
+      "unchanged": [
+        "src/main.rs",
+        "web/src/AppRoot.tsx",
+        "existing migrations",
+        "customer migration"
+      ],
+      "projectMcp": "verified",
+      "result": "PASS"
+    },
+    "adminSmoke": {
+      "appCreatedLocally": true,
+      "isolatedCliLogin": true,
+      "logoutConfirmed": true,
+      "newBusinessGrants": 0,
+      "paidModelCalls": 0,
+      "personalLinks": 0,
+      "personalMcpBlockedWithoutLinks": true,
+      "profile": "administrator",
+      "registeredApp": false,
+      "status": "passed",
+      "testCount": 30,
+      "uiSha256": "5d5cd150e9069118a074ac88677d394bcd43e56188371266c544cf013f9054af",
+      "uiVerified": true,
+      "uiVersion": "2.1.2",
+      "verifiedSurfaces": [
+        "portal",
+        "dev",
+        "console",
+        "codex"
+      ]
+    },
+    "rustWorkspace": [
+      {
+        "passed": 346,
+        "ignored": 15
+      },
+      {
+        "passed": 6,
+        "ignored": 0
+      },
+      {
+        "passed": 198,
+        "ignored": 2
+      },
+      {
+        "passed": 6,
+        "ignored": 0
+      }
+    ],
+    "proxyCases": [
+      "http",
+      "https",
+      "host-pattern"
+    ],
+    "serverSettingTests": 69,
+    "initialWindowsLint": "FAIL unused_mut in 8eba799, fixed in 8600d41",
+    "appleSilicon": "runner unavailable on first attempt, retried with identical source",
+    "linuxObservation": {
+      "first": "FAIL SIGINT -2",
+      "subsequentFullChecks": 8,
+      "dedicatedSuccessfulInterrupts": 250,
+      "rootCause": "delayed terminal response armed the next process before it sent any request",
+      "testFix": "7a89934e02079bb45e61c50fa60a7df58f862554",
+      "forcedDelayReruns": 4,
+      "newResult": "PASS"
+    },
+    "onlineLinux": {
+      "freshAndRepeatRuns": 2,
+      "result": "PASS",
+      "firstResult": "FAIL compared report timestamp as a setting",
+      "allowedDifference": "reports/last-error.json login_required occurredAt"
+    },
+    "freshProjectCheck": {
+      "checks": [
+        "manifest",
+        "bundle-integrity",
+        "cli-guidance-integrity",
+        "component-integrity",
+        "migration-contract",
+        "rust-format",
+        "rust-tests",
+        "frozen-dependencies",
+        "typescript",
+        "ui-build",
+        "federation-assets",
+        "app-api-contract"
+      ],
+      "valid": true,
+      "findings": 0,
+      "browserIntegration": "requires platform acceptance test"
+    },
+    "webCodexBrowser": {
+      "publicLogin": 1,
+      "isolatedChecks": 18
+    },
+    "priorValidationReport": "platform-review-2026-12-25.md",
+    "deploymentReport": "miy-works-business-2026-12-26.md",
+    "localReleaseBuild": "First attempt exited 143. Two successful builds. The installed binary matches the final build.",
+    "migrationTrial": "Initial runuser path failure. Core and identity restore and two migrations verified on retry."
+  },
+  "notRun": [
+    "GitHub Release",
+    "Windows 11 interactive acceptance",
+    "real macOS user installation",
+    "business app deployment or promotion",
+    "new business data grants or mutations on this installation",
+    "new paid model invocations",
+    "ordinary developer account on this installation (disabled)",
+    "full rollback of the running installation",
+    "cross-application changes to real business data"
+  ]
+}

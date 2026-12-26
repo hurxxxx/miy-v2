@@ -6,7 +6,9 @@
 
 ## 현재 기준
 
-[CLI 0.30.0 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [마이크·카메라 사용](RUNNING.md#앱에서-마이크와-카메라-사용하기) · [관리자 실행·녹음 검증](releases/miy-works-portal-access-2026-12-22.md) · [게시 파일](releases/miy-works-0.30.0-2026-12-22.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
+[CLI 0.31.0 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [업무 데이터 연결](BUSINESS-DATA.md) · [서버 배포와 검증](releases/miy-works-business-2026-12-26.md) · [게시 파일](releases/miy-works-0.31.0-2026-12-26.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
+
+[마이크·카메라 사용](RUNNING.md#앱에서-마이크와-카메라-사용하기) · [관리자 실행·녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 
 [OpenCode·Kilo·Cline 추가 검증](releases/miy-works-harness-2026-12-15.md)에서 실제 앱 개발, 운영 승격, 설치별 데이터 분리와 권한 회수 결과를 확인한다. [기존 인수 기록](releases/miy-works-platform-acceptance-2026-12-15.md)은 Codex·Claude Code·Pi·Hermes와 관리자 웹 Codex 시연을 다룬다.
 
