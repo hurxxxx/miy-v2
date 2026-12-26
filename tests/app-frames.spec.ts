@@ -13,7 +13,7 @@ import { frameDiagnostic } from "../scripts/lib/frame-diagnostics.mjs";
 // disposable full stack (scripts/runtime-regression/stack-ui.sh): Keycloak login,
 // CLI-deployed Docker apps, the dev portal and per-installation frame origins (P3:
 // ports of one host, or hostnames with STACK_UI_HOSTS=1). A real business app
-// (examples/native-todo), a probe app and a second plain app for multi-app costs.
+// (examples/native-todo), a probe app and a generated app for startup and route checks.
 const origin = process.env.MIY_STACK_ORIGIN || "http://localhost:18300";
 const devPortal = process.env.MIY_STACK_DEV_PORTAL || "http://localhost:18307";
 const root = resolve(__dirname, "..");
@@ -113,8 +113,7 @@ async function cliLogin(browser: Browser, account: string, dir: string) {
     await page.locator("#username").fill(account);
     await page.locator("#password").fill(credentials[account]!);
     await page.locator("#kc-login").click();
-    await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
-    if (!(await page.getByLabel("인증 코드").isVisible())) await page.goto(pending.verificationUrl);
+    await expect(page.getByRole("heading", { name: "CLI 로그인 승인" })).toBeVisible();
   }
   await page.getByLabel("인증 코드").fill(pending.userCode);
   await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
@@ -196,8 +195,8 @@ async function signIn(browser: Browser, user: string): Promise<{ context: Browse
   await page.locator("#username").fill(user);
   await page.locator("#password").fill(credentials[user]!);
   await page.locator("#kc-login").click();
-  await page.waitForURL(devPortal + "/");
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true })).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(new URL(devPortal).origin);
   return { context, page };
 }
 const appPath = (id: string) => `${devPortal}/environments/dev/apps/${id}`;
@@ -314,27 +313,43 @@ test("a generated app keeps its startup request and frame across routes and disp
   }
 });
 
-test("FV-02: unsaved input in the frame asks before the portal leaves the app", async ({ browser }) => {
+test("FV-02: home preserves the draft and only a dirty tab asks before closing", async ({ browser }) => {
   const { context, page } = await signIn(browser, "developer");
-  await page.goto(appPath(probeId));
-  const frame = await appFrame(page);
-  await expect(frame.getByTestId("probe")).toBeVisible();
-  await frame.getByTestId("draft").fill("unsaved");
-  const dialogs: string[] = [];
-  page.on("dialog", (dialog) => {
-    dialogs.push(dialog.message());
-    void dialog.dismiss();
-  });
-  await page.locator("#platform-navigation a").first().click();
-  await expect.poll(() => dialogs.length).toBeGreaterThan(0);
-  expect(page.url()).toContain(probeId);
-  await frame.getByTestId("draft").fill("");
-  dialogs.length = 0;
-  page.removeAllListeners("dialog");
-  await page.locator("#platform-navigation a").first().click();
-  await expect(page).not.toHaveURL(new RegExp(probeId));
-  observations.inputProtection = "dirty asked, clean left";
-  await context.close();
+  try {
+    await page.goto(appPath(probeId));
+    const frame = await appFrame(page);
+    const draft = frame.getByTestId("draft");
+    const tabs = page.getByRole("navigation", { name: "열린 앱" });
+    const dirty = tabs.locator('[aria-label="저장 미확인"]');
+    const close = tabs.getByRole("button", { name: / 닫기$/ });
+    const dialogs: string[] = [];
+    page.on("dialog", async dialog => {
+      dialogs.push(dialog.message());
+      await dialog.dismiss();
+    });
+    await draft.fill("unsaved");
+    await expect(dirty).toBeVisible();
+    await page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true }).click();
+    await expect(page).toHaveURL(devPortal + "/environments/dev");
+    await expect(page.locator("iframe.app-frame")).toBeHidden();
+    await page.getByRole("button", { name: "열린 앱 1 앱 전환" }).click();
+    await page.getByRole("menuitem", { name: /저장 미확인/ }).click();
+    await expect(draft).toHaveValue("unsaved");
+    expect(await appFrame(page)).toBe(frame);
+    expect(dialogs).toEqual([]);
+
+    await close.click();
+    await expect(draft).toHaveValue("unsaved");
+    expect(dialogs).toEqual([expect.stringContaining("probe draft unsaved")]);
+    await draft.fill("");
+    await expect(dirty).toHaveCount(0);
+    await close.click();
+    await expect(page.locator("iframe.app-frame")).toHaveCount(0);
+    expect(dialogs).toHaveLength(1);
+    observations.inputProtection = "home kept draft, dirty close cancelled, clean close succeeded";
+  } finally {
+    await context.close();
+  }
 });
 
 test("FV-04/06/07/10: the frame cannot reach the portal, abuse the bridge or use portal cookies; UX basics work", async ({ browser }) => {
