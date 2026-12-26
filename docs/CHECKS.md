@@ -113,7 +113,7 @@ CLI 0.5 계획·과거 검증표의 실행 이력은 [보관 결과](archive/res
 
 연결 검사 결과의 `passCount`는 확인한 단계 수다. 로그아웃과 프로세스 종료는 `cleanupCount`로 따로 기록한다. 하나라도 정리에 실패하면 전체 검사는 실패한다. 여러 번 실행한 공통 로그인·준비 단계 수를 합산해 업무 시나리오 수로 보고하지 않는다. 권한 검증은 실제 사용자 역할, 승인 전후의 결과, 제공 앱 호출 여부와 저장된 값으로 설명한다.
 
-일반 개발자 계정으로 로그인과 로그아웃을 수행하고 별도 임시 출력 디렉터리 안에만 로컬 앱을 만든다. 아래 명령은 개발 작업본에서 실행한다. 테스트용 JSON에 `developerUsername`과 `developer`(암호)를 넣고 실행자만 읽을 수 있게 한다. 실제 운영 상태 파일을 입력으로 쓰지 않는다. 인증 코드와 쿠키를 저장하지 않는다.
+기본 검사는 일반 개발자 계정으로 로그인과 로그아웃을 수행하고 별도 임시 출력 디렉터리 안에만 로컬 앱을 만든다. 아래 명령은 개발 작업본에서 실행한다. 테스트용 JSON에 `developerUsername`과 `developer`(암호)를 넣고 실행자만 읽을 수 있게 한다. 실제 운영 상태 파일을 입력으로 쓰지 않는다. 인증 코드와 쿠키를 저장하지 않는다.
 
 ```sh
 node scripts/check-platform-connection.mjs \
@@ -121,6 +121,7 @@ node scripts/check-platform-connection.mjs \
   --credentials-file /private/connection.json --output /private/new-check
 ```
 
+- 관리자 연결을 따로 검증할 때는 `--account admin`과 관리자용 임시 입력 파일(`adminUsername`, `admin`)을 사용한다. 콘솔에서만 관리자로 표시되고 두 포털은 일반 권한으로 응답해야 한다. 결과의 `account`에 검사 대상을 기록한다. 일반 개발자 검증을 대신하지 않으며 로그인 실패 시 자동으로 계정을 바꾸지 않는다.
 - 기본 검사는 공개 설치 안내의 CLI 바이너리 해시와 Core 버전을 대조한다. Core만 앞서 있는 경우 설치의 실제 버전을 `--expected-server-version VERSION`으로 명시한다. 기존 공개 CLI의 해시 검증은 유지한다.
 - 미게시 바이너리는 같은 빌드의 `--candidate-provenance /private/provenance-TARGET.json`을 제공한다. 버전·바이너리 해시·대상과 출처 커밋 형식을 확인한다. 이 검사는 후보의 서명이나 게시를 증명하지 않는다.
 - `--profile development`는 새 앱을 생성한 뒤 프로젝트 실행 파일과 Codex·Claude Code·Pi·OpenCode v2·Kilo 설정, Cline CLI 전용 파일과 프로세스 환경, Hermes 등록 인수, 디렉터리 해시, SDK·MCP 지침·명령, 리소스·프롬프트, UI 동기화 전후 MCP의 설치 상태와 버전·해시, CLI·MCP·설치 파일의 Button 원본 바이트까지 대조한다. 에이전트 모델을 실행하거나 서버에 앱을 등록하지 않는다. 실제 모델의 도구 호출·앱 변경과 dev/prod 인수는 별도 기록한다.

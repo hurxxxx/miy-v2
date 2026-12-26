@@ -3,7 +3,9 @@
 // Only this run's browser and CLI sessions are revoked. No app is registered.
 // Example: node scripts/check-platform-connection.mjs --origin https://platform.example
 //   --cli /absolute/miy --credentials-file /private/credentials.json --output /private/new-evidence
-// The private file supplies developer and optionally developerUsername. Never logged.
+// The default private input supplies developer and optionally developerUsername.
+// Explicit --account admin uses admin and optionally adminUsername instead.
+// Neither role falls back to the other. Only the console exposes the admin flag.
 // For a split rollout specify --expected-server-version. To check an unpublished
 // candidate also supply --candidate-provenance /path/to/provenance-TARGET.json.
 // The default still requires matching published CLI bytes and Core version.
@@ -107,7 +109,7 @@ async function browserJson(context, origin, path) {
 }
 
 async function logoutBrowser(context, { purpose, origin }) {
-  // A fresh context belongs only to this run. Check both purposes even when login
+  // A fresh context belongs only to this run. Check all three purposes even when login
   // or a later assertion failed, without touching any other user's IdP sessions.
   const current = await context.request.get(origin + "/api/v1/me", { timeout: 15000, maxRedirects: 0 });
   if (current.status() === 401) return;
@@ -201,12 +203,16 @@ try {
   const values = {};
   for (let i = 2; i < process.argv.length; i += 2) {
     const flag = process.argv[i], value = process.argv[i + 1];
-    requireThat(["--origin", "--cli", "--credentials-file", "--output", "--browser-channel", "--expected-server-version", "--candidate-provenance", "--profile"].includes(flag)
+    requireThat(["--origin", "--cli", "--credentials-file", "--output", "--browser-channel", "--expected-server-version", "--candidate-provenance", "--profile", "--account"].includes(flag)
       && value && !value.startsWith("--") && values[flag] === undefined, "invalid_arguments");
     values[flag] = value;
   }
   requireThat(["--origin", "--cli", "--credentials-file", "--output"].every(key => values[key]), "required_arguments_missing");
   requireThat(isAbsolute(values["--cli"]) && isAbsolute(values["--credentials-file"]), "absolute_private_input_paths_required");
+  const account = values["--account"] ?? "developer";
+  requireThat(["developer", "admin"].includes(account), "invalid_test_account");
+  result.account = account;
+  const admin = account === "admin";
   result.profile = values["--profile"] ?? "connection";
   requireThat(["connection", "development"].includes(result.profile), "invalid_profile");
   const originUrl = new URL(values["--origin"]), origin = originUrl.origin;
@@ -305,19 +311,19 @@ try {
   await publicResponse(origin + "/mcp", 401);
   passed("oidc_discovery_and_http_mcp_unauthenticated_401");
 
-  stage = "ordinary_oidc_login";
+  stage = admin ? "admin_oidc_login" : "ordinary_oidc_login";
   let credentials = json(await readFile(values["--credentials-file"], "utf8"), "invalid_private_credentials_file");
-  requireThat(typeof credentials.developer === "string" && credentials.developer.length > 0, "developer_oidc_credential_required");
+  requireThat(typeof credentials[account] === "string" && credentials[account].length > 0, account + "_oidc_credential_required");
   browser = await chromium.launch({ channel: values["--browser-channel"] || "chrome", headless: true, timeout: 30000 });
   context = await browser.newContext(); context.setDefaultTimeout(45000);
   const page = await context.newPage();
   await page.goto(origin + "/auth/login");
   const loginUrl = new URL(page.url());
   requireThat(loginUrl.origin === issuer.origin && loginUrl.pathname.startsWith(issuer.pathname.replace(/\/$/, "") + "/"), "oidc_login_target_mismatch");
-  const user = credentials.developerUsername ?? "developer";
-  requireThat(typeof user === "string" && user.trim().length > 0, "developer_username_required");
+  const user = credentials[account + "Username"] ?? account;
+  requireThat(typeof user === "string" && user.trim().length > 0, account + "_username_required");
   await page.locator("input[name=username]").fill(user);
-  await page.locator("input[name=password]").fill(credentials.developer);
+  await page.locator("input[name=password]").fill(credentials[account]);
   credentials = null;
   await page.locator("#kc-login").click();
   // IdP is on the console origin. Only the portal callback's home redirect
@@ -327,8 +333,8 @@ try {
   me = await browserJson(context, origin, "/api/v1/me");
   requireThat(typeof me.id === "string" && me.id.length > 0 && me.admin === false && me.development === false
     && me.browserPurpose === "portal" && me.portalOrigin === origin && me.consoleOrigin === consoleOrigin
-    && typeof me.csrf === "string" && me.csrf.length > 0, "ordinary_developer_oidc_identity_required");
-  passed("ordinary_developer_oidc_login_without_shared_development_session");
+    && typeof me.csrf === "string" && me.csrf.length > 0, "portal_oidc_identity_required");
+  passed("portal_oidc_login_without_shared_development_session");
 
   stage = "console_oidc_sso_login";
   requireThat((await context.request.get(consoleOrigin + "/api/v1/me", { maxRedirects: 0 })).status() === 401,
@@ -337,7 +343,7 @@ try {
   try { await page.waitForURL(url => url.origin === consoleOrigin && url.pathname === "/"); }
   catch { throw error("console_oidc_sso_did_not_complete"); }
   const consoleMe = await browserJson(context, consoleOrigin, "/api/v1/me");
-  requireThat(consoleMe.id === me.id && consoleMe.admin === false && consoleMe.development === false
+  requireThat(consoleMe.id === me.id && consoleMe.admin === admin && consoleMe.development === false
     && consoleMe.browserPurpose === "console" && consoleMe.portalOrigin === origin && consoleMe.consoleOrigin === consoleOrigin
     && typeof consoleMe.csrf === "string" && consoleMe.csrf.length > 0 && consoleMe.csrf !== me.csrf,
   "console_oidc_identity_mismatch");
@@ -346,7 +352,8 @@ try {
   requireThat((await context.request.get(origin + "/api/v1/contracts", { maxRedirects: 0 })).status() === 403,
     "portal_management_metadata_not_denied");
   const api = path => browserJson(context, consoleOrigin, path);
-  passed("console_oidc_sso_same_identity_and_browser_purpose_separation");
+  passed(admin ? "admin_console_sso_with_portal_purpose_separation"
+    : "ordinary_developer_console_sso_with_portal_purpose_separation");
 
   stage = "dev_portal_oidc_sso_login";
   requireThat((await context.request.get(devPortalOrigin + "/api/v1/me", { maxRedirects: 0 })).status() === 401,
