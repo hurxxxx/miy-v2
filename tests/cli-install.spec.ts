@@ -214,6 +214,7 @@ test("missing packages do not advertise commands that cannot install", async ({ 
 
 test("guide chapters support shared URLs, browser history and mobile navigation", async ({ page }) => {
   await setup(page);
+  await mockClipboard(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/cli/install#cli-usage");
   const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
@@ -235,9 +236,17 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await expect(chapter).toContainText("claude mcp get miy_app");
   await expect(chapter).toContainText("gemini mcp list");
   await expect(chapter).not.toContainText("miy business setup");
-  await expect(chapter).toContainText("claude mcp add miy_business -- miy business mcp");
-  await expect(chapter).toContainText("[mcp_servers.miy_business]");
-  await expect(chapter).toContainText(serverUrl + "/mcp/business");
+  for (const [client, command] of [
+    ["Claude Code에 업무 데이터 연결", "claude mcp add miy_business -- miy business mcp"],
+    ["Codex에 업무 데이터 연결", [
+      "[mcp_servers.miy_business]", 'command = "miy"', 'args = ["business", "mcp"]',
+      'env_vars = ["MIY_CONFIG_DIR", "MIY_CREDENTIAL_BACKEND", "MIY_CONTEXT", "XDG_CONFIG_HOME"]',
+    ].join("\n")],
+    ["원격 MCP로 업무 데이터 연결", serverUrl + "/mcp/business"],
+  ]) {
+    await chapter.getByRole("button", { name: client + " 복사", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCommand?: string }).copiedCommand)).toBe(command);
+  }
   await expect(chapter).toContainText("관리자가 자료를 제공하는 앱에서 개인 업무 에이전트의 조회를 허용해야 합니다");
   await expect(chapter).toContainText('pi mcp add miy_app --local');
   await expect(chapter).toContainText('hermes mcp add miy_app --command "$PWD/.miy-tools/miy"');

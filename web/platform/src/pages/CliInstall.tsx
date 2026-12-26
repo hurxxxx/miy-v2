@@ -234,7 +234,7 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
       <p><Trans t={t} i18nKey="cliInstall.businessBody" components={markup} /></p>
     </section>
     <Step title="businessClaude" body="businessClaudeBody" command="claude mcp add miy_business -- miy business mcp" />
-    <Step title="businessCodex" body="businessCodexBody" command={'[mcp_servers.miy_business]\ncommand = "miy"\nargs = ["business", "mcp"]'} />
+    <Step title="businessCodex" body="businessCodexBody" command={'[mcp_servers.miy_business]\ncommand = "miy"\nargs = ["business", "mcp"]\nenv_vars = ["MIY_CONFIG_DIR", "MIY_CREDENTIAL_BACKEND", "MIY_CONTEXT", "XDG_CONFIG_HOME"]'} />
     <Step title="businessRemote" body="businessRemoteBody" command={new URL("/mcp/business", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.businessVerify" components={markup} /></p>
     <GuideLink chapter="maintenance" />

@@ -906,7 +906,7 @@
     "businessClaude": "Claude Code에 업무 데이터 연결",
     "businessClaudeBody": "개인 작업 폴더에서 실행하세요. 이 폴더에서 연 Claude Code에만 등록됩니다.",
     "businessCodex": "Codex에 업무 데이터 연결",
-    "businessCodexBody": "개인 작업 폴더에 <code>.codex/config.toml</code> 파일을 만들어 아래 내용을 저장하고, Codex에서 신뢰하는 폴더로 여세요. <code>codex mcp add</code>는 모든 프로젝트에 등록하므로 사용하지 마세요.",
+    "businessCodexBody": "개인 작업 폴더의 <code>.codex/config.toml</code>에 아래 항목을 추가하고 Codex에서 신뢰하는 폴더로 여세요. CLI 설정을 환경 변수로 지정했다면 <code>miy auth status</code>로 확인한 터미널에서 Codex를 시작하세요. 설정에는 변수 이름만 적습니다. <code>codex mcp add</code>는 모든 프로젝트에 등록하므로 사용하지 마세요.",
     "businessRemote": "원격 MCP로 업무 데이터 연결",
     "businessRemoteBody": "원격 연결을 지원하는 도구에는 아래 주소를 Streamable HTTP 서버로 등록하세요. 운영자가 업무용으로 등록한 OAuth client ID를 받아 브라우저에서 로그인합니다. 앱 개발용 연결의 인증 정보는 사용할 수 없습니다.",
     "businessVerify": "연결한 에이전트에게 개발과 운영 중 조회할 환경을 알려 주고 <code>search_capabilities</code>로 조회할 수 있는 항목을 찾아 달라고 요청하세요. 결과가 비어 있으면 해당 환경에서 그 앱을 열 수 있는지 확인하고 관리자에게 승인을 요청하세요.",

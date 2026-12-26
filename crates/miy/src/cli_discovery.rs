@@ -1300,7 +1300,7 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.remote_effects = &["Publishes an immutable component release to the registry."];
             policy.source = "crates/miy/src/component_cli.rs";
         }
-        "app mcp" | "mcp" => {
+        "mcp" => {
             policy.permissions = "Local guidance and authorized dev reads. Requesting a review requires the bound project and acceptance authority.";
             policy.remote_effects = &[
                 "Reads authorized development metadata. An explicit request_production_review submits a review without deploying.",
@@ -1508,23 +1508,36 @@ mod tests {
             );
             assert!(!matches!(
                 command["command"].as_str(),
-                Some("app login" | "app resume" | "app control" | "app components")
+                Some("app login" | "app resume" | "app control" | "app components" | "app mcp")
             ));
         }
     }
 
     #[test]
     fn promotion_results_and_stdio_servers_are_described() {
-        for command in ["app request-promotion", "app withdraw-promotion"] {
-            let required = &data_schema(command)["required"];
+        let describe = |name: &str| {
+            inspect(DescribeArgs {
+                command: Some(name.into()),
+                ..Default::default()
+            })
+            .unwrap()["command"]
+                .take()
+        };
+        for name in ["app request-promotion", "app withdraw-promotion"] {
+            let command = describe(name);
+            let required = &command["dataSchema"]["required"];
             assert!(required.as_array().unwrap().contains(&json!("nextAction")));
         }
-        let status = data_schema("app promotion-status");
-        assert_eq!(status["properties"]["requests"]["type"], "array");
-        for command in ["app mcp", "mcp", "business mcp"] {
-            assert!(
-                policy(command, false).output == Output::JsonRpc,
-                "{command}"
+        let status = describe("app promotion-status");
+        assert_eq!(
+            status["dataSchema"]["properties"]["requests"]["type"],
+            "array"
+        );
+        for name in ["mcp", "business mcp"] {
+            let command = describe(name);
+            assert_eq!(
+                command["outputSchema"]["x-outputProtocol"], "jsonRpc",
+                "{name}"
             );
         }
     }
