@@ -23,6 +23,7 @@ declare global {
   interface Window {
     uiFixture: {
       requests: AbortSignal[];
+      lastResponse?: { query: string; aborted: boolean };
       unmountFeedback?: () => void;
       result?: string;
       dirty?: boolean;
@@ -122,7 +123,9 @@ function Fixture() {
           signal: ignoreAbort ? undefined : signal,
         });
         if (!response.ok) throw new Error("directory_unavailable");
-        return response.json();
+        const data = await response.json();
+        window.uiFixture.lastResponse = { query: query.query, aborted: signal.aborted };
+        return data;
       },
     }),
     [],

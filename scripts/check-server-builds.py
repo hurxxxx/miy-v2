@@ -5,10 +5,11 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import subprocess
 import time
 import uuid
+
+from checked_rust import run_ignored
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -77,12 +78,8 @@ def main():
         })
         if args.legacy_cli:
             env['MIY_TEST_LEGACY_CLI'] = str(args.legacy_cli.resolve(strict=True))
-        cargo = shutil.which('cargo') or str(Path.home() / '.cargo/bin/cargo')
-        command = [cargo, 'test', '--locked', '--bin', 'miy',
-                   'server_build_regression::durable_server_build_api', '--', '--ignored', '--exact', '--nocapture']
-        with (fixture / 'test.log').open('w') as log:
-            process = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-        result = process.returncode
+        result = run_ignored('server_build_regression::durable_server_build_api',
+                             env=env, log=fixture / 'test.log')
         print(json.dumps({'status': 'PASS' if result == 0 else 'FAIL', 'evidence': str(fixture / 'test.log'),
                           'summary': str(fixture / 'summary.json'), 'container': container}))
     finally:

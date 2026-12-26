@@ -328,10 +328,13 @@ test("opened apps reuse their frames over thirty round trips", async ({ page }) 
   await expect(page).toHaveURL(/ledger\/reports$/);
 });
 
-for (const count of [1, 5, 10]) {
-  test(`idle cost with ${count} resident app frames`, async ({ page, browser }) => {
-    test.skip(process.env.MIY_MEASURE_TAB_COST !== "1", "Five-minute resource measurement");
-    test.setTimeout(420_000);
+const measureCost = process.env.MIY_MEASURE_TAB_COST === "1";
+for (const count of measureCost ? [1, 5, 10] : [10]) {
+  const title = measureCost ? `idle cost with ${count} resident app frames`
+    : "ten resident apps share a single poll even while a response is pending";
+  test(title, async ({ page, browser }) => {
+    if (measureCost) test.setTimeout(420_000);
+    else await page.clock.install();
     await page.setViewportSize({ width: 1400, height: 1000 });
     const apps = Array.from({ length: count }, (_, i) => ({
       ...ledger, id: `40000000-0000-4000-8000-${String(i+1).padStart(12, "0")}`,
@@ -355,6 +358,32 @@ for (const count of [1, 5, 10]) {
       await page.frameLocator(`iframe[title="${app.name}"]`).getByLabel("문서 제목").waitFor({ timeout: 10_000 });
     }
     await expect(page.locator("iframe.app-frame")).toHaveCount(count);
+    if (!measureCost) {
+      // Hold the next refresh while several more polling periods elapse.
+      // The same list serves all visible and hidden frames.
+      const url = "**/api/v1/installations";
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      await page.route(url, async route => {
+        await pending;
+        await route.fulfill({ json: apps });
+      });
+      polls = 0;
+      const first = page.waitForResponse(url);
+      try {
+        await page.clock.runFor(3100);
+        await expect.poll(() => polls).toBeGreaterThan(0);
+        await page.clock.runFor(9500);
+        expect(polls).toBe(1);
+      } finally {
+        release();
+      }
+      await (await first).finished();
+      // The next scheduled refresh also proves polling resumed after the delay.
+      await expect.poll(() => polls, { timeout: 7000 }).toBe(2);
+      await expect(page.locator("iframe.app-frame")).toHaveCount(count);
+      return;
+    }
     const cdp = await browser.newBrowserCDPSession();
     async function rendererCost() {
       const { processInfo } = await cdp.send("SystemInfo.getProcessInfo");

@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +10,9 @@ import unittest
 import uuid
 
 import database_archive as archive
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
+from checked_rust import run_ignored
 
 
 class ArchiveTest(unittest.TestCase):
@@ -98,16 +100,13 @@ class ArchiveTest(unittest.TestCase):
                 self.fail("migration_failed: " + migration.name)
         self.assertEqual(archive.sql(self.container, "SELECT count(*) FROM admin_database_inventory", name),"0")
         caller=os.getenv("MIY_LIFECYCLE_TEST_BINARY")
-        if caller:
-            test=[caller]
-        else:
+        if not caller:
             self.assertNotEqual(os.geteuid(),0,"Run this fixture as the miy account or provide the previously built Rust test binary.")
-            cargo=shutil.which("cargo") or "/home/miy/.cargo/bin/cargo"
-            test=[cargo,"test","--offline","-p","miy","--features","server","--"]
         port=subprocess.check_output(["docker","port",self.container,"5432/tcp"],text=True).strip()
         self.assertRegex(port,r"^127\.0\.0\.1:[0-9]+$")
-        subprocess.run([*test,"database_lifecycle::tests::delete_isolated_app_preserves_peers","--exact","--ignored","--nocapture"],
-            cwd=root,env=dict(self.env, MIY_LIFECYCLE_TEST_URL=f"postgresql://postgres@{port}/{name}"),check=True)
+        env = dict(self.env, CARGO_NET_OFFLINE="true", MIY_LIFECYCLE_TEST_URL=f"postgresql://postgres@{port}/{name}")
+        self.assertEqual(run_ignored("database_lifecycle::tests::delete_isolated_app_preserves_peers",
+                                     binary=caller, env=env), 0)
 
     def test_imports_only_verified_matching_retirements(self):
         root=Path(__file__).resolve().parents[2]

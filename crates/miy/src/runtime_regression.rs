@@ -1224,7 +1224,9 @@ async fn isolated_runtime_regression() -> Result<()> {
             && initial["runtimeImage"] == first
             && docker["HostConfig"]["Memory"] == 268435456_i64
             && docker["HostConfig"]["NanoCpus"] == 1000000000_i64
-            && docker["HostConfig"]["ReadonlyRootfs"] == true,
+            && docker["HostConfig"]["ReadonlyRootfs"] == true
+            && docker["Config"]["User"] == "10001:10001"
+            && docker["HostConfig"]["PidsLimit"] == 128,
         json!({"installation":initial,"containerImage":docker["Image"],"memory":docker["HostConfig"]["Memory"],"nanoCpus":docker["HostConfig"]["NanoCpus"],"pidsLimit":docker["HostConfig"]["PidsLimit"],"user":docker["Config"]["User"]}),
     );
     // Installations prepared before per-role caps receive them when a runner starts.

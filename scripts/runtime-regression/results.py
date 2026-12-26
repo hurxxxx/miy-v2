@@ -8,11 +8,20 @@ EXPECTED = {"runtime": 54, "operations": 5, "cli": 7, "auth": 10, "accounts": 12
 def summarize(rows):
     """CI can publish this summary without copying raw HTTP or database evidence."""
     counts = Counter()
+    seen = set()
     last_passed = {}
     failures = []
     for row in rows:
         evidence = row["evidence"]
         suite = evidence.get("suite", "runtime")
+        name = row["test"]
+        if not isinstance(name, str) or not name.strip():
+            failures.append({"suite": suite, "test": "(unnamed)", "reason": "missing observation name"})
+            continue
+        if (suite, name) in seen:
+            failures.append({"suite": suite, "test": name, "reason": "duplicate observation"})
+            continue
+        seen.add((suite, name))
         counts[suite] += 1
         if row["status"] == "PASS":
             last_passed[suite] = row["test"]

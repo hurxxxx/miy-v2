@@ -38,6 +38,8 @@ env={'MIY_CA_FILE':str(ROOT/'fixture-ca.pem'),'DATABASE_URL':f'postgres://postgr
 app='audit-runtime'
 commit='a'*40
 server='''import http.server,json,os,pathlib
+# Prove the application actually starts under the runtime account.
+if (os.geteuid(),os.getegid()) != (10001,10001): raise SystemExit("unexpected runtime account")
 class H(http.server.BaseHTTPRequestHandler):
  def do_GET(self):
   if self.path=='/api/audit-log-burst':

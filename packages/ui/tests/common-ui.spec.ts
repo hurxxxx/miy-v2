@@ -85,33 +85,35 @@ test("typing reads the directory once per pause, not once per keystroke", async 
 test("superseded searches abort and cannot replace fresh results even if a provider ignores abort", async ({
   page,
 }) => {
+  let releaseSlow!: () => void;
+  const slow = new Promise<void>(resolve => { releaseSlow = resolve; });
   await page.route("**/fixture-directory?**", async (route) => {
     const query = new URL(route.request().url()).searchParams.get("query");
-    if (query === "slow")
-      await new Promise((resolve) => setTimeout(resolve, 350));
+    if (query === "slow") await slow;
     await route.fulfill({
       json: { items: query ? [user(query, query)] : initial, nextCursor: null },
     });
   });
   await page.goto("/?ignore-abort");
   const search = page.getByRole("combobox", { name: "공유 대상" });
+  const started = page.waitForRequest(
+    request => new URL(request.url()).searchParams.get("query") === "slow",
+  );
   await search.fill("slow");
-  await expect
-    .poll(() => page.evaluate(() => window.uiFixture.requests.length))
-    .toBeGreaterThan(0);
-  await search.fill("fresh");
-  await expect(
-    page.getByRole("option", { name: "fresh", exact: true }),
-  ).toBeVisible();
-  await page.waitForTimeout(450);
-  await expect(
-    page.getByRole("option", { name: "slow", exact: true }),
-  ).toHaveCount(0);
-  expect(
-    await page.evaluate(() =>
-      window.uiFixture.requests.some((signal) => signal.aborted),
-    ),
-  ).toBe(true);
+  await started;
+  const fresh = page.getByRole("option", { name: "fresh", exact: true });
+  try {
+    await search.fill("fresh");
+    await expect(fresh).toBeVisible();
+  } finally {
+    releaseSlow();
+  }
+  // Wait for the provider to return the late data, even though its signal was aborted.
+  await expect.poll(() => page.evaluate(() => window.uiFixture.lastResponse)).toEqual({
+    query: "slow", aborted: true,
+  });
+  await expect(fresh).toBeVisible();
+  await expect(page.getByRole("option", { name: "slow", exact: true })).toHaveCount(0);
 });
 
 test("a revoked page clears candidates and retry starts at the first page", async ({

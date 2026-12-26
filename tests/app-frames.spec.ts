@@ -182,14 +182,6 @@ test.afterAll(() => {
   );
 });
 
-/** Resident memory of this run's Playwright-managed browser processes, in MiB. */
-function browserRssMb(name: string) {
-  const marker = `ms-playwright/${name === "chromium" ? "chromium" : name}`;
-  const rows = execFileSync("ps", ["-eo", "rss=,args="], { encoding: "utf8" }).split("\n");
-  const kib = rows.filter((row) => row.includes(marker)).reduce((sum, row) => sum + Number(row.trim().split(/\s+/)[0] || 0), 0);
-  return Math.round(kib / 1024);
-}
-
 async function signIn(browser: Browser, user: string): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext({ acceptDownloads: true });
   const page = await context.newPage();
@@ -430,40 +422,10 @@ test("FV-07: print, keyboard focus and an accessible frame name", async ({ brows
     await context.close();
     return;
   }
-  await Promise.race([frame.getByRole("button", { name: "print" }).click(), page.waitForTimeout(5000)]);
-  await page.waitForTimeout(500);
-  observations.print = await Promise.race([
-    frame.getByTestId("result").textContent(),
-    page.waitForTimeout(2000).then(() => "blocked by a print dialog"),
-  ]);
+  await frame.getByRole("button", { name: "print" }).click({ timeout: 5000 });
+  await expect(frame.getByTestId("result")).toHaveText(JSON.stringify({ print: "beforeprint" }));
+  observations.print = "beforeprint";
   expect(lines.filter((line) => /sandbox|allow-modals/i.test(line) && /print/i.test(line))).toEqual([]);
-  await context.close();
-});
-
-test("FV-08: open time and memory with one to three apps, one frame or all kept", async ({ browser }, info) => {
-  test.setTimeout(600000);
-  const { context, page } = await signIn(browser, "developer");
-  const name = info.project.name;
-  const apps = [todoId, probeId, plainId];
-  const baseline = browserRssMb(name);
-  // Current policy: leaving an app removes its frame, so one frame is alive.
-  const sequential: { app: number; openMs: number; rssMb: number }[] = [];
-  for (const [index, id] of apps.entries()) {
-    const started = Date.now();
-    await page.goto(appPath(id));
-    const frame = await appFrame(page);
-    await frame.locator("#miy-frame-root *").first().waitFor();
-    sequential.push({ app: index + 1, openMs: Date.now() - started, rssMb: browserRssMb(name) });
-  }
-  // The keep-alive alternative (D5): every opened app's frame stays alive.
-  const kept: { frames: number; rssMb: number }[] = [];
-  for (const [index, id] of apps.entries()) {
-    const tab = index === 0 ? page : await context.newPage();
-    if (index) await tab.goto(appPath(id));
-    await (await appFrame(tab)).locator("#miy-frame-root *").first().waitFor();
-    kept.push({ frames: index + 1, rssMb: browserRssMb(name) });
-  }
-  observations.multiApp = { baselineRssMb: baseline, sequential, kept };
   await context.close();
 });
 

@@ -32,7 +32,7 @@ trap 'python3 scripts/services.py start worker' EXIT
 set -a
 source .local/runtime.env
 set +a
-cargo test --workspace --locked real_database_isolation_migrations_and_crash_recovery -- --ignored
+python3 scripts/checked_rust.py integration::real_database_isolation_migrations_and_crash_recovery
 python3 scripts/services.py start worker
 trap - EXIT
 node scripts/check-codex.mjs

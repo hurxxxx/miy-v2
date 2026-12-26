@@ -3,6 +3,11 @@
 - 작성일: 2026-11-03
 - 역할: 무엇을 바꿨을 때 어떤 검사를 최소로 실행하는지 정한다. 검사 결과의 기록 방식은 [문서 지도](README.md#문서-작성-규칙)와 루트 `AGENTS.md`를 따른다.
 
+검사 결과는 사용자에게 보이는 동작이나 실제 요청·저장 상태로 판정한다. 문구·코드 검색, 캡처와 성능 수집만으로 기능의 통과를 기록하지 않는다. 고정된 공개 규격, 번역 키, 배포 파일의 무결성은 각각의 계약으로 검사한다. 결함 수정 시 같은 검사로 수정 전 실패와 수정 후 통과를 확인한다.
+
+- 일회용 DB에서 특정 Rust 검사를 실행할 때 [공통 실행 함수](../scripts/checked_rust.py)는 해당 이름의 성공 결과가 정확히 한 번 있는지 확인한다. Docker 회귀는 묶음별 중복·누락·실패를 확인한다.
+- 웹 기본 검사에서 앱 10개를 열고 갱신 응답을 지연해 중복 요청이 없고 응답 후 재개되는지 확인한다. 실제 유휴 비용을 비교할 때는 `MIY_MEASURE_TAB_COST=1 pnpm exec playwright test --config scripts/runtime-regression/ui.config.ts panels.spec.ts --grep "idle cost"`로 1·5·10개를 각 5분 측정한다.
+
 [사이트 브랜딩](SETUP.md#사이트-브랜딩)을 바꾸면 `check-static.sh scripts`의 [파일 생성 검사](../scripts/test-site-brand-config.py)와 [색상·파서 검사](../packages/site-brand/tests/brand.test.mjs), [개발 서버 경로 검사](../packages/site-brand/tests/vite.test.mjs), `check-static.sh web`의 [웹 검사](../tests/site-brand.spec.ts), [웹 Codex 검사](CODEX-CONSOLE.md#빌드와-검증)를 실행한다. 설치·프록시·로그인 테마 변경에는 `python3 scripts/test-site-brand.py`와 `python3 scripts/test-site-brand.py --existing`을 추가한다. Nginx, PostgreSQL·Keycloak 이미지, Chromium을 사용하며 임시 폴더와 루프백에서 새 설치·기존 설치의 실제 로그인, 파일 교체와 복원을 확인한다.
 
 [앱 실행·소유자 권한](CORE-PERMISSIONS.md#앱-실행과-소유자-권한) 또는 [관리자 조회](CORE-PERMISSIONS.md#관리자-조회)를 변경하면 Rust 및 웹 정적 검사와 `python3 scripts/test-inspection.py`를 실행한다. [격리 HTTP 회귀](../crates/miy/src/inspection_regression.rs)는 루프백에 한시적으로 연 PostgreSQL에서 세션·역할·설치·릴리스 회수, 환경별 자료와 파일, 감사 실패 시 응답 차단을 확인한다. 웹 검사에 [관리자 조회](../tests/inspection.spec.ts)와 [승격 화면](../tests/production-releases.spec.ts)이 포함된다. 격리 시험에서 다른 앱만 배포할 수 있는 계정의 dev·prod 사용과 마지막 권한 회수, 소유자와 일반 사용자의 서명된 신원, 사용자 전환 및 미리보기 제한을 확인한다. 소유자 판정이 바뀌면 `python3 scripts/test-sdk-acl.py`와 `python3 scripts/check-common-work.py`로 앱의 실제 작업과 환경 경계를 검사한다. 실제 호스트에서는 업무 권한을 바꾸지 않고 앱 이름으로 실행, 방패로 조회, 감사와 세션 종료를 별도로 확인한다.

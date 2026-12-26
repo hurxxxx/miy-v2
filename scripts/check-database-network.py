@@ -5,11 +5,12 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import socket
 import subprocess
 import time
 import uuid
+
+from checked_rust import run_ignored
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -96,12 +97,8 @@ def main():
                     'MIY_DATABASE_CONTAINER': database, 'MIY_GATEWAY_TEST_ROOT': str(root), 'RUST_LOG': 'off'})
         (root / 'private-env.json').write_text(json.dumps({key: env[key] for key in
             ['DATABASE_URL', 'MIY_DATABASE_CONTAINER', 'MIY_GATEWAY_TEST_ROOT']}, indent=2))
-        cargo = shutil.which('cargo') or str(Path.home() / '.cargo/bin/cargo')
-        with (root / 'test.log').open('w') as log:
-            status = subprocess.run([cargo, 'test', '--locked',
-                'runtime::network_regression::database_attachment_retains_published_connections',
-                '--', '--ignored', '--exact', '--nocapture'], cwd=ROOT, env=env,
-                stdout=log, stderr=subprocess.STDOUT, timeout=600).returncode
+        status = run_ignored('runtime::network_regression::database_attachment_retains_published_connections',
+                             env=env, log=root / 'test.log', timeout=600)
         (root / 'identity.json').write_text(json.dumps({
             'sourceCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
             'workingTreeDirty': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),

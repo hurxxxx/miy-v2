@@ -9,9 +9,10 @@ import json
 import os
 from pathlib import Path
 import secrets
-import shutil
 import subprocess
 import time
+
+from checked_rust import run_ignored
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -56,8 +57,7 @@ def main():
         )
         subprocess.run(['docker', 'exec', '-i', container, 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1'],
             input=sql, text=True, check=True, stdout=subprocess.DEVNULL)
-        env = dict(os.environ)
-        env.pop('MIY_CA_FILE', None)
+        env = {key: value for key, value in os.environ.items() if not key.startswith('MIY_')}
         env.update({
             'DATABASE_URL': f'postgres://miy_test_core:{core_password}@127.0.0.1:{port}/miy_test_core',
             'PROVISION_DATABASE_URL': f'postgres://postgres:{password}@127.0.0.1:{port}/postgres',
@@ -70,11 +70,8 @@ def main():
             'RUST_LOG': 'off',
         })
         (fixture / 'private-env.json').write_text(json.dumps({key: value for key, value in env.items() if key.startswith('MIY_') or key in ('DATABASE_URL', 'PROVISION_DATABASE_URL')}, indent=2))
-        cargo = shutil.which('cargo') or str(Path.home() / '.cargo/bin/cargo')
-        command = [cargo, 'test', '--locked', 'development::regression::shared_development_database', '--', '--ignored', '--exact', '--nocapture']
-        with (fixture / 'test.log').open('w') as log:
-            process = subprocess.run(command, cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-        result = process.returncode
+        result = run_ignored('development::regression::shared_development_database',
+                             env=env, log=fixture / 'test.log')
         print(json.dumps({'status': 'PASS' if result == 0 else 'FAIL', 'evidence': str(fixture / 'test.log'), 'container': container}))
     finally:
         if not args.keep:

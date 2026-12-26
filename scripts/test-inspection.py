@@ -8,9 +8,8 @@ import os
 import secrets
 import subprocess
 import time
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+from checked_rust import run_ignored
 
 
 def main():
@@ -43,16 +42,8 @@ def main():
         env["MIY_INSPECTION_TEST_PORT"] = port
         case = ("permissions_regression::shared_apis" if args.shared
                 else "auth::inspection_regression::administrator_viewer")
-        # libtest exits successfully when a renamed or disabled test matches nothing.
-        result = subprocess.run(
-            ["cargo", "test", "--locked", "-p", "miy", "--bin", "miy", "--",
-             "--ignored", "--exact", case, "--format", "pretty", "--color", "never"],
-            cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True,
-        )
-        print(result.stdout, end="")
-        result.check_returncode()
-        if result.stdout.splitlines().count(f"test {case} ... ok") != 1:
-            raise SystemExit(f"expected one successful execution of {case}")
+        if status := run_ignored(case, env=env):
+            raise SystemExit(status)
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=True, stdout=subprocess.DEVNULL)
 

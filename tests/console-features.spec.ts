@@ -90,7 +90,12 @@ async function open(page: Page, options: { devices?: boolean; connection?: boole
       if (request.method() === "PUT") {
         const body = request.postDataJSON() as { permissions: string[]; expectedRevision: number; connectionTargets?: Record<string, string> };
         puts.push({ body, csrf: request.headers()["x-miy-csrf"] });
-        if (options.conflict) return route.fulfill({ status: 409, json: { error: { code: "permission_revision_changed" } } });
+        if (options.conflict && puts.length === 1) {
+          // Another admin saved a partial approval while this page was open.
+          approval = { ...approval, revision: 3, approvedPermissions: ["platform:directory:read"],
+            unreviewedPermissions: [], approvedAt: new Date().toISOString() };
+          return route.fulfill({ status: 409, json: { error: { code: "permission_revision_changed" } } });
+        }
         approval = { ...approval, automaticPermissions: [], connectionTargets: body.connectionTargets ?? {}, approvedPermissions: body.permissions, unreviewedPermissions: [], revision: body.expectedRevision + 1, approvedAt: new Date().toISOString() };
       }
       return route.fulfill({ json: approval });
@@ -446,11 +451,27 @@ test("an administrator approves a release's requested platform permissions in pl
   ]);
 });
 
-test("a stale approval is refused and the latest state is shown", async ({ page }) => {
-  await open(page, { conflict: true, path: "/admin/apps/ledger/installations" });
-  const card = page.locator(".ui-panel").filter({ has: page.getByRole("heading", { name: "테스트", exact: true }) });
+test("after a conflict the admin sees the other decision and can amend its revision", async ({ page }) => {
+  const { puts } = await open(page, { conflict: true, path: "/admin/apps/ledger/installations" });
+  const card = page.locator(".permission-approval");
+  const directory = card.getByRole("checkbox", { name: /platform:directory:read/ });
+  const files = card.getByRole("checkbox", { name: /platform:files:read/ });
   await card.getByRole("button", { name: "요청한 권한 모두 승인" }).click();
-  await expect(card.getByRole("alert")).toHaveText("다른 관리자가 먼저 바꿨습니다. 최신 상태를 다시 불러왔습니다.");
+  await expect(card.getByRole("alert")).toContainText("다른 관리자가");
+  await expect(directory).toBeChecked();
+  await expect(files).not.toBeChecked();
+  const save = card.getByRole("button", { name: "선택한 대로 저장" });
+  await expect(save).toBeDisabled();
+  expect(puts).toHaveLength(1);
+  await files.check();
+  await save.click();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(save).toBeDisabled();
+  expect(puts).toEqual([0, 3].map(expectedRevision => ({
+    body: { releaseId: installation.releaseId, expectedRevision,
+      permissions: ["platform:directory:read", "platform:files:read"] },
+    csrf: "console-csrf",
+  })));
 });
 
 test("an administrator can record an explicit empty permission decision", async ({ page }) => {

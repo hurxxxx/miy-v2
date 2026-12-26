@@ -47,8 +47,6 @@ elif args[0]=='exec':
  elif mode=='after-db':fail()
 elif args[0]=='build':
  root=pathlib.Path(os.environ['MIY_AUDIT_ROOT'])
- context=pathlib.Path(args[-1])
- s['fixtureModes']={name:(context/name).stat().st_mode&0o777 for name in ['miy','miy/ui','miy/migrations','server.py','miy/manifest.json','miy/ui/entry.js']}
  s['workspaceMode']=root.stat().st_mode&0o777
  s['privateEnvMode']=(root/'private-env.json').stat().st_mode&0o777
  (root/'bin/fixture').write_bytes(b'x'*4096)
@@ -80,29 +78,6 @@ save()
 
 
 class CleanupTests(unittest.TestCase):
-    def test_real_setup_fixture_remains_readable_by_nonroot_app(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = pathlib.Path(temp)
-            (root / 'bin').mkdir()
-            binary = root / 'bin/docker'
-            binary.write_text(DOCKER)
-            binary.chmod(0o755)
-            state = root / 'state.json'
-            state.write_text(json.dumps({'baseline': False, 'containers': [], 'networks': [], 'images': []}))
-            env = {**os.environ, 'PATH': str(root / 'bin') + os.pathsep + os.environ['PATH'],
-                   'MIY_RUNTIME_REGRESSION_DIR': str(root / 'runs'), 'STUB_STATE': str(state), 'STUB_FAILURE': 'after-build'}
-            env.pop('MIY_RUNTIME_KEEP_WORK', None)
-            result = subprocess.run([sys.executable, str(SCRIPTS / 'run.py')], env=env,
-                                    capture_output=True, text=True, umask=0o022)
-            self.assertNotEqual(result.returncode, 0, 'stub stops after inspecting the real setup build context')
-            observed = json.loads(state.read_text())
-            self.assertEqual(observed['workspaceMode'], 0o700, 'host execution root remains private')
-            self.assertEqual(observed['privateEnvMode'], 0o600, 'fixture secrets remain private')
-            for name in ('miy', 'miy/ui', 'miy/migrations'):
-                self.assertEqual(observed['fixtureModes'][name] & 0o005, 0o005, name)
-            for name in ('server.py', 'miy/manifest.json', 'miy/ui/entry.js'):
-                self.assertEqual(observed['fixtureModes'][name] & 0o004, 0o004, name)
-
     def test_partial_setup_is_cleaned_and_repeat_cleanup_is_safe(self):
         for mode in ["before-db", "after-db", "after-build"]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
@@ -128,6 +103,9 @@ class CleanupTests(unittest.TestCase):
                     self.assertFalse((runs[0] / name).exists(), name)
                 self.assertTrue((runs[0] / 'evidence/runner-error.txt').is_file())
                 if mode == 'after-build':
+                    observed = json.loads(state.read_text())
+                    self.assertEqual(observed["workspaceMode"], 0o700)
+                    self.assertEqual(observed["privateEnvMode"], 0o600)
                     self.assertGreater(summary['workspace']['removedBytes'], 4096)
                     archive = next(row for row in summary['workspace']['removed'] if row['path'] == 'evidence/native-image.tar')
                     self.assertEqual(len(archive['sha256']), 64)
@@ -176,22 +154,29 @@ class CleanupTests(unittest.TestCase):
 
 
 class ObservationTests(unittest.TestCase):
-    def test_summary_keeps_full_coverage_and_identifies_an_early_stop(self):
-        rows = [{"test": suite, "status": "PASS", "evidence": {"suite": suite}}
-                for suite, count in EXPECTED.items() for _ in range(count)]
-        self.assertEqual(summarize(rows)["countMismatches"], {})
-        rows = [row for row in rows if row["test"] != "boundary"]
-        rows.extend([
+    def test_repeating_a_pass_cannot_replace_a_missing_permission_check(self):
+        rows = [{"test": f"{suite}-{i}", "status": "PASS", "evidence": {"suite": suite}}
+                for suite, count in EXPECTED.items() for i in range(count)]
+        for row in rows:
+            if row["test"] == "permissions-1":
+                row["test"] = "permissions-0"
+        report = summarize(rows)
+        self.assertEqual(report["failedChecks"], [{
+            "suite": "permissions", "test": "permissions-0", "reason": "duplicate observation"}])
+        self.assertEqual(report["countMismatches"], {"permissions": {"expected": 28, "actual": 27}})
+
+    def test_summary_identifies_an_early_stop_without_leaking_private_details(self):
+        rows = [
             {"test": "first browser check", "status": "PASS", "evidence": {"suite": "boundary"}},
             {"test": "boundary stopped", "status": "FAIL", "evidence": {
                 "suite": "boundary", "stopped": True, "checkNumber": 2,
                 "reason": "timed out", "body": "private fixture data"}},
-        ])
+        ]
         summary = summarize(rows)
         self.assertEqual(summary["failedChecks"], [{
             "test": "boundary stopped", "suite": "boundary", "lastPassed": "first browser check",
             "checkNumber": 2, "reason": "timed out"}])
-        self.assertEqual(summary["countMismatches"], {"boundary": {"expected": 20, "actual": 2}})
+        self.assertEqual(summary["countMismatches"]["boundary"], {"expected": 20, "actual": 2})
         self.assertNotIn("private fixture data", json.dumps(summary))
 
 

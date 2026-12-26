@@ -280,7 +280,7 @@ flowchart LR
 
 앱 승인·권한·실행 관리는 [플랫폼 관리](http://localhost:18000/admin)에서 확인한다. 과거 검사의 `not_deployed` fixture는 실제 Docker 앱과 구분한다.
 
-실행 증거는 `.local/evidence/structural-audit/`에 보관하며 Git에 포함하지 않는다. 재현 코드는 `scripts/check-architecture.mjs`, 기존 앱 전환 코드는 명시적인 ID만 받는 `scripts/migrate-runtime-networks.mjs`다. 실제 현재 릴리스·이미지·네트워크 결과는 이 디렉터리의 `apps.json`, `final-bundle.json`, `existing-networks.json`에 기록한다.
+실행 증거는 `.local/evidence/structural-audit/`에 보관하며 Git에 포함하지 않는다. 당시 재현 코드는 [보관된 버전](https://github.com/hurxxxx/miy-v2/blob/551c1949dc1fc6a4cb65ba38c01bc8c88f0565d0/scripts/check-architecture.mjs), 기존 앱 전환 코드는 명시적인 ID만 받는 `scripts/migrate-runtime-networks.mjs`다. 실제 현재 릴리스·이미지·네트워크 결과는 이 디렉터리의 `apps.json`, `final-bundle.json`, `existing-networks.json`에 기록한다.
 
 ### 남은 제품 범위
 
