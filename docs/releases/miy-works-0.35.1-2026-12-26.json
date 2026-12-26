@@ -1,0 +1,293 @@
+{
+  "schemaVersion": 1,
+  "version": "0.35.1",
+  "bundleVersion": "0.24.0",
+  "sourceCommit": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.13.0",
+  "guidanceVersion": "1.12.0",
+  "recordedAtUtc": "2026-12-26T13:27:29Z",
+  "cliReleaseRun": 51948382066,
+  "windowsInstallerRun": 51950897763,
+  "workflowSource": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+  "serverSource": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+  "portalSource": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+  "frameSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "webCodexShellSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "publication": {
+    "cli": "portal",
+    "installer": "portal",
+    "githubRelease": false
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "69402d601ff8e4956e225f4cf3626bb6a1134f60f4bd4c5e84b646b492524fdd",
+  "archives": [
+    {
+      "target": "aarch64-apple-darwin",
+      "binarySha256": "8c6fa96b40fef7c339086d999f93e018c86050acb37b3c11ddd55e6a2b218514",
+      "file": "miy-0.35.1-aarch64-apple-darwin.tar.gz",
+      "sha256": "76c6a1292cf083e50465990a8d04063f71c177d7b4411df2380ef337b826c8c6"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "binarySha256": "368c73f82b8aa1e499ca2641cec11ca6d77333eb5a5b823c50257b555c7779f8",
+      "file": "miy-0.35.1-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "7b09c06a7f4456ab0086039b735ada6f8c0bf5c7c3f4dada0b1b683317e590d3"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "binarySha256": "8fa3da8414d3fbb64d28be0b08489f413498c29f5bc7913684f3a434ef0222a8",
+      "file": "miy-0.35.1-x86_64-apple-darwin.tar.gz",
+      "sha256": "6ce0241c7deebd77c6d28515a02b45c56adac8370ed8e0e8d92a36fc327ebb5b"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "binarySha256": "bcea291863abe763c18e734dc5a2ac08132986f22000f84b59673f9afffe3be0",
+      "file": "miy-0.35.1-x86_64-pc-windows-msvc.zip",
+      "sha256": "5a9e202380768ae1c3d8b4ea26bbef274e1a6c88c855376452ebb86e82ff035e"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "binarySha256": "69402d601ff8e4956e225f4cf3626bb6a1134f60f4bd4c5e84b646b492524fdd",
+      "file": "miy-0.35.1-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "eeb7a28fadd8d35b0da566d1d18e6616789f151e38a83b9252334529b6a43ac3"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.35.1-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "1cc336b377c448fe914b10de312a858ad8ed0fce3828e92edd3df22e812fea81",
+      "configSha256": "4c2b52a578b1487212fd207d2e984af07efe79d72bb509da204a8be57d41432f"
+    },
+    {
+      "file": "miy-db-tunnel-0.35.1-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "34403270ec45ec4b5ab2ecb9f07dc454f3c81b84e968dfc6cfd8649dfbd1899d",
+      "configSha256": "dedf599be2926d8362de1ed72d9394342a79406aab8fb84219d589e106e1f6be"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.35.1-windows-x64.exe",
+    "bytes": 8557056,
+    "sha256": "a0a4d2184fdfe1828f2a8dd2e4ae37d16dc85e480d2d219e6b55755a9bac86a9",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 56,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker",
+      "nginx",
+      "miy-codex-web",
+      "miy-codex-runtime"
+    ],
+    "serverBinarySha256": "9c721a5c95dcde9cf48b2b127c8e1bec728e93710f77185a88aba3b99072c3c8",
+    "portalIndexSha256": "33961fd79ede057dea1652264b01108a7bd012a3f2bf18951cf5701aec9c37ad",
+    "frameIndexSha256": "2b2091c56db49e9af9e827520f8022e60cae3ec042d9932cda256874223ecb3e",
+    "activatedAt": "2026-12-26T13:08:31Z",
+    "webVerifiedAt": "2026-12-26T13:08:34Z",
+    "webCodex": {
+      "gatewaySha256": "5ce46d0bd07793dca8bce9ff1ef3b0839e364519fc6d45dd85d5928fdd330a45",
+      "cliSha256": "69402d601ff8e4956e225f4cf3626bb6a1134f60f4bd4c5e84b646b492524fdd",
+      "isolation": "PASS"
+    }
+  },
+  "backup": "/srv/miy-backups/online/20261226T124015Z",
+  "rollbackEvidence": "/srv/miy-prod/evidence/quality-0351-20261226T124413Z",
+  "platformBackup": "/srv/miy-backups/platform/quality-0351-20261226T124413Z",
+  "webCodexBackup": "/srv/miy-backups/codex-console/quality-0351-20261226T124413Z",
+  "verification": {
+    "details": "miy-works-0.35.1-2026-12-26.md",
+    "appContainersUnchanged": true,
+    "installationsUnchanged": 39,
+    "installationPermissionsUnchanged": 58,
+    "grantsUnchanged": 15,
+    "publicDownloads": {
+      "verified": true,
+      "downloads": 7,
+      "bytes": 276706910
+    },
+    "additionalDownloads": {
+      "windowsBytes": 8557056,
+      "previousDownloadsVerified": 8,
+      "cliGuide": "PASS",
+      "agentSetup": "PASS",
+      "releaseNotes": "PASS"
+    },
+    "installationPage": {
+      "mcpCopies": 3,
+      "collapsed": 17,
+      "releases": 18,
+      "installerLinks": 2,
+      "origins": 3,
+      "anonymousBusiness": 401
+    },
+    "console": {
+      "signedIn": true,
+      "review": {
+        "dev": 29,
+        "preflight": 29,
+        "withSharedApi": 2,
+        "added": 6,
+        "changed": 0,
+        "removed": 0,
+        "apps": 0,
+        "allowed": 10
+      },
+      "navigation": true,
+      "logout": true
+    },
+    "timedReauthentication": {
+      "signedIn": true,
+      "rejectedEmpty": 422,
+      "elapsedSeconds": 610,
+      "expired": 403,
+      "notice": true,
+      "returned": true,
+      "replayed": false,
+      "permissionsUnchanged": true,
+      "logout": true
+    },
+    "adminConnection": {
+      "harnessCommit": "63350aa7d00f826f76c965621b7a28164c07691e",
+      "profile": "development",
+      "checks": 18,
+      "cleanup": 7,
+      "privateTableChecks": [
+        "manifest",
+        "bundle-integrity",
+        "cli-guidance-integrity",
+        "component-integrity",
+        "migration-contract",
+        "rust-format",
+        "rust-tests",
+        "frozen-dependencies",
+        "typescript",
+        "ui-build",
+        "federation-assets",
+        "app-api-contract"
+      ]
+    },
+    "webCodexHealth": {
+      "unauthenticatedConsole": 401,
+      "unauthenticatedPreview": 403,
+      "web": 200
+    },
+    "webCodexIsolation": {
+      "fixture": "isolated local browser and workspaces",
+      "ownerRoom": 200,
+      "otherRoom": 404,
+      "ownerPreview": 200,
+      "otherPreview": 404,
+      "revoked": 401,
+      "replayed": 401
+    },
+    "isolation": {
+      "checks": {
+        "catalog": {
+          "scope": {
+            "apps": 29,
+            "cross_database_pairs": 4446,
+            "dev": 29,
+            "observed_sessions": 8,
+            "other_connectable_databases": 13,
+            "prod": 10,
+            "ready_databases": 39,
+            "roles": 117
+          },
+          "verdict": "PASS",
+          "violations": {
+            "core_access": 0,
+            "cross_database_access": 0,
+            "database_admin_access": 0,
+            "excessive_memberships": 0,
+            "missing_migration_ownership": 0,
+            "missing_or_shared_databases": 0,
+            "missing_or_shared_roles": 0,
+            "missing_own_access": 0,
+            "missing_resources": 0,
+            "other_database_access": 0,
+            "privileged_roles": 0,
+            "unavailable_databases": 0,
+            "wrong_active_database": 0,
+            "wrong_bindings": 0,
+            "wrong_connection_limits": 0,
+            "wrong_login": 0
+          }
+        },
+        "runtimes": {
+          "containers": 20,
+          "networks": 20,
+          "running": 20,
+          "verdict": "PASS",
+          "violations": {
+            "capabilities": 0,
+            "database_route": 0,
+            "devices": 0,
+            "filesystem": 0,
+            "identity": 0,
+            "limits": 0,
+            "loopback": 0,
+            "names": 0,
+            "namespaces": 0,
+            "only_app_and_database": 0,
+            "private_network": 0,
+            "shared_objects": 0,
+            "user": 0
+          }
+        },
+        "schemas": {
+          "databases": 39,
+          "scope": {
+            "app_tables": 302,
+            "history_tables": 39,
+            "tables_with_restricted_dml": 0
+          },
+          "verdict": "PASS",
+          "violations": {
+            "database_ddl": 0,
+            "excessive_rights": 0,
+            "history_visible_or_writable": 0,
+            "invalid_app_schema": 0,
+            "public_ddl": 0,
+            "unexpected_owner": 0,
+            "wrong_search_path": 0
+          }
+        },
+        "storage": {
+          "crossInstallationChecks": 60,
+          "duplicates": 0,
+          "files": 10,
+          "inodes": 10,
+          "installations": 7,
+          "misplaced": 0,
+          "missing": 0,
+          "verdict": "PASS",
+          "verifiedDigests": false
+        }
+      },
+      "verdict": "PASS"
+    },
+    "liveOrdinaryDeveloper": {
+      "status": "FAIL",
+      "reason": "disabled_fixture_account"
+    }
+  },
+  "notRun": [
+    "GitHub Release",
+    "Windows 11 desktop acceptance",
+    "physical macOS and ARM64 client tests",
+    "legacy full-stack validation project",
+    "live app promotion and permission changes",
+    "live AI model invocation"
+  ]
+}

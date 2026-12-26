@@ -4,6 +4,12 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## miy.works 개인 CLI 0.35.1
+
+2026-12-26 UTC에 [설치 페이지](https://portal.miy.works/cli/install#cli-setup), 서버 개인 CLI와 웹 Codex의 전용 CLI를 갱신했다. 명령 설명에 업무 MCP 출력 형식과 앱 승격 신청·철회·상태 조회의 응답 형식을 반영했다. Codex에서 별도의 MIY 설정을 사용하는 경우 [업무 데이터 연결](https://portal.miy.works/cli/install#mcp-setup)의 설정을 확인한다. 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0을 유지하며 기존 업무 앱을 재배포할 필요가 없다.
+
+[CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/51948382066) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/51950897763) · [배포와 검증 결과](releases/miy-works-0.35.1-2026-12-26.md) · [파일과 SHA-256](releases/miy-works-0.35.1-2026-12-26.json)
+
 ## miy.works 개인 CLI 0.35.0
 
 2026-12-26 UTC에 [설치 페이지](https://portal.miy.works/cli/install#cli-setup), 서버 개인 CLI와 웹 Codex의 전용 CLI에 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0을 게시했다. 관리자가 승인한 제공 앱에서 미리 계산을 지원하는 작업만 검증된 원격 MCP로 변경할 수 있다. 사용자에게 변경 전후를 보여주고 확인을 받는다. 개인 업무용 CLI·REST·로컬 MCP는 조회만 지원한다.
@@ -89,9 +95,9 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
-miy.works는 **Core 0.35.0, schema 56**에서 **개인 CLI 0.35.0, SDK 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+miy.works는 **Core 0.35.1, schema 56**에서 **개인 CLI 0.35.1, SDK 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
-게시된 0.35.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+게시된 0.35.1 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 포털의 ‘릴리스 노트’(`/cli/install#release-notes`)는 설치 API의 게시 버전에 맞는 항목을 먼저 표시하고 이전 버전은 접어서 제공한다. 게시 버전이 목록에 없으면 다른 버전의 적용 방법을 대신 표시하지 않는다. 현재 사용자의 갱신과 연결 절차는 `/cli/install#maintenance`에서 안내한다. 같은 릴리스 노트 원본은 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 
