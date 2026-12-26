@@ -228,5 +228,122 @@ pub(super) async fn run() -> Result<()> {
         .await?;
     }
     ensure!(live.last_identity()?["delegation_token"].is_null() && other.calls() == 0);
+
+    // A user who can only open the project app can obtain public data through
+    // that app. The same request against the provider directly needs Use.
+    sqlx::query("UPDATE releases SET shared_api=$1 WHERE app_id='consumer'")
+        .bind(&spec)
+        .execute(&pool)
+        .await?;
+    let reader = h.actor(false).await?;
+    h.grant(&reader, &source, "dev").await?;
+    let registration = |app: &App| {
+        sqlx::query_scalar::<_, Uuid>("SELECT app_instance_id FROM apps WHERE id=$1")
+            .bind(app.app.clone())
+            .fetch_one(&pool)
+    };
+    let (consumer_id, supplier_id) = (registration(&source).await?, registration(&provider).await?);
+    let business = |name: &str, body: Value| {
+        h.request(
+            &reader.token,
+            Method::POST,
+            &format!("/api/v1/business/{name}"),
+        )
+        .json(&body)
+    };
+    let find =
+        |environment: &str| business("search_capabilities", json!({"environment":environment}));
+    let read_op = |id: Uuid, release: Uuid, op: &str| {
+        business(
+            "invoke_read",
+            json!({"environment":"dev","provider":id,"releaseId":release,"operation":op}),
+        )
+    };
+    let read_project = || read_op(consumer_id, source.release, "readProbe");
+    let agent_url = |app: &App| format!("/installations/{}/agent-access", app.installation);
+    let agent_request = |app: &App, read: bool, rev: i64| json!({"releaseId":app.release,"expectedRevision":rev,"read":read});
+    let agent = |app: &App, read: bool, rev: i64| {
+        console
+            .request(Method::PUT, &agent_url(app))
+            .json(&agent_request(app, read, rev))
+    };
+    ensure!(response(find("dev").send().await?, 200).await?["items"] == json!([]));
+    denied(read_project().send().await?).await?;
+    denied(
+        h.request(
+            &admin.token,
+            Method::PUT,
+            &format!("/api/v1{}", agent_url(&source)),
+        )
+        .json(&agent_request(&source, true, 0))
+        .send()
+        .await?,
+    )
+    .await?;
+    response(agent(&source, true, 0).send().await?, 200).await?;
+    response(agent(&source, true, 0).send().await?, 409).await?;
+    response(agent(&provider, true, 0).send().await?, 200).await?;
+    response(approve(decision(&source, true, true, 4)).send().await?, 200).await?;
+    let visible = response(find("dev").send().await?, 200).await?;
+    let visible = visible["items"].as_array().context("missing operations")?;
+    ensure!(
+        visible.len() == 2
+            && visible
+                .iter()
+                .all(|i| i["provider"] == json!(consumer_id) && i["method"] == "GET")
+    );
+    ensure!(response(find("prod").send().await?, 200).await?["items"] == json!([]));
+    denied(
+        read_op(supplier_id, provider.release, "readCommon")
+            .send()
+            .await?,
+    )
+    .await?;
+    denied(
+        read_op(consumer_id, source.release, "updateProbe")
+            .send()
+            .await?,
+    )
+    .await?;
+    response(
+        read_op(consumer_id, live.release, "readProbe")
+            .send()
+            .await?,
+        409,
+    )
+    .await?;
+    ensure!(response(read_project().send().await?, 200).await?["data"]["verified"] == true);
+    let proof = source.proof()?;
+    let via = |url: &str| h.request(&proof, Method::GET, url);
+    for _ in 0..2 {
+        response(via(&common).send().await?, 200).await?;
+    }
+    let forwarded = provider.last_identity()?;
+    ensure!(forwarded["sub"] == reader.id && forwarded["delegation_token"].is_null());
+    denied(via(&path).send().await?).await?;
+    denied(
+        via(&format!(
+            "/api/v1/installations/{}/platform/directory",
+            source.installation
+        ))
+        .send()
+        .await?,
+    )
+    .await?;
+    h.grant(&reader, &provider, "dev").await?;
+    response(via(&path).send().await?, 200).await?;
+    denied(write(&proof, &path).send().await?).await?;
+    response(agent(&source, false, 1).send().await?, 200).await?;
+    denied(via(&common).send().await?).await?;
+    denied(read_project().send().await?).await?;
+    response(agent(&source, true, 2).send().await?, 200).await?;
+    denied(via(&common).send().await?).await?;
+    response(read_project().send().await?, 200).await?;
+    let current = source.proof()?;
+    sqlx::query("UPDATE cli_sessions SET revoked_at=now() WHERE id=$1")
+        .bind(reader.session)
+        .execute(&pool)
+        .await?;
+    denied(h.request(&current, Method::GET, &common).send().await?).await?;
     Ok(())
 }

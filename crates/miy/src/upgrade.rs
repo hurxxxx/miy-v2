@@ -47,6 +47,7 @@ pub async fn run() -> Result<Value> {
         Some("0.10.0") => include_str!("../bundles/0.10.0.json"),
         Some("0.11.0") => include_str!("../bundles/0.11.0.json"),
         Some("0.21.0") => include_str!("../bundles/0.21.0.json"),
+        Some("0.22.0") => include_str!("../bundles/0.22.0.json"),
         Some("0.19.0") => include_str!("../bundles/0.19.0.json"),
         Some("0.18.3") => include_str!("../bundles/0.18.3.json"),
         Some("0.18.2") => include_str!("../bundles/0.18.2.json"),

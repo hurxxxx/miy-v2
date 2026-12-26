@@ -23,6 +23,7 @@ async function workspace(page: Page, admin = true) {
   const state = {
     blocked: false, mismatch: false, failed: false, invalidPage: false, otherRelease: false, changed: false,
     connection: { revision: 0, read: false, write: false },
+    agent: { revision: 0, read: false, write: false, canRead: true },
     owner: "owner-1", status: "archived", job: false,
   };
   await page.route("**/api/**", async route => {
@@ -49,6 +50,10 @@ async function workspace(page: Page, admin = true) {
     if (path === "/app-registrations") return json([]);
     if (path === "/apps/sample-15") return json({ app: catalog[15], installations: [] });
     if (path === "/apps/ledger") return json({ app: application, installations: environments });
+    if (path === "/installations/install-prod/agent-access") {
+      state.agent = { ...state.agent, revision: state.agent.revision + 1, read: body.read };
+      return json({ revision: state.agent.revision });
+    }
     if (path === "/installations/install-prod/sharing") {
       state.connection = { revision: state.connection.revision + 1, read: body.read, write: body.write };
       return json({ saved: true });
@@ -58,7 +63,7 @@ async function workspace(page: Page, admin = true) {
       return json({
         installationId: target.id, releaseId: state.otherRelease ? "old-release" : target.releaseId,
         sharing: target.environment === "prod" ? {
-          environment: "prod", appKey: "ledger", operationCount: 2, consumers: [{
+          environment: "prod", appKey: "ledger", operationCount: 2, agent: state.agent, consumers: [{
             name: "원가 관리", appKey: "cost", owner: "김지원", installationId: "consumer-prod", releaseId: "cost-2",
             ...state.connection, requestRead: true, requestWrite: true, pending: state.connection.revision === 0,
           }],
@@ -399,4 +404,30 @@ test("the provider can decline, grant only reads and revoke in one environment",
     data: { providerReleaseId: "release-prod", consumerInstallationId: "consumer-prod",
       consumerReleaseId: "cost-2", expectedRevision, read, write: false },
   })));
+});
+
+test("personal agent approval is independent of consuming applications", async ({ page }) => {
+  const { calls } = await workspace(page);
+  await page.goto("/admin/apps/ledger/installations?environment=prod");
+  const row = page.getByRole("group", { name: "개인 업무 에이전트 및 API" });
+  await row.getByLabel("조회").check();
+  await row.getByRole("button", { name: "적용" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("운영");
+  await expect(dialog).toContainText("ledger");
+  await page.keyboard.press("Escape");
+  expect(calls).toHaveLength(0);
+  await row.getByRole("button", { name: "적용" }).click();
+  await dialog.getByRole("button", { name: "적용" }).click();
+  await expect(row.getByRole("button")).toBeDisabled();
+  await expect(row.getByLabel("조회")).toBeChecked();
+  await expect(page.getByRole("group", { name: "원가 관리" }).getByLabel("조회")).not.toBeChecked();
+  await row.getByLabel("조회").uncheck();
+  await row.getByRole("button", { name: "회수" }).click();
+  await dialog.getByRole("button", { name: "회수" }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls.map(c => c.data)).toEqual([true, false].map((read, expectedRevision) => ({
+    read, releaseId: "release-prod", expectedRevision,
+  })));
+  expect(calls.every(c => c.path === "/installations/install-prod/agent-access")).toBeTruthy();
 });

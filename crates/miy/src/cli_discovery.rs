@@ -468,6 +468,8 @@ fn shared_schema<T: schemars::JsonSchema>() -> Value {
 
 fn contracts(command: &str) -> Value {
     match command {
+        "business call" => json!({"structuredInput":shared_schema::<crate::business_tools::Read>(),
+           "inputSource":"--input @file or --input -","semanticValidation":{"method":"GET","environment":["dev","prod"]}}),
         "app request-promotion" => {
             json!({"structuredInput":shared_schema::<crate::acceptance_contract::PromotionSubmission>(),
             "inputSource":"--input @file or --input -","semanticValidation":{"summaryMaxChars":2000,"requiresStructuredAcceptance":true}})
@@ -1076,6 +1078,17 @@ fn policy(command: &str, group: bool) -> Policy {
                 "The undelegated owner. Revocation requires explicit confirmation or --yes.";
             policy.remote_effects = &[
                 "Lists only owned delegations or revokes the selected delegation, its credentials and queued authority.",
+            ];
+        }
+        "business tools" | "business guide" => {
+            policy.source = "crates/miy/src/business_tools.rs";
+            policy.permissions = "No login required to list local tool schemas.";
+        }
+        "business search" | "business describe" | "business call" | "business mcp" => {
+            policy.source = "crates/miy/src/business_tools.rs";
+            policy.permissions = "Personal CLI session without delegation. The administrator must allow agent reads for the provider in this environment.";
+            policy.remote_effects = &[
+                "Reads approved shared metadata or JSON data under the current user's app permissions. No mutations or files.",
             ];
         }
         "shared-apis" => {

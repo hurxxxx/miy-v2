@@ -331,11 +331,14 @@
     "assign": "Nominate first steward"
   },
   "sharing": {
+    "agent": "Personal agents and API",
+    "agentLimit": "Connected MCP, CLI and API clients can read shared data with the user's own access to this app. App connections require separate approval.",
+    "agentConsent": "Change personal agent and API access for {{source}} to {{access}}.",
     "decline": "Decline",
     "revoke": "Revoke",
     "pending": "Pending review",
     "title": "Apps using this app’s data",
-    "description": "Applies to {{count}} shared operations. Only apps requesting access in this environment are listed.",
+    "description": "This app offers {{count}} shared API operations. Approvals apply only in this environment.",
     "unpublished": "Deploy a version with shared APIs before granting access. Existing access can be revoked.",
     "empty": "No apps have requested access yet.",
     "read": "Read",

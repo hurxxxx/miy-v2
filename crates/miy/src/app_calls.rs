@@ -45,6 +45,8 @@ pub struct Context {
 pub struct Origin {
     pub kind: String,
     pub digest: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<crate::business::Approval>,
 }
 
 pub fn origin(
@@ -67,6 +69,7 @@ pub fn origin(
         crate::auth::cookie(headers, &auth.cookie_name(purpose, cookie_kind)).map(|value| Origin {
             kind: kind.into(),
             digest: contract::hash(value),
+            agent: None,
         })
     } else {
         headers
@@ -77,6 +80,7 @@ pub fn origin(
             .map(|value| Origin {
                 kind: "legacy_cli".into(),
                 digest: contract::hash(value),
+                agent: None,
             })
     }
 }
@@ -102,6 +106,16 @@ pub fn allowed_route(context: &Context, path: &str, method: &Method) -> bool {
     let Some(suffix) = path.strip_prefix(&prefix) else {
         return false;
     };
+    // Personal tools may delegate multiple reads exactly one app deep.
+    // In particular this proof cannot use files, directory or mutation endpoints.
+    if context
+        .origin
+        .as_ref()
+        .is_some_and(|o| o.kind == "business")
+        && (*method != Method::GET || !suffix.starts_with("connections/"))
+    {
+        return false;
+    }
     // A token cannot widen a read-only API request into a production write.
     if context.environment == "prod"
         && !context.origin.as_ref().is_some_and(|o| o.kind == "frame")
@@ -247,6 +261,9 @@ pub(crate) async fn current_origin(
         }
     }
     if let Some(origin) = &c.origin {
+        if origin.kind == "business" {
+            return crate::business::revalidate(conn, p, c, origin).await;
+        }
         let sql = match origin.kind.as_str() {
             "browser" => concat!(
                 "SELECT EXISTS(SELECT 1 FROM sessions s WHERE s.id_hash=$1 AND s.user_id=$2 ",
@@ -355,7 +372,14 @@ pub async fn identity(
             },
         );
     }
-    let effective = current(s, p, &context).await?;
+    let mut effective = current(s, p, &context).await?;
+    if context
+        .origin
+        .as_ref()
+        .is_some_and(|o| o.kind == "business")
+    {
+        effective.retain(|p| p.starts_with("app:") && p.ends_with(":read"));
+    }
     let token = if issue
         && (p.cli_session_id.is_some() || context.origin.is_some())
         && !effective.is_empty()
@@ -423,6 +447,7 @@ mod tests {
         frame.origin = Some(Origin {
             kind: "frame".into(),
             digest: Uuid::new_v4().to_string(),
+            agent: None,
         });
         assert!(allowed_route(&frame, &nomination, &Method::GET));
         assert!(!allowed_route(

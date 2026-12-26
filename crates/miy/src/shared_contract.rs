@@ -70,6 +70,7 @@ fn components(spec: &Value, selected: &Value) -> Result<Value> {
 
 pub(crate) fn compile(spec: &Value) -> Result<Value> {
     let mut operations = vec![];
+    let mut identifiers = BTreeSet::new();
     for (path, item) in spec["paths"].as_object().context("invalid_openapi_paths")? {
         if !path.starts_with("/shared/") && !path.starts_with("/common/") {
             continue;
@@ -107,7 +108,9 @@ pub(crate) fn compile(spec: &Value) -> Result<Value> {
                 .as_str()
                 .context("shared_operation_id_required")?;
             ensure!(
-                id.len() <= 128
+                !id.is_empty()
+                    && identifiers.insert(id)
+                    && id.len() <= 128
                     && id
                         .bytes()
                         .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),

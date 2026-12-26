@@ -1,4 +1,4 @@
-# MIY application bundle 0.22.0
+# MIY application bundle 0.23.0
 
 In a portal tab, `runtime.activity?.getSnapshot()` reports whether the tab is selected. Subscribe with `runtime.activity?.subscribe(listener)` and release the subscription on unmount. Preview or older hosts without this interface are active. Browser window visibility is independent. Keep unsaved work when ending editing on tab departure, and refresh read views on return.
 
@@ -9,7 +9,7 @@ Follow this project's protected SDK and lock files. The project MCP uses the CLI
 Backend: Rust 1.99.1, Axum 0.8.9, SQLx 0.8.6. UI: React 19.3.1, Vite 8.3.5, Module Federation.
 Keep manifest.json `miy.app/v1alpha1`, runtime `rust-web-v1`, UI `miy.ui/v1alpha1`, export `./AppRoot`.
 Set ui.moduleEntry to `mf-manifest.json`. The Federation manifest carries the ESM entry type and CSS asset metadata; remoteEntry.js alone is not the host registration document.
-The host provides AppProps.runtime with installationId, appId, releaseId, basePath, location, api, apiBlob, fileApi, directory, platformApi, business, businessUpload, navigate, setNavigationState, theme and settings.
+The host provides AppProps.runtime with installationId, appId, releaseId, basePath, location, api, apiBlob, fileApi, directory, platformApi, navigate, setNavigationState, theme and settings.
 API paths passed to runtime.api are app relative (for example `/leaves`); the gateway forwards `/api/leaves` to Rust.
 The Rust SDK wraps your router under `/api`, so route definitions use `/leaves`, not `/api/leaves`.
 The SDK requires a valid short-lived platform identity signed for the installation/release. Extract `Extension<Identity>` in handlers. The identity retains `user_id: String` and `admin: bool`; `context` contains the receiving installation/release, optional environment, the verified interactive flag and effective permissions. The business gateway passes the original subject along with a signed request. It grants no continuation to the provider. An admin flag does not grant an application permission to bypass the core's token and installation approval checks. Legacy gateway tokens remain readable but cannot delegate without a core-issued proof.
@@ -110,7 +110,7 @@ For updates that should arrive at once (new messages, presence), call `runtime.l
 
 ## Frame execution
 
-The UI runs in its own cross-origin frame: one origin per installation, separate from the portal, the console and every other app. The platform frame runtime loads this release's `./AppRoot` and passes `runtime`; it shares only React and React DOM with the app. `runtime.api`, `apiBlob`, `platformApi` and `business` call this frame's own origin with a short in-memory credential; there are no cookies and no CSRF value. The frame cannot read portal pages, storage or another app, and another app's API is reachable only through contract-pinned business imports. See [BUSINESS.md](BUSINESS.md).
+The UI runs in its own cross-origin frame: one origin per installation, separate from the portal, the console and every other app. The platform frame runtime loads this release's `./AppRoot` and passes `runtime`; it shares only React and React DOM with the app. `runtime.api`, `apiBlob` and `platformApi` call this frame's own origin with a short in-memory credential; there are no cookies and no CSRF value. The frame cannot read portal pages, storage or another app, and only the backend can call another app. See [Sharing an API](#sharing-an-api).
 
 To copy or share a link to a screen, use `runtime.portalUrl('/path')`: it returns the full portal address of an app-relative path (the frame cannot read the portal's address). Use `frame:clipboard-write` for programmatic copy and provide a fallback.
 
@@ -157,7 +157,7 @@ business extensions outside that directory. App check/build verifies both locks.
 ## Navigation and application lifecycle
 
 Within one app frame or local preview session, runtime methods (including
-`api`, `business`, and `navigate`) keep the same reference when the route, query,
+`api` and `navigate`) keep the same reference when the route, query,
 hash, or display settings change. API calls use the session's current
 credentials. The `runtime` object itself changes to deliver route and settings
 updates. Use `[api]` for session-level reads and `[api, resourceId]` for a view
@@ -227,11 +227,11 @@ The provider chooses what to share. Every app owns its database and storage. Int
 
 Builds capture OpenAPI parameters, request bodies, responses and their local component references from these paths. Start with v1 and add v2 for incompatible changes. Use positive version numbers, literal ASCII path segments or parameters containing letters, digits, hyphen, period, underscore or tilde. Do not use percent escapes, empty or dot segments. Put free text in encoded query values. A GET has no body or side effects.
 
-For example, a backend that reads from an app with key parts adds "app:parts:read" to requestedPermissions in its manifest. A change needs a separate "app:parts:write". Check the caller's project access, then use the verified identity. The browser calls only its own app.
+Use appKey from the provider handoff or search_shared_apis. The resource name in the URL can differ from the app key. Copy the returned requiredPermission into requestedPermissions in the manifest. For a handoff, replace PROVIDER_KEY in both "app:PROVIDER_KEY:read" and the call below. A change needs a separate "app:PROVIDER_KEY:write". Check the caller's project access, then use the verified identity. The browser calls only its own app.
 
 ~~~rust
 let item = identity.app_api(
-    "parts", "/shared/v1/parts/AX-7", miy_app_sdk::Method::GET, None,
+    "PROVIDER_KEY", "/shared/v1/parts/AX-7", miy_app_sdk::Method::GET, None,
 ).await?;
 ~~~
 

@@ -42,11 +42,9 @@ pub async fn search(
 pub async fn developer(
     s: &crate::State,
     p: &crate::auth::Principal,
-    q: Search,
+    mut q: Search,
 ) -> crate::api_error::ApiResult<Value> {
-    use crate::{api_error::ApiError, delegations, policy};
-    use serde_json::json;
-    use sqlx::Row;
+    use crate::{api_error::ApiError, delegations};
     if p.browser_purpose.is_some() || p.development || !p.scopes.iter().any(|v| v == "miy.dev") {
         return Err(ApiError::forbidden());
     }
@@ -67,6 +65,22 @@ pub async fn developer(
         }
         provider = Some(scope.app_instance_id);
     }
+    q.provider = provider;
+    catalog(s, p, q, "dev", false).await
+}
+
+#[cfg(feature = "server")]
+pub(crate) async fn catalog(
+    s: &crate::State,
+    p: &crate::auth::Principal,
+    q: Search,
+    environment: &str,
+    personal: bool,
+) -> crate::api_error::ApiResult<Value> {
+    use crate::{api_error::ApiError, policy};
+    use serde_json::json;
+    use sqlx::Row;
+    let provider = q.provider;
     let offset = q.offset.unwrap_or(0);
     let query = q.query.as_deref().unwrap_or_default();
     if offset > 1_000_000
@@ -82,7 +96,8 @@ pub async fn developer(
          left(op->>'summary',500) AS summary, CASE WHEN $3::text IS NOT NULL THEN r.shared_api END AS spec
          FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
          CROSS JOIN LATERAL jsonb_array_elements(r.shared_api->'operations') op
-         WHERE i.environment='dev' AND ($2::uuid IS NULL OR a.app_instance_id=$2)
+         WHERE i.environment=$6 AND ($2::uuid IS NULL OR a.app_instance_id=$2)
+         AND (NOT $7 OR (i.agent_read AND op->>'method'='GET' AND i.runtime_status='running' AND i.desired_state='running'))
          AND ($3::text IS NULL OR op->>'operationId'=$3)
          AND strpos(lower(concat_ws(' ',a.name,a.app_key,op->>'summary',op->>'operationId',op->>'path')),lower($4))>0
          AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=i.app_id AND disabled)
@@ -94,6 +109,8 @@ pub async fn developer(
         .bind(&q.operation)
         .bind(query)
         .bind(i64::from(offset))
+        .bind(environment)
+        .bind(personal)
         .fetch_all(&s.pool)
         .await?;
     let mut items = vec![];
@@ -102,6 +119,15 @@ pub async fn developer(
         let mut item = json!({"provider":row.get::<Uuid,_>("app_instance_id"),"appKey":row.get::<&str,_>("app_key"),
             "name":row.get::<&str,_>("name"),"releaseId":row.get::<Uuid,_>("id"),"version":row.get::<&str,_>("version"),
             "method":row.get::<&str,_>("verb"),"path":row.get::<&str,_>("path"),"operation":operation,"summary":row.get::<Option<&str>,_>("summary")});
+        if !personal {
+            let access = if row.get::<&str, _>("verb") == "GET" {
+                "read"
+            } else {
+                "write"
+            };
+            item["requiredPermission"] =
+                json!(format!("app:{}:{access}", row.get::<&str, _>("app_key")));
+        }
         if let Some(spec) = row.get::<Option<Value>, _>("spec") {
             item["contract"] = crate::shared_contract::describe(&spec, operation)
                 .ok_or_else(ApiError::not_found)?;
@@ -109,6 +135,6 @@ pub async fn developer(
         items.push(item);
     }
     Ok(
-        json!({"environment":"dev","metadataOnly":true,"items":items,"nextOffset":(rows.len()>30).then_some(offset+30)}),
+        json!({"environment":environment,"metadataOnly":true,"items":items,"nextOffset":(rows.len()>30).then_some(offset+30)}),
     )
 }

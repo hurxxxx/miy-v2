@@ -321,13 +321,60 @@ pub async fn share(
     Ok(Json(json!({"saved":true})))
 }
 
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentUpdate {
+    release_id: Uuid,
+    expected_revision: u64,
+    read: bool,
+}
+
+// Personal tools are not a consumer app. Store this decision on the provider,
+// independently of the provider's outgoing permissions and of other environments.
+pub async fn agent(
+    S(s): S<State>,
+    Extension(p): Extension<Principal>,
+    Path(id): Path<Uuid>,
+    Json(v): Json<AgentUpdate>,
+) -> ApiResult<Json<Value>> {
+    if p.browser_purpose != Some(crate::auth::BrowserPurpose::Console)
+        || p.delegation_id.is_some()
+        || !p.scopes.iter().any(|s| s == "miy.dev")
+    {
+        return Err(ApiError::forbidden());
+    }
+    let revision =
+        i64::try_from(v.expected_revision).map_err(|_| ApiError::bad("invalid_revision"))?;
+    let mut tx = policy::Write::begin(&s.pool)
+        .await?
+        .decide_platform(&p, policy::PlatformAction::Administer)
+        .await?;
+    let changed=sqlx::query_scalar::<_,i64>("UPDATE installations i SET agent_read=$4,agent_write=false,agent_revision=i.agent_revision+1
+        FROM releases r WHERE i.id=$1 AND i.release_id=$2 AND i.agent_revision=$3 AND r.id=i.release_id AND r.app_id=i.app_id
+        AND (NOT $4 OR EXISTS (SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE op->>'method'='GET'))
+        RETURNING i.agent_revision")
+        .bind(id).bind(v.release_id).bind(revision).bind(v.read)
+        .fetch_optional(&mut *tx).await?.ok_or_else(||ApiError::conflict("agent_approval_changed"))?;
+    crate::audit::record(
+        &mut tx,
+        &p.id,
+        "agent.approval",
+        &json!({"installation":id,"release":v.release_id,"revision":changed,"read":v.read})
+            .to_string(),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Json(json!({"revision":changed})))
+}
+
 async fn sharing(
     conn: &mut sqlx::PgConnection,
     id: Uuid,
     release: Uuid,
 ) -> ApiResult<Option<Value>> {
     let Some(row) = sqlx::query(
-        "SELECT a.app_key,a.app_instance_id,i.environment,
+        "SELECT a.app_key,a.app_instance_id,i.environment,i.agent_read,i.agent_write,i.agent_revision,
+        EXISTS(SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE op->>'method'='GET') AS readable,
         jsonb_array_length(r.shared_api->'operations') AS operation_count
         FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id
         WHERE i.id=$1 AND i.release_id=$2",
@@ -360,6 +407,8 @@ async fn sharing(
         .bind(app.to_string()).fetch_all(conn).await?;
     Ok(Some(
         json!({"consumers":consumers,"environment":env,"appKey":key,
+         "agent":{"read":row.get::<bool,_>("agent_read"),"write":row.get::<bool,_>("agent_write"),
+             "revision":row.get::<i64,_>("agent_revision"),"canRead":row.get::<bool,_>("readable")},
          "operationCount":row.get::<Option<i32>,_>("operation_count").unwrap_or_default()}),
     ))
 }

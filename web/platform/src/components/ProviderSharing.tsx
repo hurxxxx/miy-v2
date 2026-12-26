@@ -22,6 +22,7 @@ export type Sharing = {
   environment: "dev" | "prod";
   appKey: string;
   operationCount: number;
+  agent: { read: boolean; write: boolean; canRead: boolean; revision: number };
   consumers: Consumer[];
 };
 
@@ -37,7 +38,7 @@ export function ProviderSharing(props: Props) {
   const { t } = useTranslation("console");
   const { data } = props;
   const [status, setStatus] = useState<{ error: boolean; message: string } | null>(null);
-  if (!data.operationCount && !data.consumers.length) return null;
+  if (!data.operationCount && !data.consumers.length && !data.agent.read) return null;
   return (
     <fieldset className="permission-approval provider-sharing">
       <legend>{t("sharing.title")} <Badge>{t(`environments.${data.environment}`)}</Badge></legend>
@@ -46,6 +47,8 @@ export function ProviderSharing(props: Props) {
           ? t("sharing.description", { count: data.operationCount })
           : t("sharing.unpublished")}
       </p>
+      {(data.agent.canRead || data.agent.read) &&
+        <AgentAccess key={data.agent.revision} {...props} notify={setStatus} />}
       {!data.consumers.length && <p className="ui-empty-inline">{t("sharing.empty")}</p>}
       {data.consumers.map(row => <ConsumerAccess
         key={row.installationId + row.releaseId + row.revision}
@@ -53,6 +56,57 @@ export function ProviderSharing(props: Props) {
       />)}
       {status && <p role={status.error ? "alert" : "status"}>{status.message}</p>}
     </fieldset>
+  );
+}
+
+function AgentAccess({ data, installationId, releaseId, csrf, refresh, notify }: Props & {
+  notify: (status: { error: boolean; message: string } | null) => void;
+}) {
+  const { t } = useTranslation("console");
+  const { confirm, dialog } = useConfirm();
+  const [saving, setSaving] = useState(false);
+  const current = data.agent;
+  const [read, setRead] = useState(current.read);
+  const label = t(read ? "sharing.save" : "sharing.revoke");
+  const title = t("sharing.agent");
+  async function save() {
+    if (saving || read === current.read) return;
+    if (!await confirm({
+      title: t("sharing.confirmTitle", { environment: t(`environments.${data.environment}`) }),
+      body: <><p>{t("sharing.agentConsent", { source: data.appKey, access: t(read ? "sharing.read" : "sharing.none") })}</p>
+        <p className="app-card-meta">{t("sharing.agentLimit")}</p></>,
+      confirmLabel: label, tone: "primary",
+    })) return;
+    setSaving(true);
+    notify(null);
+    try {
+      await request(`/api/v1/installations/${installationId}/agent-access`, csrf, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ releaseId, expectedRevision: current.revision, read }),
+      });
+      notify({ error: false, message: t("sharing.saved", { name: title }) });
+      await refresh();
+    } catch (error) {
+      const conflict = error instanceof ApiError && error.status === 409;
+      notify({ error: true, message: t(conflict ? "sharing.stale" : "sharing.error") });
+      if (conflict) await refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <div className="provider-consumer agent-consumer" role="group" aria-label={title}>
+      {dialog}
+      <div>
+        <strong>{title}</strong>
+        <p className="app-card-meta">{t("sharing.agentLimit")}</p>
+      </div>
+      <label><input type="checkbox" checked={read}
+        disabled={saving || (!current.canRead && !read)}
+        onChange={e => { setRead(e.target.checked); notify(null); }} />{t("sharing.read")}</label>
+      <Button size="sm" variant={read !== current.read ? "primary" : "secondary"} disabled={saving || read === current.read}
+        onClick={() => void save()}>{label}</Button>
+    </div>
   );
 }
 

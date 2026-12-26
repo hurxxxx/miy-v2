@@ -9,4 +9,4 @@ Reuse the app's access checks and domain service. Authorize the verified user be
 
 Follow the app router pattern in src/api.rs. Define typed parameters, response and error schemas. Run pnpm api:generate and .miy-tools/miy app check. Test both visible and restricted records and an unavailable dependency. For a change, handle version conflicts and duplicate request IDs in the same transaction as the business update.
 
-Give the consumer the app key, immutable instance UUID, version, method, relative path, operation ID, inputs, synthetic request/response, error codes and required access. Retain existing paths on breaking changes. Use a new version alongside them.
+Start the handoff with appKey from manifest.json, the immutable provider instance UUID and releaseId when deployed. Include the exact permission string for each operation, version, method, relative path, operation ID, inputs, synthetic request/response, error codes and required access. Retain existing paths on breaking changes. Use a new version alongside them.

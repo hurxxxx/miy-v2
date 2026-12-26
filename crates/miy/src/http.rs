@@ -291,6 +291,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::delete(crate::delegations::revoke),
         )
         .route(
+            "/installations/{id}/agent-access",
+            axum::routing::put(crate::permissions::agent),
+        )
+        .route(
             "/installations/{id}/sharing",
             axum::routing::put(crate::permissions::share),
         )
@@ -535,6 +539,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/api/v1/capabilities", axum::routing::get(capabilities))
         .merge(crate::cli_install::router(state.auth.origin.clone()))
         .merge(crate::support::public_router())
+        .merge(crate::business::router(state.clone()))
         .merge(crate::accounts::public_router())
         .route(
             "/auth/cli/device",
@@ -970,6 +975,7 @@ pub(crate) fn needs_recent_sign_in(route: &str) -> bool {
             | "/app-registrations/{id}/decision"
             | "/installations/{id}/permissions"
             | "/installations/{id}/sharing"
+            | "/installations/{id}/agent-access"
             | "/installations/{id}/steward-assignment"
             | "/installations/{id}/file-quota"
             | "/components"

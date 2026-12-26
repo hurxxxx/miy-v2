@@ -45,6 +45,9 @@ mod browser_boundary_regression;
 #[cfg(feature = "server")]
 mod browser_sessions;
 mod bundle;
+#[cfg(feature = "server")]
+mod business;
+mod business_tools;
 mod cli_app_instance;
 mod cli_app_permissions;
 #[cfg(feature = "server")]
@@ -286,6 +289,11 @@ enum Command {
     },
     /// Find a development shared API or describe an operation. Metadata only.
     SharedApis(shared_catalog::Search),
+    /// Query approved app APIs as the current person. Read-only and separate from the project MCP.
+    Business {
+        #[command(subcommand)]
+        command: business_tools::Command,
+    },
     /// Inspect and explicitly approve installation/release external access.
     Permissions {
         #[command(subcommand)]
@@ -434,7 +442,12 @@ async fn main() -> Result<()> {
     }
     let raw = matches!(
         &args.command,
-        Command::Mcp | Command::InternalDbTunnel | Command::Completion { .. }
+        Command::Mcp
+            | Command::Business {
+                command: business_tools::Command::Mcp
+            }
+            | Command::InternalDbTunnel
+            | Command::Completion { .. }
     );
     let notice = if raw || mode == OutputMode::Jsonl {
         None
@@ -466,6 +479,7 @@ async fn main() -> Result<()> {
         }
         Command::User { command } => Box::pin(cli_remote::execute_user(command)).await,
         Command::Grant { command } => Box::pin(cli_remote::execute_grant(command)).await,
+        Command::Business { command } => Box::pin(business_tools::execute(command)).await,
         Command::SharedApis(query) => Box::pin(shared_catalog::client(query))
             .await
             .map(cli_output::Outcome::Data),

@@ -21,6 +21,7 @@ pub enum Access {
     // Let MCP issue its published 401 + resource_metadata challenge before the
     // client has a bearer. The MCP guard never authenticates browser cookies.
     BearerChallenge,
+    Business,
 }
 
 /// Matched route templates, not user-supplied app IDs or forwarded headers.
@@ -37,6 +38,9 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         // page as Origin in their handlers; the portals never serve them.
         "/auth/backchannel" | "/auth/codex/bind" | "/auth/codex/check" => Access::IdentityServer,
         "/me/activity" => Access::Console,
+        "/.well-known/oauth-protected-resource/mcp/business"
+        | "/.well-known/oauth-protected-resource/api/v1/business" => Access::Portal,
+        "/mcp/business" | "/business/{tool}" => Access::Business,
         "/signup-requests"
         | "/signup-requests/{id}/reject"
         | "/account-links"
@@ -136,6 +140,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/delegations/{id}"
         | "/installations/{id}/permissions"
         | "/installations/{id}/sharing"
+        | "/installations/{id}/agent-access"
         | "/installations/{id}/file-quota"
         | "/installations/{id}/steward-assignment"
         | "/cli-authorizations/{id}/approve"
@@ -245,6 +250,7 @@ pub fn allowed(
         // The console never serves application-controlled responses, bearer or not.
         Access::PortalBearer => purpose == BrowserPurpose::Portal && bearer && !origin_present,
         Access::BearerChallenge => !origin_present,
+        Access::Business => purpose == BrowserPurpose::Portal && !origin_present,
     }
 }
 
@@ -252,7 +258,24 @@ pub fn allowed(
 mod tests {
     use super::*;
 
-    const ROUTES: [&str; 2] = [include_str!("http.rs"), include_str!("cli_install.rs")];
+    const ROUTES: [&str; 3] = [
+        include_str!("http.rs"),
+        include_str!("cli_install.rs"),
+        include_str!("business/mod.rs"),
+    ];
+
+    #[test]
+    fn personal_tools_are_portal_only_and_never_run_from_a_browser() {
+        for route in ["/mcp/business", "/api/v1/business/{tool}"] {
+            let rule = access(route, &Method::POST).unwrap();
+            for bearer in [false, true] {
+                assert!(allowed(rule, BrowserPurpose::Portal, bearer, false));
+                assert!(!allowed(rule, BrowserPurpose::Portal, bearer, true));
+                assert!(!allowed(rule, BrowserPurpose::Console, bearer, false));
+                assert!(!allowed(rule, BrowserPurpose::DevPortal, bearer, false));
+            }
+        }
+    }
 
     #[test]
     fn each_declared_core_route_has_a_policy_and_unknown_routes_are_denied() {
