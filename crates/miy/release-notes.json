@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.35.1",
+      "bundleVersion": "0.24.0",
+      "rustSdkVersion": "0.13.0",
+      "date": "2026-12-26",
+      "ko": {
+        "change": "명령 설명에 업무 MCP의 JSON-RPC 출력 방식과 프로젝트 MCP의 운영 승격 신청 기능을 표시합니다. 승격 신청·철회·상태 조회의 응답 형식도 제공합니다.",
+        "action": "CLI를 업데이트하세요. Codex에서 별도 MIY 설정을 쓴다면 통합 설치의 업무 데이터 연결 예시를 확인하세요. 기존 앱의 SDK 변경이나 재배포는 필요 없습니다."
+      },
+      "en": {
+        "change": "Command discovery reports the business MCP JSON-RPC protocol, project MCP review requests and response schemas for requesting, withdrawing and checking promotion reviews.",
+        "action": "Update the CLI. For custom MIY profiles in Codex, see the business connection example in the install guide. Existing apps need no SDK upgrade or redeployment."
+      }
+    },
+    {
       "cliVersion": "0.35.0",
       "bundleVersion": "0.24.0",
       "rustSdkVersion": "0.13.0",

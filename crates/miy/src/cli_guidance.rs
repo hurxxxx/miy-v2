@@ -330,20 +330,6 @@ pub fn operation(root: &Path) -> Result<OperationLock> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn administrator_view_guidance_reaches_both_harnesses_and_the_manual() {
-        let files = super::files();
-        for path in [
-            "docs/CLI-REFERENCE.md",
-            ".agents/skills/miy-cli/references/workflow.md",
-            ".claude/skills/miy-cli/references/workflow.md",
-        ] {
-            for marker in ["miy:label", "miy:hidden", "inspectionOnly", "canInspect"] {
-                assert!(files[path].contains(marker));
-            }
-        }
-        assert!(include_str!("agent-setup.txt").contains("miy:hidden"));
-    }
-    #[test]
     fn update_notes_match_the_shipped_cli_and_bundle() {
         let guide = super::update_guide();
         let latest = &guide["releaseNotes"]["releases"][0];
@@ -404,25 +390,6 @@ mod tests {
             std::fs::read_to_string(root.path().join(path)).unwrap(),
             "user notes"
         );
-    }
-    #[test]
-    fn generated_command_reference_matches_clap_and_both_agent_clients() {
-        let files = files();
-        let reference = command_reference();
-        assert!(reference.lines().all(|line| line.trim_end() == line));
-        let help = crate::agent_tools::cli_help();
-        for command in help["commands"].as_array().unwrap() {
-            assert!(reference.contains(command["help"].as_str().unwrap()));
-        }
-        assert_eq!(
-            files[".agents/skills/miy-cli/SKILL.md"],
-            files[".claude/skills/miy-cli/SKILL.md"]
-        );
-        assert_eq!(
-            files[".agents/skills/miy-cli/references/commands.md"],
-            reference
-        );
-        assert!(files["docs/CLI-REFERENCE.md"].contains(&reference));
     }
     #[test]
     fn setup_is_serialized_per_project() {

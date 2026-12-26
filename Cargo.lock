@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "miy"
-version = "0.35.0"
+version = "0.35.1"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1340,6 +1340,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "shlex",
  "sqlx",
  "syn 2.0.119",
  "tar",

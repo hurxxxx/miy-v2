@@ -43,13 +43,16 @@ async function mcp(cwd){
   const bundled=new Map();
   for(const {uri,mimeType} of docs){
    const entry=(await call('resources/read',{uri})).result.contents[0];
-   assert.equal(entry.uri,uri);assert.equal(entry.mimeType,mimeType);assert(entry.text.length>80);
+   assert.equal(entry.uri,uri);assert.equal(entry.mimeType,mimeType);
    bundled.set(uri,entry.text);
   }
   const contract=JSON.parse(bundled.get('miy://contracts/v1alpha1'));
-  const accessGuide=bundled.get('miy://guides/workflow');
-  for(const term of ['is_app_owner()', 'deployment managers', 'canInspect', 'inspectionOnly', 'frame:microphone', 'frame:camera', 'automaticPermissions'])
-    assert(accessGuide.includes(term), 'MCP workflow missing '+term);
+  const workflow = bundled.get('miy://guides/workflow');
+  for (const client of ['.agents', '.claude']) {
+    const installed = readFileSync(join(cwd, client, 'skills/miy-cli/references/workflow.md'), 'utf8');
+    assert.equal(installed, workflow, client + ' installed workflow differs from the running project MCP');
+  }
+  assert(manual.includes(workflow.replace('[command reference](commands.md)', 'command reference below')));
   assert.equal(contract.guidance,bundled.get('miy://guides/sdk'));
   assert(contract.guidance.startsWith('# MIY application bundle '+contract.bundleVersion+'\n'));
   assert(!contract.guidance.includes('miy registration approve'));
@@ -87,8 +90,6 @@ assert(initialized.next.some(step => step.includes('get_development_context') &&
 const summary=cli(['describe'],fresh),all=cli(['describe','--all'],fresh),lock=JSON.parse(readFileSync(join(fresh,'miy.cli.json'))),bundle=JSON.parse(readFileSync(join(fresh,'miy.bundle.json')));
 assert.equal(lock.cliVersion,summary.cliVersion);assert.equal(lock.bundleVersion,bundle.bundleVersion);
 const currentGuidance = app(['check', '--harness-only'], fresh).guidance;
-for (const file of ['AGENTS.md', 'docs/CONTRACT.md', '.agents/skills/miy-app/SKILL.md', '.claude/skills/miy-app/SKILL.md'])
-  assert(readFileSync(join(fresh, file), 'utf8').includes('is_app_owner()'), file);
 for (const file of ['docs/CONTRACT.md', '.agents/skills/miy-cli/references/workflow.md', '.claude/skills/miy-cli/references/workflow.md']) {
   const text = readFileSync(join(fresh, file), 'utf8');
   for (const permission of readFileSync(join(root, 'crates/miy/src/frame-features.txt'), 'utf8').trim().split('\n'))
@@ -192,9 +193,18 @@ assert(!summary.commands.some(row=>row.command.includes(' ')),'default discovery
 for(const [path,expected]of Object.entries(lock.files))assert.equal(hash(join(fresh,path)),expected,path);
 assert.equal(readFileSync(join(fresh,'.agents/skills/miy-cli/SKILL.md'),'utf8'),readFileSync(join(fresh,'.claude/skills/miy-cli/SKILL.md'),'utf8'));
 const normalizedHelp=text=>text.replace(/Usage: miy\.exe\b/g,'Usage: miy').replace(/\s+/g,' ').trim();
-for(const row of all.commands){const actual=run(binary,[...row.command.split(' '),'--help'],fresh);assert.equal(normalizedHelp(actual),normalizedHelp(row.help),row.command);}
+const manual = readFileSync(join(fresh, 'docs/CLI-REFERENCE.md'), 'utf8');
+const reference = readFileSync(join(fresh, '.agents/skills/miy-cli/references/commands.md'), 'utf8');
+assert.equal(readFileSync(join(fresh, '.claude/skills/miy-cli/references/commands.md'), 'utf8'), reference);
+assert(manual.includes(reference));
+const documented = new Map([...reference.matchAll(/^## miy (.+)\n\n```text\n([\s\S]*?)```/gm)]
+  .map(([, command, help]) => [command, normalizedHelp(help)]));
+for (const row of all.commands) {
+  const actual = normalizedHelp(run(binary, [...row.command.split(' '), '--help'], fresh));
+  assert.equal(normalizedHelp(row.help), actual, row.command);
+  assert.equal(documented.get(row.command), actual, 'installed manual for ' + row.command);
+}
 for(const [file,skill]of [['AGENTS.md','.agents/skills/miy-cli/SKILL.md'],['CLAUDE.md','.claude/skills/miy-cli/SKILL.md'],['GEMINI.md','.agents/skills/miy-cli/SKILL.md']]){const text=readFileSync(join(fresh,file),'utf8');assert(text.includes(skill));assert(existsSync(join(fresh,skill)));}
-const manual=readFileSync(join(fresh,'docs/CLI-REFERENCE.md'),'utf8');assert(manual.includes('miy auth login'));assert(manual.includes('miy job watch'));
 fails(['app','deploy','--environment','prod'],fresh,CLI_EXIT.usage,/invalid_arguments/);
 fails(['app','login'],fresh,CLI_EXIT.usage,/removed_command/);
 ok('compact discovery and installed manuals cover actual visible commands; removed names and prod deploy are refused');

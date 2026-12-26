@@ -1,6 +1,6 @@
 [package]
 name = "miy"
-version = "0.35.0"
+version = "0.35.1"
 edition = "2024"
 rust-version = "1.99"
 
@@ -41,6 +41,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 clap_complete = "4"
+
+[dev-dependencies]
+shlex = "2"
 
 [target.'cfg(any(target_os = "linux", target_vendor = "apple"))'.dependencies]
 rustix = { version = "1", features = ["fs"] }

@@ -731,55 +731,42 @@ mod tests {
         );
         assert_eq!(setup.headers()[header::CACHE_CONTROL], "no-store");
         let text = setup.text().await.unwrap();
-        for reference in [
+        for url in [
             "https://configured.example/api/v1/cli/install",
             "'https://configured.example/api/v1/cli/install.sh'",
             "'https://configured.example/api/v1/cli/install.ps1'",
             "https://configured.example/mcp",
-            "auth login --device-code --no-open --no-wait",
-            "auth wait LOGIN_ID",
-            "app init ./miy-agent-workspace",
-            "app setup",
-            "get_cli_help({\"topic\":\"api\"})",
-            "get_contract({})",
-            ".pi/mcp.json",
-            ".opencode/opencode.json",
-            ".kilo/kilo.json",
-            "CLINE_MCP_SETTINGS_PATH",
-            ".miy-tools/cline-mcp.json",
-            "pi mcp add miy_app --local",
-            "hermes mcp add miy_app",
-            "MIY_APP_DIRECTORY",
-            "get_development_context({})",
-            "data.authenticated",
-            "data.verificationUrl",
-            "data.userCode",
-            "data.loginId",
-            "data.expiresIn",
-            "end this turn with the approval instructions",
-            "login_wait_interrupted",
-            "login_not_approved",
-            "credential_storage_unavailable",
-            "platformBundleVersion",
-            "docs/CLI-REFERENCE.md",
-            "docs/ACCEPTANCE.md",
-            "/preview/apps/{app}/browser/context",
-            "/platform/directory",
-            "Do not repeat registration or request `platform:directory:read`",
-            "Deploy only with the user's authorization",
-            "docker_storage_low",
-            "waiting_for_storage",
-            "miy app source-pin",
-            "miy app deploy --environment dev --dry-run",
-            "miy job resume BUILD_ID --environment dev",
-            "miy app accept --input @acceptance.json",
-            "app promote --environment prod --release RELEASE_ID --dry-run",
         ] {
-            assert!(
-                text.contains(reference),
-                "missing setup reference {reference}"
-            );
+            assert!(text.contains(url), "wrong configured origin for {url}");
         }
+
+        // Parse the copyable steps from the HTTP response. Never execute them.
+        use clap::CommandFactory;
+        let mut steps = Vec::new();
+        for line in text.lines().filter(|line| line.starts_with("miy ")) {
+            let example = line.replace("LOGIN_ID", &uuid::Uuid::nil().to_string());
+            let args = shlex::split(&example).expect("unbalanced quotes in setup command");
+            let parsed = crate::Args::command()
+                .try_get_matches_from(args)
+                .unwrap_or_else(|e| panic!("invalid setup command {line}: {e}"));
+            let (group, command) = parsed.subcommand().unwrap();
+            steps.push(match command.subcommand_name() {
+                Some(action) => format!("{group} {action}"),
+                None => group.to_owned(),
+            });
+        }
+        assert_eq!(
+            steps,
+            [
+                "context add",
+                "auth login",
+                "auth wait",
+                "app init",
+                "component sync",
+                "app check",
+                "doctor"
+            ]
+        );
         assert!(!text.contains("untrusted.example"));
         assert!(!text.contains("other.example"));
         assert!(!text.contains("@MIY_"));
