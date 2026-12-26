@@ -1,4 +1,4 @@
-# MIY application bundle 0.23.0
+# MIY application bundle 0.24.0
 
 In a portal tab, `runtime.activity?.getSnapshot()` reports whether the tab is selected. Subscribe with `runtime.activity?.subscribe(listener)` and release the subscription on unmount. Preview or older hosts without this interface are active. Browser window visibility is independent. Keep unsaved work when ending editing on tab departure, and refresh read views on return.
 
@@ -236,3 +236,38 @@ let item = identity.app_api(
 ~~~
 
 An administrator approves the requesting installation from the provider's page, separately in dev and production. Confirm the intended app instance and owner. Local preview uses only the active dev approvals and the viewer's own login. An app can make several calls to another app, one level deep. Keep credentials and signed identity headers inside the SDK.
+
+### Optional personal changes through remote MCP
+
+Skip this section unless the owner has requested a specific change through a user's own agent. Sharing an API does not enable agent changes. Direct personal access needs the provider's usage grant, the provider's own resource checks and separate installation approval. `identity.is_agent()` identifies this context. A signed personal read can also have the platform flag for compatibility. The user never acquires admin or owner privileges through an agent. A follow-up can only GET an approved API one level away.
+
+1. Offer a small JSON operation under `/shared/vN/`. Require an expected revision or another explicit precondition. Use one domain function taking `&mut sqlx::PgConnection`. Check the verified user, lock the row or perform a conditional update and reject stale versions. Keep all effects in the same database transaction. Do not use sequences, an independent connection, storage, messages, notifications, files, external calls or background work. Leave unsupported operations unmarked.
+2. Copy `sdk/rust/src/changes.sql` into the next numbered migration of this provider. Its receipt records the user, request ID, input digest and time. Keep receipts for retry safety. Never use this table for business records.
+3. On the ordinary route in `#[utoipa::path(...)]` add `extensions(("x-miy-change-preview" = json!(true)))`. Generate the specification. Register a separate handler matching the same method and path inside `changes::routes`. Only the server can authorize this handler. Do not expose it as a second public operation or accept a phase, user, or preview digest from the request body.
+
+~~~rust
+use miy_app_sdk::changes::{self, Change, Field};
+
+// In serve(), after the ordinary OpenAPI router has been assembled
+let app: axum::Router<PgPool> = router().into();
+let confirmed = axum::Router::new()
+    .route("/shared/v1/parts/{id}", axum::routing::patch(confirm_revision));
+miy_app_sdk::serve(app.merge(changes::routes(confirmed)).with_state(pool)).await
+
+// In confirm_revision, returning axum::response::Response, with the same
+// verified identity, path, State(pool) and typed JSON input as the ordinary route
+changes::apply(&pool, &identity, "revisePart", async |db| {
+    let result = revise_if_allowed(db, &identity, &id, &input).await?;
+    Ok::<Change, ApiError>(Change {
+        target: result.part_number,
+        fields: vec![Field {
+            name: "Revision".into(),
+            before: Some(result.previous_revision),
+            after: Some(result.revision),
+        }],
+    })
+}).await
+~~~
+
+4. Show every material difference, including the revision, in a stable order. Use unique short field names and plain text, no instructions or secrets. An absent value is `None`. The SDK checks 1–12 differences, up to 160 characters per string and 2400 bytes of JSON. It rolls back the preview, recomputes inside the commit and rejects different results. A status lookup skips the change closure. Keep all mutation and authorization logic inside that closure.
+5. Test rollback after failure, denied users, repeated and concurrent commits, a changed revision during confirmation, and status after a lost response. For ordinary browser and app-to-app calls, keep the app's own conflict and retry controls. The personal MCP helper applies only inside its registered route.

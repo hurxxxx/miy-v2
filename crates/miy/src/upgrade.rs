@@ -48,6 +48,7 @@ pub async fn run() -> Result<Value> {
         Some("0.11.0") => include_str!("../bundles/0.11.0.json"),
         Some("0.21.0") => include_str!("../bundles/0.21.0.json"),
         Some("0.22.0") => include_str!("../bundles/0.22.0.json"),
+        Some("0.23.0") => include_str!("../bundles/0.23.0.json"),
         Some("0.19.0") => include_str!("../bundles/0.19.0.json"),
         Some("0.18.3") => include_str!("../bundles/0.18.3.json"),
         Some("0.18.2") => include_str!("../bundles/0.18.2.json"),
@@ -376,6 +377,9 @@ fn validate_guidance_change(path: &str, unchanged: bool) -> Result<()> {
                 | "sdk/preview/vite.config.ts"
                 | "sdk/rust/src/lib.rs"
                 | "sdk/rust/src/shared_route.rs"
+                | "sdk/rust/src/change_wire.rs"
+                | "sdk/rust/src/changes.rs"
+                | "sdk/rust/src/changes.sql"
                 | "sdk/rust/src/directory.rs"
                 | "sdk/rust/src/storage.rs"
                 | "sdk/rust/src/notifications.rs"

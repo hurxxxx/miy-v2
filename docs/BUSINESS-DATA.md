@@ -4,7 +4,7 @@
 
 0.32.0부터 각 앱은 자기 DB의 일반 테이블과 고유한 권한 규칙을 사용한다. 새 테이블은 다음 번호의 SQL 마이그레이션에 추가한다. 테이블을 분류하거나 외부용 모델을 만들 필요가 없다. 앱 DB와 파일 저장소는 설치와 환경마다 분리한다.
 
-공통 레코드 모델, 리소스·필드별 연결, 변경 이벤트, 무인 서비스 인증, 과거 릴리스 명세 재수집을 종료했다. 0.33.0은 앱 서버 간 호출과 개발 명세 검색을 지원한다. 0.34.0은 사용자의 업무용 MCP·REST와 CLI에서 승인한 JSON 조회를 지원한다. 설치별 반영은 [배포 결과](releases/miy-works-shared-2026-12-26.md)를 확인한다. 앱 개발용 CLI와 프로젝트 MCP, 로그인 회수, 앱별 DB, 운영 검토 신청은 계속 사용한다.
+공통 레코드 모델, 리소스·필드별 연결, 변경 이벤트, 무인 서비스 인증, 과거 릴리스 명세 재수집을 종료했다. 0.33.0은 앱 서버 간 호출과 개발 명세 검색을 지원한다. 0.34.0은 사용자의 업무용 MCP·REST와 CLI에서 승인한 JSON 조회를 지원한다. 0.35.0은 검증된 원격 MCP에 한해 사용자가 확인한 변경과 처리 결과 조회를 지원한다. 설치별 반영은 [배포 결과](releases/miy-works-shared-2026-12-26.md)를 확인한다. 앱 개발용 CLI와 프로젝트 MCP, 로그인 회수, 앱별 DB, 운영 검토 신청은 계속 사용한다.
 
 ## 두 앱 연결하기
 
@@ -41,6 +41,29 @@ python3 scripts/configure-business-client.py --transport mcp --client-id example
 
 `check_confirmation`은 폼 확인을 지원하는 원격 클라이언트에서만 제공하는 연결 시험이다. 수락·거절 시 앱 데이터와 권한은 바뀌지 않는다. 시험 결과로 쓰기 권한을 자동 부여하지 않는다. 지원을 확인하지 못한 클라이언트는 조회로 제한한다.
 
+Claude Code는 인증 서버의 전체 권한 목록을 읽으면 `offline_access`를 추가할 수 있다. 해당 범위를 허용하지 않는다. 이 경우 [Claude Code의 OAuth 설정](https://code.claude.com/docs/en/mcp)에 따라 연결 설정의 `oauth.authServerMetadataUrl`을 포털의 `/mcp/business/oauth-metadata` 전체 HTTPS 주소로, `oauth.scopes`를 문자열 `miy.business.read`로 지정한다. 이 메타데이터는 해당 클라이언트에서 선택하는 제한된 안내이며 서명과 토큰 발급은 원래 IdP가 맡는다. 정확한 등록 콜백이 `http://localhost:포트/callback`인 경우 포트를 1024 이상으로 고정한다.
+
+## 사용자가 확인한 원격 변경
+
+| 연결 | 직접 조회 | 변경 |
+| --- | --- | --- |
+| 개인 CLI, 로컬 MCP, 개인 REST | 해당 환경에서 승인된 GET | 제공하지 않음 |
+| 일반 원격 MCP, 확인 미지원 또는 미검증 클라이언트 | 동일 | 제공하지 않음 |
+| 검증된 원격 MCP | 동일 | 개인 변경까지 승인된 앱에서 미리 계산을 지원하는 작업만 매번 확인 |
+
+운영자의 등록, 제공 앱 관리자의 승인, 사용자의 결정을 각각 확인한다. 개발용 API나 프로젝트의 MCP에 개인 업무 변경을 연결하지 않는다.
+
+1. **제공 앱**은 필요한 작업 하나에만 `x-miy-change-preview: true`를 붙인다. `/shared/vN/`의 POST·PUT·PATCH·DELETE 중 JSON으로 처리할 수 있는 작업이어야 한다. 버전 조건, 레코드 권한과 응답 중단 시 재시도를 [SDK 적용 예시](../templates/rust-react/docs/CONTRACT.md#optional-personal-changes-through-remote-mcp)대로 구현한다. 앱 자체 DB의 한 트랜잭션으로 되돌릴 수 없는 파일·외부 호출·알림 등은 제외한다. 이 규칙은 제공 앱 리뷰와 시험으로 보증해야 한다.
+2. **운영자**는 [MCP 확인 폼](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)과 [동일 호출 재개](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr)를 실제 사용 환경에서 수락·거절 양쪽으로 시험한다. 자동 승인 훅 없이 원문을 사용자에게 보여 주고 비밀키를 보호할 수 있는 신뢰된 원격 연결만 별도 클라이언트 ID로 등록한다. 위 등록 명령에 `--verified-client 이름@버전 --new-secret-file /비공개/절대경로`를 함께 쓴다. 먼저 `--dry-run`으로 검토한다. 공유 배포본에 비밀키를 넣거나 프로젝트에 저장하지 않는다. 공개 클라이언트, 미검증 버전과 일반 OAuth 등록은 계속 조회만 가능하다. 등록 기록은 운영자의 검증 확인이며 클라이언트 바이너리에 대한 원격 증명이 아니다. MCP 서버는 사람이 직접 버튼을 눌렀는지 별도로 증명할 수 없다.
+3. **관리자**는 해당 환경의 제공 앱에서 `개인 업무 에이전트 및 API`의 조회와 변경을 허용한다. **사용자**는 전용 OAuth 연결에서 `miy.business.read miy.business.write`를 요청해 동의한다. 서버가 확인하는 것은 IdP가 서명한 리소스, 검증 승인 표시, 두 범위, 유효한 로그인과 해당 앱의 현재 승인이다. 클라이언트 이름이나 `check_confirmation` 실행 사실은 권한을 주지 않는다.
+4. `describe_operation`으로 명세를 확인한다. `invoke_change`에 아래 형태의 값을 보낸다. `target`의 값은 검색한 앱과 작업에 맞춘다. 앱이 DB에서 직접 계산한 대상과 모든 변경 전후 값, 환경을 확인하고 승인한다. 비밀번호나 인증 정보는 입력하지 않는다. 확인 폼의 기본값은 거절이다.
+
+~~~json
+{"requestId":"<새 UUID>","target":{"environment":"dev","provider":"<등록 UUID>","releaseId":"<릴리스 UUID>","operation":"revisePart","path":{"id":"AX-7"}},"body":{"expectedRev":"A","nextRev":"B"}}
+~~~
+
+5. 확인은 3분 동안 같은 요청과 로그인, 클라이언트, 릴리스, 승인 리비전에서 한 번만 유효하다. 코어는 확인용 해시와 만료 시각만 저장한다. 앱은 같은 변경을 다시 계산해 결과가 일치할 때 업무 변경과 처리 기록을 함께 커밋한다. 승인 중 권한 회수나 원본 변경이 있었다면 새로 조회한다. 처리 기록의 `applied`만 완료를 뜻한다. 연결이 끊기면 **같은 인수와 요청 ID**로 `get_operation_status`를 호출한다. `unconfirmed`는 실패를 뜻하지 않는다. 새 ID로 자동 재시도하지 않는다. 릴리스가 바뀌면 제공 앱 운영자와 확인한다.
+
 ## 설계와 검증 순서
 
 | 단계 | 변경과 통과 기준 |
@@ -69,4 +92,5 @@ python3 scripts/configure-business-client.py --transport mcp --client-id example
 1. [서버 운영 안내](SERVER-OPERATIONS.md)에 따라 변경 전 DB·상태와 이전 바이너리를 보관하고 분리한 복원본에서 마이그레이션을 시험한다. 서비스별 세션 회수와 웹 Codex 등록은 [브라우저 로그인과 회수](APP-BOUNDARIES.md#브라우저-로그인과-회수)와 [웹 Codex](CODEX-CONSOLE.md)를 따른다.
 2. 스키마 54는 구 모델의 데이터, 연결, 파일 또는 진행 중인 작업이 발견되면 중단한다. 사용 중인 설치에서는 제공 앱별 이관과 사용자 검토를 먼저 마친다. 적용된 이력이나 사용자의 SQL을 수정하지 않는다.
 3. 코어·워커와 정적 웹·프레임, 포털 다운로드·설치기, 서버 개인 CLI와 웹 Codex의 전용 CLI를 함께 확인한다. 게시된 이전 산출물은 보존한다.
-4. 번들 0.20.0은 새 빌드에서 제외한다. 이 버전의 로컬 프로젝트는 원본을 보존하고 별도 폴더에 새 앱을 만든 뒤 고유 코드와 SQL을 검토해 옮긴다. 다른 지원 번들은 변경사항을 커밋한 뒤 전역 CLI로 `miy app upgrade`와 `miy app check`를 실행한다.
+4. 스키마 55는 릴리스 명세 및 설치별 승인, 56은 일회용 확인 상태를 추가한다. 기존 앱에 변경 승인을 부여하지 않는다.
+5. 번들 0.20.0은 새 빌드에서 제외한다. 이 버전의 로컬 프로젝트는 원본을 보존하고 별도 폴더에 새 앱을 만든 뒤 고유 코드와 SQL을 검토해 옮긴다. 다른 지원 번들은 변경사항을 커밋한 뒤 전역 CLI로 `miy app upgrade`와 `miy app check`를 실행한다.

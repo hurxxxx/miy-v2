@@ -632,7 +632,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
     // A platform call (search, home card, notification check) cannot ask the
     // directory; Core signed the person's current groups into it instead
     // (only for an app approved to read the directory; none means none).
-    if identity.context.platform || !identity.context.callers.is_empty() {
+    if identity.context.platform || identity.is_agent() || !identity.context.callers.is_empty() {
         let signed = identity.context.groups.clone().unwrap_or_default();
         if signed.len() > MAX_MEMBERSHIPS || signed.iter().any(|g| !crate::valid_uuid(g)) {
             return Err(error("acl_directory_unavailable", 503));
@@ -866,6 +866,7 @@ mod tests {
                 interactive: false,
                 groups,
             },
+            agent: None,
             delegation_token: None,
         };
         let signed = Some(vec![group.to_owned(), other.to_owned()]);

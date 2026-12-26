@@ -324,6 +324,8 @@ pub async fn share(
 #[derive(Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentUpdate {
+    #[serde(default)]
+    write: bool,
     release_id: Uuid,
     expected_revision: u64,
     read: bool,
@@ -349,17 +351,22 @@ pub async fn agent(
         .await?
         .decide_platform(&p, policy::PlatformAction::Administer)
         .await?;
-    let changed=sqlx::query_scalar::<_,i64>("UPDATE installations i SET agent_read=$4,agent_write=false,agent_revision=i.agent_revision+1
+    if v.write && !v.read {
+        return Err(ApiError::bad("agent_write_requires_read"));
+    }
+    use crate::shared_catalog::{AGENT_CHANGE, AGENT_GET};
+    let changed=sqlx::query_scalar::<_,i64>(&format!("UPDATE installations i SET agent_read=$4,agent_write=$5,agent_revision=i.agent_revision+1
         FROM releases r WHERE i.id=$1 AND i.release_id=$2 AND i.agent_revision=$3 AND r.id=i.release_id AND r.app_id=i.app_id
-        AND (NOT $4 OR EXISTS (SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE op->>'method'='GET'))
-        RETURNING i.agent_revision")
-        .bind(id).bind(v.release_id).bind(revision).bind(v.read)
+        AND (NOT $4 OR EXISTS (SELECT FROM jsonb_array_elements(r.shared_api->'operations') op
+               WHERE {AGENT_CHANGE} OR (NOT $5 AND {AGENT_GET})))
+        RETURNING i.agent_revision"))
+        .bind(id).bind(v.release_id).bind(revision).bind(v.read).bind(v.write)
         .fetch_optional(&mut *tx).await?.ok_or_else(||ApiError::conflict("agent_approval_changed"))?;
     crate::audit::record(
         &mut tx,
         &p.id,
         "agent.approval",
-        &json!({"installation":id,"release":v.release_id,"revision":changed,"read":v.read})
+        &json!({"installation":id,"release":v.release_id,"revision":changed,"read":v.read,"write":v.write})
             .to_string(),
     )
     .await?;
@@ -372,13 +379,15 @@ async fn sharing(
     id: Uuid,
     release: Uuid,
 ) -> ApiResult<Option<Value>> {
-    let Some(row) = sqlx::query(
+    use crate::shared_catalog::{AGENT_CHANGE, AGENT_GET};
+    let Some(row) = sqlx::query(&format!(
         "SELECT a.app_key,a.app_instance_id,i.environment,i.agent_read,i.agent_write,i.agent_revision,
-        EXISTS(SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE op->>'method'='GET') AS readable,
+        EXISTS(SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE {AGENT_GET}) AS readable,
+        EXISTS(SELECT FROM jsonb_array_elements(r.shared_api->'operations') op WHERE {AGENT_CHANGE}) AS writable,
         jsonb_array_length(r.shared_api->'operations') AS operation_count
         FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id
         WHERE i.id=$1 AND i.release_id=$2",
-    )
+    ))
     .bind(id)
     .bind(release)
     .fetch_optional(&mut *conn)
@@ -408,7 +417,8 @@ async fn sharing(
     Ok(Some(
         json!({"consumers":consumers,"environment":env,"appKey":key,
          "agent":{"read":row.get::<bool,_>("agent_read"),"write":row.get::<bool,_>("agent_write"),
-             "revision":row.get::<i64,_>("agent_revision"),"canRead":row.get::<bool,_>("readable")},
+             "revision":row.get::<i64,_>("agent_revision"),"canRead":row.get::<bool,_>("readable") || row.get::<bool,_>("writable"),
+             "canWrite":row.get::<bool,_>("writable")},
          "operationCount":row.get::<Option<i32>,_>("operation_count").unwrap_or_default()}),
     ))
 }

@@ -48,6 +48,9 @@ mod bundle;
 #[cfg(feature = "server")]
 mod business;
 mod business_tools;
+#[cfg(feature = "server")]
+#[path = "../../../templates/rust-react/sdk/rust/src/change_wire.rs"]
+mod change_wire;
 mod cli_app_instance;
 mod cli_app_permissions;
 #[cfg(feature = "server")]

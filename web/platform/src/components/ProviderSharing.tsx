@@ -22,7 +22,7 @@ export type Sharing = {
   environment: "dev" | "prod";
   appKey: string;
   operationCount: number;
-  agent: { read: boolean; write: boolean; canRead: boolean; revision: number };
+  agent: { read: boolean; write: boolean; canRead: boolean; canWrite: boolean; revision: number };
   consumers: Consumer[];
 };
 
@@ -48,7 +48,7 @@ export function ProviderSharing(props: Props) {
           : t("sharing.unpublished")}
       </p>
       {(data.agent.canRead || data.agent.read) &&
-        <AgentAccess key={data.agent.revision} {...props} notify={setStatus} />}
+        <AgentAccess key={props.installationId + props.releaseId + data.agent.revision} {...props} notify={setStatus} />}
       {!data.consumers.length && <p className="ui-empty-inline">{t("sharing.empty")}</p>}
       {data.consumers.map(row => <ConsumerAccess
         key={row.installationId + row.releaseId + row.revision}
@@ -67,14 +67,18 @@ function AgentAccess({ data, installationId, releaseId, csrf, refresh, notify }:
   const [saving, setSaving] = useState(false);
   const current = data.agent;
   const [read, setRead] = useState(current.read);
+  const [write, setWrite] = useState(current.write);
+  const changed = read !== current.read || write !== current.write;
+  const access = t(write ? "sharing.agentBoth" : read ? "sharing.read" : "sharing.none");
+  const detail = t(current.canWrite || current.write ? "sharing.agentChanges" : "sharing.agentLimit");
   const label = t(read ? "sharing.save" : "sharing.revoke");
   const title = t("sharing.agent");
   async function save() {
-    if (saving || read === current.read) return;
+    if (saving || !changed) return;
     if (!await confirm({
       title: t("sharing.confirmTitle", { environment: t(`environments.${data.environment}`) }),
-      body: <><p>{t("sharing.agentConsent", { source: data.appKey, access: t(read ? "sharing.read" : "sharing.none") })}</p>
-        <p className="app-card-meta">{t("sharing.agentLimit")}</p></>,
+      body: <><p>{t("sharing.agentConsent", { source: data.appKey, access })}</p>
+        <p className="app-card-meta">{detail}</p></>,
       confirmLabel: label, tone: "primary",
     })) return;
     setSaving(true);
@@ -82,7 +86,7 @@ function AgentAccess({ data, installationId, releaseId, csrf, refresh, notify }:
     try {
       await request(`/api/v1/installations/${installationId}/agent-access`, csrf, {
         method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ releaseId, expectedRevision: current.revision, read }),
+        body: JSON.stringify({ releaseId, expectedRevision: current.revision, read, write }),
       });
       notify({ error: false, message: t("sharing.saved", { name: title }) });
       await refresh();
@@ -99,12 +103,19 @@ function AgentAccess({ data, installationId, releaseId, csrf, refresh, notify }:
       {dialog}
       <div>
         <strong>{title}</strong>
-        <p className="app-card-meta">{t("sharing.agentLimit")}</p>
+        <p className="app-card-meta">{detail}</p>
       </div>
       <label><input type="checkbox" checked={read}
         disabled={saving || (!current.canRead && !read)}
-        onChange={e => { setRead(e.target.checked); notify(null); }} />{t("sharing.read")}</label>
-      <Button size="sm" variant={read !== current.read ? "primary" : "secondary"} disabled={saving || read === current.read}
+        onChange={e => {
+          setRead(e.target.checked);
+          if (!e.target.checked) setWrite(false);
+          notify(null);
+        }} />{t("sharing.read")}</label>
+      {(current.canWrite || current.write) && <label><input type="checkbox" checked={write}
+        disabled={saving || !read || (!current.canWrite && !write)}
+        onChange={e => { setWrite(e.target.checked); notify(null); }} />{t("sharing.write")}</label>}
+      <Button size="sm" variant={changed ? "primary" : "secondary"} disabled={saving || !changed}
         onClick={() => void save()}>{label}</Button>
     </div>
   );

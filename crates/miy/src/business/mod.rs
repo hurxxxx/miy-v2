@@ -26,9 +26,12 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 
+mod change;
 mod dispatch;
 mod oauth;
 use oauth::Subject;
+#[cfg(test)]
+pub(crate) use oauth::test_change;
 pub(crate) use oauth::{Approval, revalidate};
 
 fn denied() -> ApiError {
@@ -57,6 +60,10 @@ pub fn router(state: State) -> Router<State> {
         .route("/api/v1/business/{tool}", post(execute))
         .route_layer(axum::middleware::from_fn_with_state(state, oauth::guard))
         .route(
+            "/mcp/business/oauth-metadata",
+            get(oauth::authorization_meta),
+        )
+        .route(
             "/.well-known/oauth-protected-resource/mcp/business",
             get(oauth::mcp_meta),
         )
@@ -72,10 +79,16 @@ async fn execute(
     Path(name): Path<String>,
     Json(input): Json<Value>,
 ) -> ApiResult<Json<Value>> {
-    run(&state, &subject, &name, input).await.map(Json)
+    run(&state, &subject, &name, input, false).await.map(Json)
 }
 
-async fn run(state: &State, subject: &Subject, name: &str, input: Value) -> ApiResult<Value> {
+async fn run(
+    state: &State,
+    subject: &Subject,
+    name: &str,
+    input: Value,
+    confirmed: bool,
+) -> ApiResult<Value> {
     use crate::shared_catalog::{self, Search};
     let person = &subject.user;
     match name {
@@ -91,7 +104,11 @@ async fn run(state: &State, subject: &Subject, name: &str, input: Value) -> ApiR
                     query: q.query,
                 },
                 q.environment.name(),
-                true,
+                if confirmed {
+                    shared_catalog::Access::Confirmed
+                } else {
+                    shared_catalog::Access::Read
+                },
             )
             .await
         }
@@ -107,7 +124,11 @@ async fn run(state: &State, subject: &Subject, name: &str, input: Value) -> ApiR
                     query: None,
                 },
                 q.environment.name(),
-                true,
+                if confirmed {
+                    shared_catalog::Access::Confirmed
+                } else {
+                    shared_catalog::Access::Read
+                },
             )
             .await?;
             let mut item = page["items"]
@@ -141,15 +162,33 @@ fn elicitation(ctx: &RequestContext<RoleServer>) -> bool {
             .is_some_and(|v| v.form.is_some())
 }
 
+fn principal(ctx: &RequestContext<RoleServer>) -> Option<&Subject> {
+    ctx.extensions
+        .get::<axum::http::request::Parts>()?
+        .extensions
+        .get::<Subject>()
+}
+fn confirmed(ctx: &RequestContext<RoleServer>) -> bool {
+    elicitation(ctx) && principal(ctx).is_some_and(|s| s.write && s.login.is_some())
+}
+
 pub(crate) fn descriptors(ctx: Option<&RequestContext<RoleServer>>) -> Vec<Tool> {
     let mut all = tools::tools();
     if ctx.is_none_or(elicitation) {
         all.push(tools::spec::<Empty>("check_confirmation","Only when the user asks to test confirmation. Shows a harmless form. No app data, approvals, or privileges are changed."));
     }
+    if ctx.is_none_or(confirmed) {
+        all.extend(change::tools());
+    }
     for tool in &mut all {
+        let scopes = if change::matches(&tool.name) {
+            vec![oauth::READ, oauth::WRITE]
+        } else {
+            vec![oauth::READ]
+        };
         tool.meta.get_or_insert_with(Default::default).insert(
             "securitySchemes".into(),
-            json!([{"type":"oauth2","scopes":[oauth::READ]}]),
+            json!([{"type":"oauth2","scopes":scopes}]),
         );
     }
     all
@@ -190,11 +229,13 @@ pub(crate) async fn call(
     ctx: &RequestContext<RoleServer>,
     request: CallToolRequestParams,
 ) -> ApiResult<CallToolResponse> {
-    let person = ctx
-        .extensions
-        .get::<axum::http::request::Parts>()
-        .and_then(|v| v.extensions.get::<Subject>())
-        .ok_or_else(ApiError::unauthorized)?;
+    let person = principal(ctx).ok_or_else(ApiError::unauthorized)?;
+    if change::matches(&request.name) {
+        if !confirmed(ctx) {
+            return Err(denied());
+        }
+        return change::call(s, person, request).await;
+    }
     if request.name == "check_confirmation" {
         if person.login.is_none() || !elicitation(ctx) {
             return Err(ApiError::forbidden_code("confirmation_not_supported"));
@@ -214,5 +255,8 @@ pub(crate) async fn call(
         return Err(invalid());
     }
     let input = Value::Object(request.arguments.unwrap_or_default());
-    Ok(CallToolResult::structured(run(s, person, &request.name, input).await?).into())
+    Ok(
+        CallToolResult::structured(run(s, person, &request.name, input, confirmed(ctx)).await?)
+            .into(),
+    )
 }

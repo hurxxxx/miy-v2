@@ -38,7 +38,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         // page as Origin in their handlers; the portals never serve them.
         "/auth/backchannel" | "/auth/codex/bind" | "/auth/codex/check" => Access::IdentityServer,
         "/me/activity" => Access::Console,
-        "/.well-known/oauth-protected-resource/mcp/business"
+        "/mcp/business/oauth-metadata"
+        | "/.well-known/oauth-protected-resource/mcp/business"
         | "/.well-known/oauth-protected-resource/api/v1/business" => Access::Portal,
         "/mcp/business" | "/business/{tool}" => Access::Business,
         "/signup-requests"

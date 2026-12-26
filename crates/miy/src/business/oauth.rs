@@ -5,11 +5,13 @@ use axum::{extract::Request, middleware::Next, response::IntoResponse};
 pub(super) const REST: &str = "/api/v1/business";
 pub(super) const MCP: &str = "/mcp/business";
 pub(super) const READ: &str = "miy.business.read";
+pub(super) const WRITE: &str = "miy.business.write";
 
 #[derive(Clone)]
 pub(super) struct Subject {
     pub user: Principal,
     pub client: String,
+    pub write: bool,
     pub login: Option<Login>,
 }
 
@@ -37,6 +39,14 @@ pub struct Approval {
 }
 
 impl Subject {
+    pub fn binding(&self) -> ApiResult<(&str, i64)> {
+        let login = self
+            .login
+            .as_ref()
+            .filter(|_| self.write)
+            .ok_or_else(denied)?;
+        Ok((&login.sso, login.auth_time))
+    }
     pub fn origin(&self, revision: i64) -> crate::app_calls::Origin {
         crate::app_calls::Origin {
             kind: "business".into(),
@@ -89,10 +99,25 @@ struct Claims {
     auth_time: i64,
     sid: String,
     miy_channel: String,
+    miy_confirmation: Option<String>,
 }
 fn valid(v: &str) -> bool {
     !v.is_empty() && v.len() <= 200 && !v.chars().any(|c| c.is_control() || c.is_whitespace())
 }
+fn allowed_scopes(resource: &str, scopes: &str, confirmation: Option<&str>) -> ApiResult<bool> {
+    let (mut read, mut write) = (false, false);
+    for scope in scopes.split_ascii_whitespace() {
+        match scope {
+            READ => read = true,
+            WRITE if resource == MCP && confirmation == Some("mrtr-2026-07-28") => write = true,
+            "offline_access" => return Err(denied()),
+            other if other.starts_with("miy.") => return Err(denied()),
+            _ => {}
+        }
+    }
+    read.then_some(write).ok_or_else(denied)
+}
+
 async fn authenticate(state: &State, resource: &str, token: &str) -> ApiResult<Subject> {
     if token.starts_with("miy_access_") {
         if resource != REST {
@@ -106,6 +131,7 @@ async fn authenticate(state: &State, resource: &str, token: &str) -> ApiResult<S
         return Ok(Subject {
             user,
             client: "miy-cli".into(),
+            write: false,
             login: None,
         });
     }
@@ -132,13 +158,7 @@ async fn authenticate(state: &State, resource: &str, token: &str) -> ApiResult<S
     if state.auth.introspect_as(token, &audience, &secret).await? != c.sub {
         return Err(ApiError::unauthorized());
     }
-    let scopes = c
-        .scope
-        .split_ascii_whitespace()
-        .collect::<std::collections::BTreeSet<_>>();
-    if !scopes.contains(READ) || scopes.iter().any(|s| s.starts_with("miy.") && *s != READ) {
-        return Err(denied());
-    }
+    let write = allowed_scopes(resource, &c.scope, c.miy_confirmation.as_deref())?;
     let login = Login {
         sso: crate::session_control::key(&state.auth.issuer, &c.sid),
         auth_time: c.auth_time,
@@ -161,6 +181,7 @@ async fn authenticate(state: &State, resource: &str, token: &str) -> ApiResult<S
             scopes: vec!["miy.read".into()],
         },
         client: c.azp,
+        write,
         login: Some(login),
     })
 }
@@ -220,4 +241,74 @@ pub(super) async fn mcp_meta(S(s): S<State>) -> Json<Value> {
 }
 pub(super) async fn api_meta(S(s): S<State>) -> Json<Value> {
     metadata(s, REST)
+}
+
+// Client-specific discovery override. Do not offer realm-wide scopes such as
+// offline_access or dynamic client registration to personal MCP clients.
+pub(super) async fn authorization_meta(S(s): S<State>) -> Json<Value> {
+    let base = format!("{}/protocol/openid-connect", s.auth.issuer);
+    Json(
+        json!({"issuer":s.auth.issuer,"authorization_endpoint":format!("{base}/auth"),
+       "token_endpoint":format!("{base}/token"),"revocation_endpoint":format!("{base}/revoke"),
+       "code_challenge_methods_supported":["S256"],"response_types_supported":["code"],
+       "grant_types_supported":["authorization_code","refresh_token"],"scopes_supported":[READ],
+       "token_endpoint_auth_methods_supported":["client_secret_basic","client_secret_post","none"],
+       "authorization_response_iss_parameter_supported":true}),
+    )
+}
+
+// The transport and signed claims are tested separately. This helper is used
+// by the disposable PostgreSQL regression to drive the same change dispatcher.
+#[cfg(test)]
+pub(crate) async fn test_change(
+    s: &State,
+    id: &str,
+    session: &str,
+    request: Value,
+) -> ApiResult<Value> {
+    let now = chrono::Utc::now().timestamp();
+    let subject = Subject {
+        user: Principal {
+            id: id.into(),
+            browser_source: None,
+            browser_purpose: None,
+            csrf: None,
+            preview_login: None,
+            cli_session_id: None,
+            delegation_id: None,
+            development: false,
+            scopes: vec!["miy.read".into()],
+        },
+        client: "fixture".into(),
+        write: true,
+        login: Some(Login {
+            sso: session.into(),
+            auth_time: 1,
+            expires: now + 300,
+        }),
+    };
+    let request = serde_json::from_value(request)?;
+    Ok(serde_json::to_value(ServerResult::from(
+        super::change::call(s, &subject, request).await?,
+    ))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn confirmation_needs_the_verified_resource_and_both_scopes() {
+        let verified = Some("mrtr-2026-07-28");
+        let both = format!("{READ} {WRITE}");
+        assert!(allowed_scopes(MCP, &both, verified).unwrap());
+        assert!(!allowed_scopes(MCP, READ, verified).unwrap());
+        assert!(!allowed_scopes(REST, READ, None).unwrap());
+        assert!(allowed_scopes(REST, &both, verified).is_err());
+        assert!(allowed_scopes(MCP, WRITE, verified).is_err());
+        assert!(allowed_scopes(MCP, &both, None).is_err());
+        assert!(allowed_scopes(MCP, &both, Some("form")).is_err());
+        for extra in ["miy.dev", "offline_access"] {
+            assert!(allowed_scopes(MCP, &format!("{both} {extra}"), verified).is_err());
+        }
+    }
 }

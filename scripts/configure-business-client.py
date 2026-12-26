@@ -14,7 +14,7 @@ import ssl
 import urllib.parse
 import urllib.request
 
-from business_identity import SCOPES, client
+from business_identity import client
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -55,21 +55,25 @@ def main():
     parser.add_argument("--transport", required=True, choices=["mcp", "api"])
     parser.add_argument("--redirect-uri", action="append", required=True)
     parser.add_argument("--new-secret-file", type=Path)
+    parser.add_argument("--verified-client", metavar="NAME@VERSION",
+                        help="Allow optional write consent only after a trusted MCP client passed interactive accept and decline tests")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if not args.state_dir:
         parser.error("Set MIY_STATE_DIR or --state-dir")
     settings = json.loads((args.state_dir / "server.json").read_text())
     key = secrets.token_hex(32) if args.new_secret_file else None
-    desired = client(settings["origin"], args.transport, args.client_id, args.redirect_uri, key)
+    desired = client(settings["origin"], args.transport, args.client_id, args.redirect_uri, key,
+                     verified_client=args.verified_client)
     summary = {"client": args.client_id, "transport": args.transport,
-               "requestedScopes": desired["defaultClientScopes"], "businessAccessGranted": False}
+               "requestedScopes": desired["defaultClientScopes"], "optionalScopes": desired["optionalClientScopes"],
+               "verifiedClient": args.verified_client, "businessAccessGranted": False}
     if args.dry_run:
         print(json.dumps({**summary, "dryRun": True}))
         return
     call = admin(args.state_dir, settings)
     scopes = {s["name"]: s["id"] for s in call("/client-scopes")}
-    if not set(desired["defaultClientScopes"]).issubset(scopes):
+    if not set(desired["defaultClientScopes"] + desired["optionalClientScopes"]).issubset(scopes):
         raise ValueError("Provision business resource clients and scopes first")
     lookup = "/clients?clientId=" + urllib.parse.quote(args.client_id, safe="")
     if call(lookup):
@@ -98,7 +102,10 @@ def main():
             raise ValueError("Scope check failed. The new client remains disabled")
     call(path, "PUT", {**desired, "id": saved["id"]})
     saved = call(path)
-    if (not saved.get("enabled") or not saved.get("standardFlowEnabled") or not saved.get("consentRequired")
+    if (saved.get("publicClient") != desired["publicClient"]
+            or set(saved.get("defaultClientScopes", [])) != set(desired["defaultClientScopes"])
+            or set(saved.get("optionalClientScopes", [])) != set(desired["optionalClientScopes"])
+            or not saved.get("enabled") or not saved.get("standardFlowEnabled") or not saved.get("consentRequired")
             or any(saved.get(name) for name in ("serviceAccountsEnabled", "implicitFlowEnabled",
                                                  "directAccessGrantsEnabled", "fullScopeAllowed"))
             or set(saved["redirectUris"]) != set(desired["redirectUris"])

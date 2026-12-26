@@ -14,6 +14,8 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use std::time::Duration;
 
 pub mod acl;
+mod change_wire;
+pub mod changes;
 pub mod notifications;
 pub mod stewards;
 pub mod storage;
@@ -47,7 +49,9 @@ pub struct InvocationContext {
     pub effective_permissions: Vec<String>,
     /// The platform is calling one of this app's declared `platformEndpoints`
     /// for the signed-in person (for example to recheck notifications). Such a
-    /// call is read-only and carries no token for further platform calls.
+    /// call is read-only. A personal agent read also carries this flag for
+    /// older SDKs. Check Identity::is_agent for the origin. A continuation on
+    /// an agent request can only perform one hop of approved GET requests.
     pub platform: bool,
     /// A directly opened app frame or an authenticated local preview.
     pub interactive: bool,
@@ -63,6 +67,7 @@ pub struct Identity {
     pub admin: bool,
     pub context: InvocationContext,
     app_owner: bool,
+    agent: Option<change_wire::Agent>,
     delegation_token: Option<String>,
 }
 impl std::fmt::Debug for Identity {
@@ -84,6 +89,8 @@ struct Claims {
     admin: bool,
     #[serde(default)]
     app_owner: bool,
+    #[serde(default)]
+    agent: Option<change_wire::Agent>,
     installation_id: String,
     release_id: String,
     #[serde(default)]
@@ -123,6 +130,12 @@ fn verify_identity(
             || claims.platform
             || !claims.callers.is_empty()
             || claims.environment.is_none()))
+        || (claims.agent.is_some()
+            && (claims.admin
+                || claims.app_owner
+                || claims.interactive
+                || !claims.callers.is_empty()
+                || claims.environment.is_none()))
         || claims.installation_id != installation
         || claims.release_id != release
         || claims.sub.is_empty()
@@ -144,6 +157,7 @@ fn verify_identity(
         user_id: claims.sub,
         admin: claims.admin,
         app_owner: claims.app_owner,
+        agent: claims.agent,
         context: InvocationContext {
             installation_id: claims.installation_id,
             release_id: claims.release_id,
@@ -374,6 +388,11 @@ fn app_suffix(app: &str, path: &str, method: &Method) -> Result<String, CallErro
 }
 
 impl Identity {
+    /// True only for the user's direct, signed business tool request.
+    pub fn is_agent(&self) -> bool {
+        self.agent.is_some()
+    }
+
     /// The registered owner running their own app. This does not grant access
     /// to another installation or a platform administration API.
     pub fn is_app_owner(&self) -> bool {

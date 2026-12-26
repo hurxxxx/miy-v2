@@ -413,6 +413,7 @@ pub async fn identity(
         None
     };
     Ok(IdentityContext {
+        agent: None,
         app_owner: false,
         environment: context.environment,
         callers: context.callers,

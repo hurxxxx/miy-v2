@@ -231,8 +231,16 @@ pub(super) async fn run() -> Result<()> {
 
     // A user who can only open the project app can obtain public data through
     // that app. The same request against the provider directly needs Use.
+    let mut consumer_spec = spec.clone();
+    let change = consumer_spec["operations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|op| op["operationId"] == "updateProbe")
+        .unwrap();
+    change["x-miy-change-preview"] = json!(true);
     sqlx::query("UPDATE releases SET shared_api=$1 WHERE app_id='consumer'")
-        .bind(&spec)
+        .bind(&consumer_spec)
         .execute(&pool)
         .await?;
     let reader = h.actor(false).await?;
@@ -340,10 +348,94 @@ pub(super) async fn run() -> Result<()> {
     denied(via(&common).send().await?).await?;
     response(read_project().send().await?, 200).await?;
     let current = source.proof()?;
+    // The read client, local tools and REST cannot opt into confirmation.
+    use crate::business::test_change;
+    let arguments = json!({"requestId":Uuid::new_v4(),"target":{"environment":"dev","provider":consumer_id,
+        "releaseId":source.release,"operation":"updateProbe"}});
+    let request = json!({"name":"invoke_change","arguments":arguments});
+    let attempt = |params: Value| test_change(&state, &reader.id, "session", params);
+    let preview = || attempt(request.clone());
+    let confirm = |state: &Value, accept: bool| {
+        json!({"name":"invoke_change","arguments":arguments,
+        "requestState":state["requestState"],"inputResponses":{"decision":{"action":"accept","content":{"confirm":accept}}}})
+    };
+    let allow = |app: &App, read: bool, rev: i64| {
+        console
+            .request(Method::PUT, &agent_url(app))
+            .json(&json!({"releaseId":app.release,"read":read,"write":true,"expectedRevision":rev}))
+    };
+    response(allow(&provider, true, 1).send().await?, 409).await?;
+    response(allow(&source, false, 3).send().await?, 400).await?;
+    ensure!(preview().await.unwrap_err().status == 403);
+    response(allow(&source, true, 3).send().await?, 200).await?;
+    response(
+        business("invoke_change", arguments.clone()).send().await?,
+        400,
+    )
+    .await?;
+    let readonly = response(find("dev").send().await?, 200).await?;
+    ensure!(
+        readonly["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|op| op["method"] == "GET")
+    );
+    let status = attempt(json!({"name":"get_operation_status","arguments":arguments}))
+        .await
+        .unwrap();
+    ensure!(status["structuredContent"]["status"] == "unconfirmed");
+    let first = preview().await.unwrap();
+    ensure!(
+        first["inputRequests"]["decision"]["params"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("Part A")
+    );
+    let identity = source.last_identity()?;
+    ensure!(identity["agent"]["change"]["phase"] == "preview" && identity["admin"] == false);
+    let grant = confirm(&first, true);
+    let mut swapped = grant.clone();
+    swapped["arguments"]["requestId"] = json!(Uuid::new_v4());
+    ensure!(attempt(swapped).await.is_err());
+    ensure!(
+        test_change(&state, &reader.id, "different", grant.clone())
+            .await
+            .is_err()
+    );
+    let skipped = attempt(confirm(&first, false)).await.unwrap();
+    ensure!(skipped["structuredContent"]["status"] == "declined" && attempt(grant).await.is_err());
+    let stale = confirm(&preview().await.unwrap(), true);
+    response(agent(&source, false, 4).send().await?, 200).await?;
+    ensure!(attempt(stale.clone()).await.is_err());
+    response(allow(&source, true, 5).send().await?, 200).await?;
+    ensure!(attempt(stale).await.is_err());
+    let expired = confirm(&preview().await.unwrap(), true);
+    sqlx::query("UPDATE agent_confirmations SET expires_at=clock_timestamp()")
+        .execute(&pool)
+        .await?;
+    ensure!(attempt(expired).await.is_err());
+    let grant = confirm(&preview().await.unwrap(), true);
+    let count = source.calls();
+    let (one, two) = tokio::join!(attempt(grant.clone()), attempt(grant));
+    ensure!(one.is_ok() != two.is_ok() && source.calls() == count + 1);
+    ensure!(one.or(two).unwrap()["structuredContent"]["status"] == "applied");
+    let changed = source.proof()?;
+    response(h.request(&changed, Method::GET, &common).send().await?, 200).await?;
+    denied(write(&changed, &path).send().await?).await?;
+    // Reissue a fresh read token so that the last case tests CLI logout alone.
+    response(read_project().send().await?, 200).await?;
+    let current_after = source.proof()?;
+    denied(h.request(&current, Method::GET, &common).send().await?).await?;
     sqlx::query("UPDATE cli_sessions SET revoked_at=now() WHERE id=$1")
         .bind(reader.session)
         .execute(&pool)
         .await?;
-    denied(h.request(&current, Method::GET, &common).send().await?).await?;
+    denied(
+        h.request(&current_after, Method::GET, &common)
+            .send()
+            .await?,
+    )
+    .await?;
     Ok(())
 }

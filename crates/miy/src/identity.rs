@@ -107,6 +107,10 @@ pub struct IdentityContext {
     /// of the platform administrator flag, which stays false in the portal.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub app_owner: bool,
+    #[cfg(feature = "server")]
+    /// Signed origin. The change phase is never an input from the browser or app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) agent: Option<crate::change_wire::Agent>,
     pub environment: String,
     pub callers: Vec<Caller>,
     pub effective_permissions: Vec<String>,
@@ -177,6 +181,8 @@ pub(crate) fn sign_identity(
             platform: false,
             interactive: true,
             groups: None,
+            #[cfg(feature = "server")]
+            agent: None,
         },
     )
 }
@@ -189,6 +195,12 @@ pub(crate) fn sign_identity_context(
     secret: &str,
     context: &IdentityContext,
 ) -> ApiResult<String> {
+    #[cfg(feature = "server")]
+    if context.agent.is_some()
+        && (admin || context.app_owner || context.interactive || !context.callers.is_empty())
+    {
+        return Err(ApiError::unavailable("invalid_gateway_context"));
+    }
     if !matches!(context.environment.as_str(), "dev" | "prod")
         || (context.app_owner && (context.platform || !context.callers.is_empty() || admin))
         || context.callers.len() > 8
@@ -267,6 +279,8 @@ mod tests {
             platform: false,
             interactive: false,
             groups: None,
+            #[cfg(feature = "server")]
+            agent: None,
         };
         let secret = "test-installation-gateway-secret-at-least-32-characters";
         let token = sign_identity_context(

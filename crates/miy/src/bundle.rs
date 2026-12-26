@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-pub const VERSION: &str = "0.23.0";
+pub const VERSION: &str = "0.24.0";
 // The contextual Rust SDK changes independently of the compatible browser/UI
 // component contract. SDK bundle upgrades remain explicit and hash checked.
 pub fn component_compatible(version: &str) -> bool {
@@ -34,6 +34,7 @@ pub fn component_compatible(version: &str) -> bool {
                 | "0.18.2"
                 | "0.18.3"
                 | "0.19.0"
+                | "0.23.0"
                 | "0.22.0"
                 | "0.21.0"
         )
@@ -126,6 +127,10 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
         }
         "0.22.0" => {
             serde_json::from_str::<Value>(include_str!("../bundles/0.22.0.json"))?["protectedFiles"]
+                .clone()
+        }
+        "0.23.0" => {
+            serde_json::from_str::<Value>(include_str!("../bundles/0.23.0.json"))?["protectedFiles"]
                 .clone()
         }
         "0.19.0" => {

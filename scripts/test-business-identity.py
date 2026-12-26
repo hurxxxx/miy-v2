@@ -12,10 +12,14 @@ class Identity(unittest.TestCase):
 
     def test_redirects(self):
         for url in ("https://app.example.test/callback", "http://127.0.0.1:3020/login?client=app",
+                    "http://localhost:43773/callback",
                     "http://[::1]:9020/", "https://app.example.test:8443/callback"):
             with self.subTest(url=url):
                 validate_redirect(url)
-        for url in ("http://app.example.test/callback", "http://localhost:9000/", "http://127.0.0.1/",
+        for url in ("http://localhost:0/callback", "http://localhost:90/callback",
+                    "http://localhost:4444/callback?to=site", "http://localhost.example.test:4444/callback",
+                    "http://localhost:4444/callback/", "http://localhost/callback",
+                    "http://app.example.test/callback", "http://localhost:9000/", "http://127.0.0.1/",
                     "http://127.0.0.1:0/", "https://app.example.test:99999/", "https://app.example.test:x/",
                     "https://app.example.test:/", "https://[::1]ignored/", "https://user@app.example.test/",
                     "https://*.example.test/cb", "https://app.example.test/a#b", "https://app.example.test/?a=#",
@@ -40,6 +44,19 @@ class Identity(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 client(self.old, *args)
+
+    def test_only_operator_verified_confidential_mcp_has_optional_writes(self):
+        for kind, secret, proof in [("api", "test", "Trusted@1"), ("mcp", None, "Trusted@1"),
+                                    ("mcp", "test", "Trusted"), ("mcp", "test", "")]:
+            with self.assertRaises(ValueError):
+                client(self.old, kind, "fixture", [self.old + "/cb"], secret, verified_client=proof)
+        for proof in (None, "Trusted@1.2.3"):
+            spec = client(self.old, "mcp", "fixture", [self.old + "/cb"], "test", verified_client=proof)
+            self.assertFalse(spec["publicClient"] or spec["serviceAccountsEnabled"])
+            self.assertEqual(spec["defaultClientScopes"], [SCOPES[0]])
+            self.assertEqual(spec["optionalClientScopes"], [SCOPES[1]] if proof else [])
+            self.assertEqual(bool(proof), any(m["config"].get("claim.name") == "miy_confirmation"
+                                               for m in spec["protocolMappers"]))
 
     def resources(self, origin):
         return {origin + suffix: {"publicClient": False, "clientId": origin + suffix,

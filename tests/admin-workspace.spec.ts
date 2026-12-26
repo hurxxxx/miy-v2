@@ -23,7 +23,7 @@ async function workspace(page: Page, admin = true) {
   const state = {
     blocked: false, mismatch: false, failed: false, invalidPage: false, otherRelease: false, changed: false,
     connection: { revision: 0, read: false, write: false },
-    agent: { revision: 0, read: false, write: false, canRead: true },
+    agent: { revision: 0, read: false, write: false, canRead: true, canWrite: false },
     owner: "owner-1", status: "archived", job: false,
   };
   await page.route("**/api/**", async route => {
@@ -51,7 +51,7 @@ async function workspace(page: Page, admin = true) {
     if (path === "/apps/sample-15") return json({ app: catalog[15], installations: [] });
     if (path === "/apps/ledger") return json({ app: application, installations: environments });
     if (path === "/installations/install-prod/agent-access") {
-      state.agent = { ...state.agent, revision: state.agent.revision + 1, read: body.read };
+      state.agent = { ...state.agent, revision: state.agent.revision + 1, read: body.read, write: body.write };
       return json({ revision: state.agent.revision });
     }
     if (path === "/installations/install-prod/sharing") {
@@ -410,6 +410,8 @@ test("personal agent approval is independent of consuming applications", async (
   const { calls } = await workspace(page);
   await page.goto("/admin/apps/ledger/installations?environment=prod");
   const row = page.getByRole("group", { name: "개인 업무 에이전트 및 API" });
+  await expect(row).toBeVisible();
+  await expect(row.getByLabel("변경")).toHaveCount(0);
   await row.getByLabel("조회").check();
   await row.getByRole("button", { name: "적용" }).click();
   const dialog = page.getByRole("dialog");
@@ -427,7 +429,36 @@ test("personal agent approval is independent of consuming applications", async (
   await dialog.getByRole("button", { name: "회수" }).click();
   await expect.poll(() => calls.length).toBe(2);
   expect(calls.map(c => c.data)).toEqual([true, false].map((read, expectedRevision) => ({
-    read, releaseId: "release-prod", expectedRevision,
+    read, write: false, releaseId: "release-prod", expectedRevision,
   })));
   expect(calls.every(c => c.path === "/installations/install-prod/agent-access")).toBeTruthy();
+});
+
+test("remote changes require personal read access, explicit approval and a preview-capable release", async ({ page }) => {
+  const { state, calls } = await workspace(page);
+  state.agent.canWrite = true;
+  await page.goto("/admin/apps/ledger/installations?environment=prod");
+  const row = page.getByRole("group", { name: "개인 업무 에이전트 및 API" });
+  const write = row.getByLabel("변경");
+  const dialog = page.getByRole("dialog");
+  await expect(write).toBeDisabled();
+  await row.getByLabel("조회").check();
+  await expect(write).not.toBeChecked();
+  await write.check();
+  await row.getByRole("button", { name: "적용" }).click();
+  await expect(dialog).toContainText("조회 및 변경");
+  await expect(dialog).toContainText("검증된 원격 MCP");
+  await expect(dialog).toContainText("운영");
+  await dialog.getByRole("button", { name: "적용" }).click();
+  await expect(row.getByRole("button")).toBeDisabled();
+  await expect(write).toBeChecked();
+  await row.getByLabel("조회").uncheck();
+  await expect(write).not.toBeChecked();
+  await expect(write).toBeDisabled();
+  await row.getByRole("button", { name: "회수" }).click();
+  await dialog.getByRole("button", { name: "회수" }).click();
+  await expect.poll(() => calls.length).toBe(2);
+  expect(calls.map(c => c.data)).toEqual([true, false].map((read, expectedRevision) => ({
+    read, write: read, releaseId: "release-prod", expectedRevision,
+  })));
 });

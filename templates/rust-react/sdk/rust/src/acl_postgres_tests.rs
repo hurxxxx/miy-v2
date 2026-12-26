@@ -115,6 +115,7 @@ fn identity(user: &str, environment: &str, installation: &str, admin: bool) -> I
             interactive: false,
             groups: None,
         },
+        agent: None,
         delegation_token: Some(format!("proof:{user}:{environment}")),
     }
 }
@@ -190,6 +191,7 @@ async fn postgres_acl_end_to_end() {
         .await
         .unwrap();
     sqlx::raw_sql(MIGRATION).execute(&pool).await.unwrap();
+    confirmed_change(&pool).await;
     sqlx::raw_sql("CREATE TABLE app.acl_test_business(id text PRIMARY KEY,value text NOT NULL)")
         .execute(&pool)
         .await
@@ -840,6 +842,125 @@ async fn postgres_acl_end_to_end() {
     server.abort();
     pool.close().await;
     println!(
-        "ACL_POSTGRES_PASS: SQL-filtered pagination; fresh groups; direct revocation; default deny/admin; installation/environment isolation; revision conflict; canonical idempotence; result ownership; creator/active manager protection; inactive recipients; directory failure/scope mismatch; create/replace rollback; business row lock; membership ceiling; steward audit rollback and commit; steward receipt retry after handover; later writes after a cancelled transaction"
+        "ACL_POSTGRES_PASS: concurrent change receipt and rollback; SQL-filtered pagination; fresh groups; direct revocation; default deny/admin; installation/environment isolation; revision conflict; canonical idempotence; result ownership; creator/active manager protection; inactive recipients; directory failure/scope mismatch; create/replace rollback; business row lock; membership ceiling; steward audit rollback and commit; steward receipt retry after handover; later writes after a cancelled transaction"
+    );
+}
+
+async fn confirmed_change(pool: &PgPool) {
+    use crate::{
+        change_wire::{Agent, Command, Phase, Reply},
+        changes::{Change, Field, apply},
+    };
+    use axum::body::to_bytes;
+    sqlx::raw_sql(include_str!("changes.sql"))
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE app.test_counter(value int NOT NULL); INSERT INTO app.test_counter VALUES (1)").execute(pool).await.unwrap();
+    let call = async |person: &Identity, fail: bool| {
+        apply(pool, person, "increment", async |db| {
+            let value: i32 =
+                sqlx::query_scalar("UPDATE app.test_counter SET value=value+1 RETURNING value")
+                    .fetch_one(db)
+                    .await
+                    .unwrap();
+            if fail {
+                return Err(StatusCode::UNPROCESSABLE_ENTITY);
+            }
+            Ok(Change {
+                target: "counter".into(),
+                fields: vec![Field {
+                    name: "value".into(),
+                    before: Some((value - 1).to_string()),
+                    after: Some(value.to_string()),
+                }],
+            })
+        })
+        .await
+    };
+    let reply = async |resp: Response| {
+        assert_eq!(resp.status(), StatusCode::OK);
+        serde_json::from_slice::<Reply>(&to_bytes(resp.into_body(), 4096).await.unwrap()).unwrap()
+    };
+    let person = |phase: Phase, hash: char| {
+        let mut actor = identity("person", "dev", INSTALLATION, false);
+        actor.agent = Some(Agent::Change(Command {
+            operation: "increment".into(),
+            request_id: RELEASE.into(),
+            input_hash: hash.to_string().repeat(64),
+            phase,
+        }));
+        actor
+    };
+    let value = async || count(pool, "SELECT value::bigint FROM app.test_counter").await;
+    assert_eq!(
+        call(&identity("person", "dev", INSTALLATION, true), false)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let pending = person(Phase::Status, 'a');
+    assert!(matches!(
+        reply(call(&pending, true).await).await,
+        Reply::Unconfirmed
+    ));
+    let preview = person(Phase::Preview, 'a');
+    let Reply::Preview { change } = reply(call(&preview, false).await).await else {
+        panic!()
+    };
+    assert_eq!(value().await, 1);
+    let digest = change.digest().unwrap();
+    let perform = person(
+        Phase::Commit {
+            preview_hash: digest.clone(),
+        },
+        'a',
+    );
+    let stale = person(
+        Phase::Commit {
+            preview_hash: "0".repeat(64),
+        },
+        'a',
+    );
+    assert_eq!(call(&stale, false).await.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        call(&perform, true).await.status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    assert_eq!(value().await, 1);
+    assert!(matches!(
+        reply(call(&pending, true).await).await,
+        Reply::Unconfirmed
+    ));
+    let (left, right) = tokio::join!(call(&perform, false), call(&perform, false));
+    let mut fresh = 0;
+    for response in [left, right] {
+        let Reply::Applied { replayed } = reply(response).await else {
+            panic!()
+        };
+        if !replayed {
+            fresh += 1
+        };
+    }
+    assert_eq!(fresh, 1);
+    assert!(matches!(
+        reply(call(&pending, true).await).await,
+        Reply::Applied { replayed: true }
+    ));
+    assert!(matches!(
+        reply(call(&preview, true).await).await,
+        Reply::Applied { replayed: true }
+    ));
+    let other = person(
+        Phase::Commit {
+            preview_hash: digest,
+        },
+        'b',
+    );
+    assert_eq!(call(&other, false).await.status(), StatusCode::CONFLICT);
+    assert_eq!(value().await, 2);
+    assert_eq!(
+        count(pool, "SELECT count(*) FROM app.miy_change_receipts").await,
+        1
     );
 }

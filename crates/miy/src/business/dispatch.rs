@@ -127,17 +127,20 @@ fn unique_operation(spec: &Value, op: &Value, path: &str) -> bool {
     found == 1
 }
 
-pub(super) async fn provider(
-    s: &State,
-    subject: &Subject,
-    input: &Read,
-) -> ApiResult<(sqlx::postgres::PgRow, Value, String)> {
-    let found:Option<(Uuid,Uuid,Value)>=sqlx::query_as("SELECT i.id,i.release_id,r.shared_api
+pub(super) struct Provider {
+    pub row: sqlx::postgres::PgRow,
+    pub key: String,
+    pub op: Value,
+    pub path: String,
+}
+
+pub(super) async fn provider(s: &State, subject: &Subject, input: &Read) -> ApiResult<Provider> {
+    let found:Option<(Uuid,Uuid,Value,String)>=sqlx::query_as("SELECT i.id,i.release_id,r.shared_api,a.app_key
         FROM apps a JOIN installations i ON i.app_id=a.id JOIN releases r ON i.release_id=r.id AND r.app_id=a.id
         WHERE a.app_instance_id=$1 AND i.environment=$2 AND i.agent_read AND r.shared_api IS NOT NULL
         AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=a.id AND disabled)")
         .bind(input.provider).bind(input.environment.name()).fetch_optional(&s.pool).await?;
-    let (id, release, spec) = found.ok_or_else(denied)?;
+    let (id, release, spec, key) = found.ok_or_else(denied)?;
     let row = crate::domain::installation(s, &subject.user, id).await?;
     if !row.get::<bool, _>("agent_read") {
         return Err(denied());
@@ -150,27 +153,18 @@ pub(super) async fn provider(
     if !unique_operation(&spec, &op, &path) {
         return Err(invalid());
     }
-    Ok((row, op, path))
+    Ok(Provider { row, op, path, key })
 }
 
 pub(super) async fn read(s: &State, subject: &Subject, input: Read) -> ApiResult<Value> {
-    let (row, op, path) = provider(s, subject, &input).await?;
+    let Provider { row, op, path, .. } = provider(s, subject, &input).await?;
     if op["method"] != "GET" || op.get("requestBody").is_some() {
         return Err(denied());
     }
+    let (port, token) = signed(s, subject, &row, crate::change_wire::Agent::Read).await?;
     let id = row.get::<Uuid, _>("id");
     let release = input.release_id;
     let person = &subject.user;
-    let groups = crate::platform_calls::signed_groups(s, &person.id, id, release)
-        .await
-        .map_err(|_| ApiError::unavailable("directory_unavailable"))?;
-    let origin = subject.origin(row.get("agent_revision"));
-    let mut actor = crate::app_calls::identity(s, person, &row, None, Some(&origin), true).await?;
-    // A read on behalf of the user uses the signed ACL group snapshot. Only the
-    // scoped one-hop continuation is issued. It cannot call platform services.
-    actor.platform = true;
-    actor.groups = groups;
-    let (port, token) = crate::connections::sign_shared(&row, &person.id, &actor)?;
     let (parts, _) = axum::http::Request::get(&path)
         .body(())
         .map_err(|_| invalid())?
@@ -183,7 +177,7 @@ pub(super) async fn read(s: &State, subject: &Subject, input: Read) -> ApiResult
         Default::default(),
         port,
         token,
-        true,
+        crate::runtime::ApiRoute::Shared,
     )
     .await?;
     let payload = output(result).await?;
@@ -191,6 +185,30 @@ pub(super) async fn read(s: &State, subject: &Subject, input: Read) -> ApiResult
         json!({"provider":input.provider,"environment":input.environment,"operation":input.operation,"releaseId":release,"data":payload}),
     )
 }
+
+pub(super) async fn signed(
+    s: &State,
+    subject: &Subject,
+    row: &sqlx::postgres::PgRow,
+    agent: crate::change_wire::Agent,
+) -> ApiResult<(i32, String)> {
+    let id = row.get::<Uuid, _>("id");
+    let release = row.get::<Uuid, _>("release_id");
+    let person = &subject.user;
+    let groups = crate::platform_calls::signed_groups(s, &person.id, id, release)
+        .await
+        .map_err(|_| ApiError::unavailable("directory_unavailable"))?;
+    let origin = subject.origin(row.get("agent_revision"));
+    let issue = !matches!(&agent,crate::change_wire::Agent::Change(cmd) if matches!(cmd.phase,crate::change_wire::Phase::Status));
+    let mut actor = crate::app_calls::identity(s, person, row, None, Some(&origin), issue).await?;
+    // A read on behalf of the user uses the signed ACL group snapshot. Only the
+    // scoped one-hop continuation is issued. It cannot call platform services.
+    actor.platform = matches!(agent, crate::change_wire::Agent::Read);
+    actor.agent = Some(agent);
+    actor.groups = groups;
+    crate::connections::sign_shared(row, &person.id, &actor)
+}
+
 pub(super) async fn output(response: Response) -> ApiResult<Value> {
     match response.status() {
         StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY => return Err(invalid()),

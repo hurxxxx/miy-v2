@@ -46,13 +46,22 @@ def validate_redirect(uri):
     expected = f"[{host}]" if ":" in host else host
     if port is not None:
         expected += f":{port}"
+    # Prefer numeric loopback. Claude Code uses localhost and a fixed /callback
+    # even for manual login. This exception must never admit suffixes or wildcards.
+    if host == "localhost" and port and port >= 1024 and uri == f"http://localhost:{port}/callback":
+        return
     if (endpoint.netloc.lower() != expected or
             (endpoint.scheme != "https" and not (
                 address and address.is_loopback and endpoint.scheme == "http" and port))):
         raise ValueError(message)
 
 
-def client(origin, kind, client_id, redirects, secret=None):
+def client(origin, kind, client_id, redirects, secret=None, *, verified_client=None):
+    # This is an operator attestation about a specific, tested OAuth integration.
+    # A client-declared name or a successful probe alone cannot grant a write scope.
+    if verified_client is not None and (kind != "mcp" or not secret or
+            not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}@[A-Za-z0-9][A-Za-z0-9._+-]{0,62}", verified_client)):
+        raise ValueError("Verified changes need a confidential MCP client and a tested name@version")
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}", client_id) or client_id in (
             "miy-web", "miy-codex", "miy-codex-web", "admin-cli", "miy-accounts"):
         raise ValueError("Use a unique client ID for each integration")
@@ -72,6 +81,13 @@ def client(origin, kind, client_id, redirects, secret=None):
     ]
     attributes = {"miy.business.channel": "agent", "miy.business.transport": kind,
                   "access.token.lifespan": "300", "use.refresh.tokens": "true"}
+    if verified_client:
+        attributes["miy.business.verified"] = verified_client
+        mappers.append({"name": "business-confirmation", "protocol": "openid-connect",
+                        "protocolMapper": "oidc-hardcoded-claim-mapper",
+                        "config": {"claim.name": "miy_confirmation", "claim.value": "mrtr-2026-07-28",
+                                   "jsonType.label": "String", "access.token.claim": "true",
+                                   "introspection.token.claim": "true", "id.token.claim": "false"}})
     attributes["pkce.code.challenge.method"] = "S256"
     mappers.append({"name": "auth_time", "protocol": "openid-connect",
                     "protocolMapper": "oidc-usersessionmodel-note-mapper",
@@ -82,7 +98,7 @@ def client(origin, kind, client_id, redirects, secret=None):
             **({"secret": secret} if secret else {}), "publicClient": not secret,
             "standardFlowEnabled": True, "directAccessGrantsEnabled": False, "implicitFlowEnabled": False,
             "serviceAccountsEnabled": False, "fullScopeAllowed": False, "consentRequired": True,
-            "defaultClientScopes": [SCOPES[0]], "optionalClientScopes": [],
+            "defaultClientScopes": [SCOPES[0]], "optionalClientScopes": [SCOPES[1]] if verified_client else [],
             "redirectUris": list(redirects), "webOrigins": [], "attributes": attributes,
             "protocolMappers": mappers}
 

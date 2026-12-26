@@ -66,7 +66,7 @@ struct Backend {
     secret: String,
     capture: Arc<Mutex<Vec<Value>>>,
 }
-async fn probe(S(backend): S<Backend>, headers: HeaderMap) -> Json<Value> {
+async fn probe(S(backend): S<Backend>, uri: axum::http::Uri, headers: HeaderMap) -> Json<Value> {
     let claims = headers
         .get("x-miy-identity")
         .and_then(|value| value.to_str().ok())
@@ -83,6 +83,20 @@ async fn probe(S(backend): S<Backend>, headers: HeaderMap) -> Json<Value> {
             .map(|decoded| decoded.claims)
         });
     if let Some(claims) = claims {
+        if uri.path() == "/api/_miy/changes/shared/v2/probe" {
+            let phase = &claims["agent"]["change"]["phase"];
+            let result = if phase == "preview" {
+                json!({"status":"preview","change":{"target":"Part A","fields":[{"name":"Revision","before":"A","after":"B"}]}})
+            } else if phase == "status" {
+                json!({"status":"unconfirmed"})
+            } else if phase["commit"]["preview_hash"].is_string() {
+                json!({"status":"applied","replayed":false})
+            } else {
+                Value::Null
+            };
+            backend.capture.lock().unwrap().push(claims);
+            return Json(result);
+        }
         backend.capture.lock().unwrap().push(claims);
         Json(json!({"verified":true}))
     } else {

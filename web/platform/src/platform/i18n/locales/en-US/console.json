@@ -332,6 +332,8 @@
   },
   "sharing": {
     "agent": "Personal agents and API",
+    "agentBoth": "Read and change",
+    "agentChanges": "Users read with their own app permissions. Only a verified remote MCP client can request a change. The user must approve the preview calculated by the app. CLI and REST remain read-only.",
     "agentLimit": "Connected MCP, CLI and API clients can read shared data with the user's own access to this app. App connections require separate approval.",
     "agentConsent": "Change personal agent and API access for {{source}} to {{access}}.",
     "decline": "Decline",

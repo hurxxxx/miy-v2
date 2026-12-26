@@ -172,6 +172,7 @@ async fn forward(
         None
     };
     let actor = crate::identity::IdentityContext {
+        agent: None,
         app_owner: false,
         environment: environment.into(),
         callers: vec![crate::identity::Caller {
@@ -190,7 +191,15 @@ async fn forward(
         return Err(ApiError::forbidden());
     }
     let (port, token) = sign_shared(&row, &p.id, &actor)?;
-    crate::runtime::send_api(parts, path, bytes, port, token, true).await
+    crate::runtime::send_api(
+        parts,
+        path,
+        bytes,
+        port,
+        token,
+        crate::runtime::ApiRoute::Shared,
+    )
+    .await
 }
 
 pub(crate) fn sign_shared(

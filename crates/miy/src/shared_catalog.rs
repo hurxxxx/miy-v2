@@ -66,7 +66,22 @@ pub async fn developer(
         provider = Some(scope.app_instance_id);
     }
     q.provider = provider;
-    catalog(s, p, q, "dev", false).await
+    catalog(s, p, q, "dev", Access::Developer).await
+}
+
+/// Both the provider approval page and personal discovery use the same SQL
+/// for an operation from an immutable, validated release document.
+#[cfg(feature = "server")]
+pub(crate) const AGENT_GET: &str = "(op->>'method'='GET' AND NOT (op ? 'requestBody'))";
+#[cfg(feature = "server")]
+pub(crate) const AGENT_CHANGE: &str = "(op->>'method' IN ('POST','PUT','PATCH','DELETE')
+    AND op->>'path' LIKE '/shared/v%' AND op->'x-miy-change-preview'='true'::jsonb)";
+
+#[cfg(feature = "server")]
+pub(crate) enum Access {
+    Developer,
+    Read,
+    Confirmed,
 }
 
 #[cfg(feature = "server")]
@@ -75,11 +90,12 @@ pub(crate) async fn catalog(
     p: &crate::auth::Principal,
     q: Search,
     environment: &str,
-    personal: bool,
+    access: Access,
 ) -> crate::api_error::ApiResult<Value> {
     use crate::{api_error::ApiError, policy};
     use serde_json::json;
     use sqlx::Row;
+    let personal = !matches!(access, Access::Developer);
     let provider = q.provider;
     let offset = q.offset.unwrap_or(0);
     let query = q.query.as_deref().unwrap_or_default();
@@ -97,7 +113,8 @@ pub(crate) async fn catalog(
          FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
          CROSS JOIN LATERAL jsonb_array_elements(r.shared_api->'operations') op
          WHERE i.environment=$6 AND ($2::uuid IS NULL OR a.app_instance_id=$2)
-         AND (NOT $7 OR (i.agent_read AND op->>'method'='GET' AND i.runtime_status='running' AND i.desired_state='running'))
+         AND (NOT $7 OR (i.agent_read AND i.runtime_status='running' AND i.desired_state='running'
+            AND ({AGENT_GET} OR ($8 AND i.agent_write AND {AGENT_CHANGE}))))
          AND ($3::text IS NULL OR op->>'operationId'=$3)
          AND strpos(lower(concat_ws(' ',a.name,a.app_key,op->>'summary',op->>'operationId',op->>'path')),lower($4))>0
          AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=i.app_id AND disabled)
@@ -111,6 +128,7 @@ pub(crate) async fn catalog(
         .bind(i64::from(offset))
         .bind(environment)
         .bind(personal)
+        .bind(matches!(access, Access::Confirmed))
         .fetch_all(&s.pool)
         .await?;
     let mut items = vec![];

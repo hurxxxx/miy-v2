@@ -1660,7 +1660,13 @@ pub async fn proxy(
     // Authorization and every upstream approval are checked after bounded body
     // collection, immediately before issuing the signed target identity.
     let (port, token) = app_target(&state, &p, id, &parts, &path, "invalid_api_path").await?;
-    send_api(parts, &path, body, port, token, false).await
+    send_api(parts, &path, body, port, token, ApiRoute::Direct).await
+}
+
+pub(crate) enum ApiRoute {
+    Direct,
+    Shared,
+    Confirmed,
 }
 
 /// Source identity and credentials never travel to the receiving application.
@@ -1670,8 +1676,14 @@ pub(crate) async fn send_api(
     body: axum::body::Bytes,
     port: i32,
     token: String,
-    shared: bool,
+    route: ApiRoute,
 ) -> ApiResult<Response> {
+    let shared = !matches!(route, ApiRoute::Direct);
+    let prefix = if matches!(route, ApiRoute::Confirmed) {
+        crate::change_wire::PREFIX
+    } else {
+        ""
+    };
     let query = parts
         .uri
         .query()
@@ -1686,10 +1698,12 @@ pub(crate) async fn send_api(
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| ApiError::unavailable("app_gateway_failed"))?;
-    let url = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/api/{path}{query}"))
-        .map_err(|_| ApiError::bad("invalid_api_path"))?;
+    let url = reqwest::Url::parse(&format!(
+        "http://127.0.0.1:{port}/api{prefix}/{path}{query}"
+    ))
+    .map_err(|_| ApiError::bad("invalid_api_path"))?;
     if shared
-        && (url.path() != format!("/api/{path}")
+        && (url.path() != format!("/api{prefix}/{path}")
             || url.fragment().is_some()
             || crate::shared_route::route(&format!("/{path}"), method.as_str()).is_none())
     {
