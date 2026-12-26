@@ -1,10 +1,8 @@
 # App API contract
 
-Before creating a new data source or connecting apps, read `docs/BUSINESS.md` or `miy describe --topic business`. Start with `search_business_catalog`. Declare shared models and pinned imports in `src/business.json` and regenerate with `pnpm api:generate`. Keep data in the provider. A production review request ends with `miy app request-promotion --input @review.json` and a status check. Do not promote in response to a review request.
-
 - Register app API handlers only through `OpenApiRouter::routes(routes!(...))`. Use `#[utoipa::path]`, typed Rust inputs and outputs, app-relative paths, unique stable `operationId`s and local references. The same registration builds the live route and OpenAPI 3.1 operation.
 - Match the wire contract. Cover parameters, omitted versus null fields, success and error responses, and media types. Record file headers and limits. For WebSockets, record the upgrade and message protocol. Version breaking operations.
-- Use generated TypeScript types with `runtime.api`, `runtime.fileApi` or `runtime.live`. Use platform-verified `Identity`, the app's ACL and its injected DB. Keep reads free of business writes. Use generated helpers, `runtime.business` or Rust `Identity::business` for an approved import. See [BUSINESS.md](BUSINESS.md).
+- Use generated TypeScript types with `runtime.api`, `runtime.fileApi` or `runtime.live`. Use platform-verified `Identity`, the app's ACL and its injected DB. Keep reads free of business writes. Approved cross-app calls use `runtime.appApi` or Rust `Identity::app_api`.
 
 Use the same router to serve requests and generate documentation. Pass `router().with_state(pool).into()` to the SDK and call `router().get_openapi()` to generate or check the OpenAPI document. A separate `ApiDoc::openapi()` list can pass a file comparison even after a runtime method or path changes. `api_router_contract_review` flags this pattern for review.
 

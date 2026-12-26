@@ -116,9 +116,8 @@ export function PermissionApproval({
 
   if (!approval) return error ? <p className="ui-empty-inline">{error}</p> : null;
   const requested = approval.requestedPermissions.filter(external);
-  const connections = <a href="/admin/business">{t("permissionApproval.business")}</a>;
   if (requested.length === 0)
-    return <p className="ui-empty-inline">{t("permissionApproval.none")} {connections}</p>;
+    return <p className="ui-empty-inline">{t("permissionApproval.none")}</p>;
   const available = availablePermissions(approval).filter(external);
   const pending = pendingPermissions(approval);
   const unreviewedCount = approval.unreviewedPermissions?.filter(external).length ?? (approval.revision === 0 ? pending.length : 0);
@@ -189,7 +188,6 @@ export function PermissionApproval({
           </Badge>
         )}
       </legend>
-      <p className="app-card-meta">{t("permissionApproval.scope")} {connections}</p>
       {requested.some(isBrowserPermission) && <p className="app-card-meta">{t("permissionApproval.devices")}</p>}
       {requested.map((permission) => (
         <div key={permission}>

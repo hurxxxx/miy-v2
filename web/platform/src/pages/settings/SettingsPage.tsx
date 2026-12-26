@@ -1,4 +1,3 @@
-import { PersonalConnections } from '../../business/PersonalConnections';
 import { LogOut } from 'lucide-react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
@@ -20,9 +19,8 @@ import { useSettingsPageController } from './useSettingsPageController';
 
 export function SettingsPage() {
   const user = useUser();
-  const { surface } = useSurface();
   const params = useParams({ strict: false }) as { section?: string };
-  const initialTab = (params.section !== 'business' || surface === 'portal') && SETTINGS_SECTIONS.includes(params.section as SettingsSection)
+  const initialTab = SETTINGS_SECTIONS.includes(params.section as SettingsSection)
     ? (params.section as SettingsSection)
     : 'profile';
   return <SettingsPageContent key={user.id} initialTab={initialTab} user={user} />;
@@ -86,7 +84,6 @@ function SettingsPageContent({
 
         <div className="grid grid-cols-[200px_1fr] gap-10 max-[820px]:grid-cols-1 max-[820px]:gap-6">
           <SettingsNavigation
-            showBusiness={options.surface === "portal"}
             activeSection={state.activeSection}
             onSectionChange={(section) => {
               handleSectionChange(section);
@@ -134,7 +131,6 @@ function SettingsPageContent({
                 t={t}
               />
             ) : null}
-            {state.activeSection === 'business' && options.surface === 'portal' && <PersonalConnections csrf={user.csrf} />}
             {state.activeSection === 'security' ? (
               <SecuritySettingsSection
                 onSignOut={(scope) => signOut(user.csrf, scope)}

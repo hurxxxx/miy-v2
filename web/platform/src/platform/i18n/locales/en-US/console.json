@@ -21,7 +21,6 @@
       "groups": "Access groups",
       "apps": "Apps and access",
       "launcher": "Portal launcher",
-      "business": "Data connections",
       "deployments": "Production releases",
       "databases": "Databases",
       "audit": "Audit",
@@ -36,7 +35,6 @@
       "organization": "department membership org chart",
       "groups": "groups membership teams",
       "apps": "apps access permissions registration requests approvals releases installation storage quota",
-      "business": "app sharing business data API MCP agent external service approval audit",
       "deployments": "production release promotion deployment review acceptance",
       "launcher": "launcher categories and order",
       "databases": "DB archive backup restore verify purge jobs",
@@ -333,8 +331,6 @@
     "assign": "Nominate first steward"
   },
   "permissionApproval": {
-    "business": "Manage connections between apps and agents",
-    "scope": "Permissions requested again in the next release stay in effect for this environment.",
     "title": "Platform permissions",
     "none": "This release requests no platform permissions.",
     "loadFailed": "Could not load the permission approval.",

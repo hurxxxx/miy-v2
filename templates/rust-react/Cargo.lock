@@ -1000,20 +1000,17 @@ dependencies = [
 
 [[package]]
 name = "miy-app-sdk"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "anyhow",
  "axum",
- "chrono",
  "futures-util",
  "jsonwebtoken",
  "reqwest",
  "serde",
  "serde_json",
- "sha2",
  "sqlx",
  "tokio",
- "uuid",
 ]
 
 [[package]]

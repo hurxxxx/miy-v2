@@ -46,12 +46,6 @@ function InspectionRoute() {
   return <Suspense fallback={<Loading />}><Inspection /></Suspense>;
 }
 
-const FileDownload = lazy(() => import("./business/FileDownload"));
-function FileDownloadRoute() {
-  if (useSurface().surface === "console") return <HomeRoute />;
-  return <Suspense fallback={<Loading />}><FileDownload /></Suspense>;
-}
-
 const Materials = lazy(() => import("./materials/Materials"));
 function MaterialsRoute() {
   if (useSurface().surface !== "portal") return <HomeRoute />;
@@ -96,7 +90,6 @@ export const router = createRouter({
   routeTree: root.addChildren([
     page("/", HomeRoute),
     page("/materials", MaterialsRoute),
-    page("/business/download", FileDownloadRoute),
     page("/materials/$materialId", MaterialsRoute),
     page("/environments/$environment/library", () =>
       useSurface().surface === "console" ? <ManagedApps /> : <AppLibrary />),
@@ -123,7 +116,6 @@ export const router = createRouter({
     page("/admin/deployments/$appId", AdminRoute),
     adminAppPage("/admin/apps/$appId"),
     adminAppPage("/admin/apps/$appId/$tab"),
-    page("/admin/business", AdminRoute),
     page("/admin/launcher", AdminRoute),
     page("/admin/databases", AdminRoute),
     page("/admin/audit", AdminRoute),

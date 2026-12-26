@@ -343,10 +343,6 @@ retry: inspect `job logs BUILD_ID`, fix and commit the source, then run `app bui
 Use `app status`/`show`, release/image/version and the real deployed URL as evidence;
 an old running installation or an accepted submission is not proof of success.
 
-## Data reuse
-
-Use `miy describe --topic business`, `miy://guides/business` or `docs/BUSINESS.md`. Discover the dev contract with `miy catalog search TERM` before adding a new source or copying data. Use `miy app import` for typed calls. A personal data connection is separate from dev authentication and from app grants.
-
 ## Acceptance, production and lifecycle
 
 Record actual testing with `app accept --note 'observed checks' --report FILE`, or
@@ -464,5 +460,3 @@ A manifest key belongs to its owner. Several users can independently develop `in
 Inspect `miy auth status` for the MIY user, context, delegation scope and expiry. `miy app dev-context` and project MCP `get_development_context` read the same target, actions, development installation, database and preview status. A missing database means a development session or deployment has yet to provision it. An occupied preview belongs to the session that opened it. A read-only planning session can inspect the plan, permissions and local build receipt. Implementation requires the advertised `build` or `dev_session` action for that operation.
 
 Commit the intended revision before `app source-pin` and `app build`. A finished plan or source pin does not produce a server build receipt. If a submitted build has finished but `localBuild.status` is `missing`, recover its original request with `miy job resume REQUEST_ID` in the bound project. A `stale` result requires checking the current actor, instance, checkout and commit before using the receipt. For a matching checkout, `serverVerification` records whether the active credential can verify the original immutable server job. A replacement delegation can only recover jobs within its own scope. Inspect an authorized dev deployment with `app deploy --environment dev --dry-run`.
-
-For a scanner or external system, use an approved inbound client of `/api/v1/business`. Retrieve `/api/v1/business/openapi.json` using its own bearer. Service changes use `Idempotency-Key` and, except for creates, an `If-Match` header with the quoted revision. Use the authenticated file route with that same identity. Keep the credential private. Document physical-device and simulated acceptance separately. Consult `miy describe --topic business` before implementing an integration.

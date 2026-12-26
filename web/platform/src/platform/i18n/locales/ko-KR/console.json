@@ -21,7 +21,6 @@
       "groups": "권한 그룹",
       "apps": "앱·권한",
       "launcher": "포털 런처",
-      "business": "업무 데이터 연결",
       "deployments": "운영 배포",
       "databases": "데이터베이스",
       "audit": "감사",
@@ -36,7 +35,6 @@
       "organization": "소속 부서 구성원 조직 관리",
       "groups": "구성원 그룹 멤버",
       "apps": "앱 등록 신청 접근 권한 부여 사용 중지 설치 릴리스 플랫폼 승인 용량 저장소",
-      "business": "앱 연결 업무 데이터 공유 API MCP 에이전트 외부 서비스 승인 감사",
       "deployments": "운영 승격 릴리스 검증 검토 배포 신청",
       "launcher": "앱 분류 카테고리 런처 순서",
       "databases": "DB 보관 백업 복원 검증 삭제 작업",
@@ -332,8 +330,6 @@
     "assign": "최초 책임자 지정"
   },
   "permissionApproval": {
-    "business": "앱 간 데이터와 에이전트 연결 관리",
-    "scope": "이 환경에서 계속 요청하는 권한은 다음 배포에도 적용됩니다.",
     "title": "플랫폼 권한",
     "none": "이 릴리스는 플랫폼 권한을 요청하지 않습니다.",
     "loadFailed": "권한 승인 상태를 불러오지 못했습니다.",

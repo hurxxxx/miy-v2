@@ -1025,7 +1025,6 @@ async fn signing_in_again(s: &State, user: &str) -> Result<()> {
             .await?;
     }
     ensure!(sign_in(Some(now)).await? == Ok(sso.clone()));
-    crate::business::check_agent_sign_in(&s.pool, user, sso.as_deref().unwrap(), now - 50).await?;
     Ok(())
 }
 
@@ -1098,10 +1097,6 @@ async fn delayed_logout(s: &State) -> Result<()> {
                 "incorrect logout cutoff for {user}"
             );
         }
-        crate::business::check_agent_sign_in(&s.pool, user, &sso, cutoff).await?;
     }
     Ok(())
 }
-
-#[path = "business_regression.rs"]
-mod business_regression;

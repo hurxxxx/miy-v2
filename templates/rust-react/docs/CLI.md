@@ -13,9 +13,6 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Configure agents | `app setup`, then Codex, Claude Code or Pi | Project stdio `mcp` uses the CLI session. For Hermes, review `hermes.connect` and confirm the active profile and project UUID |
 | Register | `app register --dev-visibility private` or `shared`, `--app-instance UUID app bind` | Confirm the audience with the user. Registration grants the creator dev access and binds this project to its instance. |
 | Review | `app dev-context`, `permissions get --environment dev` | Compare local requests with the deployed dev release and its effective approvals before testing platform services. |
-| Discover resources | `catalog search QUERY`, `catalog describe --provider UUID --resource KEY --operation get` | Dev contracts, inventory and synthetic examples |
-| Import | `app import --provider UUID --resource KEY --alias source --operations search,get --contract-hash HASH` | Regenerate, review the diff and arrange access for each environment. See [BUSINESS.md](BUSINESS.md) |
-| Work with user data | `business tools`, `business search QUERY`, `business call TOOL --input -`, `business mcp` | Separate user-authorized connection. Keep real records out of app tests and source control. |
 | Development state | `app dev-context`, MCP `get_development_context` | Effective actions, dev database, preview ownership and local build receipt |
 | Permissions | `user list`, `grant list`, `grant set`, `grant revoke` | Administrator grants are scoped to app/environment |
 | Develop | `app fmt`, `app check`, `app dev`, `app dev-stop` | Preview uses the server dev DB; stop before deployment; --runtime docker --database local is explicit |

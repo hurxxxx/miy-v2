@@ -39,7 +39,7 @@ async function mcp(cwd){
   assert.equal(mismatch.result.isError,true);
   assert.equal(JSON.parse(mismatch.result.content[0].text).error.code,'mcp_project_mismatch');
   const docs=(await call('resources/list')).result.resources;
-  assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow','miy://guides/business']);
+  assert.deepEqual(docs.map(d=>d.uri),['miy://contracts/v1alpha1','miy://guides/sdk','miy://guides/api','miy://guides/workflow']);
   const bundled=new Map();
   for(const {uri,mimeType} of docs){
    const entry=(await call('resources/read',{uri})).result.contents[0];
@@ -58,11 +58,8 @@ async function mcp(cwd){
   assert(contract.guidance.includes('component update ui --version '+defaultUi));
   assert.equal(bundled.get('miy://guides/api'),cli(['describe','--topic','api'],cwd).guide);
   assert.equal((await call('resources/read',{uri:'miy://guides/unknown'})).error.code,-32002);
-  const business=bundled.get('miy://guides/business');
-  assert.equal(business,cli(['describe','--topic','business'],cwd).guide);
-  for(const file of ['docs/BUSINESS.md','.agents/skills/miy-cli/references/business.md','.claude/skills/miy-cli/references/business.md'])assert.equal(readFileSync(join(cwd,file),'utf8'),business);
   const prompts=(await call('prompts/list')).result.prompts;
-  assert.deepEqual(prompts.map(p=>p.name),['develop_app','review_dev_release','verify_isolation','connect_business_data']);
+  assert.deepEqual(prompts.map(p=>p.name),['develop_app','review_dev_release','verify_isolation']);
   for(const {name} of prompts){
    const messages=(await call('prompts/get',{name,arguments:{}})).result.messages;
    assert.equal(messages.length,1);assert.equal(messages[0].role,'user');
@@ -70,7 +67,7 @@ async function mcp(cwd){
   }
   for(const params of [{name:'unknown'},{name:'develop_app',arguments:{unexpected:'value'}}])
    assert.equal((await call('prompts/get',params)).error.code,-32602);
-  for(const [arguments_,args] of [[{},['describe']],[{command:'app deploy'},['describe','--command','app deploy']],[{search:'job'},['describe','--search','job']],[{topic:'updates'},['describe','--topic','updates']],[{topic:'harness'},['describe','--topic','harness']],[{topic:'api'},['describe','--topic','api']],[{topic:'business'},['describe','--topic','business']]]){
+  for(const [arguments_,args] of [[{},['describe']],[{command:'app deploy'},['describe','--command','app deploy']],[{search:'job'},['describe','--search','job']],[{topic:'updates'},['describe','--topic','updates']],[{topic:'harness'},['describe','--topic','harness']],[{topic:'api'},['describe','--topic','api']]]){
    const reply=await call('tools/call',{name:'get_cli_help',arguments:arguments_});assert(!reply.result.isError);assert.deepEqual(JSON.parse(reply.result.content[0].text),cli(args,cwd));
   }
  }finally{child.stdin.end();await new Promise(resolve=>child.on('exit',resolve));}
@@ -117,6 +114,13 @@ assert.equal(currentGuidance.setupRequired, false);
 assert.equal(currentGuidance.upgradeRequired,false);
 assert.equal(currentGuidance.nextCommand,null);
 assert.equal(currentGuidance.mcpConfigurationValid,true);
+const ordinaryMigration = join(fresh,'migrations/0002_inventory.sql');
+try {
+  assert.equal(existsSync(join(fresh,'src/business.json')), false);
+  writeFileSync(ordinaryMigration,'CREATE TABLE app.inventory(id bigint PRIMARY KEY, title text NOT NULL);\n');
+  app(['check','--harness-only'], fresh);
+  ok('an ordinary private table needs no resource model or integration configuration');
+} finally { rmSync(ordinaryMigration,{force:true}); }
 rmSync(join(fresh,'.pi/mcp.json'));
 const missingSetup=app(['check','--harness-only'],fresh).guidance;
 assert.equal(missingSetup.cliGuidanceCurrent,true);

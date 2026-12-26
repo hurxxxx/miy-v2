@@ -653,15 +653,6 @@ impl Write {
     }
 
     /// Decide a platform action for `p`.
-    /// Bytes are staged only against a previously validated attach operation.
-    /// The sealed permit rechecks the live grant after acquiring file locks.
-    pub async fn decide_upload(
-        mut self,
-        permit: &crate::business::Upload<'_>,
-    ) -> ApiResult<Decided> {
-        permit.authorize(&mut self.0).await?;
-        Ok(Decided(self.0))
-    }
     pub async fn decide_platform(
         mut self,
         p: &Principal,

@@ -70,12 +70,8 @@ def main() -> int:
             if port_output.returncode or not re.fullmatch(r"127\.0\.0\.1:\d+\s*", port_output.stdout):
                 raise RuntimeError("isolated_database_port_unavailable")
             port = int(port_output.stdout.strip().rsplit(":", 1)[1])
-            # The SDK embeds the project-owned business contract at compile time.
-            # Preserve the same relative layout as a generated app.
-            sdk = work / "sdk/rust"
-            shutil.copytree(PROJECT / "sdk/rust", sdk, ignore=shutil.ignore_patterns("target"))
-            (work / "src").mkdir()
-            shutil.copyfile(PROJECT / "src/business.json", work / "src/business.json")
+            sdk = work / "sdk"
+            shutil.copytree(PROJECT / "sdk/rust", sdk)
             with (sdk / "Cargo.toml").open("a") as file:
                 file.write("\n[workspace]\n")
             shutil.copyfile(PROJECT / "Cargo.lock", sdk / "Cargo.lock")
@@ -94,7 +90,6 @@ def main() -> int:
                          "postgres_acl_end_to_end", "--", "--ignored", "--nocapture", "--test-threads=1"]
             result["sources"] = {str(path.relative_to(PROJECT)): hashlib.sha256(path.read_bytes()).hexdigest()
                                   for path in sorted((PROJECT / "sdk/rust").rglob("*")) if path.is_file()}
-            result["sources"]["src/business.json"] = hashlib.sha256((work / "src/business.json").read_bytes()).hexdigest()
             tested = run(test_args, env=env, cwd=PROJECT, timeout=300)
             output = tested.stdout
             result["status"] = "PASS" if tested.returncode == 0 and "ACL_POSTGRES_PASS:" in output else "FAIL"

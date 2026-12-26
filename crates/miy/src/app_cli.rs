@@ -19,10 +19,6 @@ pub struct RemovedArgs {
 pub enum AppCommand {
     #[command(flatten)]
     Remote(crate::cli_remote::RemoteAppCommand),
-    /// Inventory this app offline. Optionally draft an unshared resource from an OpenAPI object.
-    DataPlan(crate::business_plan::Plan),
-    /// Pin a verified provider contract and generate typed import helpers. Grants are separate.
-    Import(crate::business_cli::ImportArgs),
     /// Create a Rust + React starter. With --app-instance UUID, verify and bind an existing dev target.
     #[command(
         long_about = "Create a starter in a new or empty directory. Use --id for the manifest key, not the storage ID. For an existing app, --app-instance UUID verifies dev access and the key before writing the starter. This does not register an app or restore deployed code. To continue work on a release, use app source checkout instead."
@@ -456,12 +452,6 @@ async fn accept(
 
 pub async fn execute(command: AppCommand) -> Result<Outcome> {
     match command {
-        AppCommand::DataPlan(args) => {
-            return crate::business_plan::inspect(Path::new("."), args).map(Outcome::Data);
-        }
-        AppCommand::Import(args) => {
-            return crate::business_cli::import(args).await.map(Outcome::Data);
-        }
         AppCommand::Remote(command) => {
             return Box::pin(crate::cli_remote::execute_app(command)).await;
         }

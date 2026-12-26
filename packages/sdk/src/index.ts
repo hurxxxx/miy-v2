@@ -1,5 +1,3 @@
-export { businessUploadRequest, type BusinessUpload, type StagedFile } from "./business";
-import type { BusinessUpload } from "./business";
 import type { BinaryHandlers, BinaryConnection } from "./live-binary";
 export { connectBinary, type BinaryHandlers, type BinaryConnection } from "./live-binary";
 export { createNavigationGuards, type NavigationGuard } from "./navigation";
@@ -129,10 +127,6 @@ export interface AppRuntime {
    */
   platformApi: <T>(resource: "directory", query?: DirectoryQuery, options?: DirectoryRequestOptions) => Promise<T>;
   directory: DirectoryReader;
-  /** Call one imported, contract-pinned operation in this environment. */
-  business: <T>(alias: string, operation: string, input: Record<string, unknown>) => Promise<T>;
-  /** Stage bytes with the owning app. Attach using fileId and the same record revision. */
-  businessUpload: BusinessUpload;
   /**
    * Report unsaved input or work in progress whenever it changes. The portal asks
    * before leaving the app, signing out or reloading while `dirty` is true.

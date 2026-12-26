@@ -81,10 +81,7 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 
 ## 업무 데이터·인증·운영 신청 검사
 
-- `python3 scripts/test-business-identity.py`는 네트워크 없이 콜백, 서비스·사용자 구분과 설치 주소 이동을 검사한다.
-- `python3 scripts/test-business.py`는 일회용 PostgreSQL과 실제 SDK 앱으로 CLI 생성·설치, 명세 검색·가져오기, 프레임, 파일 버전, 이벤트, 승인·회수, 사용자 분리, 문구가 바뀌거나 필드가 늘어난 계약, 운영 신청과 이전 릴리스로 되돌리기를 검사한다. 별도 DB의 [장애 회귀](../crates/miy/src/business_recovery_regression.rs)에서는 앱 중지, 응답 유실, 동시 변경, 취소된 요청 뒤에도 첨부 한도, 검색 페이지, 구독별 이벤트와 다음 요청의 저장이 유지되는지, 다시 맺은 연결에서 같은 요청을 준비할 수 있는지, 상태 필드보다 오래된 레코드와 시간대가 다른 시각을 바르게 다루는지 확인한다. SDK와 CLI 의존성이 로컬 캐시에 필요하다. `--permissions`는 같은 격리 방식으로 설치·프레임 회귀를 검사한다.
-- `python3 scripts/test-business.py --harnesses`는 Codex, Claude Code와 Gemini CLI가 PATH에 있고 외부 통신이 차단된 루프백 전용 환경에서 실행한다. 실제 클라이언트와 결정적인 모의 모델 응답을 사용한다. `MIY_TEST_QUICK=1`을 쓴 실행은 전체 `miy app check`의 대체 검사가 아니다.
-- `python3 scripts/test-site-brand.py --business --binary PATH --web DIST`는 새 Keycloak, Nginx, 코어, Chromium과 임시 DB로 OAuth와 브라우저 회수, 로그아웃한 브라우저의 재로그인을 검사한다. `--existing`을 추가하면 이전 realm 설정을 가정하고 좁은 구성 변경의 재적용을 확인한다. `python3 scripts/test-inspection.py`는 별도 세션·회수 경계를 검사한다.
+- `python3 scripts/test-site-brand.py --access --binary PATH --web DIST`는 일회용 설치에서 로그인과 웹 Codex 클라이언트 설정을 재검사한다.
 - `python3 scripts/check-server-builds.py`와 `python3 scripts/runtime-regression/run.py`는 각자 소유하는 임시 자원에서 빌드·권한·이전 작업 복구·dev/prod 실행을 확인한다. `tests/business-connections.spec.ts`와 `tests/production-releases.spec.ts`는 브라우저의 표시·조작용 모의 API 검사다.
 - 이전 SDK 작업본의 호스팅 미리보기는 `MIY_HOSTED_TEST_PINNED_CLI`에 검증한 이전 실행 파일 경로와 `MIY_HOSTED_TEST_BUNDLE`에 예상 번들 버전을 지정하고 `cargo test --locked -p miy hosted_previous_sdk_build -- --ignored`로 검사한다. 이전 CLI 0.25.0에는 0.17.1, 0.30.0에는 0.19.0을 사용한다. 새 번들 미리보기는 `scripts/test-business.py`에서 별도로 빌드한다.
 - 호스트 규칙을 따른다. 기존 설치의 서비스·데이터, 기본 Compose 프로젝트에 이 검사를 연결하지 않는다. [업무 데이터 연결](BUSINESS-DATA.md)의 사용 예와 설치 순서를 함께 점검한다.

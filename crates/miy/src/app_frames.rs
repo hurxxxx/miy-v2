@@ -624,10 +624,6 @@ pub fn router(state: State) -> Router {
             "/_miy/files/{*path}",
             axum::routing::any(files).layer(axum::extract::DefaultBodyLimit::disable()),
         )
-        .route(
-            "/_miy/connections/{target}/api/{*path}",
-            axum::routing::any(connection),
-        )
         .route("/_miy/platform/directory", axum::routing::get(directory))
         .route("/_miy/live", axum::routing::get(live))
         .route("/_miy/downloads/{token}", axum::routing::get(download))
@@ -1127,33 +1123,6 @@ pub(crate) async fn api(
     .await
     .into_response();
     audit(&s, &p.id, &method, response.status(), target).await;
-    response
-}
-
-async fn connection(
-    S(s): S<State>,
-    Path((target, path)): Path<(String, String)>,
-    mut request: Request,
-) -> Response {
-    let (method, headers) = (request.method().clone(), request.headers().clone());
-    let (frame, p, context) = match authenticate(&s, &method, &headers).await {
-        Ok(v) => v,
-        Err(e) => return e.into_response(),
-    };
-    request.extensions_mut().insert(context);
-    let audit_target = format!(
-        "frame:/installations/{}/connections/{target}/api/{path}",
-        frame.installation_id
-    );
-    let response = crate::connections::connect(
-        S(s.clone()),
-        axum::Extension(p.clone()),
-        Path((frame.installation_id, target, path)),
-        request,
-    )
-    .await
-    .into_response();
-    audit(&s, &p.id, &method, response.status(), audit_target).await;
     response
 }
 

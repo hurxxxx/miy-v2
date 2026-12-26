@@ -229,10 +229,7 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
     <p><Trans t={t} i18nKey="cliInstall.agentBinding" components={markup} /></p>
     <Step title="mcpRemote" body="mcpRemoteBody" command={new URL("/mcp", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.mcpRemoteVerify" components={markup} /></p>
-    <Step title="businessLocal" body="businessLocalBody" command="miy business setup miy-work" />
-    <Step title="businessRemote" body="businessRemoteBody" command={new URL("/mcp/business", guide.serverUrl).href} />
-    <p><Trans t={t} i18nKey="cliInstall.businessVerify" components={markup} /></p>
-    <p><NewTabLink href={new URL("/settings/business", guide.serverUrl).href}>{t("cliInstall.businessLink")}</NewTabLink> · <GuideLink chapter="maintenance" /></p>
+    <GuideLink chapter="maintenance" />
   </>;
 }
 

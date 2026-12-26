@@ -251,9 +251,6 @@ async fn probe(
     match claims {
         Some(claims) => {
             backend.capture.lock().unwrap().push(claims);
-            if path == "_miy/business" {
-                return Json(json!({"items":[],"nextCursor":null})).into_response();
-            }
             Json(json!({"verified":true})).into_response()
         }
         None => Json(json!({"verified":false})).into_response(),
@@ -477,42 +474,6 @@ impl Harness<'_> {
         )
         .await
     }
-    /// Create a single approved search on a signed probe. SDK transactions
-    /// and the real management endpoints are covered by business_regression.
-    async fn search_grant(&self, from: &App, to: &App, approver: &str) -> Result<()> {
-        use crate::business_contract::{covered, fingerprint, model::Resource};
-        let pool = &self.state.pool;
-        let resource: Resource = serde_json::from_value(json!({
-          "title":"Items","description":"A fixture","fields":{"name":{"kind":"text","title":"Name"}}
-        }))?;
-        let digest = fingerprint(&resource);
-        let uuid = |app: &App| {
-            sqlx::query_scalar::<_, Uuid>("SELECT app_instance_id FROM apps WHERE id=$1")
-                .bind(app.app.clone())
-                .fetch_one(pool)
-        };
-        let alias = json!({"provider":uuid(to).await?,"resource":"items","contractHash":digest,"operations":["search"]});
-        for (release, model) in [
-            (from.release, json!({"version":1,"imports":{"items":alias}})),
-            (
-                to.release,
-                json!({"version":1,"resources":{"items":resource}}),
-            ),
-        ] {
-            sqlx::query("UPDATE releases SET business_contract=$2 WHERE id=$1")
-                .bind(release)
-                .bind(json!({"model":model,"operations":[]}))
-                .execute(pool)
-                .await?;
-        }
-        sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,
-          label,operations,fields,approved_by) VALUES($1,'dev','items',$2,'app',$3,'Fixture','{search}','{name}',$4)")
-            .bind(to.installation).bind(covered(&resource, &["name".into()].into(), &["search".into()].into()))
-            .bind(uuid(from).await?.to_string()).bind(approver)
-            .execute(pool).await?;
-        Ok(())
-    }
-
     async fn call(&self, proof: &str, from: &App) -> Result<Response> {
         Ok(self
             .client
@@ -941,20 +902,16 @@ pub async fn run(
     }
     passed.push("frame requests need their registered installation host, same-origin Fetch Metadata for reads and the exact frame Origin for writes; null, portal and sibling Origins, another installation's host, unregistered pool origins and other Core APIs refuse a frame token; only Core's own 401 carries the refusal mark, and app responses stop at 4 MiB with or without Content-Length".into());
 
-    // 3. A continuation can invoke only a declared, approved operation.
+    // A frame must never be able to enter a provider directly.
     let before = b.calls();
-    let retired = format!("/_miy/connections/{b_id}/api/probe");
-    let connection = "/_miy/connections/items/api/business/search";
-    status(frame.request(Method::GET, &retired).send().await?, 410).await?;
-    status(
-        frame
-            .request(Method::POST, connection)
-            .json(&json!({}))
-            .send()
-            .await?,
-        403,
-    )
-    .await?;
+    let connection = format!("/_miy/connections/{b_id}/api/common/v1/items");
+    for method in [Method::GET, Method::POST] {
+        let denied = frame.request(method, &connection).send().await?;
+        ensure!(
+            denied.status().is_client_error(),
+            "frame connection must not be routed"
+        );
+    }
     ensure!(
         b.calls() == before,
         "an unapproved frame reached another app"
@@ -970,36 +927,13 @@ pub async fn run(
     h.approve(&a, &a_permissions).await?;
     h.approve(&b, &b_permissions).await?;
     h.approve(&c, std::slice::from_ref(&directory)).await?;
-    let approver:String = sqlx::query_scalar("SELECT approved_by FROM installation_permissions WHERE installation_id=$1 AND release_id=$2")
-        .bind(a.installation).bind(a.release).fetch_one(&state.pool).await?;
-    h.search_grant(&a, &b, &approver).await?;
-    status(frame.request(Method::GET, &retired).send().await?, 410).await?;
-    json(
-        frame
-            .request(Method::POST, connection)
-            .json(&json!({}))
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
-    let identity = b.last()?;
-    ensure!(
-        identity["sub"] == user.as_str()
-            && identity["admin"] == false
-            && identity["business"].is_string()
-            && b.proof().is_err()
-            && identity["callers"] == json!([])
-            && identity["effective_permissions"] == json!([]),
-        "provider did not receive an isolated, signed command for the original user"
-    );
     json(
         frame.request(Method::GET, "/_miy/api/probe").send().await?,
         200,
     )
     .await?;
     let a_proof = a.proof()?;
-    json(h.call(&a_proof, &a).await?, 200).await?;
+    status(h.call(&a_proof, &a).await?, 403).await?;
     json(
         b_frame
             .request(Method::GET, "/_miy/api/probe")
@@ -1034,7 +968,7 @@ pub async fn run(
         users["users"].is_array(),
         "approved frame directory changed shape"
     );
-    passed.push("a frame and its backend can call an approved same-environment search, never raw paths; another frame cannot reuse it and providers cannot forward their identity".into());
+    passed.push("only the original frame can use its directory capability and cross-app proxying is disabled".into());
 
     // 4. Revocation: parent logout, frame revocation, use revocation, release change.
     let logout = status(
@@ -1109,9 +1043,8 @@ pub async fn run(
     h.grant(&user, &a).await?;
     let frame = h.open(&dev, &a).await?;
     let next = Uuid::new_v4();
-    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,business_contract) SELECT $1,app_id,'1.0.1',artifact_hash,manifest,business_contract FROM releases WHERE id=$2")
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) SELECT $1,app_id,'1.0.1',artifact_hash,manifest FROM releases WHERE id=$2")
         .bind(next).bind(a.release).execute(&state.pool).await?;
-    // The same import is carried into the next release, but old proof remains stale.
     json(
         frame.request(Method::GET, "/_miy/api/probe").send().await?,
         200,
@@ -1140,9 +1073,6 @@ pub async fn run(
     for (method, path) in [
         (Method::HEAD, "/_miy/api/probe"),
         (Method::POST, "/_miy/api/probe"),
-        (Method::GET, connection),
-        (Method::HEAD, connection),
-        (Method::POST, connection),
         (Method::GET, "/_miy/platform/directory"),
     ] {
         status(frame.request(method, path).send().await?, 409).await?;
@@ -1202,19 +1132,10 @@ pub async fn run(
         a.last()?["release_id"] == json!(next),
         "new frame identity did not use its authenticated release"
     );
-    let before = b.calls();
-    json(
-        replacement
-            .request(Method::POST, connection)
-            .json(&json!({}))
-            .send()
-            .await?,
-        200,
-    )
-    .await?;
+    let denied = replacement.request(Method::GET, &connection).send().await?;
     ensure!(
-        b.calls() == before + 1 && b.last()?["business"].is_string(),
-        "replacement frame did not use its approved operation"
+        denied.status().is_client_error(),
+        "replacement frame opened a direct connection"
     );
     json(
         replacement

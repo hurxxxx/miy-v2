@@ -58,7 +58,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const state = {
     dev, prod: options.first ? undefined : row(1, true), extra: [] as Installation[],
     resolutions: [] as unknown[], blocked: false, digest: "a".repeat(64),
-    ranInProduction: false, resubmit: false, resources: [] as unknown[],
+    ranInProduction: false, resubmit: false,
     accepted: [] as unknown[], plans: [] as unknown[], writes: [] as Record<string, unknown>[],
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
@@ -138,10 +138,8 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
         input: { ...input, imageId: null, releaseId: state.corrupt ? id(667) : input.releaseId },
         expectedState: expected(), canSubmit: !state.fail && !state.blocked, changes,
         releaseImpact: { environment: "prod", blocked: state.blocked, copiesData: false,
-          requestId: decided(), resources: state.resources, connectionsAffected: 0, ranInProduction: state.ranInProduction,
-          nextAction: state.resubmit ? "resubmit_evidence" : state.blocked ? "resolve_dependencies" : "continue",
-          dependencies: state.blocked && !state.resubmit ? [{ provider: id(401), alias: "supply", resource: "items", state: "approval_required",
-            operations: ["get","update"], cycle: false, needsApproval: ["update"] }] : [] },
+          requestId: decided(), ranInProduction: state.ranInProduction,
+          nextAction: state.resubmit ? "resubmit_evidence" : state.blocked ? "verify_development" : "continue" },
         desiredState: "running", requiresConfirmation: true, preservesDatabase: true, fullyChecked: false,
         checks: [
           { name: "releaseImpact", status: state.blocked ? "failed" : "passed", code: state.blocked ? "release_impact_blocked" : null },
@@ -584,7 +582,7 @@ test("an inspection-only installation never offers a launch action", async ({ pa
   expect(state.writes).toHaveLength(0);
 });
 
-test("a submitted request shows the exact missing approval and can be returned for changes", async ({ page }) => {
+test("a submitted request shows the missing acceptance and can be returned for changes", async ({ page }) => {
   const { state } = await mock(page);
   state.dev.promotionRequest = {id: id(844), actor: "writer", submittedAt: new Date().toISOString(),
     releaseId: state.dev.releaseId, summary: "입출고 내역 동기화 추가"};
@@ -594,7 +592,7 @@ test("a submitted request shows the exact missing approval and can be returned f
   await expect(page.getByText("신청자 writer")).toBeVisible();
   await page.goto(detail);
   await expect(page.getByText("입출고 내역 동기화 추가")).toBeVisible();
-  await expect(page.getByText("승인 필요 · update", { exact: true })).toBeVisible();
+  await expect(page.getByText("현재 개발판의 실행 상태와 검증 근거를 확인하세요.", { exact: true })).toBeVisible();
   await expect(review(page)).toHaveCount(0);
   await page.getByRole("button", { name: "수정 요청", exact: true }).click();
   const reject = page.getByRole("button", {name: "사유와 함께 반려"});
@@ -641,18 +639,7 @@ test("production can take back an earlier release while the request for the next
   expect(state.resolutions).toHaveLength(0);
 });
 
-test("new wording is shown to the reviewer and does not stop the release", async ({ page }) => {
-  const { state } = await mock(page);
-  state.resources = [{ resource: "items", change: "reworded", activeConnectionsAffected: false,
-    added: [], removed: [], modified: ["name"] }];
-  await page.goto(detail);
-  await expect(page.getByText("표시 문구만 변경", { exact: true })).toBeVisible();
-  await expect(page.getByText("속성 변경 · name", { exact: true })).toBeVisible();
-  await expect(page.getByText(/기존 연결 \d+개에 영향/)).toHaveCount(0);
-  await expect(review(page)).toBeEnabled();
-});
-
-test("a changed business connection invalidates an in-progress production decision", async ({ page }) => {
+test("a changed approval invalidates an in-progress production decision", async ({ page }) => {
   const { state } = await mock(page);
   await page.goto(detail);
   await review(page).click();

@@ -396,7 +396,6 @@ enum ContractSection {
     Overview,
     Sdk,
     Agent,
-    Business,
     Cli,
     Full,
 }
@@ -419,13 +418,11 @@ impl ContractInput {
         if matches!(section, Overview) {
             result["sections"] = json!({
                 "sdk":"docs/CONTRACT.md",
-                "business":"docs/BUSINESS.md",
                 "agent":"AGENTS.md",
                 "cli":"docs/CLI-REFERENCE.md",
                 "full":"All sections. Prefer section=sdk for implementation rules."
             });
             result["development"] = json!([
-                "Look for an existing provider with search_business_catalog. Model and import business resources in src/business.json. See miy://guides/business.",
                 "Use the SDK identity and the app's own database. Treat permissions as requests. Check installation approval and user access separately.",
                 "Register each handler in its own .routes(routes!(handler)) call. Keep GET and HEAD free of writes. Use JSON request bodies for changes and test per-user access. See docs/API.md.",
                 "Preserve protected files and applied migrations. Install locked platform components with component sync.",
@@ -434,9 +431,6 @@ impl ContractInput {
         }
         if matches!(section, Sdk | Full) {
             result["guidance"] = json!(crate::bundle::GUIDANCE);
-        }
-        if matches!(section, Business | Full) {
-            result["businessGuidance"] = json!(crate::cli_guidance::BUSINESS);
         }
         if matches!(section, Agent | Full) {
             result["agentGuidance"] = json!(crate::bundle::AGENT_GUIDANCE);
@@ -468,7 +462,6 @@ mod tests {
         let sections = [
             ("sdk", "guidance"),
             ("agent", "agentGuidance"),
-            ("business", "businessGuidance"),
             ("cli", "cliGuidance"),
         ];
         for (section, field) in sections {

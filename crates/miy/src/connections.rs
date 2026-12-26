@@ -58,21 +58,11 @@ pub async fn directory(
     }
     Ok(Json(page))
 }
-pub async fn connect(
-    S(s): S<State>,
-    axum::Extension(p): axum::Extension<Principal>,
-    Path((id, alias, path)): Path<(Uuid, String, String)>,
-    req: Request,
-) -> ApiResult<Response> {
-    crate::business::app_call(&s, &p, Some(id), None, alias, &path, req).await
+pub async fn connect() -> ApiResult<Response> {
+    Err(ApiError::gone("app_connections_unavailable"))
 }
-pub async fn preview_connect(
-    S(s): S<State>,
-    axum::Extension(p): axum::Extension<Principal>,
-    Path((app, alias, path)): Path<(String, String, String)>,
-    req: Request,
-) -> ApiResult<Response> {
-    crate::business::app_call(&s, &p, None, Some(app), alias, &path, req).await
+pub async fn preview_connect() -> ApiResult<Response> {
+    Err(ApiError::gone("app_connections_unavailable"))
 }
 pub async fn preview_context(
     S(s): S<State>,

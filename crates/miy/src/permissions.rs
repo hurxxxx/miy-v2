@@ -71,7 +71,7 @@ pub async fn requested(
 }
 
 /// Resolve the installation decision in one read. Historical app bindings
-/// remain in the audit trail. Only business connections carry data permissions.
+/// remain in the audit trail. Connections stay disabled until the server-only SDK is enabled.
 async fn decision<'a>(
     pool: &sqlx::PgPool,
     installation: Uuid,
@@ -293,7 +293,7 @@ pub async fn update(
         return Err(ApiError::conflict("permission_revision_changed"));
     }
     if !input.connection_targets.is_empty() {
-        return Err(ApiError::bad("use_business_import"));
+        return Err(ApiError::bad("app_connections_unavailable"));
     }
     let targets = json!({});
     sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(installation_id,release_id) DO UPDATE SET revision=excluded.revision,permissions=excluded.permissions,reviewed_permissions=NULL,connection_targets=excluded.connection_targets,approved_by=excluded.approved_by,approved_at=clock_timestamp()")

@@ -3,7 +3,6 @@ import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import "./preview.css";
 import AppRoot from "../../web/src/AppRoot";
-import { businessRuntime } from "./business";
 import {
   appTarget,
   request,
@@ -152,7 +151,6 @@ function previewSession(context: PreviewContext) {
     },
     directory: (query, options) =>
       request("/__miy/platform/directory" + directoryQuery(query), context.csrf, options),
-    ...businessRuntime(context.csrf),
     live: previewLive,
     liveBinary: (handlers: BinaryHandlers) => connectBinary(handlers, async () => {
       const url = new URL("/__miy/live", window.location.href);

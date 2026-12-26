@@ -22,13 +22,12 @@ checks and legacy/unstructured status to app managers.
 
 Consider these integration boundaries for the app's actual changes:
 
-- Local preview: browser identity, the selected dev DB and approved platform or business operations.
+- Local preview: browser identity, the selected dev DB and approved platform operations.
 - Preview lifecycle: dev → dev-stop → dev; port/lock released and local data retained.
 - Identity: ordinary users, another owner, anonymous and denied users; verify server results.
 - Navigation: app links, platform menu, back/forward, refresh; cancel and allow with dirty and saved state.
 - Update: existing records and migration history survive a new dev release; verify version/image.
 - Delivery: status and deployed browser route, not job submission alone. Production is a separate authorized action.
-- Connections: test user and field scope, isolation, stale revision, replay and revocation. Use synthetic records. Report any incomplete checks explicitly.
 
 ## Request review
 

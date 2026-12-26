@@ -47,7 +47,7 @@ async fn evidence(
         'source',r.source_commit,'artifact',r.artifact_hash,'checks',to_jsonb(c),
         'permissions',p.revision,'requested',r.manifest->'requestedPermissions',
         'installation',i.id,'generation',i.control_generation,'schema',d.schema_generation,
-        'database',d.id,'icon',a.dev_icon_key,'digest',r.business_contract->>'sourceHash')
+        'database',d.id,'icon',a.dev_icon_key)
         FROM installations i JOIN apps a ON a.id=i.app_id
         JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
         JOIN release_checks c ON c.release_id=r.id AND c.installation_id=i.id
@@ -226,23 +226,12 @@ pub(crate) async fn review(
 ) -> ApiResult<Option<Value>> {
     let env = current.target.environment.as_str();
     let image = if release.is_some() { None } else { image };
-    let candidate: Option<Value> = if let Some(id) = release {
-        sqlx::query_scalar("SELECT business_contract FROM releases WHERE app_id=$1 AND id=$2")
-            .bind(app)
-            .bind(id)
-            .fetch_optional(pool)
-            .await?
-            .flatten()
-    } else if let Some(image) = image {
-        sqlx::query_scalar("SELECT business_contract FROM app_builds WHERE app_id=$1 AND image_id=$2 AND status='succeeded' ORDER BY id LIMIT 1")
-            .bind(app).bind(image).fetch_optional(pool).await?.flatten()
-    } else {
+    if release.is_none() && image.is_none() {
         return Ok(None);
-    };
-    let impact = crate::business::impact::inspect(pool, app, env, candidate.as_ref()).await?;
-    let mut details = impact.summary;
-    let mut blocked = impact.blocked;
-    let mut inputs = json!({"app":app,"environment":env,"release":release,"image":image,"contract":impact.revision});
+    }
+    let mut details = json!({"environment":env,"copiesData":false});
+    let mut blocked = false;
+    let mut inputs = json!({"app":app,"environment":env,"release":release,"image":image});
     let mut pending = None;
     if env == "prod" {
         let id = release.ok_or_else(changed)?;
@@ -299,7 +288,7 @@ pub(crate) async fn review(
             details["nextAction"] = json!("app_disabled");
         }
     }
-    if env == "prod" || details["resources"] != json!([]) || details["dependencies"] != json!([]) {
+    if env == "prod" {
         current.review = Some(ReviewPin {
             digest: hash(serde_json::to_vec(&inputs)?),
             promotion_request_id: pending,

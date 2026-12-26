@@ -1,9 +1,8 @@
 ---
 name: miy-cli
-description: Discover and run MIY CLI commands for authentication, app development, business connections, jobs, releases and troubleshooting. Use miy-app for writing app code.
+description: Discover and run MIY CLI commands for authentication, app development, jobs, releases and troubleshooting. Use miy-app for writing app code.
 ---
 
-For data integration or an authorized record operation, read [business.md](references/business.md). Use `catalog` for dev schema discovery. Use `business` only when the user wants actual data and has linked this session. Never work around an unavailable connection.
 
 Use this project's `.miy-tools/miy` (`.miy-tools/miy.exe` on Windows).
 

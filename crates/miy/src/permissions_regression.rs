@@ -339,7 +339,7 @@ impl Harness<'_> {
         )
         .await?;
         ensure!(
-            value["error"]["code"] == "use_business_import" && before == target.calls(),
+            value["error"]["code"] == "app_connections_unavailable" && before == target.calls(),
             "a raw connection reached an app"
         );
         Ok(())
@@ -606,7 +606,6 @@ pub async fn run(
     passed.push("approvals reject foreign releases and undeclared grants; release activation carries only continuing permissions; new requests, revocation, rollback and independent prod approval".into());
 
     // Direct continuations remain scoped to the originating installation.
-    // Cross-application reads and writes are exercised by test-business.py.
     h.replace(&admin, &b, b.release, &b_permissions).await?;
     let proof = h.app_proof(&user, &b).await?;
     response(

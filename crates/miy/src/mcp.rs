@@ -482,22 +482,6 @@ impl Mcp {
         result(Ok(input.response()))
     }
     #[tool(
-        description = "Search reusable dev resources or describe one operation by provider UUID, resource and operation. If match is some_words, nothing has every word and the closest entries come first: check them before creating a new source. If it is none, list everything with an empty query, because the data may have another name. Returns contracts and synthetic examples only. To consume a result run miy app import.",
-        annotations(
-            read_only_hint = true,
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn search_business_catalog(
-        &self,
-        Parameters(q): Parameters<crate::business_contract::CatalogQuery>,
-        ctx: RequestContext<RoleServer>,
-    ) -> Result<CallToolResult, McpError> {
-        result(crate::business::developer(&self.state, &principal(&ctx)?, q).await)
-    }
-    #[tool(
         description = "Search the supported V0-V1 public APIs by ID or description",
         annotations(
             read_only_hint = true,
@@ -592,7 +576,7 @@ impl ServerHandler for Mcp {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::default();
         info.capabilities = crate::mcp_guidance::capabilities();
-        info.with_instructions("Use get_contract first. Use search_business_catalog for development schemas and examples. User data belongs on the separately authorized /mcp/business endpoint. Use search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. Read get_development_context with its appInstanceId to check effective actions and permissionReview. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Review permissions in get_installation_permissions. This server cannot approve access. When requested, record_dev_acceptance and request_production_review for the exact validated release. Follow get_production_requests for the result. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
+        info.with_instructions("Use get_contract first. Use search_api/get_api for supported public APIs. Ask who will test a new dev app, then use register_dev_app. Read get_development_context with its appInstanceId to check effective actions and permissionReview. For a requested dev deployment build with the project CLI, call preview_dev_deployment, deploy_dev_build and get_dev_deployment. Owners change an existing dev test audience in Console → My apps → App settings. Staff choose their own shortcuts. Cancel a queued dev build or deployment with cancel_dev_job. To remove the dev runtime with data preserved, use preview_dev_removal, then remove_dev_deployment with explicit confirmation. Use get_cli_update_guide for the portal installer, project CLI refresh and agent restart instructions. Direct HTTP MCP authentication is separate from local CLI authentication. Work only within your assigned app and environment. Review permissions in get_installation_permissions. This server cannot approve access. When requested, record_dev_acceptance and request_production_review for the exact validated release. Follow get_production_requests for the result. Never connect to core or another app's DB. Use registered releases and inspect job results; do not claim a DB job is an app deployment.")
     }
     crate::mcp_guidance::handlers!();
 }

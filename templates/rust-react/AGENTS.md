@@ -1,6 +1,6 @@
 # miy application development
 
-Before creating a new data source or connecting apps, read `docs/BUSINESS.md` or `miy describe --topic business`. Start with `search_business_catalog`. Declare shared models and pinned imports in `src/business.json` and regenerate with `pnpm api:generate`. Keep data in the provider. A production review request ends with `miy app request-promotion --input @review.json` and a status check. Do not promote in response to a review request.
+Keep app data in the installation database. Add ordinary numbered SQL migrations. Tables are private by default. Use synthetic test data.
 
 This is an independent Rust + React application. Keep application source edits in this directory; the CLI manages its own user-scoped contexts and credentials.
 Before CLI work, read the project `miy-cli` skill: [Codex](.agents/skills/miy-cli/SKILL.md) or [Claude Code](.claude/skills/miy-cli/SKILL.md). Use [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md) for the workflow and full command reference matching the installed CLI. These local instructions are available before MCP login or connection; use `miy describe` and then `miy describe --command "GROUP ACTION"` to inspect only the needed command. The `miy-app` skill covers application implementation and SDK contracts.

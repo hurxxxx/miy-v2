@@ -135,21 +135,7 @@ pub fn allowed_route(context: &Context, path: &str, method: &Method) -> bool {
     if crate::storage::allowed_route(suffix, method) {
         return true;
     }
-    *method == Method::POST
-        && context.callers.is_empty()
-        && context.origin.as_ref().is_some_and(|o| o.kind == "frame")
-        && suffix
-            .strip_prefix("connections/")
-            .and_then(|p| p.split_once("/api/business/"))
-            .is_some_and(|(alias, op)| {
-                use crate::business_contract::model::identifier;
-                if alias == "self" {
-                    op.split_once('/')
-                        .is_some_and(|(r, o)| identifier(r) && matches!(o, "attach" | "download"))
-                } else {
-                    contract::valid_id(alias) && identifier(alias) && identifier(op)
-                }
-            })
+    false
 }
 
 pub async fn authenticate(s: &State, token: &str) -> ApiResult<(Principal, Context)> {
@@ -357,14 +343,7 @@ pub async fn identity(
     let effective = current(s, p, &context).await?;
     let token = if issue
         && (p.cli_session_id.is_some() || context.origin.is_some())
-        && (!effective.is_empty()
-            || sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS(SELECT FROM releases r WHERE r.id=$1
-            AND r.business_contract->'model'->'imports'<>'{}'::jsonb)",
-            )
-            .bind(release)
-            .fetch_one(&s.pool)
-            .await?)
+        && !effective.is_empty()
     {
         let mut tx = crate::policy::Write::begin(&s.pool).await?;
         sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
@@ -401,7 +380,6 @@ pub async fn identity(
         effective_permissions: effective,
         delegation_token: token,
         platform: false,
-        business: None,
         interactive: false,
         groups: None,
     })
@@ -438,7 +416,7 @@ mod tests {
             &Method::PUT
         ));
         let resource = format!("{prefix}/connections/target/api/business/get");
-        assert!(allowed_route(&frame, &resource, &Method::POST));
+        assert!(!allowed_route(&frame, &resource, &Method::POST));
         assert!(!allowed_route(&c, &resource, &Method::POST));
         assert!(!allowed_route(&frame, &resource, &Method::GET));
         frame.callers.push(Caller {

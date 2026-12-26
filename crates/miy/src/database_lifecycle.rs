@@ -499,13 +499,6 @@ async fn delete_app(pool: &PgPool, instance: Uuid, actor: &str, job: Uuid) -> Re
         INSERT INTO installation_permission_history(installation_id,release_id,revision,permissions,actor,connection_targets)
           SELECT installation_id,release_id,revision,permissions,$2,connection_targets FROM changed")
         .bind(instance.to_string()).bind(actor).execute(&mut *tx).await?;
-    sqlx::query(
-        "UPDATE business_connections SET revoked_at=clock_timestamp()
-        WHERE channel='app' AND client=$1 AND revoked_at IS NULL",
-    )
-    .bind(instance.to_string())
-    .execute(&mut *tx)
-    .await?;
     for statement in DELETE_APP {
         sqlx::query(statement)
             .bind(&internal)
@@ -914,27 +907,14 @@ mod tests {
         do_work(&pool, Operation::Archive, a).await?;
         do_work(&pool, Operation::Purge, a).await?;
         deletes_references_first(&pool).await?;
-        // A release that a reviewer turned down, and a subscription that this
-        // app has to an app which stays.
+        // A release that a reviewer turned down.
         let sent = Uuid::new_v4();
         sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest) VALUES($1,$2,'1.0.0','fixture','{}')")
             .bind(sent).bind(&app_a).execute(&pool).await?;
         sqlx::query("INSERT INTO promotion_requests(app_id,release_id,actor,request_id,summary,evidence_hash,resolved_at,resolved_by,decision,reason)
             VALUES($1,$2,'alpha',gen_random_uuid(),'fixture',repeat('a',64),now(),'operator','rejected','fixture')")
             .bind(&app_a).bind(sent).execute(&pool).await?;
-        for client in [alpha, beta] {
-            sqlx::query("INSERT INTO business_connections(installation_id,environment,resource,contract_hash,channel,client,label,operations,fields,subscribe,approved_by)
-                VALUES($1,'dev','items',repeat('a',64),'app',$2,'fixture',ARRAY['get'],ARRAY['name'],true,'operator')")
-                .bind(install).bind(client.to_string()).execute(&pool).await?;
-        }
         do_work(&pool, Operation::DeleteApp, alpha).await?;
-        let subscribed: Vec<String> = sqlx::query_scalar(
-            "SELECT client FROM business_connections WHERE installation_id=$1 AND revoked_at IS NULL",
-        )
-        .bind(install)
-        .fetch_all(&pool)
-        .await?;
-        assert_eq!(subscribed, [beta.to_string()]);
         assert!(sqlx::query_scalar::<_,bool>("SELECT storage_cleanup='{}' AND owner_subject='alpha' FROM retired_app_instances WHERE id=$1").bind(alpha).fetch_one(&pool).await?);
         assert_eq!(
             sqlx::query_scalar::<_, i64>(

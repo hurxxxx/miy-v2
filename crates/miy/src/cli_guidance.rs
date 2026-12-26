@@ -5,12 +5,11 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-pub const GUIDANCE_VERSION: &str = "1.8.0";
+pub const GUIDANCE_VERSION: &str = "1.9.0";
 const PROTOCOL: &str = "miy.cli-guidance/v1";
 const LOCK: &str = "miy.cli.json";
 pub const API_GUIDE_PATH: &str = "docs/API.md";
 pub(crate) const API_GUIDE: &str = include_str!("../../../templates/rust-react/docs/API.md");
-pub const BUSINESS: &str = include_str!("../../../templates/rust-react/docs/BUSINESS.md");
 pub const WORKFLOW: &str = include_str!("../guidance/miy-cli/references/workflow.md");
 pub const UPDATES: &str = include_str!("../guidance/miy-cli/references/updating.md");
 const HARNESS: &str = include_str!("../guidance/miy-cli/references/harness.md");
@@ -23,7 +22,6 @@ pub(crate) const GIT_ATTRIBUTES: &str = "# Managed by miy app setup. Preserve SQ
 /AGENTS.md text eol=lf\n\
 /CLAUDE.md text eol=lf\n\
 /GEMINI.md text eol=lf\n\
-/docs/BUSINESS.md text eol=lf\n\
 /docs/CONTRACT.md text eol=lf\n\
 /docs/CLI.md text eol=lf\n\
 /docs/ACCEPTANCE.md text eol=lf\n\
@@ -96,7 +94,6 @@ fn files() -> BTreeMap<String, String> {
     for client in [".agents", ".claude"] {
         let root = format!("{client}/skills/miy-cli");
         files.insert(format!("{root}/SKILL.md"), skill.clone());
-        files.insert(format!("{root}/references/business.md"), BUSINESS.into());
         files.insert(format!("{root}/references/workflow.md"), WORKFLOW.into());
         files.insert(format!("{root}/references/updating.md"), UPDATES.into());
         files.insert(format!("{root}/references/harness.md"), HARNESS.into());

@@ -863,7 +863,6 @@ mod tests {
                 callers: vec![],
                 effective_permissions: vec![],
                 platform,
-                business: None,
                 interactive: false,
                 groups,
             },

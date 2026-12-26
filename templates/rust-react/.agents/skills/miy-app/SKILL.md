@@ -3,7 +3,7 @@ name: miy-app
 description: Build, integrate and test an MIY Rust and React app. Use for app code, shared resources, local preview, dev deployment and production review requests.
 ---
 
-For new data or an integration read [business resources](../../../docs/BUSINESS.md). Look for an existing provider with `search_business_catalog` first. Use a typed import for reuse. Model new app-owned data in `src/business.json` and run `pnpm api:generate`. Keep private tables classified. Test real user boundaries and stale writes. A review request stops at `request_production_review` and the returned request ID.
+Keep app data in the installation database. Add ordinary numbered SQL migrations. Tables are private by default. Use synthetic test data.
 
 Read `AGENTS.md` and `docs/CONTRACT.md` at the app root. Discover the required CLI command with `describe --command "GROUP ACTION"`. Query `miy_app.get_contract` and relevant `search_api` entries for SDK/API details. If MCP login is missing, select the intended context, run `.miy-tools/miy auth login`, approve the public URL/code and use `auth wait LOGIN_ID` if pending; do not inspect credentials or silently replace the live contract with assumptions.
 

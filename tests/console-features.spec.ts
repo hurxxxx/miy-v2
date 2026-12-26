@@ -373,7 +373,6 @@ test("a new release lists only added permissions as awaiting review", async ({ p
 
 test("old app key permissions cannot be reapproved as a data connection", async ({ page }) => {
   const { puts } = await open(page, { path: "/admin/apps/ledger/installations", connection: true });
-  await expect(page.locator(".permission-approval").getByRole("link", { name: /에이전트 연결 관리/ }).first()).toHaveAttribute("href","/admin/business");
   await expect(page.getByLabel("연결할 앱")).toHaveCount(0);
   await expect(page.getByText("app:inventory:read", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "모두 승인" }).first().click();

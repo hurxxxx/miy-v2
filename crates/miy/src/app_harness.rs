@@ -11,16 +11,6 @@ const GENERATED_TYPES: &str = "web/src/api.generated.ts";
 const GENERATE: &str = "Run pnpm api:generate.";
 
 pub(crate) fn verify_api_files(root: &Path, manifest: &crate::contract::Manifest) -> Result<()> {
-    crate::business_contract::verify(root, manifest.api_contract.is_some())?;
-    if crate::business_contract::read(root)?.is_some() {
-        ensure!(
-            !manifest
-                .requested_permissions
-                .iter()
-                .any(|v| v.starts_with("app:")),
-            "use_business_import: replace app: permissions with typed imports and remove raw cross-app calls. See docs/BUSINESS.md."
-        );
-    }
     if manifest.api_contract.is_none() {
         return Ok(());
     }

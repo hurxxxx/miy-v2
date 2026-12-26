@@ -127,7 +127,7 @@ async fn deployable_build(
     image: &str,
 ) -> sqlx::Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT b.source_commit,b.archive_hash,b.business_contract,v.version AS official_version,a.app_key,a.app_instance_id
+        "SELECT b.source_commit,b.archive_hash,v.version AS official_version,a.app_key,a.app_instance_id
          FROM app_builds b JOIN apps a ON a.id=b.app_id LEFT JOIN official_apps o ON o.app_id=b.app_id
          LEFT JOIN official_app_versions v ON v.app_id=b.app_id AND v.version=b.version
                AND v.source_commit=b.source_commit AND v.archive_sha256=b.archive_hash
@@ -917,9 +917,9 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         row.get::<Uuid, _>("id")
     } else {
         let release = Uuid::new_v4();
-        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version,business_contract) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
             .bind(release).bind(&app).bind(&manifest.version).bind(&hash)
-            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version).bind(receipt.get::<Option<serde_json::Value>,_>("business_contract"))
+            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version)
             .execute(pool).await?;
         release
     };

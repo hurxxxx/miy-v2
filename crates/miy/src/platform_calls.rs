@@ -160,7 +160,6 @@ pub async fn call(
             effective_permissions: vec![],
             delegation_token: None,
             platform: true,
-            business: None,
             interactive: false,
             groups,
         },

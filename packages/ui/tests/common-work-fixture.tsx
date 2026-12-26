@@ -46,8 +46,6 @@ function Fixture() {
         request(`/work-directory${directoryQuery(query)}`, undefined, options),
       platformApi: (_resource, query, options) =>
         request(`/work-directory${directoryQuery(query)}`, undefined, options),
-      business: () => Promise.reject(new Error("unexpected business request")),
-      businessUpload: () => Promise.reject(new Error("unexpected business upload")),
       setNavigationState: (state) => {
         window.commonWork.dirty = state.dirty;
         window.commonWork.states.push(state);

@@ -364,15 +364,6 @@ pub fn validate(root: &Path, app_key: &str) -> Result<(Manifest, String)> {
     ensure!(m.id == app_key, "source_app_mismatch");
     crate::app_harness::verify_api_files(root, &m)?;
     let bundle_version = bundle::verify_for_build(root)?;
-    if bundle_version == bundle::VERSION {
-        ensure!(m.api_contract.is_some(), "business_requires_openapi");
-        ensure!(
-            !m.requested_permissions
-                .iter()
-                .any(|v| v.starts_with("app:")),
-            "use_business_import"
-        );
-    }
     let mut actual = BTreeSet::new();
     inventory(root, "sdk", &mut actual)?;
     // The verified lock belongs to this exact bundle. New SDK files must

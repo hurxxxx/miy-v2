@@ -1,4 +1,4 @@
-import { Bell, Cable, Palette, Shield, User } from 'lucide-react';
+import { Bell, Palette, Shield, User } from 'lucide-react';
 import { cn } from '@miy/ui';
 
 import type {
@@ -8,12 +8,10 @@ import type {
 
 export function SettingsNavigation({
   activeSection,
-  showBusiness,
   onSectionChange,
   t,
 }: {
   activeSection: SettingsSection;
-  showBusiness: boolean;
   onSectionChange: (section: SettingsSection) => void;
   t: SettingsTranslator;
 }) {
@@ -34,7 +32,6 @@ export function SettingsNavigation({
       label: t('auth:settings.notifications'),
       icon: Bell,
     },
-    ...(showBusiness ? [{ id: 'business' as const, label: t('business:settingsTitle'), icon: Cable }] : []),
   ];
 
   return (

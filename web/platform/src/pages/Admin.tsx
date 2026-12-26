@@ -4,7 +4,6 @@ import { adminSection, type AdminSectionId } from "../layout/admin-sections";
 import { useTranslation } from "react-i18next";
 import { useSurface, useUser } from "../data/session";
 import { Panel } from "../ui";
-import { BusinessAdmin } from "../business/BusinessAdmin";
 import { AdminApps } from "./AdminApps";
 import { Deployments } from "../deployments/Deployments";
 import { AdminDatabases } from "./AdminDatabases";
@@ -49,7 +48,6 @@ function AdminSection({ section, csrf, selfId }: { section: AdminSectionId; csrf
     groups: <PermissionGroupsAdmin {...props} />,
     apps: <AdminApps csrf={csrf} />,
     deployments: <Deployments csrf={csrf} />,
-    business: <BusinessAdmin csrf={csrf} />,
     launcher: <LauncherCategoriesAdmin csrf={csrf} />,
     databases: <AdminDatabases csrf={csrf} />,
     audit: <AuditLog report={report} />,

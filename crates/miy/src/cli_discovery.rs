@@ -15,8 +15,6 @@ pub enum HelpTopic {
     Harness,
     /// Read the app OpenAPI rules and generation commands.
     Api,
-    /// Discover resources, generate app-owned operations and use personal data connections.
-    Business,
 }
 
 #[derive(clap::Args, Debug, Default)]
@@ -58,11 +56,6 @@ fn inspect_tree(mut root: Command, args: DescribeArgs) -> Result<Value> {
             HelpTopic::Updates => crate::cli_guidance::update_guide(),
             HelpTopic::Harness => crate::cli_guidance::harness_guide(),
             HelpTopic::Api => crate::cli_guidance::api_guide(),
-            HelpTopic::Business => {
-                json!({"cliVersion":crate::cli_guidance::VERSION,"bundleVersion":crate::bundle::VERSION,"guidanceVersion":crate::cli_guidance::GUIDANCE_VERSION,
-                "scope":"topic","topic":"business","guide":crate::cli_guidance::BUSINESS,"path":"docs/BUSINESS.md",
-                "authenticationRequired":false,"localEffects":[],"remoteEffects":[]})
-            }
         });
     }
     root.build();
@@ -127,7 +120,6 @@ fn inspect_tree(mut root: Command, args: DescribeArgs) -> Result<Value> {
         "topics":[
             {"topic":"updates","command":"miy describe --topic updates","description":"Update the CLI and project tooling."},
             {"topic":"harness","command":"miy describe --topic harness","description":"Review app integration checks."},
-            {"topic":"business","command":"miy describe --topic business","description":"Use shared resources and personal connections."},
             {"topic":"api","command":"miy describe --topic api","description":"Read app OpenAPI rules and generation commands."}
         ],
     }))
@@ -505,31 +497,6 @@ fn contracts(command: &str) -> Value {
 }
 
 fn data_schema(command: &str) -> Value {
-    if matches!(command, "catalog search" | "catalog describe") {
-        return json!({"type":"object","required":["items","total","match","environment","containsBusinessData","nextOffset"],"properties":{
-            "items":{"type":"array","items":{"type":"object"}},"total":{"type":"integer"},"match":{"enum":["every_word","some_words","none"]},"environment":{"const":"dev"},"containsBusinessData":{"const":false},"nextOffset":{"type":["integer","null"]}}});
-    }
-    if command == "business upload" {
-        return json!({"type":"object","required":["fileId","sha256","size","nextInput"]});
-    }
-    if command == "business download" {
-        return json!({"type":"object","required":["connectionId","recordId","fileVersion","path","size","sha256"]});
-    }
-    if matches!(command, "app request-promotion" | "app withdraw-promotion") {
-        return json!({"type":"object","required":["id","requestId","releaseId","status","nextAction"]});
-    }
-    if command == "app promotion-status" {
-        return json!({"type":"object","required":["requests"],"properties":{"requests":{"type":"array","items":{"type":"object"}}}});
-    }
-    if command == "app import" {
-        return json!({"type":"object","required":["alias","provider","resource","contractHash","operations","transaction"]});
-    }
-    if command == "business tools" {
-        return json!({"type":"object","required":["tools"],"properties":{"tools":{"type":"array","items":{"type":"object"}}}});
-    }
-    if matches!(command, "business call" | "business search") {
-        return json!({"type":"object","description":"Only the authorized business tool's result. Inspect business tools for inputs."});
-    }
     if command == "app source-pin" {
         return json!({"type":"object","required":["appId","version","sourceCommit","archiveSha256"],
             "properties":{"appId":{"type":"string"},"version":{"type":"string"},
@@ -993,13 +960,6 @@ fn policy(command: &str, group: bool) -> Policy {
             ];
             policy.remote_effects = &["May read registry/dependency metadata."];
         }
-        "app data-plan" => {
-            policy.source = "crates/miy/src/business_plan.rs";
-            policy.permissions = "Local app checkout. No authentication or database access.";
-            policy.local_effects = &[
-                "Reads migration table names, the data model and OpenAPI schemas. Optionally returns a local-only draft. No files are written.",
-            ];
-        }
         "app check" => {
             policy.local_effects = &[
                 "Use --harness-only to read app source and report integration findings offline. The full check runs project Rust tests and frontend toolchains, installs dependencies and writes build artifacts. Project code executes with the current OS user's authority.",
@@ -1311,59 +1271,11 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.remote_effects = &["Publishes an immutable component release to the registry."];
             policy.source = "crates/miy/src/component_cli.rs";
         }
-        "catalog search" | "catalog describe" | "app import" => {
-            policy.source = "crates/miy/src/business_cli.rs";
-            policy.permissions =
-                "Authenticated development access. Metadata and synthetic data only.";
-            policy.remote_effects = &["Reads approved dev contract metadata. No record access."];
-            if command == "app import" {
-                policy.local_effects = &[
-                    "Updates the model, generated types, migration and OpenAPI using a recoverable file transaction.",
-                ];
-            }
-        }
-        "business download" | "business upload" => {
-            policy.source = "crates/miy/src/business_cli.rs";
-            policy.permissions =
-                "Linked, undelegated CLI session, approved file operation and record access.";
-            if command == "business download" {
-                policy.local_effects = &["Creates a verified file at a new local path."];
-                policy.remote_effects = &["Reads one authorized file version."];
-            } else {
-                policy.local_effects = &["Reads a local file and computes its digest."];
-                policy.remote_effects = &[
-                    "Stages bytes in the provider quota. Attach requires a separate prepared change.",
-                ];
-            }
-        }
-        "business setup" => {
-            policy.source = "crates/miy/src/business_workspace.rs";
-            policy.permissions =
-                "A signed-in CLI session. Reading records requires a separate portal link.";
-            policy.local_effects = &[
-                "Creates a new data workspace with client configurations bound to the selected login. No project or global configuration changes.",
-            ];
-        }
-        "business tools" => policy.source = "crates/miy/src/business_tools.rs",
-        "business call" | "business search" | "business mcp" => {
-            policy.source = "crates/miy/src/business_cli.rs";
-            policy.permissions = "A linked, undelegated CLI session and current user, connection, record and field permissions.";
-            policy.remote_effects = if command == "business search" {
-                &["Lists approved business operations."]
-            } else {
-                &[
-                    "Reads data or prepares a change. Only commit_change with an active preparation may change a business record.",
-                ]
-            };
-            if command == "business mcp" {
-                policy.output = Output::JsonRpc;
-            }
-        }
         "app mcp" | "mcp" => {
-            policy.permissions = "Local guidance and authorized dev reads. Requesting a review requires the bound project and acceptance authority.";
-            policy.remote_effects = &[
-                "Reads authorized development metadata. An explicit request_production_review submits a review without deploying.",
-            ];
+            policy.permissions =
+                "Guidance is local; connected read tools use the saved user's permissions.";
+            policy.remote_effects =
+                &["Reads authorized platform development guidance and catalogs."];
             policy.output = Output::JsonRpc;
             policy.source = "crates/miy/src/agent_tools.rs";
         }

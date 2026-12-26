@@ -110,7 +110,6 @@ export function loginReturnPath(target: string | null, origin: string, surface: 
         isCliApprovalPath(url.pathname) || /^\/environments\/(dev|prod)$/.test(url.pathname)) return url.pathname;
       return isAdminPath(url.pathname) ? url.pathname + url.search + url.hash : null;
     }
-    if (url.pathname === "/business/download" && /^#[0-9a-f-]{36}$/.test(url.hash)) return url.pathname + url.hash;
     if (surface === "portal" && /^\/materials(?:\/[A-Za-z0-9_-]{1,100})?\/?$/.test(url.pathname))
       return url.pathname + url.search + url.hash;
     if (/^\/inspect\/[0-9a-f-]{36}$/.test(url.pathname)) return url.pathname;

@@ -514,7 +514,6 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/app-frames/{id}",
             axum::routing::get(crate::app_frames::active_features).delete(crate::app_frames::close),
         )
-        .merge(crate::business::private_router())
         .route_layer(middleware::from_fn_with_state(state.clone(), session_guard));
     let artifacts = Router::new()
         .route("/artifacts/{hash}/ui/{*path}", axum::routing::get(ui_asset))
@@ -588,7 +587,6 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/api/health",
             axum::routing::get(|| async { Json(json!({"status":"ok"})) }),
         )
-        .merge(crate::business::public_router(state.clone()))
         .merge(crate::mcp::router(state.clone()))
         .merge(artifacts)
         .layer(middleware::from_fn_with_state(purpose, browser_boundary))
@@ -1030,7 +1028,6 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
         (
             &Method::POST,
             "/contracts/validate"
-            | "/catalog/search"
             | "/apps/{app}/runtime"
             | "/apps/{app}/runtime/preflight"
             | "/dev/jobs/{id}/cancel"

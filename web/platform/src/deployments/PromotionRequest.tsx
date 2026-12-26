@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { Cable, Inbox } from "lucide-react";
+import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { request, type Installation } from "@miy/sdk";
 import { formatDateTime } from "../platform/time/time-utils";
@@ -60,28 +59,6 @@ export function PromotionRequest({ dev, csrf, refresh, disabled, onEdit }: {
 
 export function ConnectionImpact({ value }: { value: DataImpact }) {
   const { t } = useTranslation("deployments");
-  if (!value.dependencies.length && !value.resources.length && !value.blocked) return null;
-  return <section className="release-panel release-data">
-    <h2><Cable size={18} />{t("data.title")}</h2>
-    <p className="release-muted">{t("data.intro")}</p>
-    {value.blocked && <Notice tone="warning">{t("data." + value.nextAction, { defaultValue: t("issues.release_impact_blocked") })}</Notice>}
-    {value.connectionsAffected > 0 && <strong>{t("data.affected", { count: value.connectionsAffected })}</strong>}
-    {value.dependencies.map(dep => <div key={dep.alias} className="release-data-change">
-      <div className="release-line"><strong>{dep.alias} · {dep.resource}</strong>
-        <Badge tone={dep.state === "ready" ? "success" : "warning"}>{t("data." + dep.state, { defaultValue: dep.state })}</Badge>
-      </div>
-      <p>{t("data.provider")} <code>{dep.provider}</code></p>
-      <p>{t("data.actions")} · {dep.operations.join(", ")}</p>
-      {dep.needsApproval.length > 0 && <p>{t("data.approval")} · {dep.needsApproval.join(", ")}</p>}
-      {dep.cycle && <p className="release-muted">{t("data.cycle")}</p>}
-    </div>)}
-    {value.resources.map(r => <div className="release-data-change" key={r.resource}>
-      <div className="release-line"><strong>{r.resource}</strong>
-        <Badge tone={r.activeConnectionsAffected ? "warning" : "neutral"}>{t("data." + r.change)}</Badge>
-      </div>
-      {(["added", "removed", "modified"] as const).map(k => r[k].length > 0 &&
-        <p key={k}>{t("data." + k)} · {r[k].join(", ")}</p>)}
-    </div>)}
-    <Link className="release-data-link" to="/admin/business">{t("data.open")}</Link>
-  </section>;
+  if (!value.blocked) return null;
+  return <Notice tone="warning">{t("data." + value.nextAction, { defaultValue: t("issues.release_impact_blocked") })}</Notice>;
 }

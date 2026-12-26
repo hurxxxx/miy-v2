@@ -21,9 +21,6 @@ type Target = { appId: string; environment: string };
 type Check = { name: string; status: "passed" | "failed" | "not_checked"; code: string | null };
 export type DataImpact = {
   environment: "prod"; blocked: boolean; copiesData: false; nextAction: string; requestId?: string;
-  resources: Array<{resource: string; change: string; activeConnectionsAffected: boolean; added: string[]; removed: string[]; modified: string[]}>;
-  dependencies: Array<{alias: string; provider: string; resource: string; state: string; operations: string[]; needsApproval: string[]; cycle: boolean}>;
-  connectionsAffected: number;
   /** Production already ran this release, and its schema has not changed since. */
   ranInProduction: boolean;
 };
@@ -107,7 +104,7 @@ function verifyPlan(plan: Plan, { dev, prod }: Pair) {
   const pin = plan.expectedState.review;
   const data = plan.releaseImpact;
   if (!pin || !/^[0-9a-f]{64}$/.test(pin.digest) || data?.environment !== "prod" ||
-      data.copiesData !== false || !Array.isArray(data.dependencies) || !Array.isArray(data.resources) ||
+      data.copiesData !== false ||
       (plan.canSubmit && data.blocked !== false)) throw new Error("invalid_plan");
   const decided = decidedRequest(plan, dev);
   if (!matches(plan.expectedState.installation, prod) || pin.promotionRequestId !== (decided?.id ?? null) ||

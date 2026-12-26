@@ -6,7 +6,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
 };
-pub const VERSION: &str = "0.20.0";
+pub const VERSION: &str = "0.21.0";
 // The contextual Rust SDK changes independently of the compatible browser/UI
 // component contract. SDK bundle upgrades remain explicit and hash checked.
 pub fn component_compatible(version: &str) -> bool {
@@ -60,7 +60,6 @@ fn protected(path: &str) -> bool {
                 | "CLAUDE.md"
                 | "GEMINI.md"
                 | "docs/CONTRACT.md"
-                | "docs/BUSINESS.md"
                 | "docs/CLI.md"
                 | "docs/ACCEPTANCE.md"
                 | "migrations/0001_initial.sql"
@@ -97,6 +96,14 @@ pub(crate) fn modified_file(path: &str) -> crate::cli_error::CliError {
             "protected_bundle_modified: {path}. Review the difference and restore the exact protected file from a trusted baseline. Preserve unrelated changes.{hint}"
         ),
     )
+}
+
+pub(crate) fn retired_bundle() -> anyhow::Error {
+    crate::cli_error::CliError::new(
+        crate::cli_error::Category::Environment,
+        "record_model_retired",
+        "Bundle 0.20.0 used the retired record model. Keep the original project and its SQL. Use miy app init in a separate directory and port your app code to private tables and explicit APIs. Do not overwrite existing data or edit the bundle lock.",
+    ).into()
 }
 
 /// The previous SDK remains a build input while existing projects explicitly upgrade.
@@ -139,6 +146,7 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
             serde_json::from_str::<Value>(include_str!("../bundles/0.17.1.json"))?["protectedFiles"]
                 .clone()
         }
+        "0.20.0" => return Err(retired_bundle()),
         _ => anyhow::bail!("bundle_version_mismatch: upgrade the project SDK"),
     };
     ensure!(lock["protectedFiles"] == hashes, "bundle_lock_modified");
@@ -161,13 +169,7 @@ pub fn verify_for_build(root: &Path) -> Result<String> {
 }
 // Lex top-level statement tokens, skipping SQL comments, strings and dollar-quoted
 // procedural bodies. This checks the supported migration contract, not SQL semantics.
-pub(crate) fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
-    lex(sql, false)
-}
-pub(crate) fn table_statements(sql: &str) -> Result<Vec<Vec<String>>> {
-    lex(sql, true)
-}
-fn lex(sql: &str, names: bool) -> Result<Vec<Vec<String>>> {
+fn statements(sql: &str) -> Result<Vec<Vec<String>>> {
     let bytes = sql.as_bytes();
     let mut i = 0;
     let mut result = vec![vec![]];
@@ -194,7 +196,6 @@ fn lex(sql: &str, names: bool) -> Result<Vec<Vec<String>>> {
         } else if matches!(bytes[i], b'\'' | b'"') {
             let quote = bytes[i];
             i += 1;
-            let start = i;
             let mut closed = false;
             while i < bytes.len() {
                 if bytes[i] == quote {
@@ -212,15 +213,7 @@ fn lex(sql: &str, names: bool) -> Result<Vec<Vec<String>>> {
                 }
             }
             ensure!(closed, "unterminated_migration_string");
-            let token = if names && quote == b'"' {
-                format!("@{}", sql[start..i - 1].replace("\"\"", "\""))
-            } else {
-                "<quoted>".into()
-            };
-            result.last_mut().unwrap().push(token);
-        } else if names && bytes[i] == b'.' {
-            result.last_mut().unwrap().push(".".into());
-            i += 1;
+            result.last_mut().unwrap().push("<quoted>".into());
         } else if bytes[i] == b'$' {
             let start = i;
             i += 1;
@@ -239,16 +232,9 @@ fn lex(sql: &str, names: bool) -> Result<Vec<Vec<String>>> {
         } else if bytes[i] == b';' {
             result.push(vec![]);
             i += 1;
-        } else if bytes[i].is_ascii_alphabetic()
-            || bytes[i] == b'_'
-            || (names && !bytes[i].is_ascii())
-        {
+        } else if bytes[i].is_ascii_alphabetic() || bytes[i] == b'_' {
             let start = i;
-            while i < bytes.len()
-                && (bytes[i].is_ascii_alphanumeric()
-                    || bytes[i] == b'_'
-                    || (names && (!bytes[i].is_ascii() || bytes[i] == b'$')))
-            {
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
                 i += 1;
             }
             result

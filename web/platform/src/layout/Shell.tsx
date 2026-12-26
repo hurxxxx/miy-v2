@@ -231,7 +231,6 @@ function RailLink({
 function pageTitle(t: TFunction<"portal">, pathname: string, environment: Environment, appName?: string, console = false) {
   if (isAdminPath(pathname)) return t("shell.titles.admin");
   if (pathname.split("/")[1] === "materials") return t("materials.title");
-  if (pathname === "/business/download" && !console) return t("business:downloadTitle");
   if (pathname === "/cli/apps/new") return t("cliAppRegistration.title");
   if (pathname === "/cli/install") return t("shell.titles.cliInstall");
   if (isCliApprovalPath(pathname)) return t("shell.titles.cliApproval");

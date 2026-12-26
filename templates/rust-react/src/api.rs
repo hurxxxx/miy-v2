@@ -39,26 +39,15 @@ pub(super) async fn serve() -> anyhow::Result<()> {
 
 pub(super) fn handle_cli(command: Option<&str>) -> anyhow::Result<bool> {
     let path = Path::new("docs/openapi.json");
-    if !matches!(command, Some("--write-openapi" | "--check-openapi")) {
-        return Ok(false);
-    }
-    let model = miy_app_sdk::business::model::Model::parse(include_bytes!("business.json"))?;
-    miy_app_sdk::business::generate::sync(
-        Path::new("."),
-        &model,
-        command == Some("--write-openapi"),
-    )?;
-    let mut document = serde_json::to_value(router().get_openapi())?;
-    miy_app_sdk::business::generate::extend(&mut document, &model)?;
     match command {
         Some("--write-openapi") => {
-            let json = serde_json::to_string_pretty(&document)? + "\n";
+            let json = serde_json::to_string_pretty(router().get_openapi())? + "\n";
             fs::write(path, json)?;
         }
         Some("--check-openapi") => {
             let current: serde_json::Value = serde_json::from_slice(&fs::read(path)?)?;
             anyhow::ensure!(
-                current == document,
+                current == serde_json::to_value(router().get_openapi())?,
                 "docs/openapi.json is out of date. Run pnpm api:generate."
             );
         }

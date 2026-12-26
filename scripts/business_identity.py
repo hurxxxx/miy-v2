@@ -1,9 +1,6 @@
 """Private OAuth provisioning. Resource clients only introspect access tokens."""
-import ipaddress
-import re
-from urllib.parse import urlsplit
 
-SCOPES = ["miy.business.read", "miy.business.write", "miy.business.files"]
+SCOPES = ["miy.business.read", "miy.business.write"]
 PATHS = {"api": "/api/v1/business", "mcp": "/mcp/business"}
 
 
@@ -16,79 +13,6 @@ def resource_clients(origin, secrets):
          "attributes": {"resource_url": origin + path}}
         for kind, path in PATHS.items()
     ]
-
-
-def validate_redirect(uri):
-    message = "An exact HTTPS redirect or a loopback HTTP port and path is required"
-    # Reject malformed or ambiguous inputs before URL parsing can normalize
-    # whitespace, discard a fragment or ignore an empty port.
-    if (not isinstance(uri, str) or not uri.isascii() or len(uri) > 2048
-            or re.search(r"[\s\x00-\x1f\x7f*\\#]|%(?![A-Fa-f0-9]{2})", uri)):
-        raise ValueError(message)
-    try:
-        endpoint = urlsplit(uri)
-        host, port = endpoint.hostname, endpoint.port
-    except ValueError:
-        raise ValueError(message) from None
-    if (not host or "%" in host or not endpoint.path.startswith("/")
-            or endpoint.username is not None or endpoint.password is not None
-            or port == 0 or endpoint.netloc.endswith(":")):
-        raise ValueError(message)
-    try:
-        address = ipaddress.ip_address(host)
-    except ValueError:
-        if (len(host) > 253 or re.fullmatch(r"[0-9.]+", host)
-                or not all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", part)
-                           for part in host.split("."))):
-            raise ValueError(message) from None
-        address = None
-    expected = f"[{host}]" if ":" in host else host
-    if port is not None:
-        expected += f":{port}"
-    if (endpoint.netloc.lower() != expected or
-            (endpoint.scheme != "https" and not (
-                address and address.is_loopback and endpoint.scheme == "http" and port))):
-        raise ValueError(message)
-
-
-def client(origin, kind, channel, client_id, redirects, optional, secret=None):
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,119}", client_id) or client_id in (
-            "miy-web", "miy-codex", "miy-codex-web", "admin-cli", "miy-accounts"):
-        raise ValueError("Use a unique client ID for each integration")
-    if kind not in PATHS or channel not in ("service", "agent") or not set(optional) <= set(SCOPES[1:]):
-        raise ValueError("Invalid business client")
-    human = channel == "agent"
-    if human:
-        if not redirects or len(set(redirects)) != len(redirects):
-            raise ValueError("Register the exact callback of the agent")
-        for uri in redirects:
-            validate_redirect(uri)
-    elif kind != "api" or redirects or not secret:
-        raise ValueError("A service requires API transport, a private credential and no callbacks")
-    audience = origin + PATHS[kind]
-    mappers = [
-        {"name": "business-audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-         "config": {"included.custom.audience": audience, "access.token.claim": "true", "id.token.claim": "false"}},
-        {"name": "business-channel", "protocol": "openid-connect", "protocolMapper": "oidc-hardcoded-claim-mapper",
-         "config": {"claim.name": "miy_channel", "claim.value": channel, "jsonType.label": "String",
-                    "access.token.claim": "true", "introspection.token.claim": "true", "id.token.claim": "false"}},
-    ]
-    attributes = {"miy.business.channel": channel, "miy.business.transport": kind,
-                  "access.token.lifespan": "300", "use.refresh.tokens": "true" if human else "false"}
-    if human:
-        attributes["pkce.code.challenge.method"] = "S256"
-        mappers.append({"name": "auth_time", "protocol": "openid-connect",
-                        "protocolMapper": "oidc-usersessionmodel-note-mapper",
-                        "config": {"user.session.note": "AUTH_TIME", "claim.name": "auth_time",
-                                   "jsonType.label": "long", "access.token.claim": "true",
-                                   "introspection.token.claim": "true", "id.token.claim": "true"}})
-    return {"clientId": client_id, "protocol": "openid-connect", "enabled": True,
-            **({"secret": secret} if secret else {}), "publicClient": not secret,
-            "standardFlowEnabled": human, "directAccessGrantsEnabled": False, "implicitFlowEnabled": False,
-            "serviceAccountsEnabled": not human, "fullScopeAllowed": False, "consentRequired": human,
-            "defaultClientScopes": [SCOPES[0]], "optionalClientScopes": sorted(set(optional)),
-            "redirectUris": list(redirects), "webOrigins": [], "attributes": attributes,
-            "protocolMappers": mappers}
 
 
 def upgrade_access(call, realm, web, origin):
@@ -188,8 +112,7 @@ def plan_origin_change(call, clients, previous, current):
         channel, transport = attrs.get("miy.business.channel"), attrs.get("miy.business.transport")
         if channel is None and transport is None:
             continue
-        if (channel not in ("agent", "service") or transport not in PATHS
-                or (channel == "service" and transport != "api")):
+        if channel != "agent" or transport not in PATHS:
             raise ValueError("Check the business client channel and transport")
         base = "/clients/" + client["id"] + "/protocol-mappers/models"
         models = [m for m in call(base) if m.get("name") == "business-audience"]

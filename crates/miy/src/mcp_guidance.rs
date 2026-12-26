@@ -35,12 +35,6 @@ const GUIDES: &[Guide] = &[
         mime: "text/markdown",
         read: || cli_guidance::WORKFLOW.to_owned(),
     },
-    Guide {
-        uri: "miy://guides/business",
-        title: "Model and reuse business resources safely",
-        mime: "text/markdown",
-        read: || cli_guidance::BUSINESS.to_owned(),
-    },
 ];
 
 pub(crate) fn resources() -> ListResourcesResult {
@@ -85,11 +79,6 @@ const TASKS: &[Task] = &[
         name: "verify_isolation",
         title: "Check app, data and approval boundaries",
         text: "Review the selected app with get_development_context and the SDK contract. Compare requested permissions with effective dev approvals. Check the app uses SDK identity, object authorization, its assigned database and platform file handles. Use authorized test identities and synthetic records only. Report which boundaries were verified and which remain untested. Never expose tokens, connect to core or another app's database, or modify prod.",
-    },
-    Task {
-        name: "connect_business_data",
-        title: "Find a provider and verify a typed app connection",
-        text: "Check get_development_context and miy://guides/business. Use search_business_catalog with user terminology. Inspect synthetic examples. Reuse a matching provider through a pinned app import with minimum operations. When this app owns new data, declare the resource in src/business.json and regenerate. Review the resulting diff and test dev isolation, conflicting revisions and denied access. Keep actual data out of developer tools. Report missing grants. Stop before changing them or deploying.",
     },
 ];
 

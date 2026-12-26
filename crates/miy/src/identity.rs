@@ -116,8 +116,6 @@ pub struct IdentityContext {
     /// platform endpoint), not the person's own browser or another app.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub platform: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub business: Option<String>,
     /// Only a first-party interactive frame or the verified local preview.
     /// Generic API bearer tokens cannot stand in for an interactive user.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -177,7 +175,6 @@ pub(crate) fn sign_identity(
             effective_permissions: vec![],
             delegation_token: Some(continuation),
             platform: false,
-            business: None,
             interactive: true,
             groups: None,
         },
@@ -194,17 +191,6 @@ pub(crate) fn sign_identity_context(
 ) -> ApiResult<String> {
     if !matches!(context.environment.as_str(), "dev" | "prod")
         || (context.app_owner && (context.platform || !context.callers.is_empty() || admin))
-        || context.business.as_deref().is_some_and(|digest| {
-            admin
-                || context.app_owner
-                || context.platform
-                || !context.callers.is_empty()
-                || context.delegation_token.is_some()
-                || context.groups.is_some()
-                || !context.effective_permissions.is_empty()
-                || digest.len() != 64
-                || !digest.bytes().all(|b| b.is_ascii_hexdigit())
-        })
         || context.callers.len() > 8
         || context
             .effective_permissions
@@ -279,7 +265,6 @@ mod tests {
             effective_permissions: vec!["app:next-app:read".into()],
             delegation_token: Some("private-core-proof".into()),
             platform: false,
-            business: None,
             interactive: false,
             groups: None,
         };
