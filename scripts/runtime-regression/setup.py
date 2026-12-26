@@ -70,7 +70,8 @@ for label,version,sqls,manifest_app in variants:
     for i,sql in enumerate(sqls,1): (path/'miy/migrations'/f'{i:04d}_audit.sql').write_text(sql)
     (path/'server.py').write_text(server)
     fail_prod = int(label in ('health-same', 'v2'))
-    (path/'Dockerfile').write_text(f'FROM python:3.14-slim\nLABEL org.miy.app.id="{manifest_app}" org.opencontainers.image.revision="{commit}" miy.audit="{PREFIX}"\nENV AUDIT_VERSION={version} AUDIT_FAIL_PROD={fail_prod}\nCOPY miy /miy\nCOPY server.py /server.py\nCMD ["python","-B","/server.py"]\n')
+    # The runtime's uid 10001 must read the fixture even when the host umask is 077.
+    (path/'Dockerfile').write_text(f'FROM python:3.14-slim\nLABEL org.miy.app.id="{manifest_app}" org.opencontainers.image.revision="{commit}" miy.audit="{PREFIX}"\nENV AUDIT_VERSION={version} AUDIT_FAIL_PROD={fail_prod}\nCOPY miy /miy\nCOPY --chmod=0444 server.py /server.py\nCMD ["python","-B","/server.py"]\n')
     tag=PREFIX+':'+label
     with (EV/('build-'+label+'.log')).open('w') as log:
         subprocess.run(['docker','build','--pull=false','--network=none','-t',tag,str(path)],stdout=log,stderr=subprocess.STDOUT,check=True)

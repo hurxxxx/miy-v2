@@ -430,6 +430,13 @@ test("a change long after signing in offers to sign in again and returns to the 
   await dialog.getByRole("button", { name: "다시 로그인" }).click();
   await expect(page).toHaveURL("/auth/login?prompt=login");
   expect(await page.evaluate(() => sessionStorage.getItem("miy.returnTo"))).toBe(path);
+  // The identity provider returns through the console root. Neither failed save
+  // may be replayed under the new session without another explicit action.
+  state.staleSignIn = false;
+  await page.goto("/");
+  await expect(page).toHaveURL(path);
+  await expect(row.getByLabel("조회")).not.toBeChecked();
+  expect(await page.evaluate(() => sessionStorage.getItem("miy.returnTo"))).toBeNull();
   expect(calls.map(call => call.path)).toEqual(["/installations/install-prod/sharing", "/installations/install-prod/permissions"]);
 });
 
