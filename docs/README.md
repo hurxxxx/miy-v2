@@ -6,7 +6,7 @@
 
 ## 현재 기준
 
-[CLI 0.32.0 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [업무 데이터 연결](BUSINESS-DATA.md) · [서버 배포와 검증](releases/miy-works-shared-2026-12-26.md) · [게시 파일](releases/miy-works-0.32.0-2026-12-26.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
+[CLI 0.33.0 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [업무 데이터 연결](BUSINESS-DATA.md) · [서버 배포와 검증](releases/miy-works-shared-2026-12-26.md) · [게시 파일](releases/miy-works-0.33.0-2026-12-26.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
 
 [마이크·카메라 사용](RUNNING.md#앱에서-마이크와-카메라-사용하기) · [관리자 실행·녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 
