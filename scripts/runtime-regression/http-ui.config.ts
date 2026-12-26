@@ -4,7 +4,7 @@ import { networkInterfaces } from "node:os";
 const host = process.env.MIY_HTTP_TEST_HOST ?? Object.values(networkInterfaces())
   .flat().find((entry) => entry && entry.family === "IPv4" && !entry.internal)?.address;
 if (!host) throw new Error("HTTP IP verification requires a non-loopback network interface");
-const baseURL = `http://${host}:18149`;
+const baseURL = `http://${host}:18159`;
 
 export default defineConfig({
   testDir: "../../tests",

@@ -365,19 +365,33 @@ assert.deepEqual(JSON.parse(readFileSync(claude)).mcpServers.miy_app.args,['mcp'
 assert.deepEqual(JSON.parse(readFileSync(pi)),customPi);
 if(process.platform!=='win32')for(const path of [codex,claude,pi,openCode,kilo,cline])assert.equal(statSync(path).mode&0o777,0o600);
 ok('Project MCP setup preserves unrelated private entries, fails atomically and scopes Cline and Hermes to the selected app');
-const previous=process.env.MIY_PREVIOUS_BUNDLE_CLI||process.env.MIY_PREVIOUS_CLI;
-if(previous){
- const tooling=join(out,'previous-tooling');run(previous,['app','init',tooling,'--id','tooling-probe','--name','Previous tooling']);
+// A tools-only refresh and an SDK migration exercise different commands.
+// Require the caller's actual baseline for each, including the installed project binary.
+if (process.env.MIY_PREVIOUS_CLI) {
+ const tooling=join(out,'previous-tooling');
+ run(process.env.MIY_PREVIOUS_CLI,['app','init',tooling,'--id','tooling-probe','--name','Previous tooling']);
  const toolingBundle=readFileSync(join(tooling,'miy.bundle.json'));
- if(JSON.parse(toolingBundle).bundleVersion===bundle.bundleVersion){
-  const business=join(tooling,'src/main.rs');writeFileSync(business,readFileSync(business,'utf8')+'\n// uncommitted business work must survive tooling setup\n');const businessHash=hash(business);
-  const configured=app(['setup'],tooling);assert.equal(configured.authenticationChanged,false);assert.equal(configured.agentRestartRequired,true);
-  assert.deepEqual(readFileSync(join(tooling,'miy.bundle.json')),toolingBundle);assert.equal(hash(business),businessHash);
-  assert.equal(run(join(tooling,'.miy-tools/miy'+suffix),['--version'],tooling),`miy ${summary.cliVersion}\n`);
-  await mcp(tooling);ok('new global app setup updates prior project CLI and offline MCP guidance without SDK upgrade or losing uncommitted business work');
- }
- const old=join(out,'previous');run(previous,['app','init',old,'--id','upgrade-probe','--name','Previous bundle']);
+ const local=join(tooling,'.miy-tools/miy'+suffix);
+ assert.equal(JSON.parse(toolingBundle).bundleVersion,bundle.bundleVersion,'MIY_PREVIOUS_CLI must use the same SDK bundle');
+ const prior=run(local,['--version'],tooling).trim();
+ assert.notEqual(prior,'miy '+summary.cliVersion,'MIY_PREVIOUS_CLI must be a different CLI version');
+ const before=app(['check','--harness-only'],tooling).guidance;
+ assert.equal(before.upgradeRequired,false);
+ assert.equal(before.setupRequired,true);
+ assert.equal(before.nextCommand,'miy app setup');
+ const business=join(tooling,'src/main.rs');writeFileSync(business,readFileSync(business,'utf8')+'\n// uncommitted business work must survive tooling setup\n');const businessHash=hash(business);
+ const configured=app(['setup'],tooling);assert.equal(configured.authenticationChanged,false);assert.equal(configured.agentRestartRequired,true);
+ assert.deepEqual(readFileSync(join(tooling,'miy.bundle.json')),toolingBundle);assert.equal(hash(business),businessHash);
+ assert.equal(run(local,['--version'],tooling),`miy ${summary.cliVersion}\n`);
+ assert.equal(app(['check','--harness-only'],tooling).guidance.setupRequired,false);
+ await mcp(tooling);
+ ok(`${prior} → miy ${summary.cliVersion} setup refreshes project MCP and preserves the SDK and uncommitted changes`);
+} else console.log('SKIP tooling refresh: set MIY_PREVIOUS_CLI to an older CLI with the same SDK bundle');
+if (process.env.MIY_PREVIOUS_BUNDLE_CLI) {
+ const old=join(out,'previous');
+ run(process.env.MIY_PREVIOUS_BUNDLE_CLI,['app','init',old,'--id','upgrade-probe','--name','Previous bundle']);
  const oldLock=JSON.parse(readFileSync(join(old,'miy.bundle.json')));
+ assert.notEqual(oldLock.bundleVersion,bundle.bundleVersion,'MIY_PREVIOUS_BUNDLE_CLI must contain a different SDK bundle');
  // A recording app may already declare microphone access before updating its CLI.
  // The global check must still identify the correct upgrade path and preserve the declaration.
  const recordPath=join(old,'manifest.json');
@@ -393,16 +407,14 @@ if(previous){
  const previousCargo=cargoPackages(readFileSync(join(old,'Cargo.lock'),'utf8'));
  const hashes=preserved.map(path=>hash(join(old,path)));
  run('git',['init'],old);run('git',['add','.'],old);run('git',['-c','user.name=MIY regression','-c','user.email=fixture@localhost','commit','-m','Preserved application fixture'],old);
- if(oldLock.bundleVersion!==bundle.bundleVersion){
-  fails(['app','setup'],old,CLI_EXIT.environment,/bundle_version_mismatch/);
-  const older=app(['check','--harness-only'],old);
-  assert.equal(older.guidance.upgradeRequired,true);
-  assert.equal(older.guidance.setupRequired,false);
-  assert.equal(older.guidance.nextCommand,'miy app upgrade');
-  assert.equal(older.guidance.bundleVersion,oldLock.bundleVersion);
-  assert.equal(older.guidance.availableBundleVersion,bundle.bundleVersion);
-  assert(!older.warnings.join().includes('miy app setup'));
- }
+ fails(['app','setup'],old,CLI_EXIT.environment,/bundle_version_mismatch/);
+ const older=app(['check','--harness-only'],old);
+ assert.equal(older.guidance.upgradeRequired,true);
+ assert.equal(older.guidance.setupRequired,false);
+ assert.equal(older.guidance.nextCommand,'miy app upgrade');
+ assert.equal(older.guidance.bundleVersion,oldLock.bundleVersion);
+ assert.equal(older.guidance.availableBundleVersion,bundle.bundleVersion);
+ assert(!older.warnings.join().includes('miy app setup'));
  const oldManual=readFileSync(join(old,'docs/CLI-REFERENCE.md')),oldExecutable=hash(join(old,'.miy-tools/miy'+suffix));
  writeFileSync(join(old,'docs/CLI-REFERENCE.md'),'custom managed document');run('git',['add','.'],old);run('git',['-c','user.name=MIY regression','-c','user.email=fixture@localhost','commit','-m','Conflict fixture'],old);
  fails(['app','upgrade'],old,CLI_EXIT.environment,/cli_guidance_modified_or_conflict/);assert.equal(hash(join(old,'.miy-tools/miy'+suffix)),oldExecutable);assert.deepEqual(JSON.parse(readFileSync(join(old,'miy.bundle.json'))),oldLock);
@@ -419,5 +431,5 @@ if(previous){
  const backup=resolve(old,upgraded.backup||upgraded.transaction?.backup);
  assert(existsSync(join(backup,'manifest.json')));
  ok(`explicit ${oldLock.bundleVersion} → ${bundle.bundleVersion} upgrade preserves business, CRLF SQL, components and existing dependency versions; SDK lock migration is explicit and conflicts preserve old executable`);
-}else console.log('SKIP prior-version transition: set MIY_PREVIOUS_BUNDLE_CLI to the preserved baseline binary');
+}else console.log('SKIP SDK upgrade: set MIY_PREVIOUS_BUNDLE_CLI to a CLI with an earlier SDK bundle');
 writeFileSync(join(out,'result.json'),JSON.stringify({cliVersion:summary.cliVersion,bundleVersion:bundle.bundleVersion,checks,registeredApps:0},null,2));console.log('Evidence: '+out);

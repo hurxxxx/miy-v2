@@ -89,15 +89,20 @@ class ArchiveTest(unittest.TestCase):
         self.invoke("activate",resource,restored["oid"],"mr")
         self.assertEqual(archive.sql(c, f"SELECT rolcanlogin FROM pg_roles WHERE rolname='miy_r_{s}'"), "t")
 
-    def test_core_migrations_and_worker(self):
-        root=Path(__file__).resolve().parents[2]
-        name="miy_lifecycle_test"
-        archive.sql(self.container, "CREATE DATABASE "+name)
+    def create_core(self, name):
+        root = Path(__file__).resolve().parents[2]
+        archive.sql(self.container, "CREATE DATABASE " + name)
         for migration in sorted((root / "migrations" / "core").glob("*.sql")):
+            # Match sqlx's transaction per migration. psql on stdin otherwise
+            # commits every statement and cannot take 0054's table locks.
             try:
-                archive.sql(self.container, migration.read_text(),name)
+                archive.sql(self.container, f"BEGIN;\n{migration.read_text()}\nCOMMIT;", name)
             except subprocess.SubprocessError:
                 self.fail("migration_failed: " + migration.name)
+
+    def test_core_migrations_and_worker(self):
+        name = "miy_lifecycle_test"
+        self.create_core(name)
         self.assertEqual(archive.sql(self.container, "SELECT count(*) FROM admin_database_inventory", name),"0")
         caller=os.getenv("MIY_LIFECYCLE_TEST_BINARY")
         if not caller:
@@ -112,9 +117,7 @@ class ArchiveTest(unittest.TestCase):
         root=Path(__file__).resolve().parents[2]
         core="miy_lifecycle_import_test"
         c=self.container
-        archive.sql(c, f"CREATE DATABASE {core}")
-        for migration in sorted((root / "migrations" / "core").glob("*.sql")):
-            archive.sql(c,migration.read_text(),core)
+        self.create_core(core)
         group=Path(self.private.name)/"old-retirements"/"group"
         group.mkdir(parents=True)
         records=[]

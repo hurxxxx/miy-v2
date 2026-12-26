@@ -208,11 +208,11 @@ test("logout ends the server session and returns to the login screen", async ({ 
   expect((await page.request.get("/api/v1/me")).status()).toBe(401);
 });
 
-test("signed-in CLI install page reads the server guide", async ({ page }) => {
+test("signed-in CLI install page reads the server guide", async ({ page, baseURL }) => {
   await signIn(page, /사용자 B/);
   await page.locator("#platform-navigation").getByRole("link", { name: "통합 설치", exact: true }).click();
   await expect(page.getByRole("heading", { name: "통합 설치", exact: true })).toBeVisible();
-  await expect(page.getByTestId("cli-install-server")).toHaveText("http://127.0.0.1:18148");
+  await expect(page.getByTestId("cli-install-server")).toHaveText(baseURL!);
 });
 
 test("anonymous reports persist once, stay private and support administrator triage", async ({ page, playwright, baseURL }) => {
