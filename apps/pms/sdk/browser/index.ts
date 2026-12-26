@@ -99,7 +99,6 @@ export interface AppRuntime {
    */
   platformApi: <T>(resource: "directory", query?: DirectoryQuery, options?: DirectoryRequestOptions) => Promise<T>;
   directory: DirectoryReader;
-  appApi: <T>(appId: string, path: string, init?: RequestInit) => Promise<T>;
   /**
    * Report unsaved input or work in progress whenever it changes. The platform asks
    * before leaving the app, signing out or reloading while `dirty` is true.

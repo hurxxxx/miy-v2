@@ -1046,6 +1046,29 @@ async fn space_members_edit_and_admins_manage() {
     let items = format!("{base}/items/{id}");
     let reference = format!("{items}/reference");
     let unscoped_reference = format!("/v1/whiteboard/items/{id}/reference");
+    let linked = format!("/shared/v1/boards/{id}");
+    let search = format!("/shared/v1/boards?space={space}&q=ACL+Board");
+    expect(get(&outsider, &linked).await, StatusCode::NOT_FOUND).await;
+    assert_eq!(
+        expect(get(&member_user, &linked).await, StatusCode::OK).await,
+        json!({"id":id,"title":"ACL Board","space_id":space})
+    );
+    assert_eq!(
+        expect(get(&member_user, &search).await, StatusCode::OK).await,
+        json!({"items":[{"id":id,"title":"ACL Board"}],"total":1})
+    );
+    let visible = expect(get(&member_user, "/shared/v1/spaces").await, StatusCode::OK).await;
+    assert!(
+        visible
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s.as_object().unwrap().len() == 2
+                && s["id"] == space
+                && s["name"] == "Design")
+    );
+    let hidden = expect(get(&outsider, "/shared/v1/spaces").await, StatusCode::OK).await;
+    assert!(hidden.as_array().unwrap().iter().all(|s| s["id"] != space));
 
     let seen = expect(get(&member_user, &items).await, StatusCode::OK).await;
     assert_eq!(seen["can_edit"], true);

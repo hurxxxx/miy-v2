@@ -84,6 +84,9 @@ pub(crate) fn router() -> (Router<crate::AppState>, OpenApi) {
                 .layer(DefaultBodyLimit::max(FILE_BODY_LIMIT)),
         )
         .routes(routes!(spaces::list_spaces, spaces::create_space))
+        .routes(routes!(spaces::shared_spaces))
+        .routes(routes!(items::shared_references))
+        .routes(routes!(items::shared_reference))
         .routes(routes!(spaces::update_space, spaces::delete_space))
         .routes(routes!(spaces::get_sharing, spaces::replace_sharing))
         .routes(routes!(spaces::sharing_result))

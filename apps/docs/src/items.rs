@@ -1946,6 +1946,93 @@ pub async fn delete_user_share(
     ))
 }
 
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ReferenceQuery {
+    /// Omit for the global space.
+    space: Option<String>,
+    q: Option<String>,
+    #[param(minimum = 1, default = 1)]
+    page: Option<u32>,
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+struct ReferenceTitle {
+    id: String,
+    title: String,
+}
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct ReferencePage {
+    items: Vec<ReferenceTitle>,
+    total: usize,
+}
+
+/// Search active, readable documents. Each page returns up to twelve titles.
+#[utoipa::path(
+    get, path = "/shared/v1/documents", operation_id = "searchSharedDocuments", tag = "Shared",
+    params(ReferenceQuery),
+    responses(
+        (status = 200, description = "IDs and titles only", body = ReferencePage),
+        (status = 400, description = "Invalid request", body = String, content_type = "text/plain"),
+        (status = 403, description = "Space not accessible", body = crate::error::ErrorResponse),
+        (status = 404, description = "Space not found", body = crate::error::ErrorResponse),
+        (status = 422, description = "Invalid page", body = crate::error::ErrorResponse),
+        (status = 401, description = "Valid platform identity required", body = crate::error::IdentityErrorResponse),
+        (status = 500, description = "Could not complete the request", body = crate::error::ErrorResponse),
+        (status = 503, description = "Required platform service unavailable", body = crate::error::ErrorResponse)
+    )
+)]
+pub async fn shared_references(
+    state: State<AppState>,
+    identity: Extension<Identity>,
+    Query(query): Query<ReferenceQuery>,
+) -> ApiResult<Json<ReferencePage>> {
+    let Json(page) = list_hub(
+        state,
+        identity,
+        Query(HubQuery {
+            q: query.q,
+            space: query.space,
+            page: query.page.map(i64::from),
+            page_size: Some(12),
+            ..Default::default()
+        }),
+    )
+    .await?;
+    Ok(Json(ReferencePage {
+        total: page.total,
+        items: page
+            .items
+            .into_iter()
+            .map(|item| ReferenceTitle {
+                id: item.id,
+                title: item.title,
+            })
+            .collect(),
+    }))
+}
+
+/// Resolve a link with the same access checks as opening the item.
+#[utoipa::path(
+    get, path = "/shared/v1/documents/{item_id}", operation_id = "getSharedDocument", tag = "Shared",
+    params(("item_id" = String, Path)),
+    responses(
+        (status = 200, description = "Active item ID, title and space", body = DocReference),
+        (status = 404, description = "Missing or unavailable", body = crate::error::ErrorResponse),
+        (status = 401, description = "Valid platform identity required", body = crate::error::IdentityErrorResponse),
+        (status = 500, description = "Could not complete the request", body = crate::error::ErrorResponse),
+        (status = 503, description = "Required platform service unavailable", body = crate::error::ErrorResponse)
+    )
+)]
+pub async fn shared_reference(
+    state: State<AppState>,
+    identity: Extension<Identity>,
+    Path(item_id): Path<String>,
+) -> ApiResult<Json<DocReference>> {
+    get_reference(state, identity, Path(item_id)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

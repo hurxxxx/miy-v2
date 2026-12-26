@@ -1,4 +1,4 @@
-# CLI 0.6 quick reference
+# Project CLI quick reference
 
 Use `.miy-tools/miy` in this app (`.miy-tools/miy.exe` on Windows). Start with
 `describe`, then `describe --command "GROUP ACTION"`; `--search` finds candidates
@@ -10,8 +10,9 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Connect | `context init`, `context add NAME --url URL`, `context use NAME` | Explicit HTTP/HTTPS origin; no default address; optional CA and user binding |
 | Sign in | `auth login`, `auth wait LOGIN_ID`, `auth status` | Approve the public URL/user code; noninteractive login returns pending |
 | Diagnose | `doctor --for operate`, `doctor --for develop` | Development also checks rustfmt/Rust linking, exact MCP config and bounded local MCP startup, plus native tool checks (Docker only with --runtime docker) |
-| Configure agents | `app setup`, then ordinary `codex` or `claude` | Project stdio `mcp`; accept normal trust/MCP prompts |
-| Register | `app register`, `--app-instance UUID app bind` | Registration grants the creator dev access and binds the project to its instance |
+| Configure agents | `app setup`, then Codex, Claude Code or Pi | Project stdio `mcp` uses the CLI session. For Hermes, review `hermes.connect` and confirm the active profile and project UUID |
+| Register | `app register --dev-visibility private` or `shared`, `--app-instance UUID app bind` | Confirm the audience with the user. Registration grants the creator dev access and binds this project to its instance. |
+| Review | `app dev-context`, `permissions get --environment dev` | Compare local requests with the deployed dev release and its effective approvals before testing platform services. |
 | Development state | `app dev-context`, MCP `get_development_context` | Effective actions, dev database, preview ownership and local build receipt |
 | Permissions | `user list`, `grant list`, `grant set`, `grant revoke` | Administrator grants are scoped to app/environment |
 | Develop | `app fmt`, `app check`, `app dev`, `app dev-stop` | Preview uses the server dev DB; stop before deployment; --runtime docker --database local is explicit |
@@ -21,7 +22,8 @@ The generated [CLI-REFERENCE.md](CLI-REFERENCE.md) contains the installed workfl
 | Observe | `job list/get/watch`, `job resume ID` | Resume the same request; Ctrl-C does not cancel remote work |
 | Retry | `job retry ID` | Only typed retryable terminal failures, with fresh checks/confirmation |
 | Accept | `app accept --note 'observed checks' --report FILE`, `app accept --input @FILE` | Exact release and actual evidence; see [ACCEPTANCE.md](ACCEPTANCE.md) |
-| Promote | `--context NAME --app-instance INSTANCE_UUID --yes app promote --environment prod --release ID` | Exact accepted image; separate prod DB, no dev-data copy |
+| Request review | `app request-promotion --input @review.json`, `app promotion-status`, `app withdraw-promotion --id ID` | Review the exact accepted release. Production decisions require a direct reviewer. |
+| Promote | `--context NAME --app-instance INSTANCE_UUID --yes app promote --environment prod --release ID` | Exact accepted image, or a release that prod already ran; separate prod DB, no dev-data copy |
 | Lifecycle | `app start/stop/restart/remove --environment dev` | Prod and all removals require explicit target and confirmation; DB is preserved |
 | Logs | `app logs --tail 100 --since RFC3339`, `app logs --request ID` | Bounded snapshot; truncation and rotation may omit data |
 | Sign out | `auth logout`, `auth sessions list/revoke` | Distinguish server revocation from local removal; `--local-only` skips revocation |

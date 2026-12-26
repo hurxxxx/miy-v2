@@ -98,3 +98,12 @@ pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm test && pnpm bu
 ```
 
 `DOCS_TEST_DATABASE_URL`에는 버려도 되는 PostgreSQL만 준다. 테스트가 그 서버에 새 데이터베이스와 `app` 스키마를 만들고 migration을 적용한다. 디렉터리·알림·파일 저장소는 테스트 안의 가짜 코어가 받는다.
+
+## 다른 앱에서 제목과 링크 조회하기
+
+관리자가 이 설치에서 소비 앱의 조회를 승인하고 요청 사용자에게 이 앱 사용 권한이 있어야 한다.
+서버는 기존 공유 상태와 사용자 권한, 휴지통 여부를 다시 확인한다. 본문, 장면 데이터와 멤버는 반환하지 않는다.
+
+* `GET /shared/v1/spaces`에서 접근 가능한 공간의 ID와 이름을 가져온다.
+* `GET /shared/v1/documents?space=공간ID&q=검색어&page=1`은 ID와 제목을 최대 12개씩, 전체 개수와 함께 반환한다. 공간 생략 시 기본 공간을 사용한다.
+* `GET /shared/v1/documents/{item_id}`는 ID, 제목과 공간 ID를 반환한다. 보이지 않는 항목은 404로 처리한다.

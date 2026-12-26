@@ -38,7 +38,6 @@ export function createTestRuntime(overrides: TestRuntimeOverrides = {}): AppRunt
     fileApi: vi.fn(async () => new Response('{}')) as unknown as AppRuntime['fileApi'],
     platformApi: vi.fn() as unknown as AppRuntime['platformApi'],
     directory: {} as AppRuntime['directory'],
-    appApi: vi.fn() as unknown as AppRuntime['appApi'],
     setNavigationState: vi.fn(),
     liveBinary: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),
     live: vi.fn(() => ({ send: vi.fn(), close: vi.fn() })),

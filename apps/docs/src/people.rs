@@ -14,8 +14,8 @@ where
     let ids: BTreeSet<String> = ids.into_iter().filter(|id| !id.is_empty()).collect();
     let ids: Vec<String> = ids.into_iter().collect();
     let mut names = HashMap::new();
-    if identity.context.platform {
-        // Platform calls carry no token for further platform calls.
+    if identity.context.platform || !identity.context.callers.is_empty() {
+        // Projected references never need a follow-up directory request.
         return names;
     }
     for chunk in ids.chunks(100) {

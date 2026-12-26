@@ -10,28 +10,34 @@ import { useRuntime } from '../../../platform/runtime/runtime-context';
 type Scope = components['schemas']['LinkScope'];
 type References = components['schemas']['References'];
 type Target = 'docs' | 'whiteboard';
-type Space = { id: string; name: string };
-type Results = { items: { id: string; title: string }[]; total: number };
+type Space = components['schemas']['LinkSpace'];
+type Results = components['schemas']['LinkCandidates'];
 type Props = { scope: Scope; ownerId: string; canEdit: boolean };
 
 const PAGE_SIZE = 12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY_LINKS: References = { items: [], unavailable_links: [] };
 
-function pmsPortalUrl(portalUrl: AppRuntime['portalUrl']): URL | null {
+function pmsPortalUrl(portalUrl: AppRuntime['portalUrl'], environment?: string | null): URL | null {
   if (!portalUrl) return null;
   try {
     const url = new URL(portalUrl('/'));
-    // The CLI preview serves only PMS and has no backend connection route.
+    // A local preview can resolve titles but cannot navigate to a sibling app on localhost.
     if (url.origin === window.location.origin || !['https:', 'http:'].includes(url.protocol)) return null;
+    const [, route, instance] = url.pathname.split('/');
+    if (route === 'a' && UUID.test(instance ?? '')) {
+      if (environment !== 'dev' && environment !== 'prod') return null;
+      url.pathname = '/environments/' + environment + '/apps/pms/';
+      return url;
+    }
     return /^\/(environments\/(?:dev|prod)\/)?apps\/pms\/?$/.test(url.pathname) ? url : null;
   } catch {
     return null;
   }
 }
 
-export function linkedResourceUrl(portalUrl: AppRuntime['portalUrl'], target: Target, id: string, space: string): string | null {
-  const url = pmsPortalUrl(portalUrl);
+export function linkedResourceUrl(portalUrl: AppRuntime['portalUrl'], target: Target, id: string, space: string, environment?: string | null): string | null {
+  const url = pmsPortalUrl(portalUrl, environment);
   if (!url || !UUID.test(id)) return null;
   url.pathname = url.pathname.replace(/\/pms\/?$/, `/${target}/${id}`);
   url.search = space === 'global' ? '' : new URLSearchParams({ space }).toString();
@@ -63,8 +69,7 @@ function LinkedResourcesDisclosure(props: Props) {
 
 function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { open: boolean }) {
   const { t } = useTranslation('apps');
-  const { api, appApi, portalUrl } = useRuntime();
-  const installed = pmsPortalUrl(portalUrl) !== null;
+  const { api, portalUrl } = useRuntime();
   const target = scope === 'task' ? 'docs' : 'whiteboard';
   const path = `/v1/pms/resource-links/${scope}/${encodeURIComponent(ownerId)}`;
   const [picking, setPicking] = useState(false);
@@ -76,7 +81,7 @@ function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { ope
   useNavigationDirty(busy);
 
   useEffect(() => {
-    if (!open || !installed) return;
+    if (!open) return;
     const controller = new AbortController();
     setLoading(true);
     setLinks(EMPTY_LINKS);
@@ -90,7 +95,7 @@ function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { ope
       },
     ).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [api, installed, open, path, refresh]);
+  }, [api, open, path, refresh]);
 
   async function change(id: string, method: 'PUT' | 'DELETE') {
     if (busy || !canEdit || !UUID.test(id)) return;
@@ -107,7 +112,6 @@ function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { ope
     }
   }
 
-  if (!installed) return <p className="mt-3">{t('pms.resourceLinks.installedOnly')}</p>;
 
   const hasLinks = links.items.length > 0 || links.unavailable_links.length > 0;
   const pickLabel = scope === 'list' && hasLinks ? 'pms.resourceLinks.replace' : 'pms.resourceLinks.pick';
@@ -120,7 +124,7 @@ function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { ope
       {hasLinks && (
         <ul className="space-y-1">
           {links.items.map((item) => {
-            const url = linkedResourceUrl(portalUrl, target, item.id, item.space_id);
+            const url = linkedResourceUrl(portalUrl, target, item.id, item.space_id, links.environment);
             return <li key={item.link_id} className="flex items-center justify-between gap-2">
               {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="break-all underline">{item.title}</a> : <span>{item.title}</span>}
               {canEdit && <Button size="dense" variant="ghost" disabled={busy} onClick={() => void change(item.link_id, 'DELETE')}>
@@ -144,15 +148,15 @@ function LinkedResourcesSession({ scope, ownerId, canEdit, open }: Props & { ope
         </Button>
       )}
       {open && canEdit && picking && (
-        <ResourcePicker appApi={appApi} target={target} busy={busy} linked={links.items}
+        <ResourcePicker api={api} path={path} busy={busy} linked={links.items}
           onPick={(id) => void change(id, 'PUT')} />
       )}
     </div>
   );
 }
 
-function ResourcePicker({ appApi, target, busy, linked, onPick }: {
-  appApi: AppRuntime['appApi']; target: Target; busy: boolean; linked: References['items']; onPick: (id: string) => void;
+function ResourcePicker({ api, path, busy, linked, onPick }: {
+  api: AppRuntime['api']; path: string; busy: boolean; linked: References['items']; onPick: (id: string) => void;
 }) {
   const { t } = useTranslation('apps');
   const [spaces, setSpaces] = useState<Space[]>([]);
@@ -165,26 +169,25 @@ function ResourcePicker({ appApi, target, busy, linked, onPick }: {
 
   useEffect(() => {
     const controller = new AbortController();
-    void appApi<{ spaces: Space[] }>(target, '/v1/spaces', { signal: controller.signal }).then(
-      (result) => { if (!controller.signal.aborted) setSpaces(result.spaces.filter((item) => item.id !== 'global')); },
+    void api<Space[]>(`${path}/spaces`, { signal: controller.signal }).then(
+      (result) => { if (!controller.signal.aborted) setSpaces(result.filter((item) => item.id !== 'global')); },
       () => undefined,
     );
     return () => controller.abort();
-  }, [appApi, target]);
+  }, [api, path]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const params = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE), q: query });
-    const base = target === 'docs' || space === 'global' ? `/v1/${target}` : `/v1/workspaces/${encodeURIComponent(space)}/whiteboard`;
-    if (target === 'docs' && space !== 'global') params.set('space', space);
+    const params = new URLSearchParams({ page: String(page), q: query });
+    if (space !== 'global') params.set('space', space);
     setResults(undefined);
     setLoadFailed(false);
-    void appApi<Results>(target, `${base}/hub?${params}`, { signal: controller.signal }).then(
+    void api<Results>(`${path}/candidates?${params}`, { signal: controller.signal }).then(
       (result) => { if (!controller.signal.aborted) setResults(result); },
       () => { if (!controller.signal.aborted) setLoadFailed(true); },
     );
     return () => controller.abort();
-  }, [appApi, page, query, space, target]);
+  }, [api, page, query, space, path]);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

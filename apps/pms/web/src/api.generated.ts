@@ -583,6 +583,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pms/resource-links/{scope}/{owner_id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPmsLinkCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pms/resource-links/{scope}/{owner_id}/links/{link_id}": {
         parameters: {
             query?: never;
@@ -594,6 +610,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["detachPmsResourceLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pms/resource-links/{scope}/{owner_id}/spaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPmsLinkSpaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1333,6 +1365,10 @@ export interface components {
             deleted_count: number;
             updated_count: number;
         };
+        CandidateTitle: {
+            id: string;
+            title: string;
+        };
         CheckItem: {
             groupKey: string;
             resourceId?: string | null;
@@ -1576,8 +1612,16 @@ export interface components {
             page_size: number;
             total: number;
         };
+        LinkCandidates: {
+            items: components["schemas"]["CandidateTitle"][];
+            total: number;
+        };
         /** @enum {string} */
         LinkScope: "task" | "space" | "list";
+        LinkSpace: {
+            id: string;
+            name: string;
+        };
         LinkedReference: components["schemas"]["Reference"] & {
             link_id: string;
         };
@@ -1658,6 +1702,8 @@ export interface components {
             title: string;
         };
         References: {
+            /** @description Signed installation scope used for links opened from a canonical portal UUID. */
+            environment?: string | null;
             items: components["schemas"]["LinkedReference"][];
             /** @description Opaque IDs for unavailable links, only returned to PMS editors. */
             unavailable_links: string[];
@@ -5598,6 +5644,72 @@ export interface operations {
             };
         };
     };
+    listPmsLinkCandidates: {
+        parameters: {
+            query?: {
+                q?: string;
+                space?: string;
+                page?: number;
+            };
+            header?: never;
+            path: {
+                scope: components["schemas"]["LinkScope"];
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCandidates"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     detachPmsResourceLink: {
         parameters: {
             query?: never;
@@ -5627,6 +5739,52 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listPmsLinkSpaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                scope: components["schemas"]["LinkScope"];
+                owner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkSpace"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            424: {
                 headers: {
                     [name: string]: unknown;
                 };

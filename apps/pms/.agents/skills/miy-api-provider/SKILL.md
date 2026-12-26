@@ -1,0 +1,12 @@
+---
+name: miy-api-provider
+description: Expose a selected JSON operation from this MIY app to another app. Use when designing a provider contract or changing an existing shared endpoint.
+---
+
+Read “Sharing an API” in docs/CONTRACT.md. Agree on the minimal fields and actions before adding an endpoint. Keep existing internal APIs private. Use names based on the resource, for example GET /shared/v1/parts/{id}.
+
+Reuse the app's access checks and domain service. Authorize the verified user before selecting or updating a row, including access through groups. Core only checks app admission. Use GET /common/v1/… solely for identical, company-wide information. Return only the agreed projection. A caller cannot make a further app hop from this handler.
+
+Follow the app router pattern in src/api.rs. Define typed parameters, response and error schemas. Run pnpm api:generate and .miy-tools/miy app check. Test both visible and restricted records and an unavailable dependency. For a change, handle version conflicts and duplicate request IDs in the same transaction as the business update.
+
+Give the consumer the app key, immutable instance UUID, version, method, relative path, operation ID, inputs, synthetic request/response, error codes and required access. Retain existing paths on breaking changes. Use a new version alongside them.

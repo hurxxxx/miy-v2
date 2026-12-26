@@ -1,21 +1,21 @@
 {
   "protocol": "miy.cli-guidance/v1",
-  "cliVersion": "0.26.0",
-  "bundleVersion": "0.17.2",
-  "guidanceVersion": "1.3.0",
+  "cliVersion": "0.33.0",
+  "bundleVersion": "0.22.0",
+  "guidanceVersion": "1.10.0",
   "files": {
-    ".agents/skills/miy-cli/SKILL.md": "7fb1656b25fb976c0f7d2eec78c10751103b056637d2d6f94d02482e2ebaafd8",
-    ".agents/skills/miy-cli/references/commands.md": "545350a28df2b952c118eace662a5f629c8d732a7617543fdd1de8a51a677e92",
-    ".agents/skills/miy-cli/references/harness.md": "d88a34e211079873c6918fea3a8e2bdbb465e99c48687572266c17a600c38ed1",
-    ".agents/skills/miy-cli/references/updating.md": "b7349869ad1a384adcda33b1a2d55a99f2eaccbc33d463ce9e37e7002ca4a5f8",
-    ".agents/skills/miy-cli/references/workflow.md": "4c59e8b66ff65567ef0f39065fb54ce3bfb4b245d5be69078333c58da59883dd",
-    ".claude/skills/miy-cli/SKILL.md": "7fb1656b25fb976c0f7d2eec78c10751103b056637d2d6f94d02482e2ebaafd8",
-    ".claude/skills/miy-cli/references/commands.md": "545350a28df2b952c118eace662a5f629c8d732a7617543fdd1de8a51a677e92",
-    ".claude/skills/miy-cli/references/harness.md": "d88a34e211079873c6918fea3a8e2bdbb465e99c48687572266c17a600c38ed1",
-    ".claude/skills/miy-cli/references/updating.md": "b7349869ad1a384adcda33b1a2d55a99f2eaccbc33d463ce9e37e7002ca4a5f8",
-    ".claude/skills/miy-cli/references/workflow.md": "4c59e8b66ff65567ef0f39065fb54ce3bfb4b245d5be69078333c58da59883dd",
-    ".gitattributes": "9dcd2e4a914ce272a4d34126bd555b3a91acd3b2362a9e1999faab96cd3d0078",
-    "docs/API.md": "355b05101c2bd03024876150fac389d64fde02e4cccabbd41dec7f416555765d",
-    "docs/CLI-REFERENCE.md": "cab6550cf6a044a0918b965fd7f715db1554cf6d359fd892740490034e9f52f8"
+    ".agents/skills/miy-cli/SKILL.md": "14de9da68ebaa21ba94b97d95717e6594842362773c3ad36ffefa44d4d8f48f1",
+    ".agents/skills/miy-cli/references/commands.md": "31b6e4d70f05b84a8c307dcffd7b086e04fbc65be02967ee28ed8f05f1cb7808",
+    ".agents/skills/miy-cli/references/harness.md": "2a1549cb11add1e5818fd418ba661b308206710129dcc79039e2608a9766ebb2",
+    ".agents/skills/miy-cli/references/updating.md": "1d86d64bf3989497fb9896063926f229223eef7aaf11e9edac67c801e8c039cb",
+    ".agents/skills/miy-cli/references/workflow.md": "d5f10a367b2d165204534e1e7e8bdb4dd8efc076324f662c1d4e0f7bff98f383",
+    ".claude/skills/miy-cli/SKILL.md": "14de9da68ebaa21ba94b97d95717e6594842362773c3ad36ffefa44d4d8f48f1",
+    ".claude/skills/miy-cli/references/commands.md": "31b6e4d70f05b84a8c307dcffd7b086e04fbc65be02967ee28ed8f05f1cb7808",
+    ".claude/skills/miy-cli/references/harness.md": "2a1549cb11add1e5818fd418ba661b308206710129dcc79039e2608a9766ebb2",
+    ".claude/skills/miy-cli/references/updating.md": "1d86d64bf3989497fb9896063926f229223eef7aaf11e9edac67c801e8c039cb",
+    ".claude/skills/miy-cli/references/workflow.md": "d5f10a367b2d165204534e1e7e8bdb4dd8efc076324f662c1d4e0f7bff98f383",
+    ".gitattributes": "1fddf8d48ad3ba495026bdd439e838688ac83b8618630f72faaeac54bf309fac",
+    "docs/API.md": "5120c1a351c3ad1643b9590ad939c4093e9a68ffd24964d9d3a870ad82136fd0",
+    "docs/CLI-REFERENCE.md": "2123218b8a956225a43889427aecae5bf9353c2876249f1d8a9fd194b4e44315"
   }
 }

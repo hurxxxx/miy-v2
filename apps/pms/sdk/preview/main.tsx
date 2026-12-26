@@ -151,12 +151,6 @@ function previewSession(context: PreviewContext) {
     },
     directory: (query, options) =>
       request("/__miy/platform/directory" + directoryQuery(query), context.csrf, options),
-    appApi: (app, path, init) =>
-      request(
-        "/__miy/connections/" + app + "/api" + safe(path),
-        context.csrf,
-        init,
-      ),
     live: previewLive,
     liveBinary: (handlers: BinaryHandlers) => connectBinary(handlers, async () => {
       const url = new URL("/__miy/live", window.location.href);

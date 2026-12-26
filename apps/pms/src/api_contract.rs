@@ -13,6 +13,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 pub(crate) fn router() -> (Router<sqlx::PgPool>, OpenApi) {
     let (router, mut spec) = OpenApiRouter::new()
         .routes(routes!(resource_links::list))
+        .routes(routes!(resource_links::spaces))
+        .routes(routes!(resource_links::candidates))
         .routes(routes!(resource_links::attach))
         .routes(routes!(resource_links::detach))
         .routes(routes!(users::me))

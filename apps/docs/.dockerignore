@@ -15,3 +15,7 @@ dist/image.json
 
 !dist/server/node_modules
 !dist/server/node_modules/**
+.gemini
+.pi
+.opencode
+.kilo

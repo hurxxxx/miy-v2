@@ -1,17 +1,25 @@
 ---
 name: miy-app
-description: Develop, test, and deploy this miy Rust and React application using its bundled CLI, SDK contract, and platform MCP. Use for app implementation, local preview, or requested miy deployments.
+description: Build, integrate and test an MIY Rust and React app. Use for app code, shared resources, local preview, dev deployment and production review requests.
 ---
+
+Keep app data in the installation database. Add ordinary numbered SQL migrations. Tables are private by default. Use synthetic test data.
 
 Read `AGENTS.md` and `docs/CONTRACT.md` at the app root. Discover the required CLI command with `describe --command "GROUP ACTION"`. Query `miy_app.get_contract` and relevant `search_api` entries for SDK/API details. If MCP login is missing, select the intended context, run `.miy-tools/miy auth login`, approve the public URL/code and use `auth wait LOGIN_ID` if pending; do not inspect credentials or silently replace the live contract with assumptions.
 
-Work in `src/`, `web/src/`, and new numbered SQL migrations. Preserve protected SDK and published migrations. Use verified backend `Identity`, `runtime.api`, and declared `runtime.appApi` / `runtime.platformApi` connections. Use CSS Modules and effect cleanup to coexist with the platform.
+Grant the registered app owner full in-app actions via verified `identity.is_app_owner()` (Rust SDK 0.8+), including list and detail access. Keep normal permission checks for everyone else. Portal administrators and deployment managers can run private apps without becoming their owners.
 
-Use `.miy-tools/miy app check` to verify the development contract. Register an explicit server URL with `context init` if needed; no default address is assumed. Run `app register` to create your development app. It tests the working tree locally against the server development DB through the managed tunnel, with real authorized API connections. Development deployment reuses that same DB and rows. Use `--runtime docker --database local` only for an explicitly separate local DB. Schema changes may stop the deployed dev app. Stop preview with `app dev-stop` before build/deploy; production uses a separate DB without copying development rows.
+For cross-app work, use [miy-api-provider](../miy-api-provider/SKILL.md) to publish a specific API or [miy-api-consumer](../miy-api-consumer/SKILL.md) to call one from the backend.
+
+Work in `src/`, `web/src/`, and new numbered SQL migrations. Preserve protected SDK and published migrations. Use verified backend `Identity`, `runtime.api`, and approved platform calls. Use CSS Modules and effect cleanup to coexist with the platform.
+
+Use `.miy-tools/miy app check` to verify the development contract. Register an explicit server URL with `context init` if needed; no default address is assumed. Ask who should test the dev app before its first registration. Use `app register --dev-visibility private` for restricted testing or `--dev-visibility shared` for signed-in staff. The creator receives dev access immediately. Check `app dev-context` for separate installation approvals. `app dev` tests the working tree locally against the server development DB through the managed tunnel, with real authorized API connections. Development deployment reuses that same DB and rows. Use `--runtime docker --database local` only for an explicitly separate local DB. Schema changes may stop the deployed dev app. Stop preview with `app dev-stop` before build/deploy; production uses a separate DB without copying development rows.
 
 When deployment is requested, increment `manifest.json` version for changes to an existing release, commit source, run `app build`, then `app deploy`. Inspect `app status`, the completed `job get ID` and their release/image/version, and test the deployed URL. Do not report success on submission alone. For requested production deployment, record completed checks using `app accept --note ...` and promote the returned exact release with `miy --context CONTEXT --app APP --yes app promote --environment prod --release UUID`; server-side prod/deploy permission is required.
 
 Report exact checks, deployed environment/version, and unresolved failures. Do not bypass a failed contract or change global agent settings to get past a tool error.
+
+For app APIs, keep the route and contract together in `OpenApiRouter` using `routes!(...)`. Generate the document with `router().get_openapi()`. Review `docs/API.md`, regenerate the client types and run the full app check.
 
 Public UI components are distributed independently of the CLI. After login run `component sync` to install defaults or restore exact locked releases. Query MCP `list_components` / `get_component` for current usage; use `component add NAME` or `component update NAME --version X.Y.Z` explicitly. Import from `@miy/components/NAME`; `@miy/ui` remains the basic UI alias. Never hand-edit `platform-components/` or its lock. Commit the entire directory. Publishing a new registry version does not update an app; review, test and redeploy explicitly.
 

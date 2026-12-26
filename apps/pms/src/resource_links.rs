@@ -2,7 +2,7 @@
 //! caller for every lookup, so a saved link itself grants no access.
 use axum::{
     Extension, Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{Method, StatusCode},
 };
 use miy_app_sdk::Identity;
@@ -34,13 +34,44 @@ impl LinkScope {
         }
     }
 
-    fn target(self, id: Uuid) -> (&'static str, String) {
+    fn provider(self) -> (&'static str, &'static str) {
         match self {
-            Self::Task => ("docs", format!("/v1/docs/items/{id}/reference")),
-            Self::Space | Self::List => {
-                ("whiteboard", format!("/v1/whiteboard/items/{id}/reference"))
-            }
+            Self::Task => ("docs", "/shared/v1/documents"),
+            Self::Space | Self::List => ("whiteboard", "/shared/v1/boards"),
         }
+    }
+
+    async fn require_picker(self, pool: &PgPool, user: &str, owner: &str) -> ApiResult<()> {
+        let mut conn = pool.acquire().await?;
+        self.require_read(&mut conn, user, owner).await?;
+        if !self.can_edit(&mut conn, user, owner).await? {
+            return Err(ApiError::forbidden("pms.link_editor_required"));
+        }
+        Ok(())
+    }
+
+    async fn options<T: serde::de::DeserializeOwned>(
+        self,
+        pool: &PgPool,
+        identity: &Identity,
+        owner: &str,
+        query: Option<String>,
+    ) -> ApiResult<Json<T>> {
+        self.require_picker(pool, &identity.user_id, owner).await?;
+        let (app, collection) = self.provider();
+        let path = match query {
+            None => "/shared/v1/spaces".to_owned(),
+            Some(query) => format!("{collection}?{query}"),
+        };
+        let value = identity
+            .app_api(app, &path, Method::GET, None)
+            .await
+            .map_err(|_| unavailable())?;
+        // Never hold a DB connection across a remote lookup or cache its authorisation.
+        self.require_picker(pool, &identity.user_id, owner).await?;
+        serde_json::from_value(value)
+            .map(Json)
+            .map_err(|_| unavailable())
     }
 
     async fn require_read(self, conn: &mut PgConnection, user: &str, owner: &str) -> ApiResult<()> {
@@ -144,7 +175,8 @@ impl LinkScope {
     }
 
     async fn resolve(self, identity: &Identity, resource_id: Uuid) -> ApiResult<Reference> {
-        let (app, path) = self.target(resource_id);
+        let (app, collection) = self.provider();
+        let path = format!("{collection}/{resource_id}");
         let value = identity
             .app_api(app, &path, Method::GET, None)
             .await
@@ -181,6 +213,89 @@ pub struct Reference {
     space_id: String,
 }
 
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+pub struct LinkSpace {
+    id: String,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+struct CandidateTitle {
+    #[schema(value_type = String)]
+    id: Uuid,
+    title: String,
+}
+
+#[derive(Deserialize, Serialize, utoipa::ToSchema)]
+pub struct LinkCandidates {
+    items: Vec<CandidateTitle>,
+    total: usize,
+}
+
+#[derive(Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub struct CandidateQuery {
+    #[param(max_length = 200)]
+    q: Option<String>,
+    #[param(max_length = 120)]
+    space: Option<String>,
+    #[param(minimum = 1, default = 1)]
+    page: Option<u32>,
+}
+
+impl CandidateQuery {
+    fn encode(self) -> ApiResult<String> {
+        let page = self.page.unwrap_or(1);
+        let q = self.q.unwrap_or_default();
+        crate::error::check_range("page", page.into(), 1, None)?;
+        crate::error::check_length("q", &q, 0, 200)?;
+        let mut query = form_urlencoded::Serializer::new(String::new());
+        query
+            .append_pair("q", &q)
+            .append_pair("page", &page.to_string());
+        if let Some(space) = self.space {
+            crate::error::check_length("space", &space, 1, 120)?;
+            query.append_pair("space", &space);
+        }
+        Ok(query.finish())
+    }
+}
+
+#[utoipa::path(
+    get, path = "/v1/pms/resource-links/{scope}/{owner_id}/spaces", operation_id = "listPmsLinkSpaces",
+    tag = "Linked resources",
+    params(("scope" = LinkScope, Path), ("owner_id" = String, Path)),
+    responses((status = 200, body = [LinkSpace]), (status = 403, body = ErrorResponse),
+              (status = 404, body = ErrorResponse), (status = 424, body = ErrorResponse)),
+)]
+pub async fn spaces(
+    State(pool): State<PgPool>,
+    Extension(identity): Extension<Identity>,
+    Path((scope, owner)): Path<(LinkScope, String)>,
+) -> ApiResult<Json<Vec<LinkSpace>>> {
+    scope.options(&pool, &identity, &owner, None).await
+}
+
+#[utoipa::path(
+    get, path = "/v1/pms/resource-links/{scope}/{owner_id}/candidates", operation_id = "listPmsLinkCandidates",
+    tag = "Linked resources",
+    params(("scope" = LinkScope, Path), ("owner_id" = String, Path), CandidateQuery),
+    responses((status = 200, body = LinkCandidates), (status = 400, body = String, content_type = "text/plain"),
+              (status = 403, body = ErrorResponse), (status = 404, body = ErrorResponse),
+              (status = 422, body = ErrorResponse), (status = 424, body = ErrorResponse)),
+)]
+pub async fn candidates(
+    State(pool): State<PgPool>,
+    Extension(identity): Extension<Identity>,
+    Path((scope, owner)): Path<(LinkScope, String)>,
+    Query(query): Query<CandidateQuery>,
+) -> ApiResult<Json<LinkCandidates>> {
+    scope
+        .options(&pool, &identity, &owner, Some(query.encode()?))
+        .await
+}
+
 #[derive(sqlx::FromRow)]
 struct Association {
     id: Uuid,
@@ -197,6 +312,9 @@ pub struct LinkedReference {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub struct References {
+    /// Signed installation scope used for links opened from a canonical portal UUID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    environment: Option<String>,
     items: Vec<LinkedReference>,
     /// Opaque IDs for unavailable links, only returned to PMS editors.
     #[schema(value_type = Vec<String>)]
@@ -239,6 +357,7 @@ pub async fn list(
     }
     if items.is_empty() && hidden.is_empty() {
         return Ok(Json(References {
+            environment: identity.context.environment,
             items,
             unavailable_links: Vec::new(),
         }));
@@ -266,6 +385,7 @@ pub async fn list(
         );
     }
     Ok(Json(References {
+        environment: identity.context.environment,
         items,
         unavailable_links,
     }))

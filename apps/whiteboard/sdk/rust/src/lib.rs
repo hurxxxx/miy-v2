@@ -1,4 +1,4 @@
-//! miy runtime SDK v0.4.0. Verified user context and bounded core-mediated calls.
+//! miy runtime SDK for MIY applications. Verified user context and bounded core-mediated calls.
 use axum::{
     Json, Router,
     extract::Request,
@@ -20,6 +20,7 @@ pub mod storage;
 pub use notifications::{Notification, Published};
 pub use storage::{FileCreate, FileMetadata, FileStatus};
 mod directory;
+mod shared_route;
 pub use directory::{
     DirectoryGroup, DirectoryGroupRef, DirectoryGroupSource, DirectoryKind, DirectoryPage,
     DirectoryQuery, DirectoryUser,
@@ -48,6 +49,8 @@ pub struct InvocationContext {
     /// for the signed-in person (for example to recheck notifications). Such a
     /// call is read-only and carries no token for further platform calls.
     pub platform: bool,
+    /// A directly opened app frame or an authenticated local preview.
+    pub interactive: bool,
     /// On such a platform call, when the app is approved to read the
     /// directory: the person's current group IDs (lowercase). The SDK ACL
     /// uses them because the call cannot ask the directory. None otherwise.
@@ -59,6 +62,7 @@ pub struct Identity {
     pub user_id: String,
     pub admin: bool,
     pub context: InvocationContext,
+    app_owner: bool,
     delegation_token: Option<String>,
 }
 impl std::fmt::Debug for Identity {
@@ -78,6 +82,8 @@ impl std::fmt::Debug for Identity {
 struct Claims {
     sub: String,
     admin: bool,
+    #[serde(default)]
+    app_owner: bool,
     installation_id: String,
     release_id: String,
     #[serde(default)]
@@ -90,6 +96,8 @@ struct Claims {
     delegation_token: Option<String>,
     #[serde(default)]
     platform: bool,
+    #[serde(default)]
+    interactive: bool,
     #[serde(default)]
     groups: Option<Vec<String>>,
 }
@@ -110,10 +118,20 @@ fn verify_identity(
     )
     .ok()?
     .claims;
-    if claims.installation_id != installation
+    if (claims.interactive
+        && (claims.admin
+            || claims.platform
+            || !claims.callers.is_empty()
+            || claims.environment.is_none()))
+        || claims.installation_id != installation
         || claims.release_id != release
         || claims.sub.is_empty()
         || claims.callers.len() > 8
+        || (claims.app_owner
+            && (claims.admin
+                || claims.platform
+                || !claims.callers.is_empty()
+                || claims.environment.is_none()))
         || claims
             .environment
             .as_deref()
@@ -125,6 +143,7 @@ fn verify_identity(
     Some(Identity {
         user_id: claims.sub,
         admin: claims.admin,
+        app_owner: claims.app_owner,
         context: InvocationContext {
             installation_id: claims.installation_id,
             release_id: claims.release_id,
@@ -132,6 +151,7 @@ fn verify_identity(
             callers: claims.callers,
             effective_permissions: claims.effective_permissions,
             platform: claims.platform,
+            interactive: claims.interactive,
             groups: claims.groups,
         },
         delegation_token: claims.delegation_token,
@@ -308,7 +328,14 @@ fn preview_url(origin: &str, suffix: &str) -> Result<reqwest::Url, CallError> {
         return Err(call_error("invalid_preview_origin"));
     }
     let path = suffix.split('?').next().unwrap_or_default();
-    if !(path == "platform/directory"
+    let shared = path
+        .strip_prefix("connections/")
+        .and_then(|rest| rest.split_once("/api"))
+        .is_some_and(|(app, route)| {
+            valid_app_id(app) && shared_route::route(route, "GET").is_some()
+        });
+    if !(shared
+        || path == "platform/directory"
         || path == "platform/files"
         || path.starts_with("platform/files/")
         || path == "platform/notifications"
@@ -334,28 +361,12 @@ fn first_page_only(page: &serde_json::Value) -> bool {
     page.get("nextCursor")
         .is_some_and(|cursor| !cursor.is_null())
 }
-fn app_suffix(app: &str, path: &str) -> Result<String, CallError> {
+fn app_suffix(app: &str, path: &str, method: &Method) -> Result<String, CallError> {
+    let route = path.split('?').next().unwrap_or_default();
     if !valid_app_id(app)
-        || !path.starts_with('/')
-        || path.starts_with("//")
-        || path.contains(['\\', '#'])
+        || shared_route::route(route, method.as_str()).is_none()
+        || path.contains('#')
         || path.bytes().any(|c| c.is_ascii_control())
-    {
-        return Err(call_error("invalid_api_path"));
-    }
-    // Reject encoded separators/dot segments as well as plain traversal before
-    // the URL implementation has an opportunity to normalize them away.
-    let route = path
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if route
-        .split('/')
-        .any(|segment| matches!(segment, "." | ".."))
-        || ["%2e", "%2f", "%5c", "%25"]
-            .iter()
-            .any(|encoded| route.contains(encoded))
     {
         return Err(call_error("invalid_api_path"));
     }
@@ -363,6 +374,12 @@ fn app_suffix(app: &str, path: &str) -> Result<String, CallError> {
 }
 
 impl Identity {
+    /// The registered owner running their own app. This does not grant access
+    /// to another installation or a platform administration API.
+    pub fn is_app_owner(&self) -> bool {
+        self.app_owner
+    }
+
     /// Sensitive short-lived bearer proof. Do not return it to the browser,
     /// persist it, log it, or substitute the installation's HS256 identity JWT.
     pub fn delegation_token(&self) -> Option<&str> {
@@ -376,18 +393,11 @@ impl Identity {
         method: Method,
         body: Option<&serde_json::Value>,
     ) -> Result<serde_json::Value, CallError> {
-        if !matches!(
-            method,
-            Method::GET
-                | Method::HEAD
-                | Method::POST
-                | Method::PUT
-                | Method::PATCH
-                | Method::DELETE
-        ) {
-            return Err(call_error("unsupported_api_method"));
+        let suffix = app_suffix(app, path, &method)?;
+        if method == Method::GET && body.is_some() {
+            return Err(call_error("get_body_not_supported"));
         }
-        self.call(&app_suffix(app, path)?, method, body).await
+        self.call(&suffix, method, body).await
     }
 
     /// Untyped read of the first directory page. It cannot pass a cursor, so a
@@ -524,11 +534,33 @@ impl Identity {
         serde_json::from_slice(&bytes).map_err(|_| call_error("invalid_core_response"))
     }
 }
-pub async fn database() -> anyhow::Result<PgPool> {
-    Ok(PgPoolOptions::new()
+/// A caller that goes away cancels its request, possibly while BEGIN is on its
+/// way. sqlx 0.8 then forgets that transaction and lends the connection again:
+/// what the next request writes there looks saved, but is never committed.
+fn pool_options() -> PgPoolOptions {
+    PgPoolOptions::new()
         .max_connections(5)
-        .connect(&std::env::var("DATABASE_URL")?)
-        .await?)
+        .after_release(|conn, _| {
+            Box::pin(async move {
+                // A simple query starts together with its own transaction. Bound
+                // arguments would make it start later and close every connection.
+                let sql = "SELECT now()<statement_timestamp()";
+                let row = sqlx::Executor::fetch_one(conn, sql).await?;
+                Ok(!sqlx::Row::try_get::<bool, _>(&row, 0)?)
+            })
+        })
+}
+pub async fn database() -> anyhow::Result<PgPool> {
+    // One installation process owns one pool. Managed handlers share the
+    // application's existing connection budget.
+    static DATABASE: tokio::sync::OnceCell<PgPool> = tokio::sync::OnceCell::const_new();
+    let pool = DATABASE
+        .get_or_try_init(|| async {
+            let url = std::env::var("DATABASE_URL")?;
+            Ok::<PgPool, anyhow::Error>(pool_options().connect(&url).await?)
+        })
+        .await?;
+    Ok(pool.clone())
 }
 pub async fn serve(api: Router) -> anyhow::Result<()> {
     serve_with_shutdown(api, async { Ok(()) }).await
@@ -631,6 +663,32 @@ mod tests {
     }
 
     #[test]
+    fn app_ownership_is_verified_and_separate_from_platform_roles() {
+        let mut value = claims();
+        value["environment"] = json!("prod");
+        let verify =
+            |v: &serde_json::Value| verify_identity(&signed(v), SECRET, INSTALLATION, RELEASE);
+        assert!(!verify(&value).unwrap().is_app_owner());
+        value["app_owner"] = json!(true);
+        let owner = verify(&value).unwrap();
+        assert!(owner.is_app_owner());
+        assert!(!owner.admin);
+        for (key, conflicting) in [
+            ("platform", json!(true)),
+            ("admin", json!(true)),
+            ("environment", json!(null)),
+            (
+                "callers",
+                json!([{"app_id":"source","installation_id":INSTALLATION,"release_id":RELEASE}]),
+            ),
+        ] {
+            let mut invalid = value.clone();
+            invalid[key] = conflicting;
+            assert!(verify(&invalid).is_none());
+        }
+    }
+
+    #[test]
     fn contextual_identity_preserves_original_user_and_redacts_proof() {
         let mut value = claims();
         value["environment"] = json!("dev");
@@ -706,14 +764,25 @@ mod tests {
             "/a\\b",
             "/a#fragment",
         ] {
-            assert!(app_suffix("target-app", path).is_err(), "accepted {path}");
+            assert!(
+                app_suffix("target-app", path, &Method::GET).is_err(),
+                "accepted {path}"
+            );
         }
-        let suffix = app_suffix("target-app", "/records?limit=10").unwrap();
+        assert!(app_suffix("target-app", "/common/v1/list", &Method::POST).is_err());
+        assert!(
+            preview_url(
+                "http://127.0.0.1:5050",
+                "connections/target-app/api/common/v1/items?q=%EA%B2%80"
+            )
+            .is_ok()
+        );
+        let suffix = app_suffix("target-app", "/shared/v2/records?limit=10", &Method::GET).unwrap();
         let url = core_url("https://miy.example", INSTALLATION, &suffix, false).unwrap();
         assert_eq!(
             url.as_str(),
             format!(
-                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/target-app/api/records?limit=10"
+                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/target-app/api/shared/v2/records?limit=10"
             )
         );
         assert!(core_url("http://127.0.0.1:1", INSTALLATION, &suffix, false).is_err());

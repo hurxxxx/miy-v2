@@ -170,7 +170,10 @@ async fn fake_reference(
     headers: HeaderMap,
     Path((_, app, module, id)): Path<(String, String, String, String)>,
 ) -> impl IntoResponse {
-    if app != module {
+    if !matches!(
+        (app.as_str(), module.as_str()),
+        ("docs", "documents") | ("whiteboard", "boards")
+    ) {
         return AxumStatus::NOT_FOUND.into_response();
     }
     match core()
@@ -222,8 +225,25 @@ fn start_core() -> String {
                         post(fake_file_release),
                     )
                     .route(
-                        "/api/v1/installations/{installation}/connections/{app}/api/v1/{module}/items/{id}/reference",
+                        "/api/v1/installations/{installation}/connections/{app}/api/shared/v1/{module}/{id}",
                         get(fake_reference),
+                    )
+                    .route(
+                        "/api/v1/installations/{installation}/connections/docs/api/shared/v1/spaces",
+                        get(|| async { Json(json!([{"id":"engineering","name":"Engineering","members":["private"]}])) }),
+                    )
+                    .route(
+                        "/api/v1/installations/{installation}/connections/docs/api/shared/v1/documents",
+                        get(|headers: HeaderMap,axum::extract::Query(q):axum::extract::Query<std::collections::HashMap<String,String>>| async move {
+                            assert_eq!(q.get("q").unwrap(),"Design & 자료");
+                            assert_eq!(q.get("space").unwrap(),"engineering");
+                            assert_eq!(q.len(),3);
+                            let user = caller(&headers);
+                            let items:Vec<_> = core().lock().unwrap().references.iter()
+                                .filter(|((uid,app,_),_)|uid==&user && app=="docs")
+                                .map(|(_,item)|item.clone()).collect();
+                            Json(json!({"items":items,"total":items.len(),"other":"ignored"}))
+                        }),
                     )
                     .with_state(());
                 let listener = tokio::net::TcpListener::from_std(listener).unwrap();
@@ -500,6 +520,35 @@ async fn linked_resources_hold_only_ids_and_require_current_access_to_both_apps(
     let doc_id = uuid::Uuid::new_v4().to_string();
     let doc_key = |user: &str| (user.to_owned(), "docs".to_owned(), doc_id.clone());
     let metadata = json!({"id": doc_id, "title": "Design", "space_id": "engineering"});
+    let picker =
+        format!("{task_path}/candidates?q=Design+%26+%EC%9E%90%EB%A3%8C&space=engineering");
+    assert_eq!(
+        ok(&owner, Method::GET, &format!("{task_path}/spaces"), None).await,
+        json!([{"id":"engineering","name":"Engineering"}])
+    );
+    assert_eq!(
+        ok(&owner, Method::GET, &picker, None).await,
+        json!({"items":[],"total":0})
+    );
+    assert_eq!(
+        call(&reader, Method::GET, &picker, None).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    assert!(matches!(
+        call(&outsider, Method::GET, &picker, None).await.status(),
+        StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+    ));
+    assert_eq!(
+        call(
+            &owner,
+            Method::GET,
+            &format!("{task_path}/candidates?page=0"),
+            None
+        )
+        .await
+        .status(),
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
     let doc_path = format!("{task_path}/{doc_id}");
     assert_eq!(
         call(&owner, Method::PUT, &doc_path, None).await.status(),
@@ -512,6 +561,10 @@ async fn linked_resources_hold_only_ids_and_require_current_access_to_both_apps(
             .references
             .insert(doc_key(&outsider), metadata.clone());
     }
+    assert_eq!(
+        ok(&owner, Method::GET, &picker, None).await,
+        json!({"items":[{"id":doc_id,"title":"Design"}],"total":1})
+    );
     assert_eq!(ok(&owner, Method::PUT, &doc_path, None).await, metadata);
     assert_eq!(ok(&owner, Method::PUT, &doc_path, None).await, metadata);
     let visible = ok(&owner, Method::GET, &task_path, None).await;
@@ -523,7 +576,7 @@ async fn linked_resources_hold_only_ids_and_require_current_access_to_both_apps(
     let unlink = format!("{task_path}/links/{link_id}");
     assert_eq!(
         ok(&reader, Method::GET, &task_path, None).await,
-        json!({"items": [], "unavailable_links": []})
+        json!({"environment":"dev","items": [], "unavailable_links": []})
     );
     assert!(
         !call(&outsider, Method::GET, &task_path, None)
@@ -557,7 +610,7 @@ async fn linked_resources_hold_only_ids_and_require_current_access_to_both_apps(
     core().lock().unwrap().references.remove(&doc_key(&owner));
     assert_eq!(
         ok(&owner, Method::GET, &task_path, None).await,
-        json!({"items": [], "unavailable_links": [link_id]})
+        json!({"environment":"dev","items": [], "unavailable_links": [link_id]})
     );
     ok(&owner, Method::DELETE, &unlink, None).await;
     assert_eq!(

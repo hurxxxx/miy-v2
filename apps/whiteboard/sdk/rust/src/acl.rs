@@ -1,6 +1,8 @@
 //! Application-owned resource ACLs. Apply [`MIGRATION`] in an explicit app
 //! migration. This library neither creates platform Use grants nor trusts the
-//! administrator flag. Each check uses the original caller and fresh Core group
+//! administrator flag. The verified app owner can perform every declared
+//! action on existing resources in this installation. Each check uses the
+//! original caller and fresh Core group
 //! membership. Business creation, invitation and object-state rules remain the
 //! application's responsibility.
 use crate::{DirectoryKind, DirectoryQuery, Identity};
@@ -165,6 +167,7 @@ struct Stored {
     grants: Vec<Grant>,
 }
 struct Actor {
+    app_owner: bool,
     user: String,
     groups: Vec<String>,
 }
@@ -240,6 +243,13 @@ impl Acl {
             .is_some_and(|r| r.actions.iter().any(|a| a == action))
     }
     fn permits(&self, actor: &Actor, grants: &[Grant], action: &str) -> bool {
+        if actor.app_owner {
+            // A typo or an undeclared action is not an authorization.
+            return self
+                .roles
+                .values()
+                .any(|r| r.actions.iter().any(|a| a == action));
+        }
         grants.iter().any(|g| {
             self.role_allows(&g.role, action)
                 && match g.subject.kind {
@@ -311,22 +321,24 @@ impl Acl {
         if inserted != 1 {
             return Err(error("acl_resource_exists", 409));
         }
-        insert_grants(&mut **tx, &s, key, &grants).await?;
+        insert_grants(tx, &s, key, &grants).await?;
         let stored = Stored {
             owner: identity.user_id.clone(),
             revision: 1,
             grants,
         };
         audit(
-            &mut **tx,
+            tx,
             &s,
             key,
             &identity.user_id,
-            "create",
-            None,
-            &[],
-            &stored.grants,
-            1,
+            AuditChange {
+                action: "create",
+                request_id: None,
+                before: &[],
+                after: &stored.grants,
+                revision: 1,
+            },
         )
         .await?;
         Ok(self.snapshot(&stored, &names))
@@ -370,7 +382,7 @@ impl Acl {
         if !identifier(action) {
             return Err(invalid());
         }
-        let stored = load(&mut **tx, &scope(identity)?, key, false).await?;
+        let stored = load(tx, &scope(identity)?, key, false).await?;
         let actor = actor(identity, Some(&group_ids(&stored.grants))).await?;
         if !self.permits(&actor, &stored.grants, action) {
             return Err(denied());
@@ -402,8 +414,9 @@ impl Acl {
             .filter(|r| r.actions.iter().any(|a| a == action))
             .map(|r| r.id.as_str())
             .collect();
-        let rows=sqlx::query("SELECT r.resource_id FROM app.miy_acl_resources r WHERE r.installation_id=$1::uuid AND r.environment=$2 AND r.kind=$3 AND ($4::text IS NULL OR r.resource_id>$4) AND EXISTS(SELECT 1 FROM app.miy_acl_grants g WHERE g.installation_id=r.installation_id AND g.environment=r.environment AND g.kind=r.kind AND g.resource_id=r.resource_id AND g.role=ANY($7::text[]) AND ((g.subject_kind='user' AND g.subject_id=$5) OR (g.subject_kind='group' AND g.subject_id=ANY($6::text[])))) ORDER BY r.resource_id LIMIT $8")
-            .bind(s.installation).bind(s.environment).bind(kind).bind(cursor).bind(&actor.user).bind(&actor.groups).bind(roles).bind(i64::from(limit)+1)
+        let rows=sqlx::query("SELECT r.resource_id FROM app.miy_acl_resources r WHERE r.installation_id=$1::uuid AND r.environment=$2 AND r.kind=$3 AND ($4::text IS NULL OR r.resource_id>$4) AND ($9::boolean OR EXISTS(SELECT 1 FROM app.miy_acl_grants g WHERE g.installation_id=r.installation_id AND g.environment=r.environment AND g.kind=r.kind AND g.resource_id=r.resource_id AND g.role=ANY($7::text[]) AND ((g.subject_kind='user' AND g.subject_id=$5) OR (g.subject_kind='group' AND g.subject_id=ANY($6::text[]))))) ORDER BY r.resource_id LIMIT $8")
+            .bind(s.installation).bind(s.environment).bind(kind).bind(cursor).bind(&actor.user).bind(&actor.groups).bind(&roles).bind(i64::from(limit)+1)
+            .bind(actor.app_owner && !roles.is_empty())
             .fetch_all(&self.pool).await.map_err(database)?;
         let mut resources = rows
             .iter()
@@ -447,14 +460,14 @@ impl Acl {
         }
         let entries = self.normalize(entries)?;
         let s = scope(identity)?;
-        let stored = load(&mut **tx, &s, key, true).await?;
+        let stored = load(tx, &s, key, true).await?;
         let actor = actor(identity, Some(&group_ids(&stored.grants))).await?;
         if !self.permits(&actor, &stored.grants, MANAGE) {
             return Err(denied());
         }
         let payload = json!({"expectedRevision":expected_revision,"entries":entries});
         if let Some((previous_actor, previous_payload, result)) =
-            change(&mut **tx, &s, key, request_id).await?
+            change(tx, &s, key, request_id).await?
         {
             if previous_actor != identity.user_id || previous_payload != payload {
                 return Err(error("acl_request_conflict", 409));
@@ -472,7 +485,7 @@ impl Acl {
             .ok_or_else(|| error("acl_revision_conflict", 409))?;
         sqlx::query("DELETE FROM app.miy_acl_grants WHERE installation_id=$1::uuid AND environment=$2 AND kind=$3 AND resource_id=$4")
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).execute(&mut **tx).await.map_err(database)?;
-        insert_grants(&mut **tx, &s, key, &entries).await?;
+        insert_grants(tx, &s, key, &entries).await?;
         sqlx::query("UPDATE app.miy_acl_resources SET revision=$5 WHERE installation_id=$1::uuid AND environment=$2 AND kind=$3 AND resource_id=$4")
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(revision).execute(&mut **tx).await.map_err(database)?;
         let result = self.snapshot(
@@ -488,15 +501,17 @@ impl Acl {
             .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(request_id).bind(&identity.user_id).bind(payload.to_string()).bind(result_json)
             .execute(&mut **tx).await.map_err(database)?;
         audit(
-            &mut **tx,
+            tx,
             &s,
             key,
             &identity.user_id,
-            "replace",
-            Some(request_id),
-            &stored.grants,
-            &entries,
-            revision,
+            AuditChange {
+                action: "replace",
+                request_id: Some(request_id),
+                before: &stored.grants,
+                after: &entries,
+                revision,
+            },
         )
         .await?;
         Ok(result)
@@ -617,7 +632,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
     // A platform call (search, home card, notification check) cannot ask the
     // directory; Core signed the person's current groups into it instead
     // (only for an app approved to read the directory; none means none).
-    if identity.context.platform {
+    if identity.context.platform || !identity.context.callers.is_empty() {
         let signed = identity.context.groups.clone().unwrap_or_default();
         if signed.len() > MAX_MEMBERSHIPS || signed.iter().any(|g| !crate::valid_uuid(g)) {
             return Err(error("acl_directory_unavailable", 503));
@@ -630,6 +645,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
         groups.sort();
         groups.dedup();
         return Ok(Actor {
+            app_owner: false,
             user: identity.user_id.clone(),
             groups,
         });
@@ -674,6 +690,7 @@ async fn actor(identity: &Identity, candidates: Option<&[String]>) -> Result<Act
             }
         }
         Ok(Actor {
+            app_owner: identity.is_app_owner(),
             user: identity.user_id.clone(),
             groups: groups.into_iter().collect(),
         })
@@ -789,17 +806,27 @@ async fn insert_grants(
     }
     Ok(())
 }
+struct AuditChange<'a> {
+    action: &'static str,
+    request_id: Option<&'a str>,
+    before: &'a [Grant],
+    after: &'a [Grant],
+    revision: i64,
+}
 async fn audit(
     connection: &mut PgConnection,
     s: &Scope<'_>,
     key: &ResourceKey,
     actor: &str,
-    action: &str,
-    request_id: Option<&str>,
-    before: &[Grant],
-    after: &[Grant],
-    revision: i64,
+    change: AuditChange<'_>,
 ) -> Result<()> {
+    let AuditChange {
+        action,
+        request_id,
+        before,
+        after,
+        revision,
+    } = change;
     sqlx::query("INSERT INTO app.miy_acl_audit(installation_id,environment,kind,resource_id,actor_id,action,request_id,before_grants,after_grants,revision) VALUES($1::uuid,$2,$3,$4,$5,$6,$7::uuid,$8::jsonb,$9::jsonb,$10)")
         .bind(s.installation).bind(s.environment).bind(&key.kind).bind(&key.id).bind(actor).bind(action).bind(request_id)
         .bind(serde_json::to_string(before).map_err(|_| invalid())?).bind(serde_json::to_string(after).map_err(|_| invalid())?).bind(revision)
@@ -828,6 +855,7 @@ mod tests {
         let identity = |platform: bool, groups: Option<Vec<String>>| Identity {
             user_id: "alice".into(),
             admin: false,
+            app_owner: false,
             context: crate::InvocationContext {
                 installation_id: "00000000-0000-4000-8000-0000000000aa".into(),
                 release_id: "00000000-0000-4000-8000-0000000000bb".into(),
@@ -835,6 +863,7 @@ mod tests {
                 callers: vec![],
                 effective_permissions: vec![],
                 platform,
+                interactive: false,
                 groups,
             },
             delegation_token: None,
@@ -893,6 +922,7 @@ mod tests {
         let group = "00000000-0000-4000-8000-000000000001";
         let grants = vec![grant(SubjectKind::Group, group, "reader")];
         let current = Actor {
+            app_owner: false,
             user: "caller".into(),
             groups: vec![group.into()],
         };
@@ -901,6 +931,7 @@ mod tests {
         assert!(!acl.permits(&current, &grants, MANAGE));
         assert!(!acl.permits(
             &Actor {
+                app_owner: false,
                 user: "caller".into(),
                 groups: vec![]
             },
@@ -926,13 +957,13 @@ mod tests {
         };
         let active = BTreeMap::from([(owner.subject.clone(), "Owner".into())]);
         assert_eq!(
-            acl.validate_replacement(&stored, &[reader.clone()], &active)
+            acl.validate_replacement(&stored, std::slice::from_ref(&reader), &active)
                 .unwrap_err()
                 .code,
             "acl_owner_protected"
         );
         assert_eq!(
-            acl.validate_replacement(&stored, &[owner.clone()], &BTreeMap::new())
+            acl.validate_replacement(&stored, std::slice::from_ref(&owner), &BTreeMap::new())
                 .unwrap_err()
                 .code,
             "acl_last_manager"

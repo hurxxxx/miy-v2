@@ -692,6 +692,13 @@ async fn native_docs_and_direct_user_share_grant_docs_access() {
 
     let shared = user("Docs Shared User");
     assert!(!hub_ids(&hub(&shared, "").await).contains(&doc_id.to_string()));
+    let linked = format!("/shared/v1/documents/{doc_id}");
+    let search = "/shared/v1/documents?q=Private+Plan&page=1";
+    assert_eq!(get(&shared, &linked).await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        expect(get(&shared, search).await, StatusCode::OK).await,
+        json!({"items":[],"total":0})
+    );
     let reference_path = format!("/v1/docs/items/{doc_id}/reference");
     assert_eq!(
         get(&shared, &reference_path).await.status(),
@@ -715,6 +722,24 @@ async fn native_docs_and_direct_user_share_grant_docs_access() {
         json!({"id": doc_id, "title": "Private Plan", "space_id": "global"})
     );
 
+    assert_eq!(
+        expect(get(&shared, &linked).await, StatusCode::OK).await,
+        reference
+    );
+    assert_eq!(
+        expect(get(&shared, search).await, StatusCode::OK).await,
+        json!({"items":[{"id":doc_id,"title":"Private Plan"}],"total":1})
+    );
+    let visible = expect(get(&shared, "/shared/v1/spaces").await, StatusCode::OK).await;
+    assert!(
+        visible
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s.as_object().unwrap().len() == 2
+                && s["id"].is_string()
+                && s["name"].is_string())
+    );
     let shared_hub = hub(&shared, "").await;
     let item = shared_hub["items"]
         .as_array()

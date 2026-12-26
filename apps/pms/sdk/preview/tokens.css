@@ -1,10 +1,4 @@
-/*
- * miy design tokens. The --ui-* blocks below are AI-DO's tokens, copied
- * unchanged from ai-do packages/ui/styles.css at 0002af062 so screens ported
- * from AI-DO render without edits. miy additions live in the last two blocks.
- * This file is the only token source: the frame runtime, the portal and
- * console, the preview host and the common UI are built from it.
- */
+/* Shared design tokens for the portal, app frames and local preview. */
 :root {
   --ui-font-sans:
     'Pretendard Variable', 'Pretendard', 'IBM Plex Sans KR', 'IBM Plex Sans',
@@ -275,7 +269,7 @@
 }
 
 /* ── miy additions ──
-   Primary buttons stay monochrome (AI-DO accent). Links, selection and focus
+   Primary buttons stay monochrome. Links, selection and focus
    use one brand blue. */
 :root {
   color-scheme: light;

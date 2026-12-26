@@ -631,3 +631,36 @@ mod tests {
         assert!(SpaceRole::Viewer > SpaceRole::None);
     }
 }
+
+#[derive(serde::Serialize, utoipa::ToSchema)]
+pub struct SpaceReference {
+    id: String,
+    name: String,
+}
+
+/// Names of spaces visible to the current user. No settings or members.
+#[utoipa::path(
+    get, path = "/shared/v1/spaces", operation_id = "listSharedSpaces", tag = "Shared",
+    responses(
+        (status = 200, description = "Available space IDs and labels", body = [SpaceReference]),
+        (status = 401, description = "Valid platform identity required", body = crate::error::IdentityErrorResponse),
+        (status = 500, description = "Could not complete the request", body = crate::error::ErrorResponse),
+        (status = 503, description = "Required platform service unavailable", body = crate::error::ErrorResponse)
+    )
+)]
+pub async fn shared_spaces(
+    state: State<AppState>,
+    identity: Extension<Identity>,
+) -> ApiResult<Json<Vec<SpaceReference>>> {
+    let Json(visible) = list_spaces(state, identity).await?;
+    Ok(Json(
+        visible
+            .spaces
+            .into_iter()
+            .map(|s| SpaceReference {
+                id: s.id,
+                name: s.name,
+            })
+            .collect(),
+    ))
+}

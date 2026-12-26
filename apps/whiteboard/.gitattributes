@@ -5,6 +5,7 @@
 /rust-toolchain.toml text eol=lf
 /AGENTS.md text eol=lf
 /CLAUDE.md text eol=lf
+/GEMINI.md text eol=lf
 /docs/CONTRACT.md text eol=lf
 /docs/CLI.md text eol=lf
 /docs/ACCEPTANCE.md text eol=lf

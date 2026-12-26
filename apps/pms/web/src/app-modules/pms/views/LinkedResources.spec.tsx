@@ -18,6 +18,14 @@ it('opens the target resource in the current portal environment and owning space
     `https://dev.example/environments/dev/apps/docs/${doc.id}?space=engineering`,
   );
   expect(linkedResourceUrl(portalUrl, 'whiteboard', '../other', 'global')).toBeNull();
+  const canonical = () => 'https://portal.example/a/0067fb8b-7eb8-4185-9a3e-609658c3302f/';
+  expect(linkedResourceUrl(canonical, 'docs', doc.id, 'global', 'prod')).toBe(
+    'https://portal.example/environments/prod/apps/docs/' + doc.id,
+  );
+  expect(linkedResourceUrl(canonical, 'whiteboard', doc.id, 'design & tools', 'dev')).toBe(
+    'https://portal.example/environments/dev/apps/whiteboard/' + doc.id + '?space=design+%26+tools',
+  );
+  expect(linkedResourceUrl(canonical, 'docs', doc.id, 'global')).toBeNull();
   const previewUrl = () => new URL('/apps/pms/', window.location.origin).href;
   expect(linkedResourceUrl(previewUrl, 'docs', doc.id, 'global')).toBeNull();
 });
@@ -26,17 +34,17 @@ it('loads links on demand and selects a document from the target space', async (
   const ownerPath = '/v1/pms/resource-links/task/task-1';
   const linked = { ...doc, link_id: linkId };
   let items: typeof linked[] = [];
-  const api = vi.fn(async (_path: string, init?: RequestInit) => {
+  const api = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === ownerPath + '/spaces') return [{ id: doc.space_id, name: 'Engineering' }];
+    if (path.startsWith(ownerPath + '/candidates?')) {
+      return path.includes('space=engineering') ? { items: [doc], total: 1 } : { items: [], total: 0 };
+    }
     if (init?.method === 'PUT') items = [linked];
     if (init?.method === 'DELETE') items = [];
     return { items, unavailable_links: [] };
   });
-  const appApi = vi.fn(async (_target: string, path: string) => {
-    if (path === '/v1/spaces') return { spaces: [{ id: doc.space_id, name: 'Engineering' }] };
-    return path.includes('space=engineering') ? { items: [doc], total: 1 } : { items: [], total: 0 };
-  });
   const runtime = createTestRuntime({
-    api: api as AppRuntime['api'], appApi: appApi as AppRuntime['appApi'], portalUrl,
+    api: api as AppRuntime['api'], portalUrl,
   });
   renderWithRuntime(<LinkedResources scope="task" ownerId="task-1" canEdit />, { runtime });
   expect(api).not.toHaveBeenCalled();
@@ -69,4 +77,16 @@ it('can remove an unavailable link without exposing the target or its title', as
   expect(screen.queryByRole('link')).toBeNull();
   fireEvent.click(await screen.findByRole('button', { name: 'pms.resourceLinks.unlinkUnavailable' }));
   expect(api).toHaveBeenCalledWith(`/v1/pms/resource-links/task/task-1/links/${linkId}`, { method: 'DELETE' });
+});
+
+it('resolves titles from the PMS server in preview without generating a localhost link', async () => {
+  const api = vi.fn(async () => ({items:[{ ...doc, link_id:linkId }], unavailable_links: []}));
+  const runtime = createTestRuntime({ api: api as AppRuntime['api'], portalUrl: () => window.location.href });
+  renderWithRuntime(<LinkedResources scope="task" ownerId="task-2" canEdit={false} />, { runtime });
+  const disclosure = screen.getByText('pms.resourceLinks.docs').closest('details')!;
+  disclosure.open = true;
+  fireEvent(disclosure, new Event('toggle'));
+  expect(await screen.findByText(doc.title)).toBeTruthy();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(api).toHaveBeenCalledWith('/v1/pms/resource-links/task/task-2', expect.anything());
 });

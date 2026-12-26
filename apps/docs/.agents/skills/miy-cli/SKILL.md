@@ -1,7 +1,8 @@
 ---
 name: miy-cli
-description: Discover and run MIY CLI commands for contexts, authentication, application development, deployment, jobs, components and troubleshooting. Use miy-app for business code and SDK contracts.
+description: Discover and run MIY CLI commands for authentication, app development, jobs, releases and troubleshooting. Use miy-app for writing app code.
 ---
+
 
 Use this project's `.miy-tools/miy` (`.miy-tools/miy.exe` on Windows).
 
@@ -28,4 +29,8 @@ Local development defaults to native Rust plus the built React preview and an in
 
 The manifest ID is an app key within its owner's namespace. Use `miy app list` to find the intended app UUID. Run `miy --app-instance UUID app bind` to connect an existing or shared project. Inspect `miy app dev-context` or project MCP `get_development_context` for this instance's effective actions, dev database, preview occupancy and local build receipt. Use `miy auth status` to inspect the active user and delegated actions. Planning sessions can inspect this state. Start a preview or build in an implementation session with the corresponding action.
 
-Installed CLI: 0.26.0. SDK bundle: 0.17.2. Development guidance: 1.3.0.
+For recording or other device access, add only the required browser features (e.g. `frame:microphone`) in `manifest.json`. Both portals delegate them automatically unless blocked for that installation. Check browser consent and stop tracks on cleanup. See Browser permissions in the workflow guide.
+
+Grant the registered app owner full in-app actions via verified `identity.is_app_owner()` (Rust SDK 0.8+), including list and detail access. Keep normal permission checks for everyone else. Portal administrators and deployment managers can run private apps without becoming their owners. The portal provides a separate, audited read-only administrator view. Keep normal app ACLs intact. For table and column labels or exclusions, read “Portal administrator view” in [workflow.md](references/workflow.md). CLI and MCP cannot use that view.
+
+Installed CLI: 0.33.0. SDK bundle: 0.22.0. Development guidance: 1.10.0.
