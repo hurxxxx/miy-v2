@@ -2,6 +2,8 @@
 //! document belongs to the immutable build, never to a periodic collector.
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
+#[cfg(feature = "server")]
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 
 fn referenced(value: &Value, todo: &mut BTreeSet<String>) -> Result<()> {
@@ -179,9 +181,119 @@ pub(crate) fn describe(spec: &Value, id: &str) -> Option<Value> {
     Some(op)
 }
 
+/// What `after` changes for the callers of `before`. An operation also changes when a
+/// component it reaches does. Either side is null for an app without a shared API.
+#[cfg(feature = "server")]
+pub(crate) fn changes(before: &Value, after: &Value) -> Result<Value> {
+    // Components that differ, then the ones that refer to them. Nothing is copied per
+    // operation, so a large contract stays cheap to compare.
+    let mut differs = BTreeSet::new();
+    let mut users: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (kind, items) in after["components"].as_object().into_iter().flatten() {
+        for (name, item) in items.as_object().into_iter().flatten() {
+            let pointer = format!("#/components/{kind}/{name}");
+            let mut uses = BTreeSet::new();
+            referenced(item, &mut uses)?;
+            for used in uses {
+                users.entry(used).or_default().push(pointer.clone());
+            }
+            if before["components"][kind].get(name) != Some(item) {
+                differs.insert(pointer);
+            }
+        }
+    }
+    let mut todo: Vec<String> = differs.iter().cloned().collect();
+    while let Some(pointer) = todo.pop() {
+        for user in users.remove(&pointer).unwrap_or_default() {
+            if differs.insert(user.clone()) {
+                todo.push(user);
+            }
+        }
+    }
+    // A renamed path parameter is still the same URL.
+    let key = |op: &Value| {
+        let path = op["path"].as_str().unwrap_or_default().split('/');
+        let path = path.map(|part| if part.starts_with('{') { "{}" } else { part });
+        (path.collect::<Vec<_>>().join("/"), op["method"].to_string())
+    };
+    let entry = |op: &Value| json!({"method":op["method"],"path":op["path"],"operation":op["operationId"],"summary":op["summary"]});
+    let mut old: BTreeMap<_, _> = before["operations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|op| (key(op), op))
+        .collect();
+    let (mut added, mut changed) = (vec![], vec![]);
+    for op in after["operations"].as_array().into_iter().flatten() {
+        let Some(previous) = old.remove(&key(op)) else {
+            added.push(entry(op));
+            continue;
+        };
+        let mut uses = BTreeSet::new();
+        referenced(op, &mut uses)?;
+        if previous != op || !uses.is_disjoint(&differs) {
+            changed.push(entry(op));
+        }
+    }
+    let removed: Vec<Value> = old.into_values().map(entry).collect();
+    Ok(json!({"added":added,"changed":changed,"removed":removed}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "server")]
+    #[test]
+    fn a_release_reports_what_its_callers_gain_lose_and_see_differently() {
+        let read = |id: &str, schema: &str| {
+            json!({"get":{"operationId":id,"responses":{"200":{"content":{"application/json":{
+                "schema":{"$ref":format!("#/components/schemas/{schema}")}}}}}}})
+        };
+        let mut spec = json!({"openapi":"3.1.0","paths":{
+            "/shared/v1/orders":read("listOrders","Order"),
+            "/shared/v1/orders/{id}":read("readOrder","Order"),
+            "/shared/v1/stock/{id}":read("readStock","Stock"),
+            "/common/v1/codes":read("readCodes","Stock")},
+            "components":{"schemas":{"Stock":{"type":"integer"},
+                "Order":{"properties":{"line":{"$ref":"#/components/schemas/Line"}}},
+                "Line":{"properties":{"order":{"$ref":"#/components/schemas/Order"}}}}}});
+        let before = compile(&spec).unwrap();
+        let empty = json!({"added":[],"changed":[],"removed":[]});
+        assert_eq!(changes(&before, &before).unwrap(), empty);
+        assert_eq!(changes(&Value::Null, &Value::Null).unwrap(), empty);
+        let ids = |report: &Value, kind: &str| -> Vec<String> {
+            let items = report[kind].as_array().unwrap().iter();
+            items
+                .map(|op| op["operation"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let first = changes(&Value::Null, &before).unwrap();
+        assert_eq!(ids(&first, "added").len(), 4);
+        assert_eq!(
+            changes(&before, &Value::Null).unwrap()["removed"],
+            first["added"]
+        );
+
+        // Only a nested component changes. A renamed parameter keeps its URL.
+        spec["components"]["schemas"]["Line"]["properties"]["price"] = json!({"type":"number"});
+        let paths = spec["paths"].as_object_mut().unwrap();
+        let stock = paths.remove("/shared/v1/stock/{id}").unwrap();
+        paths.insert("/shared/v1/stock/{item}".into(), stock);
+        paths.remove("/common/v1/codes");
+        paths.insert("/shared/v2/orders".into(), read("listOrdersV2", "Stock"));
+        paths["/shared/v2/orders"]["get"]["summary"] = json!("Orders by month");
+        let report = changes(&before, &compile(&spec).unwrap()).unwrap();
+        assert_eq!(
+            ids(&report, "changed"),
+            ["listOrders", "readOrder", "readStock"]
+        );
+        assert_eq!(ids(&report, "removed"), ["readCodes"]);
+        assert_eq!(
+            report["added"],
+            json!([{"method":"GET","path":"/shared/v2/orders","operation":"listOrdersV2","summary":"Orders by month"}])
+        );
+    }
+
     #[test]
     fn private_operations_and_unrelated_components_are_absent() {
         let mut original = json!({"openapi":"3.1.0","paths":{

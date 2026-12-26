@@ -334,6 +334,39 @@ test("promoting an official release confirms the accepted dev UUID before submis
   })]);
 });
 
+test("an official update that changes shared APIs is confirmed in test as well", async ({ page }) => {
+  await open(page);
+  const imageId = "sha256:" + "a".repeat(64);
+  await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {
+    app: { id: "board", name: "게시판", distribution: "optional_official" }, installations: [{ ...installation, appId: "board" }],
+  } }));
+  await page.route("**/api/v1/admin/apps/board/official-release", (route) => route.fulfill({ json: {
+    version: "1.3.0", imageId, canDeploy: true, canPromote: true,
+  } }));
+  const sharedApi = { added: [], changed: [], removed: [{ method: "GET", path: "/shared/v1/posts", operation: "listPosts", summary: "글 목록" }],
+    approvals: { apps: 0, agent: true } };
+  await page.route("**/api/v1/apps/board/runtime/preflight", (route) =>
+    route.fulfill({ json: { canSubmit: true, expectedState: {}, releaseImpact: { sharedApi } } }));
+  const submissions: unknown[] = [];
+  await page.route("**/api/v1/apps/board/runtime", (route) => {
+    submissions.push(route.request().postDataJSON());
+    return route.fulfill({ json: { id: "deployment" } });
+  });
+  await page.route("**/api/v1/runtime/jobs/deployment", (route) => route.fulfill({ json: { status: "succeeded" } }));
+  await page.goto("/admin/apps/board/installations?environment=dev");
+  const update = page.getByRole("button", { name: "테스트 환경을 1.3.0으로 업데이트" });
+  const dialog = page.getByRole("dialog");
+  await update.click();
+  await expect(dialog.getByRole("listitem")).toHaveText(/GET \/shared\/v1\/posts 글 목록\s*삭제/);
+  await expect(dialog).toContainText("삭제되는 API를 호출하던 앱과 에이전트는 배포 후 오류를 받습니다");
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await expect(update).toBeFocused();
+  expect(submissions).toEqual([]);
+  await update.click();
+  await dialog.getByRole("button", { name: "테스트 환경을 1.3.0으로 업데이트" }).click();
+  await expect.poll(() => submissions).toEqual([expect.objectContaining({ action: "deploy", environment: "dev", imageId, confirmed: false })]);
+});
+
 test("a removed official runtime retains its release and shows redeployment guidance", async ({ page }) => {
   await open(page);
   await page.route("**/api/v1/apps/board", (route) => route.fulfill({ json: {

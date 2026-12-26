@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { request, type Installation } from "@miy/sdk";
 import { Button, useConfirm } from "../ui";
 import { requestId } from "../lib/paths";
+import { changesSharedApi, SharedApiChanges, type SharedApi } from "./SharedApiChanges";
 
 type RuntimeTarget = Pick<Installation, "appId" | "environment" | "name"> & Partial<Installation>;
 type ReleaseAction = { action: "deploy"; imageId: string; label: string } | { action: "promote"; releaseId: string; label: string };
@@ -71,7 +72,8 @@ export function RuntimeControls({
     setBusy(action);
     setError("");
     try {
-      const plan = await request<{ canSubmit: boolean; expectedState: unknown; changes: unknown }>(
+      const plan = await request<{ canSubmit: boolean; expectedState: unknown; changes: unknown;
+        releaseImpact?: { sharedApi?: SharedApi } | null }>(
         `/api/v1/apps/${app.appId}/runtime/preflight`,
         csrf,
         {
@@ -82,10 +84,14 @@ export function RuntimeControls({
       if (!targetIsCurrent()) return;
       if (!plan.canSubmit) throw new Error(t("runtimeControls.cannotRun"));
       const needsConfirmation = app.environment === "prod" || action === "remove";
-      if (needsConfirmation) returnFocus.current = trigger;
+      // Other apps may depend on what this release offers them, in test as well.
+      const sharedApi = plan.releaseImpact?.sharedApi;
+      const affectsApps = !!sharedApi && changesSharedApi(sharedApi);
+      const asks = needsConfirmation || affectsApps;
+      if (asks) returnFocus.current = trigger;
       // The dialog names the exact target the preflight inspected.
       if (
-        needsConfirmation &&
+        asks &&
         !(await confirm({
           title: t("runtimeControls.confirmTitle", { action: label(action) }),
           body: (
@@ -95,6 +101,10 @@ export function RuntimeControls({
               </p>
               <p>{t("runtimeControls.action", { action })}</p>
               <p>{t("runtimeControls.impact")}</p>
+              {affectsApps && <>
+                <h3>{t("deployments:sharedApi.title")}</h3>
+                <SharedApiChanges value={sharedApi} />
+              </>}
             </>
           ),
           confirmLabel: label(action),

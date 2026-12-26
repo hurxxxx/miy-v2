@@ -551,6 +551,12 @@ fn data_schema(command: &str) -> Value {
             json!({"oneOf":[job_schema(),shared_schema::<crate::runtime_contract::PreflightResult>()],
             "description":"Dry-run returns preflight data; execution returns the accepted or terminal job."})
         }
+        "app request-promotion" | "app withdraw-promotion" => {
+            json!({"type":"object","required":["id","requestId","releaseId","status","nextAction"]})
+        }
+        "app promotion-status" => {
+            json!({"type":"object","required":["requests"],"properties":{"requests":{"type":"array","items":{"type":"object"}}}})
+        }
         "job resume" => job_schema(),
         "job logs" => {
             json!({"type":"object","required":["id","jobId","logs","nextSequence","terminal"],
@@ -1090,6 +1096,9 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.remote_effects = &[
                 "Reads approved shared metadata or JSON data under the current user's app permissions. No mutations or files.",
             ];
+            if command == "business mcp" {
+                policy.output = Output::JsonRpc;
+            }
         }
         "shared-apis" => {
             policy.source = "crates/miy/src/shared_catalog.rs";
@@ -1292,10 +1301,10 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.source = "crates/miy/src/component_cli.rs";
         }
         "app mcp" | "mcp" => {
-            policy.permissions =
-                "Guidance is local; connected read tools use the saved user's permissions.";
-            policy.remote_effects =
-                &["Reads authorized platform development guidance and catalogs."];
+            policy.permissions = "Local guidance and authorized dev reads. Requesting a review requires the bound project and acceptance authority.";
+            policy.remote_effects = &[
+                "Reads authorized development metadata. An explicit request_production_review submits a review without deploying.",
+            ];
             policy.output = Output::JsonRpc;
             policy.source = "crates/miy/src/agent_tools.rs";
         }
@@ -1501,6 +1510,22 @@ mod tests {
                 command["command"].as_str(),
                 Some("app login" | "app resume" | "app control" | "app components")
             ));
+        }
+    }
+
+    #[test]
+    fn promotion_results_and_stdio_servers_are_described() {
+        for command in ["app request-promotion", "app withdraw-promotion"] {
+            let required = &data_schema(command)["required"];
+            assert!(required.as_array().unwrap().contains(&json!("nextAction")));
+        }
+        let status = data_schema("app promotion-status");
+        assert_eq!(status["properties"]["requests"]["type"], "array");
+        for command in ["app mcp", "mcp", "business mcp"] {
+            assert!(
+                policy(command, false).output == Output::JsonRpc,
+                "{command}"
+            );
         }
     }
 

@@ -24,7 +24,7 @@ async function workspace(page: Page, admin = true) {
     blocked: false, mismatch: false, failed: false, invalidPage: false, otherRelease: false, changed: false,
     connection: { revision: 0, read: false, write: false },
     agent: { revision: 0, read: false, write: false, canRead: true, canWrite: false },
-    owner: "owner-1", status: "archived", job: false,
+    owner: "owner-1", status: "archived", job: false, staleSignIn: false,
   };
   await page.route("**/api/**", async route => {
     const request = route.request();
@@ -35,6 +35,8 @@ async function workspace(page: Page, admin = true) {
     else reads.push(path);
     const json = (json: unknown, status = 200) => route.fulfill({ status, json });
     if (path === "/me") return json(browserUser(route, { id: "fixture", name: "관리자", admin, csrf: "sample-csrf" }));
+    // Core's answer to a console change more than ten minutes after sign-in.
+    if (state.staleSignIn && request.method() === "PUT") return json({ error: { code: "reauthentication_required", message: "stale" } }, 403);
     if (path === "/admin/overview") return json({
       pendingRegistrations: 0, pendingApprovals: 1, runtimeIssues: 0,
       approvalExamples: [{ appId: application.id, environment: "prod", name: application.name }],
@@ -404,6 +406,39 @@ test("the provider can decline, grant only reads and revoke in one environment",
     data: { providerReleaseId: "release-prod", consumerInstallationId: "consumer-prod",
       consumerReleaseId: "cost-2", expectedRevision, read, write: false },
   })));
+});
+
+test("a change long after signing in offers to sign in again and returns to the same page", async ({ page }) => {
+  const { state, calls } = await workspace(page);
+  await page.route("**/auth/login?prompt=login", route => route.fulfill({ contentType: "text/html", body: "sign-in page" }));
+  const path = "/admin/apps/ledger/installations?environment=prod";
+  await page.goto(path);
+  const row = page.getByRole("group", { name: "원가 관리" });
+  const dialog = page.getByRole("dialog");
+  state.staleSignIn = true;
+  await row.getByLabel("조회").check();
+  await row.getByRole("button", { name: "적용" }).click();
+  await dialog.getByRole("button", { name: "적용" }).click();
+  await expect(dialog).toContainText("다시 로그인해 주세요");
+  await expect(dialog).toContainText("변경 내용은 저장되지 않았습니다");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(path);
+  // Platform permissions, users, groups and promotion share the same request.
+  await page.getByRole("button", { name: "선택한 대로 저장" }).first().click();
+  await dialog.getByRole("button", { name: "운영 권한 저장" }).click();
+  await dialog.getByRole("button", { name: "다시 로그인" }).click();
+  await expect(page).toHaveURL("/auth/login?prompt=login");
+  expect(await page.evaluate(() => sessionStorage.getItem("miy.returnTo"))).toBe(path);
+  expect(calls.map(call => call.path)).toEqual(["/installations/install-prod/sharing", "/installations/install-prod/permissions"]);
+});
+
+test("approval screens say that decisions carry over to later releases", async ({ page }) => {
+  await workspace(page);
+  await page.goto("/admin/apps/ledger/installations?environment=prod");
+  await expect(page.getByText("이 환경에서 계속 요청하는 권한은 다음 배포에도 적용됩니다.")).toBeVisible();
+  await expect(page.getByRole("group", { name: "이 앱의 데이터를 쓰는 곳" }))
+    .toContainText("다음 배포 후에도 유지되고 나중에 추가되는 API에도 적용됩니다.");
 });
 
 test("personal agent approval is independent of consuming applications", async ({ page }) => {

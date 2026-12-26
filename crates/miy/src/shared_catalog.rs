@@ -77,6 +77,58 @@ pub(crate) const AGENT_GET: &str = "(op->>'method'='GET' AND NOT (op ? 'requestB
 pub(crate) const AGENT_CHANGE: &str = "(op->>'method' IN ('POST','PUT','PATCH','DELETE')
     AND op->>'path' LIKE '/shared/v%' AND op->'x-miy-change-preview'='true'::jsonb)";
 
+/// What a release, or the build it will come from, changes in the shared API installed in
+/// this environment. `None` when neither publishes one or the build is unknown. A reviewer
+/// may not know the approved apps, so only their number is given.
+#[cfg(feature = "server")]
+pub(crate) async fn changes(
+    pool: &sqlx::PgPool,
+    app: &str,
+    environment: &str,
+    release: Option<Uuid>,
+    image: Option<&str>,
+) -> crate::api_error::ApiResult<Option<Value>> {
+    use sqlx::Row;
+    let candidate = match release {
+        Some(id) => sqlx::query_scalar("SELECT shared_api FROM releases WHERE app_id=$1 AND id=$2")
+            .bind(app)
+            .bind(id),
+        None => sqlx::query_scalar(
+            "SELECT shared_api FROM app_builds
+             WHERE app_id=$1 AND image_id=$2 AND status='succeeded' ORDER BY id LIMIT 1",
+        )
+        .bind(app)
+        .bind(image),
+    };
+    let Some(after): Option<Option<Value>> = candidate.fetch_optional(pool).await? else {
+        return Ok(None);
+    };
+    let installed = sqlx::query(
+        "SELECT r.shared_api,i.agent_read,(SELECT count(*) FROM installations c
+            JOIN installation_permissions p ON p.installation_id=c.id AND p.release_id=c.release_id
+            WHERE c.environment=i.environment AND c.id<>i.id AND c.runtime_status<>'removed'
+              AND EXISTS(SELECT FROM jsonb_each_text(p.connection_targets) t
+                         WHERE t.value=a.app_instance_id::text AND p.permissions ? t.key)) AS apps
+         FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id
+         WHERE i.app_id=$1 AND i.environment=$2",
+    )
+    .bind(app)
+    .bind(environment)
+    .fetch_optional(pool)
+    .await?;
+    let before: Option<Value> = installed.as_ref().and_then(|row| row.get("shared_api"));
+    if before.is_none() && after.is_none() {
+        return Ok(None);
+    }
+    let mut report =
+        crate::shared_contract::changes(&before.unwrap_or_default(), &after.unwrap_or_default())?;
+    report["approvals"] = serde_json::json!({
+        "apps":installed.as_ref().map_or(0, |row| row.get::<i64, _>("apps")),
+        "agent":installed.is_some_and(|row| row.get("agent_read")),
+    });
+    Ok(Some(report))
+}
+
 #[cfg(feature = "server")]
 pub(crate) enum Access {
     Developer,

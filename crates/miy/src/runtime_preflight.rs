@@ -146,7 +146,7 @@ pub async fn inspect(
             runtime_contract::FailureCode::ServerBuildRequired,
         ));
     }
-    let impact = crate::promotion::review(
+    let mut impact = crate::promotion::review(
         &state.pool,
         app,
         &mut current,
@@ -155,7 +155,19 @@ pub async fn inspect(
         None,
     )
     .await?;
-    if let Some(details) = &impact {
+    if let Some(details) = &mut impact {
+        // For the reader only. Submission and the worker decide without it.
+        if let Some(changes) = crate::shared_catalog::changes(
+            &state.pool,
+            app,
+            environment,
+            input.release_id,
+            input.image_id.as_deref(),
+        )
+        .await?
+        {
+            details["sharedApi"] = changes;
+        }
         checks.push(if details["blocked"] == true {
             PreflightCheck::failed(
                 CheckName::ReleaseImpact,

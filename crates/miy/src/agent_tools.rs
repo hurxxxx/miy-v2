@@ -872,6 +872,24 @@ mod configuration_tests {
     }
 
     #[test]
+    fn a_tool_that_writes_is_named_in_the_command_description() {
+        let described = crate::cli_discovery::inspect(crate::cli_discovery::DescribeArgs {
+            command: Some("mcp".into()),
+            ..Default::default()
+        });
+        let effects = described.unwrap()["command"]["policy"]["remoteEffects"].to_string();
+        assert!(effects.len() > 2);
+        for tool in Tools::tool_router().list_all() {
+            let hint = tool.annotations.and_then(|a| a.read_only_hint);
+            assert!(
+                hint == Some(true) || effects.contains(&*tool.name),
+                "{} is missing from {effects}",
+                tool.name
+            );
+        }
+    }
+
+    #[test]
     fn storage_and_network_failures_do_not_instruct_repeated_login() {
         assert!(!failure_hint("credential_storage_unavailable").contains("auth login"));
         assert!(!failure_hint("network_request_failed").contains("auth login"));

@@ -198,6 +198,7 @@ export function PermissionApproval({
           </Badge>
         )}
       </legend>
+      <p className="app-card-meta">{t("permissionApproval.scope")}</p>
       {requested.some(isBrowserPermission) && <p className="app-card-meta">{t("permissionApproval.devices")}</p>}
       {requested.map((permission) => (
         <div key={permission}>

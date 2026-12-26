@@ -53,11 +53,12 @@ const korean = /[ㄱ-ㆎ가-힣]/;
 for (const path of files(source)) {
   const name = relative(source, path);
   const text = readFileSync(path, "utf8");
-  // Keys: t("ns:key") anywhere, and t("key") in files with one default namespace.
-  const defaults = [...text.matchAll(/useTranslation\(\s*["'](\w+)["']/g)].map((match) => match[1]);
+  // Keys: t("ns:key") and t("key", { ns: "ns" }) anywhere, and t("key") in files with one
+  // default namespace. A quoted start of a computed key (t("group." + name)) is not checked.
+  const defaults = [...new Set([...text.matchAll(/useTranslation\(\s*["'](\w+)["']/g)].map((match) => match[1]))];
   const fallback = defaults.length === 1 ? defaults[0] : text.includes("useTranslation(") ? null : "common";
-  for (const match of text.matchAll(/\bt\(\s*["']([^"'`$]+)["']/g)) {
-    const [namespace, key] = match[1].includes(":") ? match[1].split(":", 2) : [fallback, match[1]];
+  for (const match of text.matchAll(/\bt\(\s*["']([^"'`$]+)["']\s*(?:\)|,\s*(?:\{\s*ns:\s*["'](\w+)["'])?)/g)) {
+    const [namespace, key] = match[1].includes(":") ? match[1].split(":", 2) : [match[2] ?? fallback, match[1]];
     if (!namespace) continue;
     if (!resources["ko-KR"][namespace]?.has(key)) failures.push(`${name}: unknown translation key ${namespace}:${key}`);
   }

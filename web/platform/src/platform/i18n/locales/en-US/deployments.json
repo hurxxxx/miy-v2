@@ -126,6 +126,7 @@
   "recheck": "Check again",
   "jobId": "Job ID",
   "impact": "Production impact",
+  "dataTitle": "Database and files",
   "data": {
     "resubmit_evidence": "The release or its evidence changed since submission. Request a new submission.",
     "verify_development": "Check the current development release and its acceptance evidence.",
@@ -156,6 +157,20 @@
     "removed": "No longer requested",
     "automatic": "Automatic"
   },
+  "sharedApi": {
+    "title": "Shared APIs",
+    "none": "The APIs offered to other apps and personal agents stay the same.",
+    "added": "Added",
+    "changed": "Changed",
+    "removed": "Removed",
+    "approved_one": "{{count}} app is approved in this environment and personal agents are {{agent}}. Approvals stay in effect after this release and also cover added APIs.",
+    "approved_other": "{{count}} apps are approved in this environment and personal agents are {{agent}}. Approvals stay in effect after this release and also cover added APIs.",
+    "agentAllowed": "allowed",
+    "agentNotAllowed": "not allowed",
+    "unapproved": "No app or personal agent is approved to use these APIs in this environment.",
+    "removal": "Apps and agents that call a removed API will get errors after this release. Check who uses it first.",
+    "summary": "Shared APIs change: {{added}} added, {{changed}} changed, {{removed}} removed. Existing approvals stay in effect."
+  },
   "sequence": "Deployment steps",
   "changes": {
     "create_installation": "Create production installation",
@@ -174,7 +189,7 @@
     "imagePlatform": "platform compatibility",
     "containerOwnership": "container ownership",
     "migrationCompatibility": "migration compatibility",
-    "releaseImpact": "Data and connection review"
+    "releaseImpact": "Submission and test evidence verified"
   },
   "issues": {
     "state_changed": "The app or production state changed. Review the latest information.",
@@ -208,7 +223,7 @@
     "image_platform_mismatch": "The image does not support this platform. Run a new server build.",
     "container_ownership_mismatch": "The runtime belongs to a different app. Inspect runtime details before continuing.",
     "runtime_operation_failed": "Deployment did not finish. Check the installed release and most recent job in runtime details.",
-    "release_impact_blocked": "Review the data changes or the submitted evidence before deployment.",
+    "release_impact_blocked": "Review the submission and its development test evidence before deployment.",
     "promotion_review_changed": "The request changed. Refresh and review it again."
   },
   "additional": "Review {{count}} new platform permissions after deployment.",

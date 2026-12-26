@@ -82,8 +82,8 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 ## 업무 데이터·인증·운영 신청 검사
 
 - `python3 scripts/test-site-brand.py --access --binary PATH --web DIST`는 일회용 설치에서 로그인과 웹 Codex 클라이언트 설정을 재검사한다.
-- `python3 scripts/check-server-builds.py`와 `python3 scripts/runtime-regression/run.py`는 각자 소유하는 임시 자원에서 빌드·권한·이전 작업 복구·dev/prod 실행을 확인한다. `tests/business-connections.spec.ts`와 `tests/production-releases.spec.ts`는 브라우저의 표시·조작용 모의 API 검사다.
-- 이전 SDK 작업본의 호스팅 미리보기는 `MIY_HOSTED_TEST_PINNED_CLI`에 검증한 이전 실행 파일 경로와 `MIY_HOSTED_TEST_BUNDLE`에 예상 번들 버전을 지정하고 `cargo test --locked -p miy hosted_previous_sdk_build -- --ignored`로 검사한다. 이전 CLI 0.25.0에는 0.17.1, 0.30.0에는 0.19.0을 사용한다. 새 번들 미리보기는 `scripts/test-business.py`에서 별도로 빌드한다.
+- `python3 scripts/check-server-builds.py`와 `python3 scripts/runtime-regression/run.py`는 각자 소유하는 임시 자원에서 빌드·권한·이전 작업 복구·dev/prod 실행을 확인한다. `tests/admin-workspace.spec.ts`, `tests/console-features.spec.ts`와 `tests/production-releases.spec.ts`는 브라우저의 표시·조작용 모의 API 검사다.
+- 이전 SDK 작업본의 호스팅 미리보기는 `MIY_HOSTED_TEST_PINNED_CLI`에 검증한 이전 실행 파일 경로와 `MIY_HOSTED_TEST_BUNDLE`에 예상 번들 버전을 지정하고 `cargo test --locked -p miy hosted_previous_sdk_build -- --ignored`로 검사한다. 이전 CLI 0.25.0에는 0.17.1, 0.30.0에는 0.19.0을 사용한다. 현재 번들은 이 검사의 대상이 아니다. 실제 로그인과 서버가 필요한 인수 도구 `scripts/check-server-development-flow.mjs`가 새 프로젝트에서 `miy app dev`를 실행한다.
 - 호스트 규칙을 따른다. 기존 설치의 서비스·데이터, 기본 Compose 프로젝트에 이 검사를 연결하지 않는다. [업무 데이터 연결](BUSINESS-DATA.md)의 사용 예와 설치 순서를 함께 점검한다.
 
 ## CLI·앱 개발 인수의 구분
@@ -154,3 +154,4 @@ python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/
 - 원격 폼을 변경하면 실제 클라이언트에서 `check_confirmation`의 **두 변경 전후 값이 화면에 모두 표시**되는지 확인한다. 하나만 확인했을 때 거절, 모두 확인했을 때 수락을 검사한다. HTTP 응답에 값이 포함됐어도 터미널이 줄을 숨길 수 있다.
 - 실제 서비스에서는 시험 전용 개발 앱으로 인증, 승인·거절과 회수, 같은 요청의 중복 제출 뒤 원본 값을 확인한다. 사용한 클라이언트 버전, 사용자 역할 및 자동으로 대신 응답한 구간을 함께 기록한다.
 - `tests/admin-workspace.spec.ts`에서 제공 앱 쪽 승인 방향, 거절·조회·회수와 취소, 환경과 버전 고정을 확인한다.
+- 배포 전 공유 API 비교를 변경하면 `--shared`로 사전 검토 응답을, `tests/production-releases.spec.ts`와 `tests/console-features.spec.ts`로 운영 승격과 공식 앱 업데이트 화면을 확인한다.

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { isApiError, type AppDetail, type Installation } from "@miy/sdk";
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { PortalAppLinks } from "../components/PortalAppLinks";
+import { changesSharedApi } from "../components/SharedApiChanges";
 import { useAdminAppRead } from "../data/admin-apps";
 import { formatDateTime } from "../platform/time/time-utils";
 import { AppMark, Badge, Button, EmptyState, Loading, Notice, useConfirm } from "../ui";
@@ -130,6 +131,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
 
   function ask() {
     const decided = review && decidedRequest(review.plan, dev);
+    const api = review?.plan.releaseImpact.sharedApi;
     return confirm({
       title: t(restore ? "confirmRestore" : "confirmTitle", { name: dev.name }),
       body: <div className="release-confirm">
@@ -143,6 +145,9 @@ function ReviewPage({ pair, csrf, stale, refresh, revision }: {
         {decided && <p>{t("submission.by", { name: decided.actor })} · {decided.summary}</p>}
         {review && <AudienceSummary audience={review.audience} />}
         {added > 0 && <p>{t("additional", { count: added })}</p>}
+        {api && changesSharedApi(api) && <p>{t("sharedApi.summary", {
+          added: api.added.length, changed: api.changed.length, removed: api.removed.length,
+        })}</p>}
         {extra && <p>{t(dev.acceptance?.structured ? "skipped" : "noteOnly", { count: untested })}</p>}
         {notNewer && <p>{t("notNewer")}</p>}
         {restore && <p>{t("restore")}</p>}

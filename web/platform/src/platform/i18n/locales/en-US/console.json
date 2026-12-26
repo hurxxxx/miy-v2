@@ -340,7 +340,7 @@
     "revoke": "Revoke",
     "pending": "Pending review",
     "title": "Apps using this app’s data",
-    "description": "This app offers {{count}} shared API operations. Approvals apply only in this environment.",
+    "description": "This app offers {{count}} shared API operations. Approvals apply only in this environment. They carry over to later releases and cover APIs added later.",
     "unpublished": "Deploy a version with shared APIs before granting access. Existing access can be revoked.",
     "empty": "No apps have requested access yet.",
     "read": "Read",
@@ -359,6 +359,7 @@
   "permissionApproval": {
     "title": "Platform permissions",
     "none": "This release requests no platform permissions.",
+    "scope": "Permissions requested again in the next release stay in effect for this environment.",
     "loadFailed": "Could not load the permission approval.",
     "pending_one": "{{count}} awaiting approval",
     "pending_other": "{{count}} awaiting approval",

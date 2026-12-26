@@ -1,5 +1,6 @@
 import { request, type Installation } from "@miy/sdk";
 import { isBrowserPermission, validAutomaticPermissions } from "../app/browser-permissions";
+import type { SharedApi } from "../components/SharedApiChanges";
 import { instancePath, releaseStatus, type Pair } from "./releases";
 
 type Snapshot = {
@@ -23,6 +24,8 @@ export type DataImpact = {
   environment: "prod"; blocked: boolean; copiesData: false; nextAction: string; requestId?: string;
   /** Production already ran this release, and its schema has not changed since. */
   ranInProduction: boolean;
+  /** Absent when neither the installed nor the new release shares an API. */
+  sharedApi?: SharedApi;
 };
 type Plan = {
   releaseImpact: DataImpact;
@@ -103,8 +106,10 @@ function verifyPlan(plan: Plan, { dev, prod }: Pair) {
   }
   const pin = plan.expectedState.review;
   const data = plan.releaseImpact;
+  const api = data?.sharedApi;
   if (!pin || !/^[0-9a-f]{64}$/.test(pin.digest) || data?.environment !== "prod" ||
       data.copiesData !== false ||
+      (api && (![api.added, api.changed, api.removed].every(Array.isArray) || !api.approvals)) ||
       (plan.canSubmit && data.blocked !== false)) throw new Error("invalid_plan");
   const decided = decidedRequest(plan, dev);
   if (!matches(plan.expectedState.installation, prod) || pin.promotionRequestId !== (decided?.id ?? null) ||

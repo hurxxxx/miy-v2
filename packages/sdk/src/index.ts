@@ -1,8 +1,24 @@
 import type { BinaryHandlers, BinaryConnection } from "./live-binary";
 export { connectBinary, type BinaryHandlers, type BinaryConnection } from "./live-binary";
 export { createNavigationGuards, type NavigationGuard } from "./navigation";
-export { ApiError, isApiError, checkedResponse, fetchResponse, readJson, readBlob, request, requestBlob, requestResponse, requestHeaders, withAbort,
+import { isApiError, request as send } from "./transport";
+export { ApiError, isApiError, checkedResponse, fetchResponse, readJson, readBlob, requestBlob, requestResponse, requestHeaders, withAbort,
   type ApiErrorKind } from "./transport";
+/**
+ * The console refuses account, approval and promotion changes made more than ten
+ * minutes after sign-in. Announce that, so the page offers to sign in again
+ * (web/platform/src/data/session.tsx). transport.ts is shared byte for byte with
+ * the published app SDK, and apps never get this answer.
+ */
+export async function request<T>(path: string, csrf?: string, init?: RequestInit): Promise<T> {
+  try {
+    return await send<T>(path, csrf, init);
+  } catch (error) {
+    if (isApiError(error) && error.status === 403 && error.code === "reauthentication_required")
+      window.dispatchEvent(new Event("miy:reauthenticate"));
+    throw error;
+  }
+}
 export { completeDirectoryPage, directoryQuery, type DirectoryQuery, type DirectoryRequestOptions, type DirectoryReader } from "./directory";
 import type { DirectoryQuery, DirectoryReader, DirectoryRequestOptions } from "./directory";
 export const UI_CONTRACT = "miy.ui/v1alpha1" as const;

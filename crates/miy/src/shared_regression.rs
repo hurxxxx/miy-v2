@@ -229,6 +229,18 @@ pub(super) async fn run() -> Result<()> {
     }
     ensure!(live.last_identity()?["delegation_token"].is_null() && other.calls() == 0);
 
+    // The console and `--dry-run` read what a release changes for approved callers.
+    let review = |app: &str, environment: &str, mut input: Value| {
+        input["target"] = json!({"appId":app,"environment":environment});
+        let url = format!("/api/v1/apps/{app}/runtime/preflight");
+        h.request(&admin.token, Method::POST, &url).json(&input)
+    };
+    let silent = json!({"action":"promote","releaseId":live.release});
+    let silent = response(review("consumer", "prod", silent).send().await?, 200).await?;
+    ensure!(
+        silent["releaseImpact"].is_object() && silent["releaseImpact"].get("sharedApi").is_none()
+    );
+
     // A user who can only open the project app can obtain public data through
     // that app. The same request against the provider directly needs Use.
     let mut consumer_spec = spec.clone();
@@ -292,6 +304,52 @@ pub(super) async fn run() -> Result<()> {
     response(agent(&source, true, 0).send().await?, 409).await?;
     response(agent(&provider, true, 0).send().await?, 200).await?;
     response(approve(decision(&source, true, true, 4)).send().await?, 200).await?;
+
+    let next = crate::shared_contract::compile(&json!({"openapi":"3.1.0","paths":{
+        "/shared/v2/probe":{"get":{"operationId":"readProbe","responses":{"200":{"description":"Probe"}}},
+        "patch":{"operationId":"updateProbe","responses":{"200":{"description":"Updated"},"409":{"description":"Changed"}}}},
+        "/shared/v2/stock":{"get":{"operationId":"readStock","summary":"Stock","responses":{"200":{"description":"Stock"}}}}
+    }}))?;
+    let (candidate, image) = (Uuid::new_v4(), format!("sha256:{}", "7".repeat(64)));
+    sqlx::query(
+        "INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,shared_api)
+        SELECT $1,app_id,'2.0.0',repeat('7',64),manifest,$3,$4 FROM releases WHERE id=$2",
+    )
+    .bind(candidate)
+    .bind(provider.release)
+    .bind(&image)
+    .bind(&next)
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,image_id,version,shared_api)
+        VALUES($1,'supplier',$2,$1,repeat('7',40),repeat('7',64),1,'linux/amd64','succeeded',$3,'2.0.0',$4)")
+        .bind(Uuid::new_v4()).bind(&admin.id).bind(&image).bind(&next).execute(&pool).await?;
+    for (environment, input, approvals) in [
+        (
+            "dev",
+            json!({"action":"deploy","imageId":image}),
+            json!({"apps":1,"agent":true}),
+        ),
+        (
+            "prod",
+            json!({"action":"promote","releaseId":candidate}),
+            json!({"apps":0,"agent":false}),
+        ),
+    ] {
+        let plan = response(review("supplier", environment, input).send().await?, 200).await?;
+        ensure!(
+            plan["releaseImpact"]["sharedApi"]
+                == json!({"approvals":approvals,
+                "added":[{"method":"GET","path":"/shared/v2/stock","operation":"readStock","summary":"Stock"}],
+                "changed":[{"method":"PATCH","path":"/shared/v2/probe","operation":"updateProbe","summary":null}],
+                "removed":[{"method":"GET","path":"/common/v1/probe","operation":"readCommon","summary":null}]}),
+            "unexpected {environment} changes: {}",
+            plan["releaseImpact"]
+        );
+    }
+    let unknown = json!({"action":"deploy","imageId":format!("sha256:{}", "8".repeat(64))});
+    let unknown = response(review("supplier", "dev", unknown).send().await?, 200).await?;
+    ensure!(unknown["canSubmit"] == false && unknown["releaseImpact"].get("sharedApi").is_none());
     let visible = response(find("dev").send().await?, 200).await?;
     let visible = visible["items"].as_array().context("missing operations")?;
     ensure!(

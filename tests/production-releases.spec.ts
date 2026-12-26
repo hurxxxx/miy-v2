@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { browserUser, defaultPreferences, mockSurface } from "./browser-surface";
 import type { Installation, RuntimeJob } from "@miy/sdk";
+import type { SharedApi } from "../web/platform/src/components/SharedApiChanges";
 
 const id = (n: number) => "ab020a10-6082-46b5-9213-" + n.toString().padStart(12, "0");
 const detail = "/admin/deployments/" + id(1);
@@ -58,7 +59,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
   const state = {
     dev, prod: options.first ? undefined : row(1, true), extra: [] as Installation[],
     resolutions: [] as unknown[], blocked: false, digest: "a".repeat(64),
-    ranInProduction: false, resubmit: false,
+    ranInProduction: false, resubmit: false, sharedApi: undefined as SharedApi | undefined,
     accepted: [] as unknown[], plans: [] as unknown[], writes: [] as Record<string, unknown>[],
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
@@ -138,7 +139,7 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
         input: { ...input, imageId: null, releaseId: state.corrupt ? id(667) : input.releaseId },
         expectedState: expected(), canSubmit: !state.fail && !state.blocked, changes,
         releaseImpact: { environment: "prod", blocked: state.blocked, copiesData: false,
-          requestId: decided(), ranInProduction: state.ranInProduction,
+          requestId: decided(), ranInProduction: state.ranInProduction, sharedApi: state.sharedApi,
           nextAction: state.resubmit ? "resubmit_evidence" : state.blocked ? "verify_development" : "continue" },
         desiredState: "running", requiresConfirmation: true, preservesDatabase: true, fullyChecked: false,
         checks: [
@@ -243,6 +244,42 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(page.getByRole("link", { name: "실행 상태 확인" })).toHaveAttribute("href", /runtime.*environment=prod/);
   await expect(page.getByText(/배포 관리자, 이 앱의 소유자는 따로 지정하지 않아도/)).toBeVisible();
   await snap(page, "done");
+});
+
+test("the review shows what changes for the apps and agents that use the shared API", async ({ page }) => {
+  const { state } = await mock(page);
+  const api = (method: string, path: string, summary: string | null = null) => ({ method, path, operation: path, summary });
+  state.sharedApi = {
+    removed: [api("GET", "/common/v1/codes", "품목 코드")], changed: [api("PATCH", "/shared/v1/orders/{id}")],
+    added: [api("GET", "/shared/v2/orders", "월별 발주")], approvals: { apps: 2, agent: false },
+  };
+  await page.goto(detail);
+  const panel = page.locator(".release-impact");
+  await expect(panel.getByRole("heading")).toHaveText(["운영 변경 사항", "데이터베이스와 파일", "운영 앱 사용 대상", "플랫폼 권한", "공유 API"]);
+  await expect(panel.locator(".shared-api-changes li")).toHaveText([
+    /GET \/common\/v1\/codes 품목 코드\s*삭제/, /PATCH \/shared\/v1\/orders\/\{id\}\s*변경/, /GET \/shared\/v2\/orders 월별 발주\s*추가/,
+  ]);
+  await expect(panel).toContainText("승인된 앱은 2개이고 개인 업무 에이전트는 미허용 상태입니다");
+  await expect(panel).toContainText("추가된 API에도 적용됩니다");
+  await expect(panel).toContainText("삭제되는 API를 호출하던 앱과 에이전트는 배포 후 오류를 받습니다");
+  await snap(page, "shared-api");
+  await review(page).click();
+  await expect(page.getByRole("dialog")).toContainText("추가 1개, 변경 1개, 삭제 1개이며 기존 승인은 유지됩니다");
+  // An approval given meanwhile changes who is affected, so it is reviewed again.
+  state.sharedApi = { ...state.sharedApi, approvals: { apps: 3, agent: true } };
+  await commit(page).click();
+  await expect(page.locator(".release-action").getByRole("alert")).toContainText("바뀌었습니다");
+  expect(state.writes).toHaveLength(0);
+  // Nobody is approved, so nothing can break.
+  state.sharedApi = { ...state.sharedApi, approvals: { apps: 0, agent: false } };
+  await page.getByRole("button", { name: "다시 점검" }).click();
+  await expect(panel).toContainText("승인한 앱이나 개인 업무 에이전트가 없습니다");
+  await expect(panel).not.toContainText("오류를 받습니다");
+  state.sharedApi = { added: [], changed: [], removed: [], approvals: { apps: 3, agent: true } };
+  await page.getByRole("button", { name: "새로고침" }).click();
+  await expect(panel).toContainText("제공하는 API는 바뀌지 않습니다");
+  await review(page).click();
+  await expect(page.getByRole("dialog")).not.toContainText("공유 API");
 });
 
 test("records real checks for a first release without auto-deploying or granting access", async ({ page }) => {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Check, Database, KeyRound, UsersRound } from "lucide-react";
+import { Cable, Check, Database, KeyRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { availablePermissions } from "../app/browser-permissions";
 import { permissionLabels } from "../components/PermissionApproval";
+import { SharedApiChanges } from "../components/SharedApiChanges";
 import { Badge, Loading, Notice, type Tone } from "../ui";
 import { productionPolicy, type Audience, type Review } from "./review";
 import type { Pair } from "./releases";
@@ -81,12 +82,13 @@ function PermissionName({ name }: { name: string }) {
 
 export function ReleaseImpact({ review }: { review: Review }) {
   const { t } = useTranslation("deployments");
+  const { sharedApi } = review.plan.releaseImpact;
   return <section className="release-panel release-impact">
     <h2>{t("impact")}</h2>
     <div>
       <Database size={17} aria-hidden="true" />
       <div>
-        <h3>{t("data")}</h3>
+        <h3>{t("dataTitle")}</h3>
         <p>{t("schema." + review.schema)} {t("isolation")}</p>
       </div>
     </div>
@@ -110,6 +112,13 @@ export function ReleaseImpact({ review }: { review: Review }) {
         </ul>}
       </div>
     </div>
+    {sharedApi && <div>
+      <Cable size={17} aria-hidden="true" />
+      <div>
+        <h3>{t("sharedApi.title")}</h3>
+        <SharedApiChanges value={sharedApi} />
+      </div>
+    </div>}
   </section>;
 }
 

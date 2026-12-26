@@ -820,6 +820,7 @@ pub async fn run(
         a.installation,
     )
     .await?;
+    // Only an app's server may call another app. Its frame has no such route.
     response(
         frame
             .request(
@@ -828,9 +829,10 @@ pub async fn run(
             )
             .send()
             .await?,
-        410,
+        404,
     )
     .await?;
+    ensure!(b.calls() == before, "a frame reached another app");
     let called = response(
         frame.request(Method::GET, "/_miy/api/probe").send().await?,
         200,

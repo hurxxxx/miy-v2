@@ -235,6 +235,10 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await expect(chapter).toContainText("claude mcp get miy_app");
   await expect(chapter).toContainText("gemini mcp list");
   await expect(chapter).not.toContainText("miy business setup");
+  await expect(chapter).toContainText("claude mcp add miy_business -- miy business mcp");
+  await expect(chapter).toContainText("[mcp_servers.miy_business]");
+  await expect(chapter).toContainText(serverUrl + "/mcp/business");
+  await expect(chapter).toContainText("관리자가 자료를 제공하는 앱에서 개인 업무 에이전트의 조회를 허용해야 합니다");
   await expect(chapter).toContainText('pi mcp add miy_app --local');
   await expect(chapter).toContainText('hermes mcp add miy_app --command "$PWD/.miy-tools/miy"');
   await expect(chapter).toContainText('get_development_context');
@@ -264,6 +268,7 @@ test("English setup guide uses the same project and remote MCP workflow", async 
   await expect(page.getByRole("article")).toContainText("Connect the project in Pi");
   await expect(page.getByRole("article")).toContainText("Connect a Hermes profile");
   await expect(page.getByRole("article")).toContainText("Cancelling can exit with code 0");
+  await expect(page.getByRole("article")).toContainText("Connect to business data over remote MCP");
   await expect(page.getByRole("article")).toContainText(serverUrl + "/mcp");
 });
 
