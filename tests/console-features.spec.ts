@@ -344,7 +344,7 @@ test("an official update that changes shared APIs is confirmed in test as well",
     version: "1.3.0", imageId, canDeploy: true, canPromote: true,
   } }));
   const sharedApi = { added: [], changed: [], removed: [{ method: "GET", path: "/shared/v1/posts", operation: "listPosts", summary: "글 목록" }],
-    approvals: { apps: 0, agent: true } };
+    approvals: { apps: 0, readApps: 0, writeApps: 0, agent: true, agentWrite: false }, removalMayAffectCallers: true };
   await page.route("**/api/v1/apps/board/runtime/preflight", (route) =>
     route.fulfill({ json: { canSubmit: true, expectedState: {}, releaseImpact: { sharedApi } } }));
   const submissions: unknown[] = [];
@@ -362,7 +362,19 @@ test("an official update that changes shared APIs is confirmed in test as well",
   await dialog.getByRole("button", { name: "취소" }).click();
   await expect(update).toBeFocused();
   expect(submissions).toEqual([]);
+  // A new approval can leave the installation revision unchanged while the dialog is open.
+  sharedApi.approvals.agent = false;
+  sharedApi.removalMayAffectCallers = false;
   await update.click();
+  await expect(dialog).toContainText("승인한 앱이나 개인 업무 에이전트가 없습니다");
+  sharedApi.approvals.readApps = sharedApi.approvals.apps = 1;
+  sharedApi.removalMayAffectCallers = true;
+  await dialog.getByRole("button", { name: "테스트 환경을 1.3.0으로 업데이트" }).click();
+  await expect(update).toBeEnabled();
+  await expect(page.locator(".runtime-controls [role=alert]")).toContainText("공유 API나 승인 범위가 바뀌었습니다");
+  expect(submissions).toEqual([]);
+  await update.click();
+  await expect(dialog).toContainText("오류를 받습니다");
   await dialog.getByRole("button", { name: "테스트 환경을 1.3.0으로 업데이트" }).click();
   await expect.poll(() => submissions).toEqual([expect.objectContaining({ action: "deploy", environment: "dev", imageId, confirmed: false })]);
 });

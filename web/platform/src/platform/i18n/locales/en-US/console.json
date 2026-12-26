@@ -340,7 +340,7 @@
     "revoke": "Revoke",
     "pending": "Pending review",
     "title": "Apps using this app’s data",
-    "description": "This app offers {{count}} shared API operations. Approvals apply only in this environment. They carry over to later releases and cover APIs added later.",
+    "description": "This app offers {{count}} shared API operations. Approvals apply only in this environment. The approved read and change permissions carry over to later releases, including newly added APIs.",
     "unpublished": "Deploy a version with shared APIs before granting access. Existing access can be revoked.",
     "empty": "No apps have requested access yet.",
     "read": "Read",

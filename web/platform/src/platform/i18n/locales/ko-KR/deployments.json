@@ -163,9 +163,10 @@
     "added": "추가",
     "changed": "변경",
     "removed": "삭제",
-    "approved": "이 환경에서 승인된 앱은 {{count}}개이고 개인 업무 에이전트는 {{agent}} 상태입니다. 승인은 배포 후에도 유지되며 추가된 API에도 적용됩니다.",
-    "agentAllowed": "허용",
-    "agentNotAllowed": "미허용",
+    "approved": "이 환경에서 승인된 앱은 {{count}}개입니다(조회 {{readApps}}개, 변경 {{writeApps}}개). 개인 업무 에이전트는 {{agent}}. 승인은 배포 후에도 유지되며 승인한 범위에서 추가된 API에도 적용됩니다.",
+    "agentRead": "조회만 허용됩니다",
+    "agentBoth": "조회와 변경이 허용됩니다",
+    "agentNotAllowed": "허용되지 않습니다",
     "unapproved": "이 환경에서 이 API를 쓰도록 승인한 앱이나 개인 업무 에이전트가 없습니다.",
     "removal": "삭제되는 API를 호출하던 앱과 에이전트는 배포 후 오류를 받습니다. 사용하는 곳을 먼저 확인하세요.",
     "summary": "공유 API가 바뀝니다. 추가 {{added}}개, 변경 {{changed}}개, 삭제 {{removed}}개이며 기존 승인은 유지됩니다."

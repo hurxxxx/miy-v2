@@ -731,6 +731,7 @@
       "restart": "재시작",
       "remove": "앱 제거(DB 보존)"
     },
+    "sharedApiChanged": "공유 API나 승인 범위가 바뀌었습니다. 다시 시도해 최신 내용을 확인하세요.",
     "cannotRun": "현재 상태에서 실행할 수 없습니다. 새로고침 후 확인하세요.",
     "confirmTitle": "{{action}} 실행 확인",
     "target": "대상:",

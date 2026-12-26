@@ -39,6 +39,11 @@ REFRESH = "miy_refresh_" + "r" * 48
 DEVICE = "miy_device_" + "d" * 48
 APP = "recovery-probe"
 IMAGE = "sha256:" + "a" * 64
+SHARED_API = {
+    "added": [{"method": "GET", "path": "/shared/v1/items", "operation": "items", "summary": None}],
+    "changed": [], "removed": [], "removalMayAffectCallers": False,
+    "approvals": {"apps": 1, "readApps": 1, "writeApps": 0, "agent": False, "agentWrite": False},
+}
 
 
 def canonical(value):
@@ -312,7 +317,8 @@ def fixture_server(config):
                 if body["action"] in ["start", "stop"]:
                     state.lifecycle_preflights += 1
                     installation = {"installationId": state.installation_id, "releaseId": state.release_id, "generation": state.lifecycle_generation, "desiredState": "running", "runtimeStatus": "running", "dbStatus": "ready", "imageId": IMAGE}
-                self.send_json(200, {"input": body, "expectedState": {"target": body["target"], "installation": installation}, "checks": [{"name": "authorization", "status": "passed", "code": None, "reason": None}], "changes": [], "canSubmit": True, "fullyChecked": True, "desiredState": "stopped" if body["action"] == "stop" else "running", "requiresConfirmation": False, "preservesDatabase": True})
+                self.send_json(200, {"input": body, "expectedState": {"target": body["target"], "installation": installation}, "checks": [{"name": "authorization", "status": "passed", "code": None, "reason": None}], "changes": [], "canSubmit": True, "fullyChecked": True, "desiredState": "stopped" if body["action"] == "stop" else "running", "requiresConfirmation": False, "preservesDatabase": True,
+                                     "releaseImpact": {"sharedApi": SHARED_API} if body["action"] == "deploy" else None})
             elif self.path == f"/api/v1/apps/{APP}/runtime":
                 self.authenticated()
                 if body["action"] in ["start", "stop"]:
@@ -465,6 +471,8 @@ def check(cli):
             state.build_override = {}
             review_output = run(deploy + ["--dry-run"], cwd=project, command="app deploy")
             reviewed = review_output["data"]
+            require(reviewed.get("releaseImpact", {}).get("sharedApi") == SHARED_API and state.runtime_posts == 0,
+                    "A dry-run must preserve the shared API impact without submitting a job")
             plan_file = root / "reviewed-deploy.json"
             plan_file.write_text(json.dumps(review_output), encoding="utf-8-sig")
             guarded = deploy + ["--if-current", f"@{plan_file}"]

@@ -72,7 +72,7 @@ export function RuntimeControls({
     setBusy(action);
     setError("");
     try {
-      const plan = await request<{ canSubmit: boolean; expectedState: unknown; changes: unknown;
+      const preflight = () => request<{ canSubmit: boolean; expectedState: unknown;
         releaseImpact?: { sharedApi?: SharedApi } | null }>(
         `/api/v1/apps/${app.appId}/runtime/preflight`,
         csrf,
@@ -81,6 +81,7 @@ export function RuntimeControls({
           body: JSON.stringify({ target: { appId: app.appId, environment: app.environment }, action, imageId, releaseId }),
         },
       );
+      const plan = await preflight();
       if (!targetIsCurrent()) return;
       if (!plan.canSubmit) throw new Error(t("runtimeControls.cannotRun"));
       const needsConfirmation = app.environment === "prod" || action === "remove";
@@ -114,6 +115,15 @@ export function RuntimeControls({
       )
         return;
       if (!targetIsCurrent()) return;
+      if (affectsApps) {
+        // A caller can gain access while the dialog is open without changing
+        // the provider's installation revision. Show the new impact first.
+        const current = await preflight();
+        if (!targetIsCurrent()) return;
+        if (!current.canSubmit) throw new Error(t("runtimeControls.cannotRun"));
+        if (JSON.stringify(current.releaseImpact?.sharedApi) !== JSON.stringify(sharedApi))
+          throw new Error(t("runtimeControls.sharedApiChanged"));
+      }
       const job = await request<{ id: string }>(`/api/v1/apps/${app.appId}/runtime`, csrf, {
         method: "POST",
         body: JSON.stringify({

@@ -121,7 +121,7 @@ pub async fn check_release(
 }
 /// An official product additionally requires the publisher's independent source pin.
 /// A matching commit string alone identifies neither the source bytes nor their owner.
-async fn deployable_build(
+pub(crate) async fn deployable_build(
     pool: &sqlx::PgPool,
     app: &str,
     image: &str,

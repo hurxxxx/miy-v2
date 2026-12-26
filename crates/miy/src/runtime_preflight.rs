@@ -138,9 +138,11 @@ pub async fn inspect(
         input.image_id.clone()
     };
     // Submission refuses the same image; the worker still verifies the image itself.
-    if let Some(image) = &image
-        && !crate::runtime::server_built(&state.pool, app, image).await?
-    {
+    let build = match &image {
+        Some(image) => crate::runtime::deployable_build(&state.pool, app, image).await?,
+        None => None,
+    };
+    if image.is_some() && build.is_none() {
         checks.push(PreflightCheck::failed(
             CheckName::Image,
             runtime_contract::FailureCode::ServerBuildRequired,
@@ -162,7 +164,7 @@ pub async fn inspect(
             app,
             environment,
             input.release_id,
-            input.image_id.as_deref(),
+            build.as_ref(),
         )
         .await?
         {

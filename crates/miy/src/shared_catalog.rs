@@ -86,46 +86,87 @@ pub(crate) async fn changes(
     app: &str,
     environment: &str,
     release: Option<Uuid>,
-    image: Option<&str>,
+    build: Option<&sqlx::postgres::PgRow>,
 ) -> crate::api_error::ApiResult<Option<Value>> {
     use sqlx::Row;
-    let candidate = match release {
-        Some(id) => sqlx::query_scalar("SELECT shared_api FROM releases WHERE app_id=$1 AND id=$2")
-            .bind(app)
-            .bind(id),
-        None => sqlx::query_scalar(
-            "SELECT shared_api FROM app_builds
-             WHERE app_id=$1 AND image_id=$2 AND status='succeeded' ORDER BY id LIMIT 1",
-        )
-        .bind(app)
-        .bind(image),
+    // An official image can have multiple receipts. Use the one selected by
+    // preflight with the same publisher pin as the deployment worker.
+    let candidate: Option<Option<Value>> = match release {
+        Some(id) => {
+            sqlx::query_scalar("SELECT shared_api FROM releases WHERE app_id=$1 AND id=$2")
+                .bind(app)
+                .bind(id)
+                .fetch_optional(pool)
+                .await?
+        }
+        None => build.map(|row| row.get("shared_api")),
     };
-    let Some(after): Option<Option<Value>> = candidate.fetch_optional(pool).await? else {
+    let Some(after) = candidate else {
         return Ok(None);
     };
-    let installed = sqlx::query(
-        "SELECT r.shared_api,i.agent_read,(SELECT count(*) FROM installations c
-            JOIN installation_permissions p ON p.installation_id=c.id AND p.release_id=c.release_id
-            WHERE c.environment=i.environment AND c.id<>i.id AND c.runtime_status<>'removed'
-              AND EXISTS(SELECT FROM jsonb_each_text(p.connection_targets) t
-                         WHERE t.value=a.app_instance_id::text AND p.permissions ? t.key)) AS apps
+    #[derive(Default, sqlx::FromRow)]
+    struct Installed {
+        shared_api: Option<Value>,
+        agent_read: bool,
+        agent_write: bool,
+        agent_ops: Vec<String>,
+        apps: i64,
+        read_apps: i64,
+        write_apps: i64,
+    }
+    let installed = sqlx::query_as::<_, Installed>(&format!(
+        "SELECT r.shared_api,i.agent_read,i.agent_write,grants.*,
+          ARRAY(SELECT op->>'operationId' FROM jsonb_array_elements(r.shared_api->'operations') op
+                WHERE i.agent_read AND ({AGENT_GET} OR (i.agent_write AND {AGENT_CHANGE}))) AS agent_ops
          FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id
-         WHERE i.app_id=$1 AND i.environment=$2",
-    )
+         CROSS JOIN LATERAL (
+            SELECT count(DISTINCT c.id) AS apps,
+                   count(*) FILTER (WHERE t.key LIKE '%:read') AS read_apps,
+                   count(*) FILTER (WHERE t.key LIKE '%:write') AS write_apps
+            FROM installations c
+            JOIN installation_permissions p ON p.installation_id=c.id AND p.release_id=c.release_id
+            CROSS JOIN LATERAL jsonb_each_text(p.connection_targets) t
+            WHERE c.environment=i.environment AND c.id<>i.id AND c.runtime_status<>'removed'
+              AND t.value=a.app_instance_id::text AND p.permissions ? t.key
+              AND t.key IN ('app:'||a.app_key||':read','app:'||a.app_key||':write')
+         ) grants
+         WHERE i.app_id=$1 AND i.environment=$2"
+    ))
     .bind(app)
     .bind(environment)
     .fetch_optional(pool)
-    .await?;
-    let before: Option<Value> = installed.as_ref().and_then(|row| row.get("shared_api"));
-    if before.is_none() && after.is_none() {
+    .await?
+    .unwrap_or_default();
+    if installed.shared_api.is_none() && after.is_none() {
         return Ok(None);
     }
-    let mut report =
-        crate::shared_contract::changes(&before.unwrap_or_default(), &after.unwrap_or_default())?;
+    let mut report = crate::shared_contract::changes(
+        &installed.shared_api.unwrap_or_default(),
+        &after.unwrap_or_default(),
+    )?;
     report["approvals"] = serde_json::json!({
-        "apps":installed.as_ref().map_or(0, |row| row.get::<i64, _>("apps")),
-        "agent":installed.is_some_and(|row| row.get("agent_read")),
+        "apps":installed.apps, "readApps":installed.read_apps, "writeApps":installed.write_apps,
+        "agent":installed.agent_read, "agentWrite":installed.agent_write,
     });
+    // These are possible callers, not a history of actual invocations. Count
+    // only permissions that could have reached the operation before removal.
+    let agent_ops: std::collections::BTreeSet<_> = installed.agent_ops.into_iter().collect();
+    let affected = report["removed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|op| {
+            let apps = if op["method"] == "GET" {
+                installed.read_apps
+            } else {
+                installed.write_apps
+            };
+            apps > 0
+                || op["operation"]
+                    .as_str()
+                    .is_some_and(|id| agent_ops.contains(id))
+        });
+    report["removalMayAffectCallers"] = Value::Bool(affected);
     Ok(Some(report))
 }
 

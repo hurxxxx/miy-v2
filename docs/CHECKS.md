@@ -154,4 +154,4 @@ python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/
 - 원격 폼을 변경하면 실제 클라이언트에서 `check_confirmation`의 **두 변경 전후 값이 화면에 모두 표시**되는지 확인한다. 하나만 확인했을 때 거절, 모두 확인했을 때 수락을 검사한다. HTTP 응답에 값이 포함됐어도 터미널이 줄을 숨길 수 있다.
 - 실제 서비스에서는 시험 전용 개발 앱으로 인증, 승인·거절과 회수, 같은 요청의 중복 제출 뒤 원본 값을 확인한다. 사용한 클라이언트 버전, 사용자 역할 및 자동으로 대신 응답한 구간을 함께 기록한다.
 - `tests/admin-workspace.spec.ts`에서 제공 앱 쪽 승인 방향, 거절·조회·회수와 취소, 환경과 버전 고정을 확인한다.
-- 배포 전 공유 API 비교를 변경하면 `--shared`로 사전 검토 응답을, `tests/production-releases.spec.ts`와 `tests/console-features.spec.ts`로 운영 승격과 공식 앱 업데이트 화면을 확인한다.
+- 배포 전 공유 API 비교를 변경하면 `--shared`로 사전 검토 응답을, `tests/production-releases.spec.ts`와 `tests/console-features.spec.ts`로 운영 승격과 공식 앱 업데이트 화면을 확인한다. `scripts/check-cli-recovery.py --cli <실행 파일>`로 CLI가 사전 검토의 공유 API 정보를 유지하고 `--dry-run`에서 배포를 제출하지 않는지 확인한다.

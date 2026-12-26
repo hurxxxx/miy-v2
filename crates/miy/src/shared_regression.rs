@@ -303,7 +303,39 @@ pub(super) async fn run() -> Result<()> {
     response(agent(&source, true, 0).send().await?, 200).await?;
     response(agent(&source, true, 0).send().await?, 409).await?;
     response(agent(&provider, true, 0).send().await?, 200).await?;
-    response(approve(decision(&source, true, true, 4)).send().await?, 200).await?;
+    // Removing a change operation must not alert a reader. Confirm each
+    // approval channel independently, including the remote preview requirement.
+    let mut reads = spec.clone();
+    reads["operations"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|op| op["method"] == "GET");
+    let read_image = format!("sha256:{}", "5".repeat(64));
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,image_id,version,shared_api)
+        SELECT gen_random_uuid(),id,$1,gen_random_uuid(),repeat('5',40),repeat('5',64),1,'linux/amd64','succeeded',$2,'1.1.0',$3
+        FROM apps WHERE id IN ('supplier','consumer')")
+        .bind(&admin.id).bind(&read_image).bind(&reads).execute(&pool).await?;
+    let remove_patch = async |app: &str| -> Result<Value> {
+        let input = json!({"action":"deploy","imageId":read_image});
+        let mut plan = response(review(app, "dev", input).send().await?, 200).await?;
+        let api = plan["releaseImpact"]["sharedApi"].take();
+        ensure!(api["removed"][0]["operation"] == "updateProbe");
+        Ok(api)
+    };
+    response(
+        approve(decision(&source, true, false, 4)).send().await?,
+        200,
+    )
+    .await?;
+    let read_only = remove_patch("supplier").await?;
+    ensure!(
+        read_only["removalMayAffectCallers"] == false
+            && read_only["approvals"]["readApps"] == 1
+            && read_only["approvals"]["writeApps"] == 0
+    );
+    response(approve(decision(&source, true, true, 5)).send().await?, 200).await?;
+    ensure!(remove_patch("supplier").await?["removalMayAffectCallers"] == true);
+    ensure!(remove_patch("consumer").await?["removalMayAffectCallers"] == false);
 
     let next = crate::shared_contract::compile(&json!({"openapi":"3.1.0","paths":{
         "/shared/v2/probe":{"get":{"operationId":"readProbe","responses":{"200":{"description":"Probe"}}},
@@ -324,22 +356,32 @@ pub(super) async fn run() -> Result<()> {
     sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,image_id,version,shared_api)
         VALUES($1,'supplier',$2,$1,repeat('7',40),repeat('7',64),1,'linux/amd64','succeeded',$3,'2.0.0',$4)")
         .bind(Uuid::new_v4()).bind(&admin.id).bind(&image).bind(&next).execute(&pool).await?;
+    // Only an archive pinned by the publisher may supply the official update,
+    // even when another successful build produced the same runtime image.
+    sqlx::query("INSERT INTO official_apps(app_id,default_install) VALUES('supplier',false)")
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO official_app_versions VALUES('supplier','2.0.0',repeat('7',40),repeat('7',64))")
+        .execute(&pool).await?;
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,image_id,version)
+        VALUES($1,'supplier',$2,$1,repeat('6',40),repeat('6',64),1,'linux/amd64','succeeded',$3,'2.0.0')")
+        .bind(Uuid::nil()).bind(&admin.id).bind(&image).execute(&pool).await?;
     for (environment, input, approvals) in [
         (
             "dev",
             json!({"action":"deploy","imageId":image}),
-            json!({"apps":1,"agent":true}),
+            json!({"apps":1,"readApps":1,"writeApps":1,"agent":true,"agentWrite":false}),
         ),
         (
             "prod",
             json!({"action":"promote","releaseId":candidate}),
-            json!({"apps":0,"agent":false}),
+            json!({"apps":0,"readApps":0,"writeApps":0,"agent":false,"agentWrite":false}),
         ),
     ] {
         let plan = response(review("supplier", environment, input).send().await?, 200).await?;
         ensure!(
             plan["releaseImpact"]["sharedApi"]
-                == json!({"approvals":approvals,
+                == json!({"approvals":approvals,"removalMayAffectCallers": environment=="dev",
                 "added":[{"method":"GET","path":"/shared/v2/stock","operation":"readStock","summary":"Stock"}],
                 "changed":[{"method":"PATCH","path":"/shared/v2/probe","operation":"updateProbe","summary":null}],
                 "removed":[{"method":"GET","path":"/common/v1/probe","operation":"readCommon","summary":null}]}),
@@ -426,6 +468,12 @@ pub(super) async fn run() -> Result<()> {
     response(allow(&source, false, 3).send().await?, 400).await?;
     ensure!(preview().await.unwrap_err().status == 403);
     response(allow(&source, true, 3).send().await?, 200).await?;
+    let writable = remove_patch("consumer").await?;
+    ensure!(
+        writable["approvals"]["apps"] == 0
+            && writable["approvals"]["agentWrite"] == true
+            && writable["removalMayAffectCallers"] == true
+    );
     response(
         business("invoke_change", arguments.clone()).send().await?,
         400,

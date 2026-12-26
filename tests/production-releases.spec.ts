@@ -251,7 +251,7 @@ test("the review shows what changes for the apps and agents that use the shared 
   const api = (method: string, path: string, summary: string | null = null) => ({ method, path, operation: path, summary });
   state.sharedApi = {
     removed: [api("GET", "/common/v1/codes", "품목 코드")], changed: [api("PATCH", "/shared/v1/orders/{id}")],
-    added: [api("GET", "/shared/v2/orders", "월별 발주")], approvals: { apps: 2, agent: false },
+    added: [api("GET", "/shared/v2/orders", "월별 발주")], approvals: { apps: 2, readApps: 2, writeApps: 1, agent: false, agentWrite: false }, removalMayAffectCallers: true,
   };
   await page.goto(detail);
   const panel = page.locator(".release-impact");
@@ -259,27 +259,59 @@ test("the review shows what changes for the apps and agents that use the shared 
   await expect(panel.locator(".shared-api-changes li")).toHaveText([
     /GET \/common\/v1\/codes 품목 코드\s*삭제/, /PATCH \/shared\/v1\/orders\/\{id\}\s*변경/, /GET \/shared\/v2\/orders 월별 발주\s*추가/,
   ]);
-  await expect(panel).toContainText("승인된 앱은 2개이고 개인 업무 에이전트는 미허용 상태입니다");
+  await expect(panel).toContainText("승인된 앱은 2개입니다(조회 2개, 변경 1개). 개인 업무 에이전트는 허용되지 않습니다");
   await expect(panel).toContainText("추가된 API에도 적용됩니다");
   await expect(panel).toContainText("삭제되는 API를 호출하던 앱과 에이전트는 배포 후 오류를 받습니다");
   await snap(page, "shared-api");
   await review(page).click();
   await expect(page.getByRole("dialog")).toContainText("추가 1개, 변경 1개, 삭제 1개이며 기존 승인은 유지됩니다");
   // An approval given meanwhile changes who is affected, so it is reviewed again.
-  state.sharedApi = { ...state.sharedApi, approvals: { apps: 3, agent: true } };
+  state.sharedApi = { ...state.sharedApi, approvals: { ...state.sharedApi.approvals, writeApps: 2 } };
   await commit(page).click();
   await expect(page.locator(".release-action").getByRole("alert")).toContainText("바뀌었습니다");
   expect(state.writes).toHaveLength(0);
   // Nobody is approved, so nothing can break.
-  state.sharedApi = { ...state.sharedApi, approvals: { apps: 0, agent: false } };
+  state.sharedApi = { ...state.sharedApi, approvals: { apps: 0, readApps: 0, writeApps: 0, agent: false, agentWrite: false }, removalMayAffectCallers: false };
   await page.getByRole("button", { name: "다시 점검" }).click();
   await expect(panel).toContainText("승인한 앱이나 개인 업무 에이전트가 없습니다");
   await expect(panel).not.toContainText("오류를 받습니다");
-  state.sharedApi = { added: [], changed: [], removed: [], approvals: { apps: 3, agent: true } };
+  state.sharedApi = { added: [], changed: [], removed: [], approvals: { apps: 3, readApps: 3, writeApps: 1, agent: true, agentWrite: true }, removalMayAffectCallers: false };
   await page.getByRole("button", { name: "새로고침" }).click();
   await expect(panel).toContainText("제공하는 API는 바뀌지 않습니다");
+  await expect(panel).toContainText("승인된 앱은 3개입니다");
   await review(page).click();
   await expect(page.getByRole("dialog")).not.toContainText("공유 API");
+});
+
+test("read permissions do not imply that a removed change operation had callers", async ({ page }) => {
+  const { state } = await mock(page);
+  state.sharedApi = {
+    added: [], changed: [],
+    removed: [{ method: "PATCH", path: "/shared/v1/orders/{id}", operation: "changeOrder", summary: null }],
+    approvals: { apps: 1, readApps: 1, writeApps: 0, agent: true, agentWrite: false },
+    removalMayAffectCallers: false,
+  };
+  await page.goto(detail);
+  const panel = page.locator(".shared-api-changes");
+  await expect(panel).toContainText("PATCH /shared/v1/orders/{id}");
+  await expect(panel).not.toContainText("오류를 받습니다");
+  await expect(panel).toContainText("조회 1개, 변경 0개");
+  await expect(panel).toContainText("개인 업무 에이전트는 조회만");
+  await expect(review(page)).toBeEnabled();
+});
+
+test("a non-text summary cannot hide the release or its removed API", async ({ page }) => {
+  const { state } = await mock(page);
+  // Simulate a published app whose OpenAPI file used localized summary objects.
+  state.sharedApi = {
+    added: [], changed: [],
+    removed: [{ method: "GET", path: "/common/v1/codes", operation: "listCodes", summary: { ko: "품목 코드" } }],
+    approvals: { apps: 0, readApps: 0, writeApps: 0, agent: false, agentWrite: false },
+    removalMayAffectCallers: false,
+  } as unknown as SharedApi;
+  await page.goto(detail);
+  await expect(page.locator(".shared-api-changes li")).toHaveText(/GET \/common\/v1\/codes\s*삭제/);
+  await expect(review(page)).toBeEnabled();
 });
 
 test("records real checks for a first release without auto-deploying or granting access", async ({ page }) => {

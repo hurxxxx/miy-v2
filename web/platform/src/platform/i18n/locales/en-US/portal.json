@@ -731,6 +731,7 @@
       "restart": "Restart",
       "remove": "Remove app (keep DB)"
     },
+    "sharedApiChanged": "The shared APIs or their approvals changed. Try again to review the latest details.",
     "cannotRun": "This action cannot run in the current state. Refresh and check again.",
     "confirmTitle": "Confirm: {{action}}",
     "target": "Target:",

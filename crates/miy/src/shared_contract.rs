@@ -216,7 +216,7 @@ pub(crate) fn changes(before: &Value, after: &Value) -> Result<Value> {
         let path = path.map(|part| if part.starts_with('{') { "{}" } else { part });
         (path.collect::<Vec<_>>().join("/"), op["method"].to_string())
     };
-    let entry = |op: &Value| json!({"method":op["method"],"path":op["path"],"operation":op["operationId"],"summary":op["summary"]});
+    let entry = |op: &Value| json!({"method":op["method"],"path":op["path"],"operation":op["operationId"],"summary":op["summary"].as_str()});
     let mut old: BTreeMap<_, _> = before["operations"]
         .as_array()
         .into_iter()
@@ -267,6 +267,12 @@ mod tests {
                 .map(|op| op["operation"].as_str().unwrap().to_string())
                 .collect()
         };
+        let mut localized = spec.clone();
+        localized["paths"]["/common/v1/codes"]["get"]["summary"] = json!({"ko":"Codes"});
+        let localized = compile(&localized).unwrap();
+        let diff = changes(&before, &localized).unwrap();
+        assert_eq!(diff["changed"][0]["operation"], "readCodes");
+        assert_eq!(diff["changed"][0]["summary"], Value::Null);
         let first = changes(&Value::Null, &before).unwrap();
         assert_eq!(ids(&first, "added").len(), 4);
         assert_eq!(
