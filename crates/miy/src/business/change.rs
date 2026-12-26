@@ -90,7 +90,7 @@ fn input_hash(person: &Subject, installation: Uuid, input: &Input) -> String {
     hash(v.to_string())
 }
 
-fn message(app: &str, input: &Input, change: &Change) -> String {
+fn message(app: &str, input: &Input, change: &Change) -> (String, Vec<String>) {
     // Show all values without truncation. Preserve the distinction between an
     // absent value and a string. App data cannot insert lines or markdown links.
     fn quoted(text: &str) -> String {
@@ -104,27 +104,30 @@ fn message(app: &str, input: &Input, change: &Change) -> String {
         result
     }
     let show = |s: &Option<String>| s.as_deref().map(quoted).unwrap_or_else(|| "∅".to_string());
-    let mut text = format!(
-        "변경을 적용할까요? / Apply change?\n{} · {} · {}\n대상 / Target  {}",
+    let header = format!(
+        "{} · {} · {}\n대상 / Target  {}",
         input.target.environment.name().to_uppercase(),
         app,
         input.target.operation,
         quoted(&change.target)
     );
-    for field in &change.fields {
-        text.push_str(&format!(
-            "\n{}   {} → {}",
-            quoted(&field.name),
-            show(&field.before),
-            show(&field.after)
-        ));
-    }
-    text.push_str("\n표시된 값은 앱 데이터입니다. 내용을 확인한 경우에만 승인하세요. / Review these app values before confirming.");
-    text
+    let pairs = change
+        .fields
+        .iter()
+        .map(|field| {
+            format!(
+                "{}  {} → {}",
+                quoted(&field.name),
+                show(&field.before),
+                show(&field.after)
+            )
+        })
+        .collect();
+    (header, pairs)
 }
 
 enum Form<'a> {
-    Issue(&'a str),
+    Issue(&'a str, usize),
     Consume(&'a str, bool),
 }
 
@@ -149,8 +152,10 @@ async fn form(
         )
         .await?;
     let (result, event) = match form {
-        Form::Issue(preview) => {
-            let state = crate::auth::random();
+        Form::Issue(preview, count) => {
+            // Hash the count with the nonce. Dropping a row or reducing the
+            // count in a reply cannot turn a partial selection into consent.
+            let state = format!("{count}.{}", crate::auth::random());
             sqlx::query("DELETE FROM agent_confirmations WHERE state_hash IN (
                 SELECT state_hash FROM agent_confirmations WHERE expires_at<=clock_timestamp() LIMIT 500)")
                 .execute(&mut *tx).await?;
@@ -166,9 +171,6 @@ async fn form(
             (state, "agent.preview")
         }
         Form::Consume(state, accepted) => {
-            if state.len() != 43 {
-                return Err(invalid());
-            }
             let value=sqlx::query_scalar::<_,String>("DELETE FROM agent_confirmations
                 WHERE state_hash=$1 AND binding_hash=$2 AND expires_at>clock_timestamp() RETURNING preview_hash")
                 .bind(hash(state)).bind(binding).fetch_optional(&mut *tx).await?
@@ -259,7 +261,13 @@ pub(super) async fn call(
         (STATUS, None, None) => Phase::Status,
         (CHANGE, None, None) => Phase::Preview,
         (CHANGE, Some(state), Some(_)) => {
-            let accepted = decision(&request)?;
+            let count = state
+                .split_once('.')
+                .filter(|(n, nonce)| n.len() <= 2 && nonce.len() == 43)
+                .and_then(|(n, _)| n.parse().ok())
+                .filter(|n| (1..=12).contains(n))
+                .ok_or_else(invalid)?;
+            let accepted = decision(&request, count)?;
             let preview_hash = form(
                 s,
                 person,
@@ -296,8 +304,17 @@ pub(super) async fn call(
             let digest = change
                 .digest()
                 .ok_or_else(|| ApiError::bad_gateway("invalid_change_preview"))?;
-            let state = form(s, person, &provider, &input, &binding, Form::Issue(&digest)).await?;
-            ask(message(&provider.key, &input, &change), state)
+            let (header, pairs) = message(&provider.key, &input, &change);
+            let state = form(
+                s,
+                person,
+                &provider,
+                &input,
+                &binding,
+                Form::Issue(&digest, pairs.len()),
+            )
+            .await?;
+            ask(header, &pairs, state)
         }
         (Phase::Status, Reply::Unconfirmed) => finish("unconfirmed", false),
         (Phase::Commit { .. }, Reply::Applied { replayed }) => finish("applied", replayed),
@@ -327,7 +344,7 @@ mod tests {
             )
             .is_err()
         );
-        let summary = message(
+        let (header, pairs) = message(
             "provider",
             &input,
             &Change {
@@ -339,7 +356,17 @@ mod tests {
                 }],
             },
         );
-        assert!(summary.contains("PROD · provider · update") && summary.contains("∅ → \"B\""));
-        assert!(!summary.contains("[link]"));
+        assert!(header.contains("PROD · provider · update") && !header.contains("[link]"));
+        let form = ask(header, &pairs, "example".into()).unwrap();
+        let rendered = json!(rmcp::model::ServerResult::from(form));
+        let prompt = &rendered["inputRequests"]["decision"]["params"];
+        let visible = prompt["message"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .take(3)
+            .collect::<String>();
+        assert!(visible.contains("∅ → \"B\""));
+        assert_eq!(prompt["requestedSchema"]["required"], json!(["confirm"]));
     }
 }

@@ -86,7 +86,7 @@ async fn probe(S(backend): S<Backend>, uri: axum::http::Uri, headers: HeaderMap)
         if uri.path() == "/api/_miy/changes/shared/v2/probe" {
             let phase = &claims["agent"]["change"]["phase"];
             let result = if phase == "preview" {
-                json!({"status":"preview","change":{"target":"Part A","fields":[{"name":"Revision","before":"A","after":"B"}]}})
+                json!({"status":"preview","change":{"target":"Part A","fields":[{"name":"Revision","before":"A","after":"B"},{"name":"State","before":"Draft","after":"Ready"}]}})
             } else if phase == "status" {
                 json!({"status":"unconfirmed"})
             } else if phase["commit"]["preview_hash"].is_string() {

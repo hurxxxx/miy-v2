@@ -357,7 +357,7 @@ pub(super) async fn run() -> Result<()> {
     let preview = || attempt(request.clone());
     let confirm = |state: &Value, accept: bool| {
         json!({"name":"invoke_change","arguments":arguments,
-        "requestState":state["requestState"],"inputResponses":{"decision":{"action":"accept","content":{"confirm":accept}}}})
+        "requestState":state["requestState"],"inputResponses":{"decision":{"action":"accept","content":{"confirm":true,"confirm_02":accept}}}})
     };
     let allow = |app: &App, read: bool, rev: i64| {
         console
@@ -386,12 +386,30 @@ pub(super) async fn run() -> Result<()> {
         .unwrap();
     ensure!(status["structuredContent"]["status"] == "unconfirmed");
     let first = preview().await.unwrap();
-    ensure!(
-        first["inputRequests"]["decision"]["params"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("Part A")
-    );
+    let prompt = &first["inputRequests"]["decision"]["params"];
+    let header = prompt["message"].as_str().context("missing confirmation")?;
+    ensure!(header.lines().count() <= 3 && header.contains("Part A"));
+    let schema = &prompt["requestedSchema"];
+    ensure!(schema["required"] == json!(["confirm", "confirm_02"]));
+    for (key, pair) in [
+        ("confirm", r#""A" → "B""#),
+        ("confirm_02", r#""Draft" → "Ready""#),
+    ] {
+        let field = &schema["properties"][key];
+        ensure!(
+            field["default"] == false
+                && field["description"]
+                    .as_str()
+                    .is_some_and(|s| s.contains(pair))
+        );
+    }
+    let count = source.calls();
+    let mut missing = confirm(&first, true);
+    missing["inputResponses"]["decision"]["content"] = json!({"confirm":true});
+    ensure!(attempt(missing.clone()).await.is_err());
+    let state_tag = first["requestState"].as_str().context("missing state")?;
+    missing["requestState"] = json!(state_tag.replacen("2.", "1.", 1));
+    ensure!(attempt(missing).await.is_err() && source.calls() == count);
     let identity = source.last_identity()?;
     ensure!(identity["agent"]["change"]["phase"] == "preview" && identity["admin"] == false);
     let grant = confirm(&first, true);
@@ -405,6 +423,7 @@ pub(super) async fn run() -> Result<()> {
     );
     let skipped = attempt(confirm(&first, false)).await.unwrap();
     ensure!(skipped["structuredContent"]["status"] == "declined" && attempt(grant).await.is_err());
+    ensure!(source.calls() == count);
     let stale = confirm(&preview().await.unwrap(), true);
     response(agent(&source, false, 4).send().await?, 200).await?;
     ensure!(attempt(stale.clone()).await.is_err());

@@ -194,8 +194,46 @@ pub(crate) fn descriptors(ctx: Option<&RequestContext<RoleServer>>) -> Vec<Tool>
     all
 }
 
-fn ask(message: String, state: String) -> ApiResult<CallToolResponse> {
-    let schema=serde_json::from_value(json!({"type":"object","properties":{"confirm":{"type":"boolean","title":"Confirm","description":"Select only to approve the displayed action","default":false}},"required":["confirm"]})).map_err(|_|invalid())?;
+fn field_key(index: usize) -> String {
+    if index == 0 {
+        "confirm".into()
+    } else {
+        format!("confirm_{:02}", index + 1)
+    }
+}
+
+// Some terminal clients show only three message lines and clip long rows.
+// Keep one short change in the message. For multiple fields show each pair
+// beside its own explicit choice in the same form. Never apply a subset.
+fn ask(header: String, changes: &[String], state: String) -> ApiResult<CallToolResponse> {
+    let n = changes.len();
+    let warning = "값이 잘리면 거절하세요. / Decline if any value is clipped.";
+    let message = match changes {
+        [] => return Err(invalid()),
+        [only] => format!("{header}\n{only}"),
+        _ => format!("{header}\n{n}개 모두 확인 / Review all {n}. {warning}"),
+    };
+    let mut properties = serde_json::Map::new();
+    let mut required = Vec::with_capacity(n);
+    for (i, pair) in changes.iter().enumerate() {
+        let (title, description) = if n == 1 {
+            ("승인 / Confirm".to_owned(), warning)
+        } else {
+            (format!("확인 {}/{n}", i + 1), pair.as_str())
+        };
+        let name = field_key(i);
+        properties.insert(
+            name.clone(),
+            json!({
+                "type":"boolean","title":title,"description":description,"default":false
+            }),
+        );
+        required.push(name);
+    }
+    let schema = serde_json::from_value(
+        json!({"type":"object","properties":properties,"required":required}),
+    )
+    .map_err(|_| invalid())?;
     let mut requests = InputRequests::new();
     requests.insert(
         "decision".into(),
@@ -210,7 +248,7 @@ fn ask(message: String, state: String) -> ApiResult<CallToolResponse> {
     Ok(InputRequiredResult::new(Some(requests), Some(state)).into())
 }
 
-fn decision(request: &CallToolRequestParams) -> ApiResult<bool> {
+fn decision(request: &CallToolRequestParams, count: usize) -> ApiResult<bool> {
     let responses = request
         .input_responses
         .as_ref()
@@ -218,7 +256,20 @@ fn decision(request: &CallToolRequestParams) -> ApiResult<bool> {
         .ok_or_else(invalid)?;
     let reply = responses.get("decision").ok_or_else(invalid)?;
     match reply["action"].as_str() {
-        Some("accept") => reply["content"]["confirm"].as_bool().ok_or_else(invalid),
+        Some("accept") => {
+            let fields = reply["content"]
+                .as_object()
+                .filter(|m| m.len() == count && count > 0)
+                .ok_or_else(invalid)?;
+            let mut approved = true;
+            for i in 0..count {
+                approved &= fields
+                    .get(&field_key(i))
+                    .and_then(Value::as_bool)
+                    .ok_or_else(invalid)?;
+            }
+            Ok(approved)
+        }
         Some("decline" | "cancel") => Ok(false),
         _ => Err(invalid()),
     }
@@ -244,12 +295,27 @@ pub(crate) async fn call(
             return Err(invalid());
         }
         // A protocol diagnostic, never a proof of consent for another call.
-        const PROBE: &str = "confirmation-test-v1";
-        match (request.request_state.as_deref(), request.input_responses.as_ref()){
-            (None,None)=>return ask("MIY 연결 시험입니다. 확인하거나 거절해 주세요. 앱과 권한은 바뀌지 않습니다. / Confirmation test. No data or permission changes.".into(),PROBE.into()),
-            (Some(PROBE),Some(_))=>return Ok(CallToolResult::structured(json!({"confirmed":decision(&request)?,"changed":false})).into()),
-            _=>return Err(invalid()),
-        }
+        const PROBE: &str = "confirmation-test-v2";
+        let samples = [
+            r#""Revision"  "A" → "B""#.to_owned(),
+            r#""State"  "Draft" → "Ready""#.to_owned(),
+        ];
+        return match (
+            request.request_state.as_deref(),
+            request.input_responses.as_ref(),
+        ) {
+            (None, None) => ask(
+                "연결 시험 · 실제 변경 없음 / Test only · No changes\n대상 / Target  \"Example\""
+                    .into(),
+                &samples,
+                PROBE.into(),
+            ),
+            (Some(PROBE), Some(_)) => Ok(CallToolResult::structured(
+                json!({"confirmed":decision(&request, samples.len())?,"changed":false}),
+            )
+            .into()),
+            _ => Err(invalid()),
+        };
     }
     if request.request_state.is_some() || request.input_responses.is_some() {
         return Err(invalid());
