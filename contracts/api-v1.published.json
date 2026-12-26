@@ -1,7 +1,7 @@
 {
   "publishedCli": {
-    "version": "0.34.0",
-    "sourceCommit": "7f42f5e82d919832a0a5a2bd3f70311dfed317b1"
+    "version": "0.35.0",
+    "sourceCommit": "69f2bff6ea8a26c9fe956776f568fe8462937cff"
   },
   "removable": [],
   "$defs": {

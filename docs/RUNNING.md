@@ -327,6 +327,8 @@ CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표
 
 Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환하고 runtime job을 생성하지 않는다. 실제 실행은 context/origin/user/app, 요청 키, payload, expected-state와 서버 빌드 영수증을 먼저 journal에 기록한다. 이미지의 `/miy`(manifest·build.json·migrations·ui)는 디렉터리와 일반 파일만 허용하며 10,000개·파일당 64MiB·합계 256MiB를 넘거나 링크·장치·파이프가 있으면 `invalid_image_contract`로 거부한다. 배포의 migration은 기본 잠금 대기 30초로 시작하고 서버의 전체 한도(기본 10분, `MIY_MIGRATION_TIMEOUT_SECONDS`)를 넘으면 중단·롤백되어 `migration_failed`가 된다. runtime 요청의 접수 여부 조회부터 재제출까지가 복구 대상이다.
 
+이미 배포한 앱의 소스를 바꾸면 다음 빌드 전에 `manifest.json`의 `version`을 올린다. 사전 점검에서 `canSubmit: true`여도 `fullyChecked: false`라면 워커에 남은 검사가 있다. 같은 버전으로 다른 이미지를 배포하면 `immutable_release_conflict`로 중단한다. `miy job get JOB_ID`로 원인을 확인하고 버전 변경을 커밋한 뒤 다시 빌드한다. `miy app status --environment dev`에서 실제 적용된 릴리스와 이미지를 확인한다.
+
 현행 runtime 명령은 `runtime.preflight.v2`를 요구한다. 이 계약은 실행 앱 상태에 더해 독립적인 DB 식별자와 스키마 변경 이력을 비교한다. 이전 CLI나 서버 조합은 capability 오류로 업그레이드를 안내하며, 알 수 없는 상태를 무시하고 배포하지 않는다.
 
 빌드 큐가 가득 찬 경우처럼 서버가 접수를 거절했고 해당 요청에 서버 작업이 없다고 확인되면, 원인을 해결한 뒤 같은 커밋에서 `app build`를 다시 실행한다. 응답이 유실되거나 서버가 소스를 수신 중인 경우에는 `job resume`으로 원래 요청을 이어간다. CLI는 전송에 필요한 동안에만 소스 tar를 보관하고 서버의 수신 또는 확정 거절을 확인하면 이를 정리한다.

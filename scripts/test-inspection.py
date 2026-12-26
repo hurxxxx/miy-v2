@@ -41,9 +41,18 @@ def main():
         else:
             raise RuntimeError("isolated test database did not become ready")
         env["MIY_INSPECTION_TEST_PORT"] = port
-        subprocess.run(["cargo", "test", "--locked", "-p", "miy",
-                        ("permissions_regression::shared_apis" if args.shared else "inspection_regression::administrator_viewer"), "--", "--ignored"],
-                       check=True, cwd=ROOT, env=env)
+        case = ("permissions_regression::shared_apis" if args.shared
+                else "auth::inspection_regression::administrator_viewer")
+        # libtest exits successfully when a renamed or disabled test matches nothing.
+        result = subprocess.run(
+            ["cargo", "test", "--locked", "-p", "miy", "--bin", "miy", "--",
+             "--ignored", "--exact", case, "--format", "pretty", "--color", "never"],
+            cwd=ROOT, env=env, stdout=subprocess.PIPE, text=True,
+        )
+        print(result.stdout, end="")
+        result.check_returncode()
+        if result.stdout.splitlines().count(f"test {case} ... ok") != 1:
+            raise SystemExit(f"expected one successful execution of {case}")
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=True, stdout=subprocess.DEVNULL)
 

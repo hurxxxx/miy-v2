@@ -1,12 +1,12 @@
 # Windows 설치와 사용자 인수
 
 - 작성일: 2026-11-03 · 정리일: 2026-12-26
-- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.34.0** / SDK 번들 **0.23.0**, source `7f42f5e82d919832a0a5a2bd3f70311dfed317b1`
+- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.35.0** / SDK 번들 **0.24.0**, source `69f2bff6ea8a26c9fe956776f568fe8462937cff`
 - 상태: **절차·검사기 준비 완료. 사용자 Windows 11 실행은 `NOT_RUN`.** 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
 
 Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 이 문서에서 관리한다. 설치 파일의 빌드·출처 검증·서버 게시는 [CLI 릴리스](CLI-RELEASE.md)가 담당한다. 이전 후보의 [0.10.0 게시·다운로드 확인](releases/pilot-0.10.0-2026-11-15-deployment.json), [0.6.3 인수 절차](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md), [버전별 검증 기록](archive/results/WINDOWS-VALIDATION.md), [설치기 도입 기록](archive/cli/WINDOWS-INSTALLER.md)은 보관 이력이다. Windows Server CI와 과거 Windows PASS를 현재 후보의 Windows 11 통과로 옮기지 않는다.
 
-이 절차는 **현재 게시된 0.34.0**을 대상으로 한다. 서버의 [사내 최소 계약](APP-BOUNDARIES.md#확정-결정)은 업무 앱 프레임 실행과 단일 IP HTTPS의 prod 포털·dev 포털·관리/로그인 콘솔 세 출처다. Keycloak과 device CLI 승인은 콘솔에 두며 도메인·내부 DNS·추가 IP는 필수가 아니다. 현재 서버 반영 여부와 주소는 [운영 안내](SERVER-OPERATIONS.md)를 따른다. 아래 Windows 검사는 사용자 수행 NOT_RUN이며 Linux·기존 HTTP IP 결과를 이 인수로 이월하지 않는다. 게시 설치기 바이트는 변경하지 않는다.
+이 절차는 **현재 게시된 0.35.0**을 대상으로 한다. 서버의 [사내 최소 계약](APP-BOUNDARIES.md#확정-결정)은 업무 앱 프레임 실행과 단일 IP HTTPS의 prod 포털·dev 포털·관리/로그인 콘솔 세 출처다. Keycloak과 device CLI 승인은 콘솔에 두며 도메인·내부 DNS·추가 IP는 필수가 아니다. 현재 서버 반영 여부와 주소는 [운영 안내](SERVER-OPERATIONS.md)를 따른다. 아래 Windows 검사는 사용자 수행 NOT_RUN이며 Linux·기존 HTTP IP 결과를 이 인수로 이월하지 않는다. 게시 설치기 바이트는 변경하지 않는다.
 
 ## 설치기 동작과 일반 설치
 
@@ -26,14 +26,14 @@ Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 �
 
 ZIP을 신뢰한 배포 위치에서 받고 게시된 SHA-256과 대조한 다음 별도 디렉터리에 풀어 설치 스크립트를 실행한다. ZIP 내부에는 `miy.exe`, `release.json`, 설치·갱신·제거 스크립트와 공통 라이브러리가 있다. 설치 스크립트 자체도 검증한 ZIP 또는 확인한 소스 checkout에서 사용한다.
 
-일반 사용자 계정의 Windows x64 PowerShell 5.1/7에서 다음과 같이 실행한다. 기본 설치 위치는 `%LOCALAPPDATA%\Programs\miy\bin`이다. 예제의 파일명과 SHA-256은 [miy.works에 게시한 0.34.0 Windows x64 ZIP](#후보와-출처)의 값이다. 다른 후보를 검사할 때는 해당 후보의 파일명과 해시를 함께 확인한다.
+일반 사용자 계정의 Windows x64 PowerShell 5.1/7에서 다음과 같이 실행한다. 기본 설치 위치는 `%LOCALAPPDATA%\Programs\miy\bin`이다. 예제의 파일명과 SHA-256은 [miy.works에 게시한 0.35.0 Windows x64 ZIP](#후보와-출처)의 값이다. 다른 후보를 검사할 때는 해당 후보의 파일명과 해시를 함께 확인한다.
 
 ```powershell
-$ExpectedSha256 = 'ff4b9785b415edb9d680e79894e027518c23a68e86f492b5eff85c9065304de3'
-$Archive = (Resolve-Path '.\miy-0.34.0-x86_64-pc-windows-msvc.zip').Path
+$ExpectedSha256 = 'c8bc54b9557148d4df4a1c62cc82400eda90a5d9b7989987ba1be1f72707b1cd'
+$Archive = (Resolve-Path '.\miy-0.35.0-x86_64-pc-windows-msvc.zip').Path
 if ((Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash -ne $ExpectedSha256) { throw 'ZIP checksum mismatch' }
-Expand-Archive -LiteralPath $Archive -DestinationPath '.\miy-release-0.34.0'
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.34.0\install-cli.ps1' -ArchivePath $Archive -Sha256 $ExpectedSha256
+Expand-Archive -LiteralPath $Archive -DestinationPath '.\miy-release-0.35.0'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.35.0\install-cli.ps1' -ArchivePath $Archive -Sha256 $ExpectedSha256
 if ($LASTEXITCODE -ne 0) { throw "Install failed: $LASTEXITCODE" }
 & "$env:LOCALAPPDATA\Programs\miy\bin\miy.exe" --version
 if ($LASTEXITCODE -ne 0) { throw "CLI failed: $LASTEXITCODE" }
@@ -46,9 +46,9 @@ if ($LASTEXITCODE -ne 0) { throw "CLI failed: $LASTEXITCODE" }
 업데이트는 검증한 새 배포물의 외부 스크립트로 실행한다.
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.34.0\update-cli.ps1' -ArchivePath $Archive -Sha256 $ExpectedSha256
+pwsh -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.35.0\update-cli.ps1' -ArchivePath $Archive -Sha256 $ExpectedSha256
 if ($LASTEXITCODE -ne 0) { throw "Update failed: $LASTEXITCODE" }
-pwsh -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.34.0\uninstall-cli.ps1'
+pwsh -NoProfile -ExecutionPolicy Bypass -File '.\miy-release-0.35.0\uninstall-cli.ps1'
 if ($LASTEXITCODE -ne 0) { throw "Uninstall failed: $LASTEXITCODE" }
 ```
 
@@ -83,10 +83,10 @@ miy --context internal auth login
 
 | 항목 | 후보 파일 값 | 출처 |
 | --- | --- | --- |
-| 설치 파일 | `MiySetup-0.34.0-windows-x64.exe`, 8,581,632 bytes, SHA-256 `cd6ef3688e63e81286ca97015b9e817c93cc1c4e46ae2cb1b7a18f62d124fcc0` | Windows 설치 파일 CI run `51905802162` |
-| CLI ZIP | `miy-0.34.0-x86_64-pc-windows-msvc.zip`, SHA-256 `ff4b9785b415edb9d680e79894e027518c23a68e86f492b5eff85c9065304de3` | CLI 후보 CI run `51904820020` |
-| ZIP 안 `miy.exe` | SHA-256 `7dd379793a37181ffdd97c10c427db898747a1b0ec5a3591be92e49efef4f0ce` | 같은 run |
-| 기록 | [0.34.0 배포 기록](releases/miy-works-0.34.0-2026-12-26.json) | 2026-12-26 다운로드 서버 게시 |
+| 설치 파일 | `MiySetup-0.35.0-windows-x64.exe`, 8,630,272 bytes, SHA-256 `d037a07ea061e2125cae75222f5618911e5570f80eb52c4b38250b582a249010` | Windows 설치 파일 CI run `51911093034` |
+| CLI ZIP | `miy-0.35.0-x86_64-pc-windows-msvc.zip`, SHA-256 `c8bc54b9557148d4df4a1c62cc82400eda90a5d9b7989987ba1be1f72707b1cd` | CLI 후보 CI run `51909970374` |
+| ZIP 안 `miy.exe` | SHA-256 `cbb1b3a3c3e126d603fe183a685a206490dd27167ac7ec80587e659ae1d0474f` | 같은 run |
+| 기록 | [0.35.0 배포 기록](releases/miy-works-0.35.0-2026-12-26.json) | 2026-12-26 다운로드 서버 게시 |
 
 2026-12-26 UTC에 Linux에서 포털의 공개 API, EXE·ZIP과 각 `.sha256`을 내려받아 버전·출처·해시·크기를 대조했다. Windows Server 2022 CI는 설치·갱신·보존·제거·화면 상태 등 24항목을 통과했다(PowerShell 5.1.20348.6016). Windows 11 사용자 인수는 `NOT_RUN`이다.
 
@@ -189,7 +189,7 @@ $beforeInstall = 'step-실제성공출력'
 if ($LASTEXITCODE -ne 0) { throw 'AfterInstall failed; preserve the evidence and inspect before retrying.' }
 ```
 
-새 PowerShell 창에서 `miy --version`이 후보 버전(`miy 0.34.0`)인지, 새 사용자 PATH로 실행되는지 확인하고 종료코드만 기록한다. 원본 PATH는 저장하지 않는다.
+새 PowerShell 창에서 `miy --version`이 후보 버전(`miy 0.35.0`)인지, 새 사용자 PATH로 실행되는지 확인하고 종료코드만 기록한다. 원본 PATH는 저장하지 않는다.
 
 ## GUI 갱신과 기존 연결·인증·프로젝트 보존
 
@@ -210,7 +210,7 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterUpdate failed; do not erase the old state
 갱신 후 확인:
 - 새 셸에서 `miy --version`, `miy auth status`를 실행하고 각각 `$LASTEXITCODE`를 확인한다.
 - 기존 context가 남았는지, 기존 인증을 재로그인 없이 쓸 수 있는지 따로 기록한다. 파일 보존 성공과 인증 사용성 실패는 합치지 않는다.
-- 기존 앱은 `miy app upgrade`로 번들 0.23.0으로 전환할 수 있는지 별도로 확인한다.
+- 기존 앱은 `miy app upgrade`로 번들 0.24.0으로 전환할 수 있는지 별도로 확인한다.
 
 파일 잠금, 중단·복구, 변조 거부 같은 파괴적 실패를 실제 사용자 설치에 주입하지 않는다.
 
@@ -237,8 +237,8 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 
 | 항목 | 현재 상태 | 근거 |
 |---|---|---|
-| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-12-26, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.34.0 게시 기록](releases/miy-works-0.34.0-2026-12-26.json). Windows에서 파일을 실행한 결과가 아님 |
-| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-12-26, 24항목) | CI run `51905802162`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
+| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-12-26, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.35.0 게시 기록](releases/miy-works-0.35.0-2026-12-26.json). Windows에서 파일을 실행한 결과가 아님 |
+| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-12-26, 24항목) | CI run `51911093034`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |
 | 새 GUI 설치·같은 버전 재실행 | NOT_RUN | Before/AfterInstall, 버튼 상태, 새 셸 버전 |

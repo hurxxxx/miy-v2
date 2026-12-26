@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "version": "0.35.0",
+  "bundleVersion": "0.24.0",
+  "sourceCommit": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.13.0",
+  "guidanceVersion": "1.12.0",
+  "recordedAtUtc": "2026-12-26T06:56:54Z",
+  "cliReleaseRun": 51909970374,
+  "windowsInstallerRun": 51911093034,
+  "workflowSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "serverSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "portalSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "publication": {
+    "cli": "portal",
+    "installer": "portal",
+    "githubRelease": false
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "11368a62e0a2e2fd45f3599b9d11f2ad3614f97948d027734c87f4d12b22a036",
+  "archives": [
+    {
+      "target": "aarch64-apple-darwin",
+      "binarySha256": "ec1592dd571cc08ceab74a677a28dee4804a84e3068e7152bf1cff47245f4592",
+      "file": "miy-0.35.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "a5231c390c353afca30c45cfe827ec373f6f772e33faab2d02ad360825b23191"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "binarySha256": "acb192dad739247c46fdbdf7253afe1f32ee47a91501c1646c7e045af317a8f8",
+      "file": "miy-0.35.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "ae304d03857ef50f6f9cf23564c1fb373cf6f544a9418c24809cc387f2635779"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "binarySha256": "00d2fb652c98ade7b028c7d656b6087997f829f115d76fa021517267499f22a5",
+      "file": "miy-0.35.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "aa9450af53baa04cf5318f98b2cf22ebe6d05ce2cb922f115328ebf6b6d09e65"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "binarySha256": "cbb1b3a3c3e126d603fe183a685a206490dd27167ac7ec80587e659ae1d0474f",
+      "file": "miy-0.35.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "c8bc54b9557148d4df4a1c62cc82400eda90a5d9b7989987ba1be1f72707b1cd"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "binarySha256": "11368a62e0a2e2fd45f3599b9d11f2ad3614f97948d027734c87f4d12b22a036",
+      "file": "miy-0.35.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "59495be1073a005b5956b8d6079f60bd6cf2973664410cb99adfd5844b47b8f8"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.35.0-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "2e9c3cf49bf534236e542a04e149f4db67872ae690e95559a1301f4efc9076c9",
+      "configSha256": "5c6e06615eb193852c07489de2d1c58f86b1e98dbc3ea2156c35af498698b031"
+    },
+    {
+      "file": "miy-db-tunnel-0.35.0-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "d07b7a20b8fae428b47890b06d91f4fcd2cd77375c9a79707fcef9ae3f284f70",
+      "configSha256": "8d504027d910c0d063dc57ddc9e3294fcd38cc90055bba4e70a3883f58e303e6"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.35.0-windows-x64.exe",
+    "bytes": 8630272,
+    "sha256": "d037a07ea061e2125cae75222f5618911e5570f80eb52c4b38250b582a249010",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 56,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker",
+      "nginx",
+      "miy-codex-web",
+      "miy-codex-runtime"
+    ],
+    "serverBinarySha256": "b247a885cb71b3d4d4a0665e82dad2522d7d1210e8e539bf031040136e3be99f",
+    "portalIndexSha256": "e476a665fa8328e491d4b5b0afdaa1fbe215785a1d4d1453f98750620504363b",
+    "frameIndexSha256": "2b2091c56db49e9af9e827520f8022e60cae3ec042d9932cda256874223ecb3e",
+    "activatedAt": "2026-12-26T06:54:46Z",
+    "webCodex": {
+      "gatewaySha256": "5ce46d0bd07793dca8bce9ff1ef3b0839e364519fc6d45dd85d5928fdd330a45",
+      "cliSha256": "11368a62e0a2e2fd45f3599b9d11f2ad3614f97948d027734c87f4d12b22a036",
+      "isolation": "PASS"
+    }
+  },
+  "backup": "/srv/miy-backups/online/20261226T063507Z",
+  "rollbackEvidence": "/srv/miy-prod/evidence/shared-api-0350-20261226T065438Z",
+  "platformBackup": "/srv/miy-backups/platform/shared-api-0350-20261226T065438Z",
+  "webCodexBackup": "/srv/miy-backups/codex-console/shared-api-0350-20261226T065438Z",
+  "verification": {
+    "migrationTrial": {
+      "result": "PASS",
+      "backup": "20261226T063507Z",
+      "from": 55,
+      "to": 56,
+      "idempotent": true,
+      "tables": 73,
+      "rows": 44970,
+      "files": 11,
+      "permissions": 59,
+      "refuseNonempty": false
+    },
+    "adminSmoke": 18,
+    "adminCleanup": 7,
+    "freshProjectCheck": "PASS app check with an ordinary private SQL table",
+    "downloadedBytes": 277346650
+  },
+  "notRun": [
+    "GitHub Release",
+    "Windows 11 desktop acceptance",
+    "physical macOS and ARM64 client tests"
+  ]
+}

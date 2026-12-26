@@ -184,12 +184,18 @@ function startMcp(configured, project, env) {
 const result = { schemaVersion: 1, startedAt: new Date().toISOString(), finishedAt: null, status: "running",
   scope: "three_purpose_oidc_and_read_only_platform_cli_stdio_mcp", executionCliSha256: null, cliVersion: null,
   observedServerVersion: null, observedInstallCliVersion: null, repositoryCommit: null, harnessCommit: null,
-  harnessSha256: null, passes: [], cleanupFailures: [] };
+  harnessSha256: null, passes: [], cleanupSteps: [], cleanupFailures: [] };
 let output, outputReady = false, stage = "arguments", browser, context, me, mcp, cli, cliStarted = false;
 let browserOrigins = [];
 const passed = (name, details = {}) => { result.passes.push({ name, status: "passed", ...details }); console.log("PASS " + name); };
 const cleanup = async (name, action) => {
-  try { await action(); passed(name); } catch { result.cleanupFailures.push(name); }
+  try {
+    await action();
+    result.cleanupSteps.push(name);
+    console.log("CLEANUP " + name);
+  } catch {
+    result.cleanupFailures.push(name);
+  }
 };
 try {
   const values = {};
@@ -530,6 +536,6 @@ try {
     try { await writeFile(join(output, "result.json"), JSON.stringify(result, null, 2) + "\n", { mode: 0o600 }); }
     catch { result.status = "failed"; result.cleanupFailures.push("private_evidence_write_failed"); }
   }
-  console.log(JSON.stringify({ status: result.status, passCount: result.passes.length, failure: result.failure || null, cleanupFailures: result.cleanupFailures }));
+  console.log(JSON.stringify({ status: result.status, passCount: result.passes.length, cleanupCount: result.cleanupSteps.length, failure: result.failure || null, cleanupFailures: result.cleanupFailures }));
   process.exitCode = result.status === "passed" ? 0 : 1;
 }
