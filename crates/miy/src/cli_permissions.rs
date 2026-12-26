@@ -25,7 +25,7 @@ pub enum PermissionCommand {
         #[arg(long)]
         release: Option<Uuid>,
     },
-    /// Replace a release selection at its revision. Omitted automatic browser features are blocked.
+    /// Review platform permissions only. App connections are managed in the provider console. Omitted automatic browser features are blocked.
     Set {
         #[arg(long)]
         installation: Uuid,
@@ -39,8 +39,6 @@ pub struct PermissionInput {
     pub release_id: Uuid,
     pub expected_revision: u64,
     pub permissions: Vec<String>,
-    #[serde(default)]
-    pub connection_targets: std::collections::BTreeMap<String, Uuid>,
 }
 pub async fn execute(command: PermissionCommand) -> Result<Value> {
     let session = app_cli::session()?;
@@ -87,14 +85,15 @@ pub async fn execute(command: PermissionCommand) -> Result<Value> {
             let input: PermissionInput = crate::cli_input::read(&input)?;
             if input.expected_revision >= i64::MAX as u64
                 || input.permissions.len() > 128
-                || input
-                    .permissions
-                    .iter()
-                    .any(|p| p == "database" || !crate::contract::valid_permission(p))
+                || input.permissions.iter().any(|p| {
+                    p == "database"
+                        || p.starts_with("app:")
+                        || !crate::contract::valid_permission(p)
+                })
             {
-                return Err(CliError::new(Category::Usage,"invalid_installation_permissions","Use the observed revision and an explicit subset of requested external permissions; an empty list revokes all.").into());
+                return Err(CliError::new(Category::Usage,"invalid_installation_permissions","Use the observed revision and requested platform permissions. Manage app access on the provider in the admin console.").into());
             }
-            app_cli::api_method(&session,&format!("/api/v1/installations/{installation}/permissions"),reqwest::Method::PUT,Some(json!({"releaseId":input.release_id,"expectedRevision":input.expected_revision,"permissions":input.permissions,"connectionTargets":input.connection_targets}))).await
+            app_cli::api_method(&session,&format!("/api/v1/installations/{installation}/permissions"),reqwest::Method::PUT,Some(json!({"releaseId":input.release_id,"expectedRevision":input.expected_revision,"permissions":input.permissions}))).await
         }
     }
 }

@@ -1,0 +1,215 @@
+//! Index only the paths deliberately exposed by the provider. The published
+//! document belongs to the immutable build, never to a periodic collector.
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+fn referenced(value: &Value, todo: &mut BTreeSet<String>) -> Result<()> {
+    match value {
+        Value::Object(fields) => {
+            if let Some(pointer) = fields.get("$ref") {
+                let pointer = pointer.as_str().context("invalid_shared_reference")?;
+                let mut parts = pointer.split('/');
+                ensure!(
+                    parts.next() == Some("#")
+                        && parts.next() == Some("components")
+                        && matches!(
+                            parts.next(),
+                            Some(
+                                "schemas"
+                                    | "parameters"
+                                    | "responses"
+                                    | "requestBodies"
+                                    | "headers"
+                                    | "examples"
+                            )
+                        )
+                        && parts.next().is_some_and(|name| !name.is_empty()
+                            && name
+                                .bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)))
+                        && parts.next().is_none(),
+                    "shared_reference_must_name_a_local_component"
+                );
+                todo.insert(pointer.into());
+            }
+            for item in fields.values() {
+                referenced(item, todo)?;
+            }
+        }
+        Value::Array(values) => {
+            for item in values {
+                referenced(item, todo)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+// Copy precisely the component graph rooted at these operations. Keep references
+// intact so recursive DTOs cannot cause unbounded expansion.
+fn components(spec: &Value, selected: &Value) -> Result<Value> {
+    let mut todo = BTreeSet::new();
+    referenced(selected, &mut todo)?;
+    let mut output = json!({});
+    while let Some(key) = todo.pop_first() {
+        let mut parts = key.split('/').skip(2);
+        let (kind, name) = (parts.next().unwrap(), parts.next().unwrap());
+        if output[kind].get(name).is_some() {
+            continue;
+        }
+        let source = spec
+            .pointer(&key[1..])
+            .context("unresolved_shared_reference")?;
+        output[kind][name] = source.clone();
+        referenced(source, &mut todo)?;
+    }
+    Ok(output)
+}
+
+pub(crate) fn compile(spec: &Value) -> Result<Value> {
+    let mut operations = vec![];
+    for (path, item) in spec["paths"].as_object().context("invalid_openapi_paths")? {
+        if !path.starts_with("/shared/") && !path.starts_with("/common/") {
+            continue;
+        }
+        let mut example = String::new();
+        let mut params = BTreeSet::new();
+        for segment in path.split('/').skip(1) {
+            example.push('/');
+            if let Some(name) = segment.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+                ensure!(
+                    !name.is_empty()
+                        && name
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                        && params.insert(name),
+                    "invalid_shared_path_parameter"
+                );
+                example.push('x');
+            } else {
+                example.push_str(segment);
+            }
+        }
+        for method in [
+            "get", "post", "put", "patch", "delete", "options", "head", "trace",
+        ] {
+            let Some(operation) = item.get(method) else {
+                continue;
+            };
+            let verb = method.to_ascii_uppercase();
+            ensure!(
+                crate::shared_route::route(&example, &verb).is_some(),
+                "invalid_shared_route: {verb} {path}"
+            );
+            let id = operation["operationId"]
+                .as_str()
+                .context("shared_operation_id_required")?;
+            ensure!(
+                id.len() <= 128
+                    && id
+                        .bytes()
+                        .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
+                "invalid_shared_operation_id"
+            );
+            ensure!(
+                operation["responses"]
+                    .as_object()
+                    .is_some_and(|v| !v.is_empty()),
+                "shared_responses_required"
+            );
+            if let Some(preview) = operation.get("x-miy-change-preview") {
+                ensure!(
+                    preview.is_boolean() && (method != "get" || preview == false),
+                    "invalid_change_preview"
+                );
+            }
+            let mut doc = json!({"path":path,"method":verb,"operationId":id,"responses":operation["responses"]});
+            let mut parameters = vec![];
+            for at in [item, operation] {
+                if let Some(list) = at.get("parameters") {
+                    parameters.extend(at_array(list)?.iter().cloned());
+                }
+            }
+            doc["parameters"] = Value::Array(parameters);
+            for key in [
+                "summary",
+                "description",
+                "requestBody",
+                "x-miy-change-preview",
+            ] {
+                if let Some(value) = operation.get(key) {
+                    doc[key] = value.clone();
+                }
+            }
+            operations.push(doc);
+        }
+    }
+    if operations.is_empty() {
+        return Ok(Value::Null);
+    }
+    let operations = Value::Array(operations);
+    let reduced = json!({"openapi":spec["openapi"],"components":components(spec,&operations)?,"operations":operations});
+    ensure!(
+        serde_json::to_vec(&reduced)?.len() <= 1024 * 1024,
+        "shared_contract_too_large"
+    );
+    Ok(reduced)
+}
+
+fn at_array(value: &Value) -> Result<&[Value]> {
+    value
+        .as_array()
+        .map(Vec::as_slice)
+        .context("invalid_shared_parameters")
+}
+
+#[cfg(feature = "server")]
+pub(crate) fn describe(spec: &Value, id: &str) -> Option<Value> {
+    let mut op = spec["operations"]
+        .as_array()?
+        .iter()
+        .find(|item| item["operationId"] == id)?
+        .clone();
+    op["components"] = components(spec, &op).ok()?;
+    Some(op)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn private_operations_and_unrelated_components_are_absent() {
+        let mut original = json!({"openapi":"3.1.0","paths":{
+            "/v1/internal":{"get":{"operationId":"secret"}},
+            "/shared/v2/parts/{id}":{"parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],
+                "patch":{"operationId":"updatePart","x-miy-change-preview":true,
+                "requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Input"}}}},
+                "responses":{"200":{"description":"ok"},"409":{"description":"changed"}}}}},
+            "components":{"schemas":{"Input":{"properties":{"child":{"$ref":"#/components/schemas/Nested"}}},
+            "Nested":{"properties":{"parent":{"$ref":"#/components/schemas/Input"}}},"Secret":{"type":"string"}}}});
+        let doc = compile(&original).unwrap();
+        assert_eq!(
+            doc["operations"][0]["responses"]["409"]["description"],
+            "changed"
+        );
+        assert_eq!(doc["operations"][0]["parameters"][0]["name"], "id");
+        assert_eq!(doc["operations"][0]["x-miy-change-preview"], true);
+        assert_eq!(doc["components"]["schemas"].as_object().unwrap().len(), 2);
+        assert!(!doc.to_string().to_lowercase().contains("secret"));
+        original["components"]["schemas"]
+            .as_object_mut()
+            .unwrap()
+            .remove("Nested");
+        assert!(compile(&original).is_err());
+        original["paths"]
+            .as_object_mut()
+            .unwrap()
+            .remove("/shared/v2/parts/{id}");
+        assert!(compile(&original).unwrap().is_null());
+        original["paths"]["/common/v2/codes"] =
+            json!({"post":{"operationId":"bad","responses":{"200":{}}}});
+        assert!(compile(&original).is_err());
+    }
+}

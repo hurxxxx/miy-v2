@@ -1,5 +1,7 @@
 @AGENTS.md
 
+For an explicit cross-app request, use [miy-api-provider](.claude/skills/miy-api-provider/SKILL.md) to share an endpoint, or [miy-api-consumer](.claude/skills/miy-api-consumer/SKILL.md) to call one. Ordinary apps need no integration setup.
+
 Keep app data in the installation database. Add ordinary numbered SQL migrations. Tables are private by default. Use synthetic test data.
 
 Before CLI work, read [.claude/skills/miy-cli/SKILL.md](.claude/skills/miy-cli/SKILL.md) and [docs/CLI-REFERENCE.md](docs/CLI-REFERENCE.md), available locally before MCP login or connection. Read the miy-app skill for implementation and SDK contracts, and use miy_app MCP get_contract and get_cli_help before development. Follow AGENTS.md for CLI updates and reopen the agent session afterward.

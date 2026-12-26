@@ -215,3 +215,7 @@ python3 -I ops/codex-console/check-release-isolation.py --gateway /opt/miy-codex
 setpriv --reuid=miy-codex --regid=miy-codex --groups=docker,miy-codex \
   env PYTHONDONTWRITEBYTECODE=1 python3 ops/codex-console/check-native.py
 ```
+
+### 사설 인증서로 세션 확인
+
+공인 인증서를 쓰는 설치는 추가 설정이 없다. 사설 인증 기관을 사용하는 경우 웹 게이트웨이 서비스에만 `MIY_CODEX_ISSUER_CA`로 신뢰할 PEM 인증서 경로를 지정한다. 인증서 체인과 호스트명 확인은 유지한다. `check-release-isolation.py`는 OpenSSL로 임시 인증서를 만들어 로컬 HTTPS 발급자에서 세션 검증과 회수, 다른 사용자의 방과 미리보기 차단을 확인한다.

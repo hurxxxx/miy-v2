@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.33.0",
+      "bundleVersion": "0.22.0",
+      "rustSdkVersion": "0.11.0",
+      "date": "2026-12-26",
+      "ko": {
+        "change": "앱 서버에서 승인된 다른 앱의 공유 API를 호출할 수 있습니다. 새 공유 명세만 개발 도구에 표시합니다. 운영 앱의 일반 CLI 토큰 변경 요청은 거부합니다.",
+        "action": "전역 CLI 갱신 후 기존 프로젝트의 작업을 커밋하고 miy app upgrade와 miy app check를 실행하세요. miy shared-apis로 명세를 확인하고 제공 앱의 설치 화면에서 환경별 조회·변경 승인을 요청하세요."
+      },
+      "en": {
+        "change": "App backends can call approved shared APIs. Development tools discover shared contracts only. Ordinary bearer credentials cannot write to production apps.",
+        "action": "Update your global CLI. Commit changes before miy app upgrade and miy app check. Inspect miy shared-apis and ask an administrator to review read and change access for each environment on the provider."
+      }
+    },
+    {
       "cliVersion": "0.32.0",
       "bundleVersion": "0.21.0",
       "rustSdkVersion": "0.10.0",

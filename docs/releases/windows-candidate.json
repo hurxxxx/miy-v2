@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "version": "0.31.0",
-  "bundleVersion": "0.20.0",
-  "sourceCommit": "8600d41a39c1d5a8c028418e87daaf1fddefc4d0",
+  "version": "0.32.0",
+  "bundleVersion": "0.21.0",
+  "sourceCommit": "39e493c3c90aed96c8e46b3c66318f4726fec021",
   "installer": {
-    "file": "MiySetup-0.31.0-windows-x64.exe",
-    "bytes": 8683008,
-    "sha256": "6af3db338b24488fefdd8f14606f1c118c048b8bed327f226395e7b8f88740ff"
+    "file": "MiySetup-0.32.0-windows-x64.exe",
+    "bytes": 8224256,
+    "sha256": "ce50956803cb750bbd7c198c668aa73ec541bedc3ade6d62bacce330ae16a7d4"
   },
   "archive": {
-    "file": "miy-0.31.0-x86_64-pc-windows-msvc.zip",
-    "sha256": "44eaa5fcbefbf6986ee38008dae0f867e3d9466eec25c1f37001ed8a0d064127",
-    "binarySha256": "c59d1a269a17a6a3f1deb503b7f492cdfdcc103fd0cc231789ed02ed2d8ea9bc"
+    "file": "miy-0.32.0-x86_64-pc-windows-msvc.zip",
+    "sha256": "f201ff46e754dfd8cb2494bd7e90012c8bf6c7348a14d5b3f2b1130de4697e96",
+    "binarySha256": "170fedfd66f8725df360b92f773494c8db3170a70fb81fe9cfa4f85394cc29ee"
   },
   "provenance": {
-    "cliReleaseRun": 51864222723,
-    "windowsInstallerRun": 51867961237,
-    "record": "miy-works-0.31.0-2026-12-26.json"
+    "cliReleaseRun": 51893864105,
+    "windowsInstallerRun": 51895140655,
+    "record": "miy-works-0.32.0-2026-12-26.json"
   }
 }

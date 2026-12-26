@@ -1,4 +1,4 @@
-# MIY application bundle 0.21.0
+# MIY application bundle 0.22.0
 
 In a portal tab, `runtime.activity?.getSnapshot()` reports whether the tab is selected. Subscribe with `runtime.activity?.subscribe(listener)` and release the subscription on unmount. Preview or older hosts without this interface are active. Browser window visibility is independent. Keep unsaved work when ending editing on tab departure, and refresh read views on return.
 
@@ -46,13 +46,15 @@ Discover commands with `miy describe`, then `miy describe --command "app deploy"
 
 ## Local development and data connections
 
+For explicit data exchange see [Sharing an API](#sharing-an-api). Keep integrations in app servers. Direct production app API mutations require an interactive frame. Development tokens cannot write production app data.
+
 `miy app dev` compiles and runs the native Rust backend, serves the built React preview on loopback, and connects to the server development database through an authenticated in-process WS/WSS tunnel. Rust, Node and the selected server are required; Docker Desktop, WSL and a local PostgreSQL installation are not required. The CLI owns the backend, gateway, tunnel and session heartbeat. The gateway signs the actual caller identity; platform credentials stay in the CLI. Stop with Ctrl-C or `miy app dev-stop`; development DB rows survive. Development deployment reuses that same DB. Use `--runtime docker` explicitly for a container backend, and `--runtime docker --database local` for a separate local container database. Native development never falls back to a separate DB.
 
 Declare `platform:directory:read` in requestedPermissions and call `runtime.directory({kind:"users",q,limit:50,cursor}, {signal})`. Kinds are users, groups and memberships (only the current original user's memberships). Pages include subjectId, installationId, environment, users, groups and nextCursor. Users expose id/name/primaryGroup; groups expose id/name/source, never administrator or HR private fields. Limits are 1–100 (50 when omitted), optional ids resolve at most 100 stable references, and cursors bind to the current caller, installation/release and filters. Every page rechecks current access. The untyped `runtime.platformApi("directory")` called without a query reads one page and rejects with `directory_page_incomplete` when more entries exist, so a first page is never taken for the whole directory; search and follow `nextCursor` with `runtime.directory`.
 
 For typed backend directory reads use `identity.directory(&DirectoryQuery { kind: DirectoryKind::Memberships, ..Default::default() }).await`; the response is bound to the current identity and installation/environment. `identity.platform_api("directory").await` is the untyped first page only: it cannot pass a cursor and fails with `directory_page_incomplete` when the directory does not fit in that page, so page with `identity.directory` and `next_cursor`. Always check permissions on the server.
 
-The proof is a sensitive short-lived bearer credential. `Identity` debugging redacts it, and the SDK removes the identity header before dispatching the business handler. Do not serialize, return, persist or log `identity.delegation_token()`. The installation's gateway signing key cannot mint a core delegation proof. SDK call errors expose a stable local code and optional HTTP status, never raw server bodies or credentials. Native and Docker preview use a separate process capability and private backend listener for directory, files, notifications and reviewed business operations. Its identity uses the actual approved dev installation and a local release ID; it never claims local source is a deployed release. The browser never receives the capability or CLI credential. A deployed app needs the configured core origin to be reachable and trusted from its runtime; declaring permissions is not evidence of that connectivity.
+The proof is a sensitive short-lived bearer credential. `Identity` debugging redacts it, and the SDK removes the identity header before dispatching the business handler. Do not serialize, return, persist or log `identity.delegation_token()`. The installation's gateway signing key cannot mint a core delegation proof. SDK call errors expose a stable local code and optional HTTP status, never raw server bodies or credentials. Native and Docker preview use a separate process capability and private backend listener for directory, files, notifications and approved server-side app calls. Its identity uses the actual approved dev installation and a local release ID; it never claims local source is a deployed release. The browser never receives the capability or CLI credential. A deployed app needs the configured core origin to be reachable and trusted from its runtime; declaring permissions is not evidence of that connectivity.
 
 ## Installation stewards
 
@@ -218,3 +220,19 @@ A local preview, a delegated call, and a platform callback have no pending offer
 Run `python sdk/testing/stewards.py` with Docker, the project Rust toolchain and fetched dependencies to rehearse initial acceptance, transaction rollback, handover and receipt retry in disposable PostgreSQL. It starts a local Core fixture and discards its test roster. For a full portal acceptance test use a separately registered dev test app with an empty roster.
 
 On the platform runner, migrations can read `current_setting('miy.environment')` and `current_setting('miy.installation_id')::uuid` to scope one-time data moves. They describe this database connection and must not be used as proof of business permissions.
+
+## Sharing an API
+
+The provider chooses what to share. Every app owns its database and storage. Internal paths stay private. Use /shared/v1/… for GET, POST, PUT, PATCH or DELETE. Core checks the original user's access to both installations. The provider enforces its resource permissions. Use /common/v1/… only for GET of information everyone in the company may see and that is identical for all callers. Only this exception lets a consumer serve a user without provider access. It must authorize the user itself.
+
+Builds capture OpenAPI parameters, request bodies, responses and their local component references from these paths. Start with v1 and add v2 for incompatible changes. Use positive version numbers, literal ASCII path segments or parameters containing letters, digits, hyphen, period, underscore or tilde. Do not use percent escapes, empty or dot segments. Put free text in encoded query values. A GET has no body or side effects.
+
+For example, a backend that reads from an app with key parts adds "app:parts:read" to requestedPermissions in its manifest. A change needs a separate "app:parts:write". Check the caller's project access, then use the verified identity. The browser calls only its own app.
+
+~~~rust
+let item = identity.app_api(
+    "parts", "/shared/v1/parts/AX-7", miy_app_sdk::Method::GET, None,
+).await?;
+~~~
+
+An administrator approves the requesting installation from the provider's page, separately in dev and production. Confirm the intended app instance and owner. Local preview uses only the active dev approvals and the viewer's own login. An app can make several calls to another app, one level deep. Keep credentials and signed identity headers inside the SDK.

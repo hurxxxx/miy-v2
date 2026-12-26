@@ -183,6 +183,10 @@ mod server_build_worker;
 mod server_origin;
 #[cfg(feature = "server")]
 mod session_control;
+mod shared_catalog;
+mod shared_contract;
+#[path = "../../../templates/rust-react/sdk/rust/src/shared_route.rs"]
+mod shared_route;
 mod source_archive;
 #[cfg(feature = "server")]
 mod storage;
@@ -280,6 +284,8 @@ enum Command {
         #[command(subcommand)]
         command: cli_remote::GrantCommand,
     },
+    /// Find a development shared API or describe an operation. Metadata only.
+    SharedApis(shared_catalog::Search),
     /// Inspect and explicitly approve installation/release external access.
     Permissions {
         #[command(subcommand)]
@@ -460,6 +466,9 @@ async fn main() -> Result<()> {
         }
         Command::User { command } => Box::pin(cli_remote::execute_user(command)).await,
         Command::Grant { command } => Box::pin(cli_remote::execute_grant(command)).await,
+        Command::SharedApis(query) => Box::pin(shared_catalog::client(query))
+            .await
+            .map(cli_output::Outcome::Data),
         Command::Permissions { command } => Box::pin(cli_permissions::execute(command))
             .await
             .map(cli_output::Outcome::Data),

@@ -330,6 +330,27 @@
     "recover": "Request a new nomination",
     "assign": "Nominate first steward"
   },
+  "sharing": {
+    "decline": "Decline",
+    "revoke": "Revoke",
+    "pending": "Pending review",
+    "title": "Apps using this app’s data",
+    "description": "Applies to {{count}} shared operations. Only apps requesting access in this environment are listed.",
+    "unpublished": "Deploy a version with shared APIs before granting access. Existing access can be revoked.",
+    "empty": "No apps have requested access yet.",
+    "read": "Read",
+    "write": "Change",
+    "none": "No access",
+    "confirmTitle": "Change access in {{environment}}?",
+    "confirmBody": "{{name}} will have the following access to {{source}} — {{access}}.",
+    "boundary": "Shared operations check the user’s access in the provider. Company-wide lookups are read only and the consuming app checks its users.",
+    "save": "Apply",
+    "saved": "Access saved for {{name}}.",
+    "stale": "The release or approval changed. Review the latest details.",
+    "error": "Could not save. Check the current access.",
+    "other": "Already connected to a different app with this key. Revoke access there first.",
+    "outbound": "Manage these outgoing requests on each provider’s sharing panel."
+  },
   "permissionApproval": {
     "title": "Platform permissions",
     "none": "This release requests no platform permissions.",

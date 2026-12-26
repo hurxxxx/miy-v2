@@ -1,0 +1,114 @@
+//! Development discovery exposes metadata, never application rows or app credentials.
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use uuid::Uuid;
+
+#[derive(Debug, clap::Args, Deserialize, Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Search {
+    /// Search approved development metadata by app, operation, summary or path.
+    #[arg(long)]
+    pub query: Option<String>,
+    /// Exact provider app instance UUID from a previous result.
+    #[arg(long)]
+    pub provider: Option<Uuid>,
+    /// With --provider, return one operation's input, responses and referenced schemas.
+    #[arg(long, requires = "provider")]
+    pub operation: Option<String>,
+    /// Start at a returned nextOffset.
+    #[arg(long)]
+    pub offset: Option<u32>,
+}
+
+pub async fn client(query: Search) -> anyhow::Result<Value> {
+    crate::app_cli::api(
+        &crate::app_cli::session()?,
+        "/api/v1/shared-apis/search",
+        Some(serde_json::to_value(query)?),
+    )
+    .await
+}
+
+#[cfg(feature = "server")]
+pub async fn search(
+    axum::extract::State(state): axum::extract::State<crate::State>,
+    axum::Extension(p): axum::Extension<crate::auth::Principal>,
+    axum::Json(q): axum::Json<Search>,
+) -> crate::api_error::ApiResult<axum::Json<Value>> {
+    developer(&state, &p, q).await.map(axum::Json)
+}
+
+#[cfg(feature = "server")]
+pub async fn developer(
+    s: &crate::State,
+    p: &crate::auth::Principal,
+    q: Search,
+) -> crate::api_error::ApiResult<Value> {
+    use crate::{api_error::ApiError, delegations, policy};
+    use serde_json::json;
+    use sqlx::Row;
+    if p.browser_purpose.is_some() || p.development || !p.scopes.iter().any(|v| v == "miy.dev") {
+        return Err(ApiError::forbidden());
+    }
+    let mut provider = q.provider;
+    if let Some(id) = p.delegation_id {
+        let scope = delegations::active(&s.pool, &p.id, id).await?;
+        delegations::check_id(
+            &s.pool,
+            &p.id,
+            id,
+            &scope.app_id,
+            "dev",
+            delegations::Action::Read,
+        )
+        .await?;
+        if provider.is_some_and(|x| x != scope.app_instance_id) {
+            return Err(ApiError::forbidden());
+        }
+        provider = Some(scope.app_instance_id);
+    }
+    let offset = q.offset.unwrap_or(0);
+    let query = q.query.as_deref().unwrap_or_default();
+    if offset > 1_000_000
+        || query.len() > 320
+        || q.operation
+            .as_ref()
+            .is_some_and(|op| op.len() > 128 || provider.is_none())
+    {
+        return Err(ApiError::bad("invalid_shared_query"));
+    }
+    let sql=format!("SELECT a.app_instance_id,a.app_key,a.name,r.id,r.version,
+         op->>'method' AS verb,op->>'path' AS path,op->>'operationId' AS operation,
+         left(op->>'summary',500) AS summary, CASE WHEN $3::text IS NOT NULL THEN r.shared_api END AS spec
+         FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id AND r.app_id=i.app_id
+         CROSS JOIN LATERAL jsonb_array_elements(r.shared_api->'operations') op
+         WHERE i.environment='dev' AND ($2::uuid IS NULL OR a.app_instance_id=$2)
+         AND ($3::text IS NULL OR op->>'operationId'=$3)
+         AND strpos(lower(concat_ws(' ',a.name,a.app_key,op->>'summary',op->>'operationId',op->>'path')),lower($4))>0
+         AND NOT EXISTS(SELECT FROM app_controls WHERE app_id=i.app_id AND disabled)
+         AND {} ORDER BY a.app_instance_id,op->>'operationId' OFFSET $5 LIMIT 31",
+         policy::may_use_sql("$1","i.app_id","i.environment"));
+    let rows = sqlx::query(&sql)
+        .bind(&p.id)
+        .bind(provider)
+        .bind(&q.operation)
+        .bind(query)
+        .bind(i64::from(offset))
+        .fetch_all(&s.pool)
+        .await?;
+    let mut items = vec![];
+    for row in rows.iter().take(30) {
+        let operation = row.get::<&str, _>("operation");
+        let mut item = json!({"provider":row.get::<Uuid,_>("app_instance_id"),"appKey":row.get::<&str,_>("app_key"),
+            "name":row.get::<&str,_>("name"),"releaseId":row.get::<Uuid,_>("id"),"version":row.get::<&str,_>("version"),
+            "method":row.get::<&str,_>("verb"),"path":row.get::<&str,_>("path"),"operation":operation,"summary":row.get::<Option<&str>,_>("summary")});
+        if let Some(spec) = row.get::<Option<Value>, _>("spec") {
+            item["contract"] = crate::shared_contract::describe(&spec, operation)
+                .ok_or_else(ApiError::not_found)?;
+        }
+        items.push(item);
+    }
+    Ok(
+        json!({"environment":"dev","metadataOnly":true,"items":items,"nextOffset":(rows.len()>30).then_some(offset+30)}),
+    )
+}

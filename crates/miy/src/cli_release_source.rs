@@ -167,7 +167,7 @@ fn prepare_checkout(
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(stage, std::fs::Permissions::from_mode(0o700))?;
     }
-    let (_, version) = crate::source_archive::validate(stage, &target.app_key)?;
+    let (_, version, _) = crate::source_archive::validate(stage, &target.app_key)?;
     let saved = crate::cli_guidance::preserve_release_guidance(stage)?;
     crate::cli_config::bind_project(stage)?;
     crate::cli_app_instance::store(stage, target, None)?;

@@ -3,6 +3,7 @@
 No external state directory, Compose project, DATABASE_URL or production role is
 used. The container, users, data, cookie keys and IAM stub last for this test.
 """
+import argparse
 import os
 import secrets
 import subprocess
@@ -13,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--shared", action="store_true", help="check server-side app connections")
+    args = parser.parse_args()
     name = "miy-inspection-test-" + secrets.token_hex(8)
     env = {**os.environ, "POSTGRES_PASSWORD": secrets.token_hex(32),
            "MIY_ENCRYPTION_KEY": secrets.token_hex(32)}
@@ -38,7 +42,7 @@ def main():
             raise RuntimeError("isolated test database did not become ready")
         env["MIY_INSPECTION_TEST_PORT"] = port
         subprocess.run(["cargo", "test", "--locked", "-p", "miy",
-                        "inspection_regression::administrator_viewer", "--", "--ignored"],
+                        ("permissions_regression::shared_apis" if args.shared else "inspection_regression::administrator_viewer"), "--", "--ignored"],
                        check=True, cwd=ROOT, env=env)
     finally:
         subprocess.run(["docker", "rm", "-f", name], check=True, stdout=subprocess.DEVNULL)

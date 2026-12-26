@@ -46,7 +46,7 @@ impl App {
     }
     fn connection(&self, target: &Self) -> String {
         format!(
-            "/api/v1/installations/{}/connections/{}/api/probe",
+            "/api/v1/installations/{}/connections/{}/api/shared/v2/probe",
             self.installation, target.app
         )
     }
@@ -329,17 +329,17 @@ impl Harness<'_> {
         ensure!(r["verified"] == true && app.last_identity()?["sub"] == actor.id);
         app.proof()
     }
-    async fn retired(&self, actor: &Actor, source: &App, target: &App) -> Result<()> {
+    async fn raw_request_denied(&self, actor: &Actor, source: &App, target: &App) -> Result<()> {
         let before = target.calls();
         let value = response(
             self.request(&actor.token, Method::GET, &source.connection(target))
                 .send()
                 .await?,
-            410,
+            403,
         )
         .await?;
         ensure!(
-            value["error"]["code"] == "app_connections_unavailable" && before == target.calls(),
+            value["error"]["code"].is_string() && before == target.calls(),
             "a raw connection reached an app"
         );
         Ok(())
@@ -387,6 +387,15 @@ impl Harness<'_> {
             json!({"isError":value["result"]["isError"].as_bool().unwrap_or(false),"data":serde_json::from_str::<Value>(text)?}),
         )
     }
+}
+
+#[path = "shared_regression.rs"]
+mod shared_regression;
+
+#[tokio::test]
+#[ignore = "requires a disposable PostgreSQL database from scripts/test-inspection.py --shared"]
+async fn shared_apis() -> Result<()> {
+    shared_regression::run().await
 }
 
 pub async fn run(
@@ -453,7 +462,7 @@ pub async fn run(
             .await?,
     )
     .await?;
-    h.retired(&user, &a, &b).await?;
+    h.raw_request_denied(&user, &a, &b).await?;
     denied(h.update(&user, &a, a.release, 0, &a_permissions).await?).await?;
     ensure!(b.calls() == 0, "unapproved app call reached backend");
     passed.push(
@@ -573,7 +582,7 @@ pub async fn run(
         200,
     )
     .await?;
-    h.retired(&user, &a, &b).await?;
+    h.raw_request_denied(&user, &a, &b).await?;
     sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
         .bind(a.installation)
         .bind(a.release)
@@ -585,7 +594,7 @@ pub async fn run(
             && rolled_back["unreviewedPermissions"] == json!([&a_permissions[3]]),
         "rollback restored a revoked or removed permission"
     );
-    h.retired(&user, &a, &b).await?;
+    h.raw_request_denied(&user, &a, &b).await?;
     h.replace(&admin, &a, a.release, &a_permissions).await?;
     let prod = h.app(a.app.clone(), "prod", &a_permissions).await?;
     sqlx::query("UPDATE installations SET release_id=$2 WHERE id=$1")
@@ -602,7 +611,7 @@ pub async fn run(
     )
     .await?;
     h.replace(&admin, &prod, a.release, &a_permissions).await?;
-    h.retired(&user, &prod, &b).await?;
+    h.raw_request_denied(&user, &prod, &b).await?;
     passed.push("approvals reject foreign releases and undeclared grants; release activation carries only continuing permissions; new requests, revocation, rollback and independent prod approval".into());
 
     // Direct continuations remain scoped to the originating installation.

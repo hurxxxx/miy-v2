@@ -58,12 +58,169 @@ pub async fn directory(
     }
     Ok(Json(page))
 }
-pub async fn connect() -> ApiResult<Response> {
-    Err(ApiError::gone("app_connections_unavailable"))
+pub async fn connect(
+    S(s): S<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+    Path((id, target, path)): Path<(Uuid, String, String)>,
+    req: Request,
+) -> ApiResult<Response> {
+    // Only the server has a Core-issued continuation proof. A CLI session,
+    // browser cookie or frame token alone can never stand for the caller.
+    if req
+        .extensions()
+        .get::<crate::app_calls::Context>()
+        .is_none()
+    {
+        return Err(ApiError::forbidden());
+    }
+    forward(&s, &p, id, &target, &path, None, req).await
 }
-pub async fn preview_connect() -> ApiResult<Response> {
-    Err(ApiError::gone("app_connections_unavailable"))
+
+pub async fn preview_connect(
+    S(s): S<State>,
+    axum::Extension(p): axum::Extension<Principal>,
+    Path((app, target, path)): Path<(String, String, String)>,
+    req: Request,
+) -> ApiResult<Response> {
+    crate::preview_auth::recheck(&s, &p, &app).await?;
+    let id = dev_installation(&s, &app).await?;
+    forward(&s, &p, id, &target, &path, Some(&app), req).await
 }
+
+async fn forward(
+    s: &State,
+    p: &Principal,
+    id: Uuid,
+    target: &str,
+    path: &str,
+    preview: Option<&str>,
+    req: Request,
+) -> ApiResult<Response> {
+    use crate::shared_route::{Access, route};
+    let (parts, body) = req.into_parts();
+    let route_path = format!("/{path}");
+    if !crate::contract::valid_id(target)
+        || !parts
+            .uri
+            .path()
+            .ends_with(&format!("/connections/{target}/api{route_path}"))
+        || parts.uri.path().contains('%')
+    {
+        return Err(ApiError::bad("invalid_shared_path"));
+    }
+    let access = route(&route_path, parts.method.as_str()).ok_or_else(ApiError::forbidden)?;
+    let read = parts.method == axum::http::Method::GET;
+    let permission = format!("app:{target}:{}", if read { "read" } else { "write" });
+    let bytes = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
+        axum::body::to_bytes(body, crate::app_response::LIMIT),
+    )
+    .await
+    .map_err(|_| ApiError::bad("request_body_timeout"))?
+    .map_err(|_| ApiError::bad("request_too_large"))?;
+    if read && !bytes.is_empty() {
+        return Err(ApiError::bad("get_body_not_supported"));
+    }
+    let inst = source(s, p, id, &permission).await?;
+    let environment = inst.get::<&str, _>("environment");
+    let current = inst.get::<Uuid, _>("release_id");
+    if let Some(app) = preview {
+        if environment != "dev" {
+            return Err(ApiError::forbidden());
+        }
+        crate::preview_auth::recheck(s, p, app).await?;
+    } else {
+        let proof = parts
+            .extensions
+            .get::<crate::app_calls::Context>()
+            .ok_or_else(ApiError::forbidden)?;
+        if !proof.callers.is_empty() || proof.release_id != current {
+            return Err(ApiError::forbidden());
+        }
+        if !read
+            && parts
+                .headers
+                .get("x-miy-release")
+                .and_then(|h| h.to_str().ok())
+                != Some(current.to_string().as_str())
+        {
+            return Err(ApiError::conflict("release_changed_reload_required"));
+        }
+        crate::app_calls::require(s, p, proof, id, &permission).await?;
+    }
+    let to = crate::permissions::connection_target(&s.pool, id, current, &permission).await?;
+    if to == id {
+        return Err(ApiError::forbidden());
+    }
+    let row = match access {
+        Access::Shared => domain::installation(s, p, to).await?,
+        Access::Common => sqlx::query("SELECT * FROM installations WHERE id=$1")
+            .bind(to)
+            .fetch_optional(&s.pool)
+            .await?
+            .ok_or_else(ApiError::not_found)?,
+    };
+    if row.get::<&str, _>("environment") != environment {
+        return Err(ApiError::forbidden());
+    }
+    let release = row.get::<Uuid, _>("release_id");
+    let groups = if access == Access::Shared {
+        crate::platform_calls::signed_groups(s, &p.id, to, release)
+            .await
+            .map_err(|_| ApiError::unavailable("directory_unavailable"))?
+    } else {
+        None
+    };
+    let actor = crate::identity::IdentityContext {
+        app_owner: false,
+        environment: environment.into(),
+        callers: vec![crate::identity::Caller {
+            app_id: inst.get("app_id"),
+            installation_id: id,
+            release_id: current,
+        }],
+        effective_permissions: vec![],
+        delegation_token: None,
+        platform: false,
+        interactive: false,
+        groups,
+    };
+    // An approval withdrawn during validation invalidates subsequent requests.
+    if crate::permissions::connection_target(&s.pool, id, current, &permission).await? != to {
+        return Err(ApiError::forbidden());
+    }
+    let (port, token) = sign_shared(&row, &p.id, &actor)?;
+    crate::runtime::send_api(parts, path, bytes, port, token, true).await
+}
+
+pub(crate) fn sign_shared(
+    row: &sqlx::postgres::PgRow,
+    user: &str,
+    actor: &crate::identity::IdentityContext,
+) -> ApiResult<(i32, String)> {
+    if row.get::<&str, _>("runtime_status") != "running"
+        || row.get::<&str, _>("desired_state") != "running"
+    {
+        return Err(ApiError::unavailable("app_runtime_not_running"));
+    }
+    let port = row
+        .get::<Option<i32>, _>("runtime_port")
+        .ok_or_else(|| ApiError::unavailable("app_runtime_not_running"))?;
+    let secret = crate::auth::decrypt(
+        row.get::<Option<&str>, _>("runtime_secret")
+            .ok_or_else(ApiError::not_found)?,
+    )?;
+    let token = crate::identity::sign_identity_context(
+        user,
+        false,
+        row.get("id"),
+        row.get("release_id"),
+        &secret,
+        actor,
+    )?;
+    Ok((port, token))
+}
+
 pub async fn preview_context(
     S(s): S<State>,
     axum::Extension(p): axum::Extension<Principal>,

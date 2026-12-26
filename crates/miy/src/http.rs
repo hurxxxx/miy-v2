@@ -57,6 +57,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             axum::routing::get(crate::development::by_request),
         )
         .route(
+            "/shared-apis/search",
+            axum::routing::post(crate::shared_catalog::search),
+        )
+        .route(
             "/components",
             axum::routing::get(crate::component_registry::catalog)
                 .post(crate::component_registry::publish)
@@ -285,6 +289,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route(
             "/delegations/{id}",
             axum::routing::delete(crate::delegations::revoke),
+        )
+        .route(
+            "/installations/{id}/sharing",
+            axum::routing::put(crate::permissions::share),
         )
         .route(
             "/installations/{id}/permissions",
@@ -961,6 +969,7 @@ pub(crate) fn needs_recent_sign_in(route: &str) -> bool {
             | "/apps/{app}/control"
             | "/app-registrations/{id}/decision"
             | "/installations/{id}/permissions"
+            | "/installations/{id}/sharing"
             | "/installations/{id}/steward-assignment"
             | "/installations/{id}/file-quota"
             | "/components"
@@ -1028,6 +1037,7 @@ fn delegated_route(route: &str, method: &axum::http::Method) -> bool {
         (
             &Method::POST,
             "/contracts/validate"
+            | "/shared-apis/search"
             | "/apps/{app}/runtime"
             | "/apps/{app}/runtime/preflight"
             | "/dev/jobs/{id}/cancel"

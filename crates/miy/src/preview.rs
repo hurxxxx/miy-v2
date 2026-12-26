@@ -1562,10 +1562,13 @@ async fn connection(
     Path((target, path)): Path<(String, String)>,
     req: Request,
 ) -> ApiResult<Response> {
-    let access = if matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    ) {
+    let route = format!("/{path}");
+    if req.uri().path() != format!("/connections/{target}/api{route}")
+        || crate::shared_route::route(&route, req.method().as_str()).is_none()
+    {
+        return Err(ApiError::forbidden());
+    }
+    let access = if *req.method() == axum::http::Method::GET {
         "read"
     } else {
         "write"

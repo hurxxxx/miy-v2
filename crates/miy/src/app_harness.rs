@@ -10,9 +10,9 @@ const OPENAPI: &str = "docs/openapi.json";
 const GENERATED_TYPES: &str = "web/src/api.generated.ts";
 const GENERATE: &str = "Run pnpm api:generate.";
 
-pub(crate) fn verify_api_files(root: &Path, manifest: &crate::contract::Manifest) -> Result<()> {
+pub(crate) fn verify_api_files(root: &Path, manifest: &crate::contract::Manifest) -> Result<Value> {
     if manifest.api_contract.is_none() {
-        return Ok(());
+        return Ok(Value::Null);
     }
     for file in [
         OPENAPI,
@@ -68,7 +68,7 @@ pub(crate) fn verify_api_files(root: &Path, manifest: &crate::contract::Manifest
         !operations.is_empty(),
         "{OPENAPI} must declare at least one operation."
     );
-    Ok(())
+    crate::shared_contract::compile(&spec)
 }
 
 fn local_references(value: &Value) -> bool {

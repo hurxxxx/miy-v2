@@ -20,6 +20,7 @@ pub mod storage;
 pub use notifications::{Notification, Published};
 pub use storage::{FileCreate, FileMetadata, FileStatus};
 mod directory;
+mod shared_route;
 pub use directory::{
     DirectoryGroup, DirectoryGroupRef, DirectoryGroupSource, DirectoryKind, DirectoryPage,
     DirectoryQuery, DirectoryUser,
@@ -327,7 +328,14 @@ fn preview_url(origin: &str, suffix: &str) -> Result<reqwest::Url, CallError> {
         return Err(call_error("invalid_preview_origin"));
     }
     let path = suffix.split('?').next().unwrap_or_default();
-    if !(path == "platform/directory"
+    let shared = path
+        .strip_prefix("connections/")
+        .and_then(|rest| rest.split_once("/api"))
+        .is_some_and(|(app, route)| {
+            valid_app_id(app) && shared_route::route(route, "GET").is_some()
+        });
+    if !(shared
+        || path == "platform/directory"
         || path == "platform/files"
         || path.starts_with("platform/files/")
         || path == "platform/notifications"
@@ -353,28 +361,12 @@ fn first_page_only(page: &serde_json::Value) -> bool {
     page.get("nextCursor")
         .is_some_and(|cursor| !cursor.is_null())
 }
-fn app_suffix(app: &str, path: &str) -> Result<String, CallError> {
+fn app_suffix(app: &str, path: &str, method: &Method) -> Result<String, CallError> {
+    let route = path.split('?').next().unwrap_or_default();
     if !valid_app_id(app)
-        || !path.starts_with('/')
-        || path.starts_with("//")
-        || path.contains(['\\', '#'])
+        || shared_route::route(route, method.as_str()).is_none()
+        || path.contains('#')
         || path.bytes().any(|c| c.is_ascii_control())
-    {
-        return Err(call_error("invalid_api_path"));
-    }
-    // Reject encoded separators/dot segments as well as plain traversal before
-    // the URL implementation has an opportunity to normalize them away.
-    let route = path
-        .split('?')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if route
-        .split('/')
-        .any(|segment| matches!(segment, "." | ".."))
-        || ["%2e", "%2f", "%5c", "%25"]
-            .iter()
-            .any(|encoded| route.contains(encoded))
     {
         return Err(call_error("invalid_api_path"));
     }
@@ -401,18 +393,11 @@ impl Identity {
         method: Method,
         body: Option<&serde_json::Value>,
     ) -> Result<serde_json::Value, CallError> {
-        if !matches!(
-            method,
-            Method::GET
-                | Method::HEAD
-                | Method::POST
-                | Method::PUT
-                | Method::PATCH
-                | Method::DELETE
-        ) {
-            return Err(call_error("unsupported_api_method"));
+        let suffix = app_suffix(app, path, &method)?;
+        if method == Method::GET && body.is_some() {
+            return Err(call_error("get_body_not_supported"));
         }
-        self.call(&app_suffix(app, path)?, method, body).await
+        self.call(&suffix, method, body).await
     }
 
     /// Untyped read of the first directory page. It cannot pass a cursor, so a
@@ -779,14 +764,25 @@ mod tests {
             "/a\\b",
             "/a#fragment",
         ] {
-            assert!(app_suffix("target-app", path).is_err(), "accepted {path}");
+            assert!(
+                app_suffix("target-app", path, &Method::GET).is_err(),
+                "accepted {path}"
+            );
         }
-        let suffix = app_suffix("target-app", "/records?limit=10").unwrap();
+        assert!(app_suffix("target-app", "/common/v1/list", &Method::POST).is_err());
+        assert!(
+            preview_url(
+                "http://127.0.0.1:5050",
+                "connections/target-app/api/common/v1/items?q=%EA%B2%80"
+            )
+            .is_ok()
+        );
+        let suffix = app_suffix("target-app", "/shared/v2/records?limit=10", &Method::GET).unwrap();
         let url = core_url("https://miy.example", INSTALLATION, &suffix, false).unwrap();
         assert_eq!(
             url.as_str(),
             format!(
-                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/target-app/api/records?limit=10"
+                "https://miy.example/api/v1/installations/{INSTALLATION}/connections/target-app/api/shared/v2/records?limit=10"
             )
         );
         assert!(core_url("http://127.0.0.1:1", INSTALLATION, &suffix, false).is_err());

@@ -739,14 +739,18 @@ async fn main() -> Result<()> {
     sqlx::raw_sql("CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,subject TEXT NOT NULL,expires INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS flows(browser TEXT PRIMARY KEY,state TEXT,verifier TEXT,expires INTEGER);").execute(&db).await?;
     sqlx::query(DEMO_SCHEMA).execute(&db).await?;
     sqlx::raw_sql(hosted::SCHEMA).execute(&db).await?;
+    let mut client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none());
+    if let Some(path) = std::env::var_os("MIY_CODEX_ISSUER_CA") {
+        client =
+            client.add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path)?)?);
+    }
     let app = Arc::new(App {
         cfg,
         db,
         enrollment: Default::default(),
-        client: reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?,
+        client: client.build()?,
     });
     // A separate loopback listener, never mounted on the public browser router.
     // The portal asks about its authenticated subject; this grants no session.

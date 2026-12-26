@@ -460,3 +460,12 @@ A manifest key belongs to its owner. Several users can independently develop `in
 Inspect `miy auth status` for the MIY user, context, delegation scope and expiry. `miy app dev-context` and project MCP `get_development_context` read the same target, actions, development installation, database and preview status. A missing database means a development session or deployment has yet to provision it. An occupied preview belongs to the session that opened it. A read-only planning session can inspect the plan, permissions and local build receipt. Implementation requires the advertised `build` or `dev_session` action for that operation.
 
 Commit the intended revision before `app source-pin` and `app build`. A finished plan or source pin does not produce a server build receipt. If a submitted build has finished but `localBuild.status` is `missing`, recover its original request with `miy job resume REQUEST_ID` in the bound project. A `stale` result requires checking the current actor, instance, checkout and commit before using the receipt. For a matching checkout, `serverVerification` records whether the active credential can verify the original immutable server job. A replacement delegation can only recover jobs within its own scope. Inspect an authorized dev deployment with `app deploy --environment dev --dry-run`.
+
+## Connecting two apps
+
+Run miy shared-apis --query TERM to discover accessible dev operations and
+miy shared-apis --provider UUID --operation ID for a contract. Both commands
+return metadata. Follow the project's miy-api-provider or miy-api-consumer
+skill for implementation. An administrator approves each consumer from
+the provider installation, separately in each environment. Production app
+data changes require a browser frame. A CLI token cannot perform them.

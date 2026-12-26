@@ -12,7 +12,7 @@ use std::{collections::HashMap, sync::Arc};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
-async fn listen(router: Router) -> Result<String> {
+pub(crate) async fn listen(router: Router) -> Result<String> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let origin = format!("http://{}", listener.local_addr()?);
     tokio::spawn(async move {
@@ -20,7 +20,7 @@ async fn listen(router: Router) -> Result<String> {
     });
     Ok(origin)
 }
-async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
+pub(crate) async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
     let web_secret = random();
     let secret = web_secret.clone();
     let stub = listen(
@@ -89,14 +89,14 @@ async fn fixture(pool: PgPool, root: &std::path::Path) -> Result<State> {
     })
 }
 
-struct Browser {
+pub(crate) struct Browser {
     origin: String,
     url: String,
     cookie: String,
     csrf: String,
 }
 impl Browser {
-    async fn new(
+    pub(crate) async fn new(
         s: &State,
         user: &str,
         purpose: BrowserPurpose,
@@ -115,7 +115,7 @@ impl Browser {
             csrf,
         })
     }
-    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+    pub(crate) fn request(&self, method: Method, path: &str) -> RequestBuilder {
         Client::new()
             .request(method, format!("{}/api/v1{path}", self.url))
             .header("cookie", &self.cookie)
@@ -541,10 +541,7 @@ async fn recent_sign_in(s: &State, installation: Uuid) -> Result<()> {
     Ok(())
 }
 
-#[tokio::test]
-#[ignore = "requires a fresh PostgreSQL container started by scripts/test-inspection.py"]
-async fn administrator_viewer() -> Result<()> {
-    use BrowserPurpose::*;
+pub(crate) async fn disposable_database() -> Result<PgPool> {
     let opts = PgConnectOptions::new()
         .host("127.0.0.1")
         .port(std::env::var("MIY_INSPECTION_TEST_PORT")?.parse()?)
@@ -559,6 +556,14 @@ async fn administrator_viewer() -> Result<()> {
     .await?;
     ensure!(empty, "requires a disposable empty database");
     sqlx::migrate!("../../migrations/core").run(&pool).await?;
+    Ok(pool)
+}
+
+#[tokio::test]
+#[ignore = "requires a fresh PostgreSQL container started by scripts/test-inspection.py"]
+async fn administrator_viewer() -> Result<()> {
+    use BrowserPurpose::*;
+    let pool = disposable_database().await?;
     let temp = tempfile::tempdir()?;
     let s = fixture(pool.clone(), temp.path()).await?;
     let release = Uuid::new_v4();

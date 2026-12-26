@@ -102,6 +102,21 @@ pub fn allowed_route(context: &Context, path: &str, method: &Method) -> bool {
     let Some(suffix) = path.strip_prefix(&prefix) else {
         return false;
     };
+    // A token cannot widen a read-only API request into a production write.
+    if context.environment == "prod"
+        && !context.origin.as_ref().is_some_and(|o| o.kind == "frame")
+        && !matches!(*method, Method::GET | Method::HEAD)
+    {
+        return false;
+    }
+    if let Some((target, route)) = suffix
+        .strip_prefix("connections/")
+        .and_then(|s| s.split_once("/api"))
+    {
+        return context.callers.is_empty()
+            && contract::valid_id(target)
+            && crate::shared_route::route(route, method.as_str()).is_some();
+    }
     if suffix == "platform/steward-assignment" && *method == Method::GET {
         return true;
     }
@@ -419,12 +434,29 @@ mod tests {
         assert!(!allowed_route(&frame, &resource, &Method::POST));
         assert!(!allowed_route(&c, &resource, &Method::POST));
         assert!(!allowed_route(&frame, &resource, &Method::GET));
+        let shared = format!("{prefix}/connections/target/api/shared/v2/items");
+        assert!(allowed_route(&frame, &shared, &Method::POST));
+        assert!(allowed_route(&frame, &shared, &Method::GET));
+        assert!(!allowed_route(
+            &frame,
+            &shared.replace("shared/", "common/"),
+            &Method::POST
+        ));
+        let mut cli = c.clone();
+        cli.environment = "prod".into();
+        assert!(!allowed_route(&cli, &shared, &Method::POST));
+        assert!(!allowed_route(
+            &cli,
+            &format!("{prefix}/platform/notifications"),
+            &Method::POST
+        ));
         frame.callers.push(Caller {
             app_id: "another".into(),
             installation_id: Uuid::new_v4(),
             release_id: Uuid::new_v4(),
         });
         assert!(!allowed_route(&frame, &nomination, &Method::POST));
+        assert!(!allowed_route(&frame, &shared, &Method::GET));
         assert!(!allowed_route(&frame, &resource, &Method::POST));
         assert!(!allowed_route(
             &c,

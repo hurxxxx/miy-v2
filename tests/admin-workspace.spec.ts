@@ -22,6 +22,7 @@ async function workspace(page: Page, admin = true) {
   const reads: string[] = [];
   const state = {
     blocked: false, mismatch: false, failed: false, invalidPage: false, otherRelease: false, changed: false,
+    connection: { revision: 0, read: false, write: false },
     owner: "owner-1", status: "archived", job: false,
   };
   await page.route("**/api/**", async route => {
@@ -48,10 +49,20 @@ async function workspace(page: Page, admin = true) {
     if (path === "/app-registrations") return json([]);
     if (path === "/apps/sample-15") return json({ app: catalog[15], installations: [] });
     if (path === "/apps/ledger") return json({ app: application, installations: environments });
+    if (path === "/installations/install-prod/sharing") {
+      state.connection = { revision: state.connection.revision + 1, read: body.read, write: body.write };
+      return json({ saved: true });
+    }
     if (path.endsWith("/permissions")) {
       const target = environments.find(item => path.includes(item.id))!;
       return json({
         installationId: target.id, releaseId: state.otherRelease ? "old-release" : target.releaseId,
+        sharing: target.environment === "prod" ? {
+          environment: "prod", appKey: "ledger", operationCount: 2, consumers: [{
+            name: "원가 관리", appKey: "cost", owner: "김지원", installationId: "consumer-prod", releaseId: "cost-2",
+            ...state.connection, requestRead: true, requestWrite: true, pending: state.connection.revision === 0,
+          }],
+        } : null,
         requestedPermissions: ["database", "platform:directory:read"], approvedPermissions: body?.permissions ?? [],
         unreviewedPermissions: body ? [] : ["platform:directory:read"], revision: body ? 2 : 1,
       });
@@ -355,4 +366,37 @@ test("audit dates reject a reversed interval and reset all search conditions", a
   await expect(form.locator('[name="from"]')).toHaveValue("");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => reads.filter(p => p === "/audit").length).toBe(2);
+});
+
+test("the provider can decline, grant only reads and revoke in one environment", async ({ page }) => {
+  const { calls } = await workspace(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: application.name, exact: true }).click();
+  const area = page.getByRole("group", { name: "이 앱의 데이터를 쓰는 곳" });
+  const row = area.getByRole("group", { name: "원가 관리" });
+  await expect(row).toContainText("김지원");
+  await row.getByRole("button", { name: "거절" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("운영");
+  await expect(dialog).toContainText("원가 관리");
+  await page.keyboard.press("Escape");
+  expect(calls).toEqual([]);
+  await row.getByRole("button", { name: "거절" }).click();
+  await dialog.getByRole("button", { name: "거절" }).click();
+  await expect(row).not.toContainText("검토 대기");
+  await row.getByLabel("조회").check();
+  await row.getByRole("button", { name: "적용" }).click();
+  await expect(dialog).toContainText("조회");
+  await dialog.getByRole("button", { name: "적용" }).click();
+  await expect(row.getByRole("button")).toBeDisabled();
+  await expect(row.getByLabel("변경")).not.toBeChecked();
+  await row.getByLabel("조회").uncheck();
+  await row.getByRole("button", { name: "회수" }).click();
+  await dialog.getByRole("button", { name: "회수" }).click();
+  await expect.poll(() => calls.length).toBe(3);
+  expect(calls).toEqual([false,true,false].map((read, expectedRevision) => ({
+    path: "/installations/install-prod/sharing", csrf: "sample-csrf",
+    data: { providerReleaseId: "release-prod", consumerInstallationId: "consumer-prod",
+      consumerReleaseId: "cost-2", expectedRevision, read, write: false },
+  })));
 });

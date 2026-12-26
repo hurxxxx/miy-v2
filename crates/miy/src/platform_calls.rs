@@ -120,33 +120,7 @@ pub async fn call(
     let release_id: Uuid = row.get("release_id");
     // The person's current groups for an app approved to read the directory:
     // its ACL needs them and a platform call has no token to ask.
-    let groups = if crate::permissions::require(
-        &state.pool,
-        id,
-        release_id,
-        "platform:directory:read",
-    )
-    .await
-    .is_ok()
-    {
-        let groups: Vec<String> = sqlx::query_scalar(
-            "SELECT g.id::text FROM groups g WHERE g.active AND EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.enabled AND ( \
-             (g.source='hr' AND u.primary_group_id=g.id) OR \
-             (g.source='local' AND EXISTS(SELECT 1 FROM group_members m WHERE m.group_id=g.id AND m.user_id=u.id)))) \
-             ORDER BY g.id LIMIT $2",
-        )
-        .bind(&p.id)
-        .bind(MAX_GROUPS + 1)
-        .fetch_all(&state.pool)
-        .await
-        .map_err(|_| Failure::Unavailable)?;
-        if groups.len() as i64 > MAX_GROUPS {
-            return Err(Failure::Unavailable);
-        }
-        Some(groups)
-    } else {
-        None
-    };
+    let groups = signed_groups(state, &p.id, id, release_id).await?;
     let token = crate::identity::sign_identity_context(
         &p.id,
         false,
@@ -203,4 +177,38 @@ pub async fn call(
         return Err(Failure::Unavailable);
     }
     serde_json::from_slice(&bytes).map_err(|_| Failure::Unavailable)
+}
+
+/// A receiving app has no continuation token. Only approved directory users
+/// get signed group IDs for evaluating their own ACL.
+pub(crate) async fn signed_groups(
+    state: &State,
+    user: &str,
+    id: Uuid,
+    release_id: Uuid,
+) -> Result<Option<Vec<String>>, Failure> {
+    Ok(
+        if crate::permissions::require(&state.pool, id, release_id, "platform:directory:read")
+            .await
+            .is_ok()
+        {
+            let groups: Vec<String> = sqlx::query_scalar(
+            "SELECT g.id::text FROM groups g WHERE g.active AND EXISTS(SELECT 1 FROM users u WHERE u.id=$1 AND u.enabled AND ( \
+             (g.source='hr' AND u.primary_group_id=g.id) OR \
+             (g.source='local' AND EXISTS(SELECT 1 FROM group_members m WHERE m.group_id=g.id AND m.user_id=u.id)))) \
+             ORDER BY g.id LIMIT $2",
+        )
+        .bind(user)
+        .bind(MAX_GROUPS + 1)
+        .fetch_all(&state.pool)
+        .await
+        .map_err(|_| Failure::Unavailable)?;
+            if groups.len() as i64 > MAX_GROUPS {
+                return Err(Failure::Unavailable);
+            }
+            Some(groups)
+        } else {
+            None
+        },
+    )
 }

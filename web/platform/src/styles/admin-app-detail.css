@@ -155,3 +155,18 @@
   .permission-approval-row { align-items: baseline; }
   .permission-approval-row code { color: var(--portal-muted); }
 }
+
+.provider-sharing {
+  margin-top: var(--ui-space-4);
+  .provider-consumer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ui-space-3);
+    padding: var(--ui-space-3) 0;
+    border-top: 1px solid var(--ui-color-border);
+    > div:first-of-type { flex: 1 1 10rem; min-width: 0; }
+    label { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
+    label:has(input:disabled) { color: var(--ui-color-ink-muted); }
+  }
+}

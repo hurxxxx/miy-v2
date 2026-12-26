@@ -70,9 +70,18 @@ pub async fn read(
                     SELECT 1
                     FROM jsonb_array_elements_text(r.manifest->'requestedPermissions') AS wanted(permission)
                     WHERE wanted.permission <> 'database' AND wanted.permission <> ALL($4::text[])
+                        AND wanted.permission NOT LIKE 'app:%'
                         AND (ap.release_id IS NULL
                         OR (ap.reviewed_permissions IS NOT NULL AND NOT ap.reviewed_permissions ? wanted.permission))
-                ) AS awaiting_approval,
+                ) OR (r.shared_api IS NOT NULL AND EXISTS (
+                    SELECT FROM installations consumer
+                    JOIN releases cr ON cr.id=consumer.release_id
+                    LEFT JOIN installation_permissions cp ON cp.installation_id=consumer.id AND cp.release_id=cr.id
+                    CROSS JOIN LATERAL jsonb_array_elements_text(cr.manifest->'requestedPermissions') req(permission)
+                    WHERE consumer.environment=i.environment AND consumer.id<>i.id AND consumer.runtime_status<>'removed'
+                      AND req.permission IN ('app:'||a.app_key||':read','app:'||a.app_key||':write')
+                      AND (cp.revision IS NULL OR (cp.reviewed_permissions IS NOT NULL AND NOT cp.reviewed_permissions ? req.permission))
+                )) AS awaiting_approval,
                 CASE
                     WHEN i.runtime_status IN ('failed', 'recovery_required', 'unreachable') THEN i.runtime_status
                     WHEN i.runtime_status = 'stopped' AND i.desired_state = 'running' THEN 'unexpected_stop'

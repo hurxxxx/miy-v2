@@ -23,6 +23,7 @@ pub struct PermissionUpdate {
     pub expected_revision: u64,
     pub permissions: Vec<String>,
     #[serde(default)]
+    #[schemars(skip)]
     pub connection_targets: BTreeMap<String, Uuid>,
 }
 #[derive(Deserialize)]
@@ -32,9 +33,7 @@ pub struct ReleaseQuery {
 }
 
 pub fn external(permission: &str) -> bool {
-    permission != "database"
-        && !permission.starts_with("app:")
-        && crate::contract::valid_permission(permission)
+    permission != "database" && crate::contract::valid_permission(permission)
 }
 
 fn approved_subset(requested: &[String], permissions: &[String]) -> ApiResult<Vec<String>> {
@@ -70,8 +69,8 @@ pub async fn requested(
         .collect())
 }
 
-/// Resolve the installation decision in one read. Historical app bindings
-/// remain in the audit trail. Connections stay disabled until the server-only SDK is enabled.
+/// Resolve the installation decision in one read, including any still-existing
+/// app bindings. The effective set is always limited by the immutable release.
 async fn decision<'a>(
     pool: &sqlx::PgPool,
     installation: Uuid,
@@ -81,7 +80,9 @@ async fn decision<'a>(
     let current = sqlx::query(
         "SELECT revision, reviewed_permissions,
                 ARRAY(SELECT p FROM jsonb_array_elements_text(c.permissions) p
-                      WHERE p NOT LIKE 'app:%') AS permissions
+                      WHERE p NOT LIKE 'app:%' OR EXISTS (
+                        SELECT 1 FROM apps a WHERE a.app_instance_id=(c.connection_targets->>p)::uuid
+                      )) AS permissions
          FROM installation_permissions c WHERE c.installation_id=$1 AND c.release_id=$2",
     )
     .bind(installation)
@@ -176,6 +177,30 @@ pub(crate) async fn development_review(
     }))
 }
 
+/// The approved UUID and both installations are resolved in one environment.
+pub async fn connection_target(
+    pool: &sqlx::PgPool,
+    installation: Uuid,
+    release: Uuid,
+    permission: &str,
+) -> ApiResult<Uuid> {
+    sqlx::query_scalar(
+        "SELECT target.id FROM installation_permissions c
+         JOIN installations source ON source.id=c.installation_id AND source.release_id=c.release_id
+         JOIN apps a ON a.app_instance_id=(c.connection_targets->>$3)::uuid
+         JOIN installations target ON target.app_id=a.id AND target.environment=source.environment
+         WHERE c.installation_id=$1 AND c.release_id=$2 AND c.permissions ? $3
+           AND a.app_key=split_part($3,':',2) AND target.id<>source.id
+           AND NOT EXISTS (SELECT FROM app_controls ac WHERE ac.app_id IN (source.app_id,target.app_id) AND ac.disabled)",
+    )
+    .bind(installation)
+    .bind(release)
+    .bind(permission)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(denied)
+}
+
 pub async fn require(
     pool: &sqlx::PgPool,
     installation: Uuid,
@@ -214,8 +239,9 @@ pub async fn observable(s: &State, p: &Principal, installation: Uuid) -> ApiResu
 pub async fn read(s: &State, p: &Principal, installation: Uuid, release: Uuid) -> ApiResult<Value> {
     observable(s, p, installation).await?;
     let requested = requested(&s.pool, installation, release).await?;
+    let admin = p.delegation_id.is_none() && domain::admin(s, p).await.is_ok();
     let mut connection = s.pool.acquire().await?;
-    record(&mut connection, installation, release, requested).await
+    record(&mut connection, installation, release, requested, admin).await
 }
 
 /// The approval record. Callers decide first; a change builds its answer in its own
@@ -225,26 +251,27 @@ async fn record(
     installation: Uuid,
     release: Uuid,
     requested: Vec<String>,
+    admin: bool,
 ) -> ApiResult<Value> {
-    let current=sqlx::query("SELECT revision,permissions,reviewed_permissions,approved_by,approved_at FROM installation_permissions WHERE installation_id=$1 AND release_id=$2")
+    let current=sqlx::query("SELECT revision,permissions,reviewed_permissions,approved_by,approved_at,connection_targets FROM installation_permissions WHERE installation_id=$1 AND release_id=$2")
         .bind(installation).bind(release).fetch_optional(&mut *connection).await?;
     let history:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object('revision',revision,'permissions',permissions,'connectionTargets',connection_targets,'actor',CASE WHEN inherited_from_release_id IS NULL THEN actor END,'inheritedFromReleaseId',inherited_from_release_id,'createdAt',created_at) FROM installation_permission_history WHERE installation_id=$1 AND release_id=$2 ORDER BY revision DESC LIMIT 100")
         .bind(installation).bind(release).fetch_all(&mut *connection).await?;
-    let approved: Vec<String> = current
-        .as_ref()
-        .map(|r| serde_json::from_value::<Vec<String>>(r.get("permissions")))
-        .transpose()?
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|k| requested.contains(k))
-        .collect();
+    let sharing = if admin {
+        sharing(connection, installation, release).await?
+    } else {
+        None
+    };
     let review = review_state(&requested, current.as_ref());
-    Ok(json!({"unreviewedPermissions":review.unreviewed,
+    Ok(
+        json!({"sharing":sharing,"unreviewedPermissions":review.unreviewed,
         "automaticPermissions":review.automatic,"installationId":installation,"releaseId":release,"requestedPermissions":requested,
-        "approvedPermissions":approved,
+        "connectionTargets":current.as_ref().map(|r|r.get::<Value,_>("connection_targets")).unwrap_or_else(||json!({})),
+        "approvedPermissions":current.as_ref().map(|r|r.get::<Value,_>("permissions")).unwrap_or_else(||json!([])),
         "revision":review.revision,
         "approvedBy":current.as_ref().map(|r|r.get::<String,_>("approved_by")),
-        "approvedAt":current.as_ref().map(|r|r.get::<chrono::DateTime<chrono::Utc>,_>("approved_at")),"history":history}))
+        "approvedAt":current.as_ref().map(|r|r.get::<chrono::DateTime<chrono::Utc>,_>("approved_at")),"history":history}),
+    )
 }
 
 pub async fn update(
@@ -253,13 +280,107 @@ pub async fn update(
     installation: Uuid,
     input: PermissionUpdate,
 ) -> ApiResult<Value> {
+    apply(s, p, installation, input, None).await
+}
+
+#[derive(Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SharingUpdate {
+    provider_release_id: Uuid,
+    consumer_installation_id: Uuid,
+    consumer_release_id: Uuid,
+    expected_revision: u64,
+    read: bool,
+    write: bool,
+}
+
+pub async fn share(
+    S(s): S<State>,
+    Extension(p): Extension<Principal>,
+    Path(provider): Path<Uuid>,
+    Json(v): Json<SharingUpdate>,
+) -> ApiResult<Json<Value>> {
+    if p.browser_purpose != Some(crate::auth::BrowserPurpose::Console) || p.delegation_id.is_some()
+    {
+        return Err(ApiError::forbidden());
+    }
+    let input = PermissionUpdate {
+        release_id: v.consumer_release_id,
+        expected_revision: v.expected_revision,
+        permissions: vec![],
+        connection_targets: BTreeMap::new(),
+    };
+    apply(
+        &s,
+        &p,
+        v.consumer_installation_id,
+        input,
+        Some((provider, v)),
+    )
+    .await?;
+    Ok(Json(json!({"saved":true})))
+}
+
+async fn sharing(
+    conn: &mut sqlx::PgConnection,
+    id: Uuid,
+    release: Uuid,
+) -> ApiResult<Option<Value>> {
+    let Some(row) = sqlx::query(
+        "SELECT a.app_key,a.app_instance_id,i.environment,
+        jsonb_array_length(r.shared_api->'operations') AS operation_count
+        FROM installations i JOIN apps a ON a.id=i.app_id JOIN releases r ON r.id=i.release_id
+        WHERE i.id=$1 AND i.release_id=$2",
+    )
+    .bind(id)
+    .bind(release)
+    .fetch_optional(&mut *conn)
+    .await?
+    else {
+        return Ok(None);
+    };
+    let key = row.get::<&str, _>("app_key");
+    let app = row.get::<Uuid, _>("app_instance_id");
+    let env = row.get::<&str, _>("environment");
+    let consumers:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object(
+        'installationId',i.id,'releaseId',i.release_id,'appKey',a.app_key,'name',a.name,
+        'owner',u.name,'revision',coalesce(c.revision,0),
+        'pending',c.revision IS NULL OR (c.reviewed_permissions IS NOT NULL AND EXISTS (
+          SELECT FROM jsonb_array_elements_text(r.manifest->'requestedPermissions') requested
+          WHERE requested IN ($3,$4) AND NOT c.reviewed_permissions ? requested)),
+        'requestRead',r.manifest->'requestedPermissions' ? $3,'requestWrite',r.manifest->'requestedPermissions' ? $4,
+        'read',coalesce(c.permissions ? $3 AND c.connection_targets->>$3=$5,false),
+        'write',coalesce(c.permissions ? $4 AND c.connection_targets->>$4=$5,false),
+        'boundElsewhere',EXISTS(SELECT FROM jsonb_each_text(c.connection_targets) t WHERE t.key IN ($3,$4) AND t.value<>$5))
+        FROM installations i JOIN apps a ON a.id=i.app_id LEFT JOIN users u ON u.id=a.owner_subject
+        JOIN releases r ON r.id=i.release_id LEFT JOIN installation_permissions c ON c.installation_id=i.id AND c.release_id=i.release_id
+        WHERE i.id<>$1 AND i.environment=$2 AND i.runtime_status<>'removed' AND (r.manifest->'requestedPermissions' ? $3 OR r.manifest->'requestedPermissions' ? $4)
+        ORDER BY a.name,i.id")
+        .bind(id).bind(env).bind(format!("app:{key}:read")).bind(format!("app:{key}:write"))
+        .bind(app.to_string()).fetch_all(conn).await?;
+    Ok(Some(
+        json!({"consumers":consumers,"environment":env,"appKey":key,
+         "operationCount":row.get::<Option<i32>,_>("operation_count").unwrap_or_default()}),
+    ))
+}
+
+async fn apply(
+    s: &State,
+    p: &Principal,
+    installation: Uuid,
+    input: PermissionUpdate,
+    selection: Option<(Uuid, SharingUpdate)>,
+) -> ApiResult<Value> {
     // A delegated administrator is still limited; it cannot mint app grants.
     if p.delegation_id.is_some() || !p.scopes.iter().any(|v| v == "miy.dev") {
         return Err(ApiError::forbidden());
     }
     domain::admin(s, p).await?;
     let requested = requested(&s.pool, installation, input.release_id).await?;
-    let approved = approved_subset(&requested, &input.permissions)?;
+    let mut approved = approved_subset(&requested, &input.permissions)?;
+    if !input.connection_targets.is_empty() || approved.iter().any(|v| v.starts_with("app:")) {
+        return Err(ApiError::bad("use_provider_sharing"));
+    }
     let revision = i64::try_from(input.expected_revision)
         .ok()
         .and_then(|v| v.checked_add(1))
@@ -278,7 +399,7 @@ pub async fn update(
         return Err(ApiError::conflict("installation_release_changed"));
     }
     let previous = sqlx::query(
-        "SELECT revision FROM installation_permissions WHERE installation_id=$1 AND release_id=$2",
+        "SELECT revision,connection_targets,permissions,reviewed_permissions FROM installation_permissions WHERE installation_id=$1 AND release_id=$2",
     )
     .bind(installation)
     .bind(input.release_id)
@@ -292,15 +413,80 @@ pub async fn update(
     {
         return Err(ApiError::conflict("permission_revision_changed"));
     }
-    if !input.connection_targets.is_empty() {
-        return Err(ApiError::bad("app_connections_unavailable"));
+    let mut targets: BTreeMap<String, Uuid> = previous
+        .as_ref()
+        .map(|r| serde_json::from_value(r.get("connection_targets")))
+        .transpose()?
+        .unwrap_or_default();
+    let prior: Vec<String> = previous
+        .as_ref()
+        .map(|r| serde_json::from_value(r.get("permissions")))
+        .transpose()?
+        .unwrap_or_default();
+    let mut reviewed: Vec<String> = match previous.as_ref() {
+        None => vec![],
+        Some(r) => r
+            .get::<Option<sqlx::types::Json<Vec<String>>>, _>("reviewed_permissions")
+            .map(|list| list.0)
+            .unwrap_or_else(|| requested.clone()),
+    };
+    if let Some((provider, v)) = selection {
+        let target = sqlx::query(
+            "SELECT a.app_key,a.app_instance_id,r.shared_api IS NOT NULL AS published
+              FROM installations t JOIN apps a ON t.app_id=a.id JOIN releases r ON r.id=t.release_id
+              JOIN installations c ON c.environment=t.environment AND c.id<>t.id
+              WHERE t.id=$1 AND t.release_id=$2 AND c.id=$3 FOR SHARE OF t",
+        )
+        .bind(provider)
+        .bind(v.provider_release_id)
+        .bind(installation)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::conflict("installation_release_changed"))?;
+        let key = target.get::<&str, _>("app_key");
+        let instance = target.get::<Uuid, _>("app_instance_id");
+        let prefix = format!("app:{key}:");
+        if !requested.iter().any(|k| k.starts_with(&prefix))
+            || (v.read || v.write) && !target.get::<bool, _>("published")
+        {
+            return Err(ApiError::bad("invalid_connection_target"));
+        }
+        approved = prior;
+        for (action, on) in [("read", v.read), ("write", v.write)] {
+            let permission = format!("{prefix}{action}");
+            if targets.get(&permission).is_some_and(|t| *t != instance) {
+                return Err(ApiError::conflict("connection_bound_elsewhere"));
+            }
+            if !requested.contains(&permission) {
+                if on {
+                    return Err(ApiError::bad("permission_not_requested"));
+                }
+                continue;
+            }
+            reviewed.push(permission.clone());
+            approved.retain(|v| v != &permission);
+            targets.remove(&permission);
+            if on {
+                targets.insert(permission.clone(), instance);
+                approved.push(permission);
+            }
+        }
+    } else {
+        // Reviewing files, devices, etc. cannot grant, revoke or mark the
+        // separate provider-side app permissions reviewed.
+        approved.extend(prior.into_iter().filter(|k| k.starts_with("app:")));
+        reviewed.extend(requested.iter().filter(|k| !k.starts_with("app:")).cloned());
     }
-    let targets = json!({});
-    sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(installation_id,release_id) DO UPDATE SET revision=excluded.revision,permissions=excluded.permissions,reviewed_permissions=NULL,connection_targets=excluded.connection_targets,approved_by=excluded.approved_by,approved_at=clock_timestamp()")
-        .bind(installation).bind(input.release_id).bind(revision).bind(json!(approved)).bind(&p.id).bind(json!(targets)).execute(&mut *tx).await?;
+    approved = approved_subset(&requested, &approved)?;
+    reviewed.sort();
+    reviewed.dedup();
+    reviewed.retain(|v| requested.contains(v));
+    targets.retain(|k, _| approved.contains(k));
+    sqlx::query("INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by,connection_targets,reviewed_permissions) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(installation_id,release_id) DO UPDATE SET revision=excluded.revision,permissions=excluded.permissions,reviewed_permissions=excluded.reviewed_permissions,connection_targets=excluded.connection_targets,approved_by=excluded.approved_by,approved_at=clock_timestamp()")
+        .bind(installation).bind(input.release_id).bind(revision).bind(json!(approved)).bind(&p.id).bind(json!(targets)).bind(json!(reviewed)).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO installation_permission_history(installation_id,release_id,revision,permissions,actor,connection_targets) VALUES($1,$2,$3,$4,$5,$6)")
         .bind(installation).bind(input.release_id).bind(revision).bind(json!(approved)).bind(&p.id).bind(json!(targets)).execute(&mut *tx).await?;
-    let answer = record(&mut tx, installation, input.release_id, requested).await?;
+    let answer = record(&mut tx, installation, input.release_id, requested, true).await?;
     tx.commit().await?;
     Ok(answer)
 }
@@ -351,21 +537,12 @@ mod tests {
 
     #[test]
     fn approvals_are_explicit_external_subsets() {
-        let requested = vec![
-            "platform:directory:read".into(),
-            "platform:files:read".into(),
-            "app:other:read".into(),
-        ];
+        let requested = vec!["platform:directory:read".into(), "app:other:read".into()];
         assert_eq!(
             approved_subset(&requested, &[]).unwrap(),
             Vec::<String>::new()
         );
-        for p in [
-            "database",
-            "app:other:read",
-            "app:other:write",
-            "platform:admin",
-        ] {
+        for p in ["database", "app:other:write", "platform:admin"] {
             assert!(approved_subset(&requested, &[p.into()]).is_err());
         }
         assert!(

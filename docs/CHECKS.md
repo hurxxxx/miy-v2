@@ -144,3 +144,8 @@ python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/
 | `http-ip` | `scripts/runtime-regression/http-ui.config.ts` | 비 loopback IPv4의 격리 preview |
 | `server-ui` | `scripts/runtime-regression/server-ui.config.ts` | 일회용 PostgreSQL과 이 checkout의 core |
 | `stack-ui` | `scripts/runtime-regression/stack-ui.config.ts` | `stack-ui.sh`의 일회용 전체 스택 |
+
+### 앱 간 API
+
+- `python3 scripts/test-inspection.py --shared`는 폐기용 PostgreSQL, 두 앱의 개발·운영 설치, 실제 코어의 HTTP 인증·승인과 서명 검사를 사용한다. 게시 전후의 운영 점검은 별도다.
+- `tests/admin-workspace.spec.ts`에서 제공 앱 쪽 승인 방향, 거절·조회·회수와 취소, 환경과 버전 고정을 확인한다.

@@ -4,6 +4,7 @@ import { ApiError, request } from "@miy/sdk";
 import {
   availablePermissions, browserPermissionLabels, isBrowserPermission, validAutomaticPermissions,
 } from "../app/browser-permissions";
+import { ProviderSharing, type Sharing } from "./ProviderSharing";
 import { StewardAssignment } from "./StewardAssignment";
 import { Badge, Button, useConfirm } from "../ui";
 
@@ -17,6 +18,7 @@ type Approval = {
   unreviewedPermissions?: string[];
   revision: number;
   approvedAt: string | null;
+  sharing?: Sharing | null;
 };
 
 // The database is the app's own; only platform permissions need approval
@@ -116,8 +118,16 @@ export function PermissionApproval({
 
   if (!approval) return error ? <p className="ui-empty-inline">{error}</p> : null;
   const requested = approval.requestedPermissions.filter(external);
+  const sharing = showStewards && approval.sharing
+    ? <ProviderSharing key={releaseId} data={approval.sharing} installationId={installationId}
+        releaseId={releaseId} csrf={csrf} refresh={load} />
+    : null;
+  const outbound = approval.requestedPermissions.filter(p => p.startsWith("app:"));
+  const connections = outbound.length > 0 && <p className="app-card-meta">
+    {t("sharing.outbound")} {outbound.map(p => <code key={p}>{p}{approval.approvedPermissions.includes(p) ? " ✓ " : " "}</code>)}
+  </p>;
   if (requested.length === 0)
-    return <p className="ui-empty-inline">{t("permissionApproval.none")}</p>;
+    return <>{!outbound.length && !sharing && <p className="ui-empty-inline">{t("permissionApproval.none")}</p>}{connections}{sharing}</>;
   const available = availablePermissions(approval).filter(external);
   const pending = pendingPermissions(approval);
   const unreviewedCount = approval.unreviewedPermissions?.filter(external).length ?? (approval.revision === 0 ? pending.length : 0);
@@ -228,6 +238,8 @@ export function PermissionApproval({
         </Button>
       </div>
     </fieldset>
+    {connections}
+    {sharing}
     {showStewards && approval.approvedPermissions.includes("platform:stewards:claim") && (
       <StewardAssignment installationId={installationId} csrf={csrf} />
     )}

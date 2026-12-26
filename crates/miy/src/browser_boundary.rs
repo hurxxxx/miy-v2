@@ -125,7 +125,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/preview/apps/{app}/platform/files"
         | "/preview/apps/{app}/platform/files/{*path}"
         | "/installations/{id}/connections/{target}/api/{*path}" => Access::PortalBearer,
-        "/dev-sessions/{id}/database" => Access::NonBrowser,
+        "/dev-sessions/{id}/database" | "/shared-apis/search" => Access::NonBrowser,
         "/apps/{app}/dev-sessions"
         | "/dev-sessions/{id}"
         | "/dev-sessions/{id}/heartbeat"
@@ -135,6 +135,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/delegations"
         | "/delegations/{id}"
         | "/installations/{id}/permissions"
+        | "/installations/{id}/sharing"
         | "/installations/{id}/file-quota"
         | "/installations/{id}/steward-assignment"
         | "/cli-authorizations/{id}/approve"

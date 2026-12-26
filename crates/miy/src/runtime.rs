@@ -127,7 +127,7 @@ async fn deployable_build(
     image: &str,
 ) -> sqlx::Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT b.source_commit,b.archive_hash,v.version AS official_version,a.app_key,a.app_instance_id
+        "SELECT b.source_commit,b.archive_hash,b.shared_api,v.version AS official_version,a.app_key,a.app_instance_id
          FROM app_builds b JOIN apps a ON a.id=b.app_id LEFT JOIN official_apps o ON o.app_id=b.app_id
          LEFT JOIN official_app_versions v ON v.app_id=b.app_id AND v.version=b.version
                AND v.source_commit=b.source_commit AND v.archive_sha256=b.archive_hash
@@ -917,9 +917,9 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         row.get::<Uuid, _>("id")
     } else {
         let release = Uuid::new_v4();
-        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)")
+        sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version,shared_api) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)")
             .bind(release).bind(&app).bind(&manifest.version).bind(&hash)
-            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version)
+            .bind(serde_json::to_value(&manifest)?).bind(&image).bind(commit).bind(official_version).bind(receipt.get::<Option<Value>,_>("shared_api"))
             .execute(pool).await?;
         release
     };
@@ -1582,6 +1582,10 @@ pub(crate) async fn app_target(
     }
     let release: Uuid = inst.get("release_id");
     let write = !matches!(parts.method, Method::GET | Method::HEAD);
+    let token_in_prod = inst.get::<&str, _>("environment") == "prod" && p.frame_id().is_none();
+    if write && token_in_prod {
+        return Err(ApiError::forbidden());
+    }
     if write
         && parts
             .headers
@@ -1622,7 +1626,7 @@ pub(crate) async fn app_target(
         &inst,
         forward,
         parts.extensions.get::<crate::app_calls::Origin>(),
-        true,
+        !token_in_prod,
     )
     .await?;
     // Only the original, verified app frame. An app calling a second app,
@@ -1656,6 +1660,18 @@ pub async fn proxy(
     // Authorization and every upstream approval are checked after bounded body
     // collection, immediately before issuing the signed target identity.
     let (port, token) = app_target(&state, &p, id, &parts, &path, "invalid_api_path").await?;
+    send_api(parts, &path, body, port, token, false).await
+}
+
+/// Source identity and credentials never travel to the receiving application.
+pub(crate) async fn send_api(
+    parts: axum::http::request::Parts,
+    path: &str,
+    body: axum::body::Bytes,
+    port: i32,
+    token: String,
+    shared: bool,
+) -> ApiResult<Response> {
     let query = parts
         .uri
         .query()
@@ -1664,12 +1680,23 @@ pub async fn proxy(
     let method = parts.method.clone();
     let content_type = parts.headers.get(header::CONTENT_TYPE).cloned();
     let client = reqwest::Client::builder()
+        .no_proxy()
+        .retry(reqwest::retry::never())
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| ApiError::unavailable("app_gateway_failed"))?;
+    let url = reqwest::Url::parse(&format!("http://127.0.0.1:{port}/api/{path}{query}"))
+        .map_err(|_| ApiError::bad("invalid_api_path"))?;
+    if shared
+        && (url.path() != format!("/api/{path}")
+            || url.fragment().is_some()
+            || crate::shared_route::route(&format!("/{path}"), method.as_str()).is_none())
+    {
+        return Err(ApiError::bad("invalid_shared_path"));
+    }
     let mut target = client
-        .request(method, format!("http://127.0.0.1:{port}/api/{path}{query}"))
+        .request(method, url)
         .header("x-miy-identity", token)
         .body(body);
     if let Some(content_type) = content_type {
@@ -1681,6 +1708,9 @@ pub async fn proxy(
         .map_err(|_| ApiError::unavailable("app_runtime_unreachable"))?;
     let status = response.status();
     let content_type = response.headers().get(header::CONTENT_TYPE).cloned();
+    if shared && status.is_redirection() {
+        return Err(ApiError::bad_gateway("shared_redirect_refused"));
+    }
     let bytes = crate::app_response::read(response, "app").await?;
     Ok(crate::app_response::api(status, content_type, bytes))
 }

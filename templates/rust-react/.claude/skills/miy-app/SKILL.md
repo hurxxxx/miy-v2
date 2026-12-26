@@ -9,7 +9,9 @@ Read `AGENTS.md` and `docs/CONTRACT.md` at the app root. Discover the required C
 
 Grant the registered app owner full in-app actions via verified `identity.is_app_owner()` (Rust SDK 0.8+), including list and detail access. Keep normal permission checks for everyone else. Portal administrators and deployment managers can run private apps without becoming their owners.
 
-Work in `src/`, `web/src/`, and new numbered SQL migrations. Preserve protected SDK and published migrations. Use verified backend `Identity`, `runtime.api`, and declared `runtime.appApi` / `runtime.platformApi` connections. Use CSS Modules and effect cleanup to coexist with the platform.
+For cross-app work, use [miy-api-provider](../miy-api-provider/SKILL.md) to publish a specific API or [miy-api-consumer](../miy-api-consumer/SKILL.md) to call one from the backend.
+
+Work in `src/`, `web/src/`, and new numbered SQL migrations. Preserve protected SDK and published migrations. Use verified backend `Identity`, `runtime.api`, and approved platform calls. Use CSS Modules and effect cleanup to coexist with the platform.
 
 Use `.miy-tools/miy app check` to verify the development contract. Register an explicit server URL with `context init` if needed; no default address is assumed. Ask who should test the dev app before its first registration. Use `app register --dev-visibility private` for restricted testing or `--dev-visibility shared` for signed-in staff. The creator receives dev access immediately. Check `app dev-context` for separate installation approvals. `app dev` tests the working tree locally against the server development DB through the managed tunnel, with real authorized API connections. Development deployment reuses that same DB and rows. Use `--runtime docker --database local` only for an explicitly separate local DB. Schema changes may stop the deployed dev app. Stop preview with `app dev-stop` before build/deploy; production uses a separate DB without copying development rows.
 

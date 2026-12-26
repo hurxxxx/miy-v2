@@ -1078,6 +1078,13 @@ fn policy(command: &str, group: bool) -> Policy {
                 "Lists only owned delegations or revokes the selected delegation, its credentials and queued authority.",
             ];
         }
+        "shared-apis" => {
+            policy.source = "crates/miy/src/shared_catalog.rs";
+            policy.permissions = "Development session with access to the dev installation. Delegations are limited to their app.";
+            policy.remote_effects = &[
+                "Only reads published API metadata. Pass --provider UUID --operation ID for a contract.",
+            ];
+        }
         "permissions get" => {
             policy.source = "crates/miy/src/cli_permissions.rs";
             policy.permissions = "Authenticated installation reader; --installation is explicit and --release optionally selects the candidate.";

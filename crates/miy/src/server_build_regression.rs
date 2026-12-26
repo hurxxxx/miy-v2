@@ -1088,13 +1088,14 @@ async fn connection_instances(h: &Harness, member: &Actor, admin: &Actor) -> Res
         error(
             approve(0, release, binding).send().await?,
             400,
-            "invalid_installation_permissions",
+            "use_provider_sharing",
         )
         .await?;
     }
     let current = response(h.request(admin, Method::GET, &path).send().await?, 200).await?;
     ensure!(
-        current["requestedPermissions"] == json!([]) && current["approvedPermissions"] == json!([])
+        current["requestedPermissions"] == json!([permission])
+            && current["approvedPermissions"] == json!([])
     );
     passed("same-key legacy grants rejected even with explicit bindings");
     Ok(())

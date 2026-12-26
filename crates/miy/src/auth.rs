@@ -930,4 +930,4 @@ mod user_agent_tests {
 
 #[cfg(test)]
 #[path = "inspection_regression.rs"]
-mod inspection_regression;
+pub(crate) mod inspection_regression;
