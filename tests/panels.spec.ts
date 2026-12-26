@@ -485,17 +485,45 @@ test("opened-app filter returns to the existing editor and preserves the library
   expect(launches).toHaveLength(1);
 });
 
-test("a portal build change keeps the address and asks once before discarding edited portal input", async ({ page }) => {
+test("a dynamic stylesheet keeps the current build and a new build protects edited portal input", async ({ page }) => {
+  await page.clock.install();
   await open(page, { installations: () => [] });
-  await page.route("**/index.html", route => route.fulfill({
-    contentType: "text/html", body: `<head><meta name="miy-portal-build" content="${"b".repeat(64)}"></head>`,
-  }));
   const address = "/search?q=earlier#position";
+  await page.route("**/assets/extra-route.css", route => route.fulfill({
+    contentType: "text/css", body: ":root { --route-loaded: yes; }",
+  }));
   await page.goto(address);
   const field = page.getByRole("searchbox");
   await field.fill("아직 제출하지 않은 검색어");
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page.addStyleTag({ url: "/assets/extra-route.css" });
+  await expect(page.locator("html")).toHaveCSS("--route-loaded", "yes");
+  const probe = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const checked = page.waitForResponse("**/index.html");
+  await probe();
+  const response = await checked;
+  expect(response.ok()).toBe(true);
+  const build = await page.locator('meta[name="miy-portal-build"]').getAttribute("content");
+  expect(build).toMatch(/^[a-f0-9]{64}$/);
+  expect(await response.text()).toContain(build);
+
+  // Starting another probe proves the first body was processed. Hold the
+  // new build so any banner at this point must come from the unchanged one.
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/index.html", async route => {
+    await pending;
+    await route.fulfill({
+      contentType: "text/html", body: `<head><meta name="miy-portal-build" content="${"b".repeat(64)}"></head>`,
+    });
+  });
+  await page.clock.fastForward(60_001);
   const reload = page.getByRole("button", { name: "화면 새로고침" });
+  try {
+    await Promise.all([page.waitForRequest("**/index.html"), probe()]);
+    await expect(page.locator(".build-recovery")).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(reload).toBeVisible();
   const prompts: string[] = [];
   page.once("dialog", async dialog => { prompts.push(dialog.type()); await dialog.dismiss(); });
@@ -571,24 +599,6 @@ for (const failure of ["aborted", "missing"] as const) {
     await expect(page.getByRole("button", { name: "화면 새로고침" })).toBeEnabled();
   });
 }
-
-test("a dynamically loaded stylesheet does not change the portal build identity", async ({ page }) => {
-  await open(page);
-  await page.route("**/assets/extra-route.css", route => route.fulfill({ contentType: "text/css", body: "" }));
-  await page.addInitScript(() => {
-    document.addEventListener("DOMContentLoaded", () => {
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = "/assets/extra-route.css";
-      document.head.append(link);
-    }, { capture: true, once: true });
-  });
-  await page.goto("/search");
-  const checked = page.waitForResponse(response => new URL(response.url()).pathname === "/index.html");
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await checked;
-  await expect(page.locator(".build-recovery")).toHaveCount(0);
-});
 
 test("desktop app display keeps each tab's width, route and live draft", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });

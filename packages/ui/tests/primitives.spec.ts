@@ -624,6 +624,10 @@ for (const theme of ["light", "dark"] as const)
     }) => {
       await page.setViewportSize({ width, height });
       await open(page, theme === "dark" ? "?theme=dark" : "");
+      await expect(page.locator("body")).toHaveCSS(
+        "background-color",
+        color(theme, "--ui-color-bg"),
+      );
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
