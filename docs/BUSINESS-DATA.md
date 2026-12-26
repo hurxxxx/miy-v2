@@ -20,7 +20,7 @@
 관리자는 제공 앱의 **이 앱의 데이터를 쓰는 곳**에서 개인 업무 도구의 조회를 별도로 승인한다. 설치별 초기값은 꺼짐이다. 사용자는 해당 환경에서 그 앱을 열 수 있어야 한다. 앱 내부의 접근 규칙과 그룹 권한도 적용된다. 승인만으로 조회할 수 있는 사람이 늘어나지 않는다.
 
 - 앱 개발은 프로젝트의 `miy_app`을 쓴다. 여기서는 개발 명세만 검색한다. 업무 데이터 조회 도구를 앱 소스나 빌드 설정에 등록하지 않는다.
-- 개인 작업 폴더에서 `miy auth status`로 내 계정을 확인하고 `miy business guide`로 [개인 업무 스킬](../skills/miy-business/SKILL.md)을 읽는다. 로컬 MCP에는 명령 `miy`, 인수 `["business","mcp"]`를 등록한다. 다른 계정의 인증 정보나 위임 로그인은 쓸 수 없다.
+- 개인 작업 폴더에서 `miy auth status`로 내 계정을 확인하고 `miy business guide`로 [개인 업무 스킬](../crates/miy/skills/miy-business/SKILL.md)을 읽는다. 로컬 MCP에는 명령 `miy`, 인수 `["business","mcp"]`를 등록한다. 다른 계정의 인증 정보나 위임 로그인은 쓸 수 없다.
 - 먼저 `miy business search --environment dev --query parts`로 검색하고 `miy business describe --environment dev --provider UUID --operation ID`로 버전과 입력을 확인한다. 결과의 값으로 아래 예시를 채워 `miy business call --input -`의 표준 입력에 보낸다. 운영은 `prod`를 명시한다. 값이 바뀐 릴리스에는 요청을 재사용하지 않는다.
 
 ```json

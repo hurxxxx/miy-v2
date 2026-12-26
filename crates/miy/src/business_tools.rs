@@ -88,7 +88,7 @@ pub async fn execute(command: Command) -> anyhow::Result<Outcome> {
     let (tool, input) = match command {
         Command::Guide => {
             return Ok(Outcome::Data(
-                json!({"skill":include_str!("../../../skills/miy-business/SKILL.md")}),
+                json!({"skill":include_str!("../skills/miy-business/SKILL.md")}),
             ));
         }
         Command::Tools => return Ok(Outcome::Data(json!({"tools":tools()}))),
