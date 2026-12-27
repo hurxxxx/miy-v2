@@ -79,44 +79,6 @@ export function consumeDocsCreateSearchParam(searchParams: URLSearchParams): {
   return { shouldOpen: true, searchParams: next };
 }
 
-export function withDocsSpaceFilterSearchParam(
-  searchParams: URLSearchParams,
-  spaceId: string,
-): URLSearchParams {
-  const next = new URLSearchParams(searchParams);
-  next.delete(DOC_PAGE_QUERY_PARAM);
-  next.delete(DOCS_LEGACY_COLLECTION_QUERY_PARAM);
-  if (spaceId) {
-    next.set(DOCS_SPACE_QUERY_PARAM, spaceId);
-  } else {
-    next.delete(DOCS_SPACE_QUERY_PARAM);
-  }
-  return next;
-}
-
-export function resetDocsFilterSearchParams(
-  searchParams: URLSearchParams,
-): URLSearchParams {
-  const next = new URLSearchParams(searchParams);
-  next.delete(DOC_PAGE_QUERY_PARAM);
-  next.delete(DOCS_LEGACY_COLLECTION_QUERY_PARAM);
-  next.delete(DOCS_LEGACY_DOC_TYPE_QUERY_PARAM);
-  next.delete('source_app');
-  next.delete('source_kind');
-  next.delete(DOCS_SPACE_QUERY_PARAM);
-  return next;
-}
-
-export function resolveInitialDocPageId(
-  pages: readonly DocsPageTreeItem[],
-  requestedPageId: string | null | undefined,
-): string | null {
-  if (requestedPageId && pages.some((page) => page.id === requestedPageId)) {
-    return requestedPageId;
-  }
-  return pages[0]?.id ?? null;
-}
-
 export function getExpandedDocPageNodeIds(
   pages: readonly DocsPageTreeItem[],
   selectedPageId: string | null | undefined,

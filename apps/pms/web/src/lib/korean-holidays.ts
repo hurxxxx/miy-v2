@@ -103,24 +103,3 @@ export function getKoreanHolidayYearRange(): Readonly<{
 }> {
   return { min: KOREAN_HOLIDAY_MIN_YEAR, max: KOREAN_HOLIDAY_MAX_YEAR };
 }
-
-/**
- * One year's holidays as `YYYY-MM-DD` → names, in date order, or `null` when
- * the dataset does not cover that year (see `getKoreanHolidayYearRange`).
- *
- * A date can carry more than one name (e.g. Children's Day and Buddha's
- * Birthday on the same day), so the value is a list. The result is a copy —
- * changing it never changes what `getKoreanHolidayNames` answers.
- */
-export function getKoreanHolidaysOfYear(
-  year: number,
-): Readonly<Record<string, readonly string[]>> | null {
-  if (!Number.isInteger(year)) return null;
-  const yearMap = HOLIDAYS_BY_YEAR[year];
-  if (!yearMap) return null;
-  return Object.fromEntries(
-    Object.entries(yearMap)
-      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-      .map(([date, names]) => [date, [...names]]),
-  );
-}

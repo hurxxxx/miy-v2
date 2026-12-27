@@ -1,14 +1,11 @@
 import {
   buildDmConversationListItemProjection,
   dmConversationDisplayName,
-  dmConversationPreviewText,
   dmInitials as projectDmInitials,
-  dmMessagePreviewText as projectDmMessagePreviewText,
-  dmUnreadBadge as projectDmUnreadBadge,
   dmUserDisplayName,
 } from '../../../contracts/dm';
 
-import type { DmMessage, DmThread, DmUser } from '../api/dm-api';
+import type { DmThread, DmUser } from '../api/dm-api';
 
 export type TranslateDmLabel = (
   key: string,
@@ -43,27 +40,6 @@ export function dmThreadDisplayName(
 
 export function dmInitials(name: string): string {
   return projectDmInitials(name);
-}
-
-export function dmMessagePreviewText(
-  message: DmMessage,
-  translate: TranslateDmLabel,
-): string {
-  return projectDmMessagePreviewText(message, dmPreviewLabels(translate));
-}
-
-export function dmThreadPreviewText(
-  thread: DmThread,
-  translate: TranslateDmLabel,
-): string {
-  return dmConversationPreviewText(thread, {
-    labels: dmPreviewLabels(translate),
-    senderPrefix: 'group',
-  });
-}
-
-export function dmUnreadBadge(count: number): string | null {
-  return projectDmUnreadBadge(count);
 }
 
 export function buildDmThreadListItem({

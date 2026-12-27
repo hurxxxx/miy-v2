@@ -4,7 +4,7 @@
 
 현재 구현·실증의 최신 범위는 [구조 진단 및 9개 요건 개선 결과](results/IMPLEMENTATION-RESULTS.md#구조-심층-진단과-핵심-9개-요건-개선)를 따른다. 아래 전체 검증 계획의 모든 단계를 통과했다는 의미는 아니다.
 공용 컴포넌트의 독립 배포와 고정 CLI 실증은 [컴포넌트 배포 분리 결과](results/IMPLEMENTATION-RESULTS.md#공용-컴포넌트-배포를-cli에서-분리)를 추가로 따른다. 공통 로그인 컴포넌트 구현 완료를 뜻하지 않는다.
-플랫폼·CLI 운영 회귀는 [CLI 0.4 / bundle 0.6 결과](results/IMPLEMENTATION-RESULTS.md#플랫폼cli-운영-개선-cli-040--bundle-060)와 `scripts/check-operations.mjs`를 따른다. 사용자 앱 업무 코드는 변경하지 않고 합성 앱을 종료 후 정리한다.
+플랫폼·CLI 운영 회귀는 [CLI 0.4 / bundle 0.6 결과](results/IMPLEMENTATION-RESULTS.md#플랫폼cli-운영-개선-cli-040--bundle-060)와 [`scripts/check-operations.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-operations.mjs)를 따른다. 사용자 앱 업무 코드는 변경하지 않고 합성 앱을 종료 후 정리한다.
 작성일: 2026-10-21  
 기준: PRD 0.5  
 상태: V0~V1 통과 · V2~V6 로컬 추가 실증 · 정식 V2~V7 전체 인수 미완료

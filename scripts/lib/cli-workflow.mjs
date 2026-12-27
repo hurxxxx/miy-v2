@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cliData } from "./cli-result.mjs";
 
@@ -68,25 +68,6 @@ export function workflowData(data, args) {
     if (args[0] === group && args[1] === "list") return data[key];
   }
   return data;
-}
-export function journalEntries(env, appId) {
-  const directory = join(env.MIY_CONFIG_DIR, "journal");
-  if (!existsSync(directory)) return [];
-  return readdirSync(directory).filter(name => /^[a-f0-9-]{36}\.json$/.test(name)).map(name => ({ path: join(directory, name), ...JSON.parse(readFileSync(join(directory, name))) }))
-    .filter(entry => !appId || entry.appId === appId).sort((a, b) => b.createdAt - a.createdAt || b.requestId.localeCompare(a.requestId));
-}
-export function fixtureCredential(cwd, env) {
-  assert.equal(process.platform === "win32", false, "This Linux fixture reader must not bypass Windows DPAPI");
-  const context = config(env).contexts[contextName(cwd, env)];
-  assert(context?.userId, "Fixture authentication required");
-  const key = digest(`session\0${context.origin}\0${context.userId}`);
-  const path = join(env.MIY_CONFIG_DIR, "credentials", `${key}.json`);
-  const record = JSON.parse(readFileSync(path));
-  assert.equal(record.backend, "unix_file", "Fixture credentials must use the isolated protected file backend");
-  const credential = JSON.parse(record.value);
-  assert.equal(credential.origin, context.origin);
-  assert.equal(credential.userId, context.userId);
-  return { path, origin: context.origin, token: credential.accessToken, userId: credential.userId };
 }
 export async function collectApiPage(value, path, fetchNext) {
   const key = Object.keys(value ?? {}).find(key => ["apps", "installations", "registrations", "users", "grants", "jobs", "sessions"].includes(key) && Array.isArray(value[key]));

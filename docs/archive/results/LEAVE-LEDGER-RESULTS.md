@@ -36,7 +36,7 @@
 
 ## 검증 결과
 
-플랫폼 밖 앱을 개발한 Codex가 읽을 수 없던 `scripts/check-leave-ledger.mjs`로 **38개 독립 인수 검사**를 통과했다.
+플랫폼 밖 앱을 개발한 Codex가 읽을 수 없던 [`scripts/check-leave-ledger.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-leave-ledger.mjs)로 **38개 독립 인수 검사**를 통과했다.
 
 | 영역 | 확인한 결과 |
 | --- | --- |

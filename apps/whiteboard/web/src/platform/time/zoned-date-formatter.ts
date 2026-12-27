@@ -319,22 +319,6 @@ export function isSameDateInTimeZone(
   return zonedDateKey(left, timeZone) === zonedDateKey(right, timeZone);
 }
 
-export function diffDateOnlyDays(
-  value: string | null | undefined,
-  baseValue: string,
-): number | null {
-  const valueParts = parseDateOnlyParts(value);
-  const baseParts = parseDateOnlyParts(baseValue);
-  if (!valueParts || !baseParts) return null;
-  const valueTime = Date.UTC(
-    valueParts.year,
-    valueParts.month - 1,
-    valueParts.day,
-  );
-  const baseTime = Date.UTC(baseParts.year, baseParts.month - 1, baseParts.day);
-  return Math.round((valueTime - baseTime) / 86_400_000);
-}
-
 export function formatDateOnlyWithPreference(
   value: string | null | undefined,
   options: ResolvedZonedFormatOptions,

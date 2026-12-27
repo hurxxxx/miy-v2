@@ -4,7 +4,6 @@ import type { CalendarEvent } from '../../../platform/calendar/calendar-types';
 
 import {
   buildPlannerMonthDayGroups,
-  countGoogleCalendarEvents,
   countPlannerEventsBySource,
   getPlannerWeekRange,
   isPlannerDayGroupId,
@@ -142,32 +141,5 @@ describe('planner insights', () => {
       5,
     );
     expect(upcoming.map((item) => item.id)).toEqual(['a', 'c']);
-  });
-});
-
-describe('countGoogleCalendarEvents', () => {
-  it('counts Google occurrences in the range per connected calendar', () => {
-    const google = (id: string, calendarId: string | null, start: string) =>
-      event({
-        id,
-        sourceType: 'google_calendar',
-        start,
-        end: start,
-        allDay: false,
-        metadata: { externalCalendarId: calendarId },
-      });
-    const events = [
-      google('a', 'personal', '2026-10-20T01:00:00Z'),
-      google('b', 'personal', '2026-10-21T01:00:00Z'),
-      google('c', 'team', '2026-10-22T01:00:00Z'),
-      google('outside', 'team', '2026-11-20T01:00:00Z'),
-      google('unknown', null, '2026-10-20T01:00:00Z'),
-      event({ id: 'meeting', metadata: { externalCalendarId: 'personal' } }),
-    ];
-
-    expect(countGoogleCalendarEvents(events, RANGE_START, RANGE_END)).toEqual({
-      personal: 2,
-      team: 1,
-    });
   });
 });

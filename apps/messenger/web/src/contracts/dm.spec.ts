@@ -5,7 +5,6 @@ import {
   applyDmRealtimeEvent,
   buildDmConversationListItemProjection,
   canMarkDmConversationRead,
-  DM_MAX_ATTACHMENT_BYTES,
   DM_MESSAGE_ATTACHMENT_IDS_MAX_LENGTH,
   DM_MESSAGE_BODY_MAX_LENGTH,
   DM_PARTICIPANT_IDS_MAX_LENGTH,
@@ -14,18 +13,14 @@ import {
   DM_REPORT_CATEGORIES,
   DM_REPLY_BODY_PREVIEW_LENGTH,
   DM_REPORT_NOTE_MAX_LENGTH,
-  DM_ROUTE_ID_MAX_LENGTH,
   dmConversationDisplayName,
   dmConversationPreviewText,
   dmInitials,
   dmMessagePreviewText,
-  dmRoutes,
   dmUnreadBadge,
   dmUserDisplayName,
-  isDmAttachmentUploadFileAllowed,
   isDmComposerSendDisabled,
   isDmImageMimeType,
-  isDmRouteId,
   normalizeDmAddParticipantsRequest,
   normalizeDmAttachmentUrlResponse,
   normalizeDmBlockResult,
@@ -36,7 +31,6 @@ import {
   normalizeDmReportResult,
   normalizeDmTermsAcceptResult,
   normalizeDmTermsStatus,
-  normalizeDmLimit,
   normalizeDmMessageListResponse,
   normalizeDmRealtimeEvent,
   normalizeDmSendMessageRequest,
@@ -44,10 +38,8 @@ import {
   normalizeDmUserListResponse,
   readyDmPendingAttachmentIds,
   replaceDmMessage,
-  resolveDmAttachmentUrl,
   resolveDmComposerSendCommand,
   shouldSubmitDmComposerKey,
-  totalDmUnreadCount,
   uploadingDmPendingAttachmentCount,
   upsertDmConversation,
   type DmConversation,
@@ -74,111 +66,6 @@ describe('DM realtime event type contract', () => {
       'dm.conversation.read',
       'dm.conversation.removed',
     ]);
-  });
-});
-
-describe('dmRoutes', () => {
-  it('builds encoded conversation paths from one shared contract', () => {
-    expect(dmRoutes.conversation('conversation-1')).toBe(
-      '/v1/dm/conversations/conversation-1',
-    );
-    expect(dmRoutes.conversationParticipants('c1')).toBe(
-      '/v1/dm/conversations/c1/participants',
-    );
-    expect(dmRoutes.conversationParticipant('c1', 'u2')).toBe(
-      '/v1/dm/conversations/c1/participants/u2',
-    );
-    expect(dmRoutes.leaveConversation('c1')).toBe(
-      '/v1/dm/conversations/c1/participants/me',
-    );
-    expect(dmRoutes.markRead('c1')).toBe('/v1/dm/conversations/c1/read');
-  });
-
-  it('builds message and attachment paths', () => {
-    expect(dmRoutes.messages('c1')).toBe(
-      '/v1/dm/conversations/c1/messages',
-    );
-    expect(dmRoutes.listMessages('c1', { limit: 80 })).toBe(
-      '/v1/dm/conversations/c1/messages?limit=80',
-    );
-    expect(
-      dmRoutes.listMessages('c1', { before: '2026-05-20T01:02:03.000Z' }),
-    ).toBe(
-      '/v1/dm/conversations/c1/messages?limit=50&before=2026-05-20T01%3A02%3A03.000Z',
-    );
-    expect(dmRoutes.messageAttachments('c1')).toBe(
-      '/v1/dm/conversations/c1/attachments',
-    );
-    expect(dmRoutes.attachmentDownload('attachment-1')).toBe(
-      '/v1/dm/attachments/attachment-1/download',
-    );
-    expect(dmRoutes.attachmentPreview('attachment-1')).toBe(
-      '/v1/dm/attachments/attachment-1/preview',
-    );
-  });
-
-  it('rejects route IDs that are not short URL path segments', () => {
-    expect(isDmRouteId('c1')).toBe(true);
-    expect(isDmRouteId('a'.repeat(DM_ROUTE_ID_MAX_LENGTH))).toBe(true);
-    expect(isDmRouteId('')).toBe(false);
-    expect(isDmRouteId('a'.repeat(DM_ROUTE_ID_MAX_LENGTH + 1))).toBe(false);
-    expect(isDmRouteId('space id')).toBe(false);
-    expect(isDmRouteId('c/1')).toBe(false);
-    expect(isDmRouteId('c\\1')).toBe(false);
-    expect(isDmRouteId('%2e')).toBe(false);
-    expect(() => dmRoutes.conversation('space id/with/slash')).toThrow(
-      'DM route id',
-    );
-    expect(() => dmRoutes.attachmentDownload('a/b')).toThrow('DM route id');
-    expect(() =>
-      dmRoutes.messages('x'.repeat(DM_ROUTE_ID_MAX_LENGTH + 1)),
-    ).toThrow('DM route id');
-  });
-
-  it('keeps DM query limits inside the API contract range', () => {
-    expect(normalizeDmLimit(1)).toBe(1);
-    expect(normalizeDmLimit(100)).toBe(100);
-    expect(() => normalizeDmLimit(0)).toThrow(RangeError);
-    expect(() => normalizeDmLimit(101)).toThrow(RangeError);
-    expect(() => normalizeDmLimit(1.5)).toThrow(RangeError);
-  });
-
-  it('exposes the DM attachment upload size contract', () => {
-    expect(DM_MAX_ATTACHMENT_BYTES).toBe(10 * 1024 * 1024);
-    expect(isDmAttachmentUploadFileAllowed({ size: 0 })).toBe(true);
-    expect(
-      isDmAttachmentUploadFileAllowed({ size: DM_MAX_ATTACHMENT_BYTES }),
-    ).toBe(true);
-    expect(
-      isDmAttachmentUploadFileAllowed({ size: DM_MAX_ATTACHMENT_BYTES + 1 }),
-    ).toBe(false);
-    expect(isDmAttachmentUploadFileAllowed({ size: Number.NaN })).toBe(false);
-  });
-
-  it('exposes DM request size contracts', () => {
-    expect(DM_MESSAGE_BODY_MAX_LENGTH).toBe(120000);
-    expect(DM_MESSAGE_ATTACHMENT_IDS_MAX_LENGTH).toBe(10);
-    expect(DM_PARTICIPANT_IDS_MAX_LENGTH).toBe(50);
-  });
-
-  // miy: attachment URLs are app file paths read with runtime.fileApi.
-  it('resolves only DM attachment file paths', () => {
-    expect(resolveDmAttachmentUrl('/dm/attachments/a/content?disposition=inline')).toBe(
-      '/dm/attachments/a/content?disposition=inline',
-    );
-    expect(resolveDmAttachmentUrl('/dm/attachments/a/content')).toBe(
-      '/dm/attachments/a/content',
-    );
-    expect(resolveDmAttachmentUrl('https://cdn.example.test/a.png')).toBeNull();
-    expect(resolveDmAttachmentUrl('/v1/users/me')).toBeNull();
-    expect(resolveDmAttachmentUrl('/dm/attachments/a%2Fb/content')).toBeNull();
-    expect(resolveDmAttachmentUrl('/dm/attachments/a/content#fragment')).toBeNull();
-  });
-
-  it('builds user search query parameters consistently', () => {
-    expect(dmRoutes.users({ q: '김 개발', limit: 20 })).toBe(
-      '/v1/dm/users?q=%EA%B9%80+%EA%B0%9C%EB%B0%9C&limit=20',
-    );
   });
 });
 
@@ -247,7 +134,6 @@ describe('DM shared view model projections', () => {
     );
     expect(dmUnreadBadge(0)).toBeNull();
     expect(dmUnreadBadge(10)).toBe('9+');
-    expect(totalDmUnreadCount([conversation({ unread_count: 2 }), group])).toBe(14);
 
     expect(
       buildDmConversationListItemProjection({

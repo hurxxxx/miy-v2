@@ -7,10 +7,7 @@ import {
   getDocsFilterQueryString,
   getExpandedDocPageNodeIds,
   removeLegacyDocsSearchParams,
-  resetDocsFilterSearchParams,
-  resolveInitialDocPageId,
   withDocPageSearchParam,
-  withDocsSpaceFilterSearchParam,
 } from './docs-url-state';
 
 const pages = [
@@ -80,33 +77,6 @@ describe('docs URL state', () => {
     );
     expect(consumed.shouldOpen).toBe(true);
     expect(consumed.searchParams?.toString()).toBe('view=all');
-  });
-
-  it('resets docs filter params while clearing selected page and legacy collection', () => {
-    const params = new URLSearchParams(
-      'view=all&page=p1&source_app=pms&source_kind=task&collection_id=old&doc_type=native&space_id=space-1',
-    );
-
-    expect(resetDocsFilterSearchParams(params).toString()).toBe('view=all');
-  });
-
-  it('updates and clears the PMS space filter', () => {
-    const params = new URLSearchParams('view=all&page=p1&collection_id=old');
-
-    expect(withDocsSpaceFilterSearchParam(params, 'space-1').toString()).toBe(
-      'view=all&space_id=space-1',
-    );
-    expect(
-      withDocsSpaceFilterSearchParam(
-        new URLSearchParams('view=all&space_id=space-1'),
-        '',
-      ).toString(),
-    ).toBe('view=all');
-  });
-
-  it('uses the requested page only when it belongs to the loaded document', () => {
-    expect(resolveInitialDocPageId(pages, 'child')).toBe('child');
-    expect(resolveInitialDocPageId(pages, 'missing')).toBe('root');
   });
 
   it('expands the selected page ancestor chain for direct links', () => {

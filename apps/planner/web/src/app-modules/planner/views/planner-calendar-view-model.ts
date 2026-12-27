@@ -76,14 +76,6 @@ export function readTimelineRangeDays(): TimelineRangeDays {
   }
 }
 
-export function persistTimelineRangeDays(days: TimelineRangeDays) {
-  try {
-    window.localStorage.setItem(TIMELINE_RANGE_STORAGE_KEY, String(days));
-  } catch {
-    // Ignore storage failures; the selected range still applies in memory.
-  }
-}
-
 export function getPlannerDateFormatter(
   locale: string,
   kind: PlannerDateFormatterKind,

@@ -745,13 +745,6 @@ export function canMarkDmConversationRead(input: DmReadVisibility): boolean {
   return input.visible && input.focused;
 }
 
-export function totalDmUnreadCount(conversations: readonly DmConversation[]): number {
-  return conversations.reduce(
-    (sum, conversation) => sum + Math.max(0, conversation.unread_count),
-    0,
-  );
-}
-
 export function dmUserDisplayName(
   user: DmUser | null | undefined,
   fallback = 'DM',

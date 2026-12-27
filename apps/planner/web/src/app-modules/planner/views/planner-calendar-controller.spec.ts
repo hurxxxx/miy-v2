@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import type { CalendarEvent } from '../../../platform/calendar/calendar-types';
 
 import {
-  buildPlannerSurfaceModeSearchParams,
   movePlannerVisiblePeriod,
   pickPlannerDate,
   resolvePlannerCalendarEventClick,
@@ -37,17 +36,6 @@ function calendarEvent(overrides: Partial<CalendarEvent>): CalendarEvent {
 }
 
 describe('planner calendar controller', () => {
-  it('builds surface mode query params without dropping unrelated params', () => {
-    const params = new URLSearchParams('event=event-1&view=timeline');
-
-    expect(
-      buildPlannerSurfaceModeSearchParams(params, 'calendar').toString(),
-    ).toBe('event=event-1');
-    expect(
-      buildPlannerSurfaceModeSearchParams(params, 'timeline').toString(),
-    ).toBe('event=event-1&view=timeline');
-  });
-
   it('moves timeline periods in session state without imperative calendar commands', () => {
     const session = {
       ...baseSession(),

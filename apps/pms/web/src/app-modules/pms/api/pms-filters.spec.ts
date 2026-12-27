@@ -18,7 +18,6 @@ import {
   mergeTaskListStatusesForFilter,
   reconcileSelectedTaskIds,
   setCompletionStatusesVisible,
-  toLocalDateInputValue,
   withEffectiveTaskStatusFilter,
 } from './pms-filters';
 
@@ -58,12 +57,6 @@ describe('pms filter helpers', () => {
 
     expect(nextSelection).not.toBe(selectedIds);
     expect(Array.from(nextSelection)).toEqual(['task-2']);
-  });
-
-  it('formats local dates without UTC conversion', () => {
-    expect(toLocalDateInputValue(new Date(2026, 3, 8, 0, 30))).toBe(
-      '2026-04-08',
-    );
   });
 
   it('hides completion statuses by default, including custom workflow statuses', () => {

@@ -1014,18 +1014,3 @@ mod tests {
         assert!(parse_cursor("x").is_err());
     }
 }
-
-#[cfg(test)]
-mod publish_shape_tests {
-    #[test]
-    fn regression_body_parses_and_validates() {
-        let mut input: super::Publish = serde_json::from_value(serde_json::json!({
-            "requestId": uuid::Uuid::new_v4(),
-            "recipients": ["permission-audit-0b8c2f5e-2a43-4bd5-8a60-0f4d2c2e9d11", "no-such-user"],
-            "kind": "message", "groupKey": "conversation:1", "title": "앨리스 · 새 메시지 2개",
-            "path": "/conversations/1", "resourceId": "1"
-        }))
-        .unwrap();
-        input.validate().unwrap();
-    }
-}

@@ -9,11 +9,9 @@ import {
   findCurrentDmThreadParticipant,
   isDirectDmGroupCreateActionDisabled,
   isDmConversationCreateActionDisabled,
-  isDmGroupCreateActionDisabled,
   isDmGroupMemberPanelVisible,
   isDmGroupMemberRemovable,
   resolveDmConversationCreateCommand,
-  resolveDmGroupCreateCommand,
   resolveDmThreadTextDraft,
   selectedDmGroupUserIdSet,
   selectedDmThreadParticipantIdSet,
@@ -29,65 +27,6 @@ describe('dm group thread model', () => {
     expect(selected).toEqual([ada, grace]);
     expect(toggleDmGroupSelectedUser(selected, ada)).toEqual([grace]);
     expect([...selectedDmGroupUserIdSet(selected)]).toEqual(['u1', 'u2']);
-  });
-
-  it('gates group creation without mutating title text', () => {
-    const ada = user({ id: 'u1' });
-    const grace = user({ id: 'u2' });
-
-    expect(
-      resolveDmGroupCreateCommand({
-        authenticated: true,
-        creatingGroup: false,
-        groupTitle: '  Release room  ',
-        selectedUsers: [ada, grace],
-      }),
-    ).toEqual({
-      participantUserIds: ['u1', 'u2'],
-      title: '  Release room  ',
-    });
-    expect(
-      resolveDmGroupCreateCommand({
-        authenticated: false,
-        creatingGroup: false,
-        groupTitle: 'Release room',
-        selectedUsers: [ada, grace],
-      }),
-    ).toBeNull();
-    expect(
-      resolveDmGroupCreateCommand({
-        authenticated: true,
-        creatingGroup: false,
-        groupTitle: 'Release room',
-        selectedUsers: [ada],
-      }),
-    ).toBeNull();
-    expect(
-      resolveDmGroupCreateCommand({
-        authenticated: true,
-        creatingGroup: true,
-        groupTitle: 'Release room',
-        selectedUsers: [ada, grace],
-      }),
-    ).toBeNull();
-    expect(
-      isDmGroupCreateActionDisabled({
-        creatingGroup: false,
-        selectedUsers: [ada],
-      }),
-    ).toBe(true);
-    expect(
-      isDmGroupCreateActionDisabled({
-        creatingGroup: true,
-        selectedUsers: [ada, grace],
-      }),
-    ).toBe(true);
-    expect(
-      isDmGroupCreateActionDisabled({
-        creatingGroup: false,
-        selectedUsers: [ada, grace],
-      }),
-    ).toBe(false);
   });
 
   it('resolves unified conversation creation from selected recipients', () => {

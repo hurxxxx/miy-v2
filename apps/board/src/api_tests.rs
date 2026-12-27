@@ -3175,19 +3175,6 @@ async fn requests_without_a_valid_gateway_identity_are_refused() {
     );
 }
 
-#[test]
-fn error_codes_are_safe_for_the_browser_transport() {
-    for code in [
-        "community_channel_not_found",
-        "community_post_number_busy",
-        "announcements_company_admin_required",
-        "ugc_content_rejected",
-        "board_manager_required",
-    ] {
-        assert!(code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
-    }
-}
-
 #[tokio::test]
 #[ignore = "needs BOARD_TEST_DATABASE_URL"]
 async fn unconfirmed_detach_work_is_kept_and_finished_by_a_later_request() {

@@ -6,7 +6,6 @@ import {
   formatNativeDateInputParts,
   formatNativeDateInputValue,
   formatNativeDateTimeInputValue,
-  nativeDateTimeInputValueToIso,
   normalizeNativeDateInputValue,
   normalizeNativeDateTimeInputValue,
   parseNativeDateInputValue,
@@ -43,11 +42,5 @@ describe('native-date-input', () => {
       '2026-05-26T09:05',
     );
     expect(normalizeNativeDateTimeInputValue('2026-05-26 09:05')).toBe('');
-  });
-
-  it('converts native datetime input values from local time to ISO instants', () => {
-    expect(nativeDateTimeInputValueToIso('2026-03-10T09:30')).toBe(
-      new Date('2026-03-10T09:30').toISOString(),
-    );
   });
 });

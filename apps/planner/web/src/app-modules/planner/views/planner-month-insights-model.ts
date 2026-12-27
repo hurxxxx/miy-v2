@@ -163,25 +163,6 @@ export function countPlannerEventsBySource(
   };
 }
 
-/** Google Calendar occurrences overlapping the range, per connected calendar id. */
-export function countGoogleCalendarEvents(
-  events: readonly CalendarEvent[],
-  rangeStart: Date,
-  rangeEnd: Date,
-): Record<string, number> {
-  const counts: Record<string, number> = {};
-  const google = groupPlannerEventsBySource(
-    events,
-    rangeStart,
-    rangeEnd,
-  ).google_calendar;
-  for (const event of google) {
-    const calendarId = event.metadata.externalCalendarId;
-    if (calendarId) counts[calendarId] = (counts[calendarId] ?? 0) + 1;
-  }
-  return counts;
-}
-
 export function rankPlannerBusyDays(
   events: readonly CalendarEvent[],
   rangeStart: Date,

@@ -26,8 +26,6 @@ export type PmsToolPathOptions = {
   runtime?: PmsSpaceRuntimeLink | null;
 };
 
-const PMS_TASK_LIST_TOOL_PREFIX = 'pms-list-';
-const PMS_SPACE_TOOL_PREFIX = 'pms-space-';
 const PMS_CREATE_TASK_PARAM = 'create';
 const PMS_CREATE_TASK_TITLE_PARAM = 'title';
 const PMS_CREATE_TASK_SOURCE_PARAM = 'source';
@@ -139,10 +137,6 @@ function resolvePmsWorkspaceViewRoute(
   return null;
 }
 
-export function buildPmsTaskListToolId(taskListId: string): string {
-  return `${PMS_TASK_LIST_TOOL_PREFIX}${taskListId}`;
-}
-
 export function buildPmsTaskListToolPath({
   settings = false,
   taskId,
@@ -163,10 +157,6 @@ export function buildPmsTaskListToolPath({
     workspaceSlug,
     appendQuery(`/lists/${encodePathSegment(taskListId)}`, params),
   );
-}
-
-export function buildPmsSpaceToolId(spaceId: string): string {
-  return `${PMS_SPACE_TOOL_PREFIX}${spaceId}`;
 }
 
 export function buildPmsSpaceToolPath(
@@ -196,28 +186,6 @@ export function buildPmsSpaceTaskToolPath(
       appendQuery(`/spaces/${encodePathSegment(args.spaceId)}`, params),
     )
   );
-}
-
-export function buildPmsCreateTaskSearch({
-  sourceTodoId,
-  title,
-}: {
-  sourceTodoId?: string | null;
-  title?: string | null;
-} = {}): string {
-  const params = new URLSearchParams({ [PMS_CREATE_TASK_PARAM]: '1' });
-  const trimmedTitle = title?.trim();
-  if (trimmedTitle) {
-    params.set(PMS_CREATE_TASK_TITLE_PARAM, trimmedTitle);
-  }
-  if (sourceTodoId) {
-    params.set(
-      PMS_CREATE_TASK_SOURCE_PARAM,
-      PMS_CREATE_TASK_PERSONAL_TODO_SOURCE,
-    );
-    params.set(PMS_CREATE_TASK_SOURCE_TODO_ID_PARAM, sourceTodoId);
-  }
-  return `?${params.toString()}`;
 }
 
 export function readPmsCreateTaskRequest(

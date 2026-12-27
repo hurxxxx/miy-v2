@@ -81,24 +81,6 @@ export interface DocsCreatePrimaryTarget {
   sort_order?: number;
 }
 
-export type DocsViewerState = {
-  doc: DocsHubItem | null;
-  pages: DocsPageItem[];
-  selectedPageId: string | null;
-  expandedNodes: Set<string>;
-  contentEditorVersions: Record<string, number>;
-  htmlEditPageIds: Set<string>;
-  loading: boolean;
-  error: string | null;
-};
-
-export interface DocsHtmlRenderState {
-  doc: DocsHubItem | null;
-  pages: DocsPageItem[];
-  loading: boolean;
-  error: string | null;
-}
-
 export interface DocsReadModePageProjection {
   page: DocsPageItem;
   depth: number;
@@ -112,13 +94,6 @@ export interface DocsReadModeProjection {
   activeFormat: DocsContentFormat;
 }
 
-export interface DocsHtmlRenderProjection {
-  page: DocsPageItem | null;
-  content: string;
-  title: string;
-  canRender: boolean;
-}
-
 export interface DocsPageCollectionSummary {
   page_count: number;
   content_format: DocsHubContentFormat;
@@ -130,189 +105,9 @@ export interface DocsPageRemovalResult {
   summary: DocsPageCollectionSummary;
 }
 
-export interface DocsRefreshSelection {
-  pageId: string | null;
-  shouldSelect: boolean;
-}
-
 type DocsAuthorLike = {
   created_by_name?: string | null;
 };
-
-export type DocsViewerAction =
-  | { type: 'reset' }
-  | { type: 'loadStart' }
-  | { type: 'loadSuccess'; doc: DocsHubItem; pages: DocsPageItem[] }
-  | { type: 'loadError'; message: string }
-  | {
-      type: 'refreshPages';
-      pages: DocsPageItem[];
-      expandedParentId?: string | null;
-    }
-  | { type: 'selectPage'; pageId: string | null }
-  | { type: 'toggleExpanded'; pageId: string }
-  | { type: 'setHtmlEditMode'; pageId: string; editing: boolean }
-  | { type: 'updatePage'; page: DocsPageItem }
-  | {
-      type: 'updatePageBlocks';
-      pageId: string;
-      blocks: Record<string, unknown>[];
-    }
-  | { type: 'updatePageText'; pageId: string; contentText: string }
-  | { type: 'bumpContentEditorVersion'; pageId: string };
-
-export type DocsHtmlRenderAction =
-  | { type: 'loading' }
-  | { type: 'success'; doc: DocsHubItem; pages: DocsPageItem[] }
-  | { type: 'failure'; error: string };
-
-export const DOCS_VIEWER_INITIAL_STATE: DocsViewerState = {
-  doc: null,
-  pages: [],
-  selectedPageId: null,
-  expandedNodes: new Set(),
-  contentEditorVersions: {},
-  htmlEditPageIds: new Set(),
-  loading: false,
-  error: null,
-};
-
-export const INITIAL_DOCS_HTML_RENDER_STATE: DocsHtmlRenderState = {
-  doc: null,
-  pages: [],
-  loading: true,
-  error: null,
-};
-
-export function docsViewerReducer(
-  state: DocsViewerState,
-  action: DocsViewerAction,
-): DocsViewerState {
-  switch (action.type) {
-    case 'reset':
-      return DOCS_VIEWER_INITIAL_STATE;
-    case 'loadStart':
-      return { ...state, loading: true, error: null };
-    case 'loadSuccess':
-      return {
-        ...state,
-        doc: action.doc,
-        pages: action.pages,
-        selectedPageId: docsPageExists(action.pages, state.selectedPageId)
-          ? state.selectedPageId
-          : (action.pages[0]?.id ?? null),
-        expandedNodes: collectDocsParentPageIds(action.pages),
-        contentEditorVersions: {},
-        htmlEditPageIds: new Set(),
-        loading: false,
-        error: null,
-      };
-    case 'loadError':
-      return { ...state, error: action.message, loading: false };
-    case 'refreshPages': {
-      const expandedNodes = new Set(state.expandedNodes);
-      if (action.expandedParentId) expandedNodes.add(action.expandedParentId);
-      const nextDocSummary = summarizeDocsPageCollection(action.pages);
-      return {
-        ...state,
-        pages: action.pages,
-        doc: state.doc ? { ...state.doc, ...nextDocSummary } : state.doc,
-        selectedPageId: docsPageExists(action.pages, state.selectedPageId)
-          ? state.selectedPageId
-          : (action.pages[0]?.id ?? null),
-        expandedNodes,
-      };
-    }
-    case 'selectPage':
-      return { ...state, selectedPageId: action.pageId };
-    case 'toggleExpanded': {
-      const expandedNodes = new Set(state.expandedNodes);
-      if (expandedNodes.has(action.pageId)) expandedNodes.delete(action.pageId);
-      else expandedNodes.add(action.pageId);
-      return { ...state, expandedNodes };
-    }
-    case 'setHtmlEditMode': {
-      const htmlEditPageIds = new Set(state.htmlEditPageIds);
-      if (action.editing) htmlEditPageIds.add(action.pageId);
-      else htmlEditPageIds.delete(action.pageId);
-      return { ...state, htmlEditPageIds };
-    }
-    case 'updatePage':
-      return {
-        ...state,
-        pages: applyUpdatedDocsPage(state.pages, action.page),
-      };
-    case 'updatePageBlocks':
-      return {
-        ...state,
-        pages: updateDocsPageContentBlocks(
-          state.pages,
-          action.pageId,
-          action.blocks,
-        ),
-      };
-    case 'updatePageText':
-      return {
-        ...state,
-        pages: updateDocsPageContentText(
-          state.pages,
-          action.pageId,
-          action.contentText,
-        ),
-      };
-    case 'bumpContentEditorVersion':
-      return {
-        ...state,
-        contentEditorVersions: bumpDocsContentEditorVersion(
-          state.contentEditorVersions,
-          action.pageId,
-        ),
-      };
-  }
-}
-
-export function docsHtmlRenderReducer(
-  state: DocsHtmlRenderState,
-  action: DocsHtmlRenderAction,
-): DocsHtmlRenderState {
-  switch (action.type) {
-    case 'loading':
-      return {
-        ...state,
-        loading: true,
-        error: null,
-      };
-    case 'success':
-      return {
-        doc: action.doc,
-        pages: action.pages,
-        loading: false,
-        error: null,
-      };
-    case 'failure':
-      return {
-        ...state,
-        loading: false,
-        error: action.error,
-      };
-  }
-}
-
-export function buildDocsHtmlRenderProjection(args: {
-  doc: DocsHubItem | null;
-  pages: DocsPageItem[];
-  pageId: string | null | undefined;
-  fallbackTitle: string;
-}): DocsHtmlRenderProjection {
-  const page = args.pages.find((item) => item.id === args.pageId) ?? null;
-  const content = page?.content_text?.trim() ?? '';
-  return {
-    page,
-    content,
-    title: page?.title || args.doc?.title || args.fallbackTitle,
-    canRender: Boolean(args.doc && page?.content_format === 'html' && content),
-  };
-}
 
 export function buildDocsReadModeProjection(args: {
   pages: DocsPageItem[];
@@ -404,17 +199,6 @@ export function updateDocsPageContentBlocks(
   }));
 }
 
-export function updateDocsPageContentText(
-  pages: DocsPageItem[],
-  pageId: string,
-  contentText: string,
-): DocsPageItem[] {
-  return replaceDocsPage(pages, pageId, (page) => ({
-    ...page,
-    content_text: contentText,
-  }));
-}
-
 export function bumpDocsContentEditorVersion(
   versions: Record<string, number>,
   pageId: string,
@@ -451,21 +235,6 @@ export function countDocsPageChildren(
   return counts;
 }
 
-export function collectDocsParentPageIds(pages: DocsPageItem[]): Set<string> {
-  return new Set(
-    pages
-      .map((page) => page.parent_id)
-      .filter((parentId): parentId is string => Boolean(parentId)),
-  );
-}
-
-export function docsPageExists(
-  pages: DocsPageItem[],
-  pageId: string | null,
-): boolean {
-  return Boolean(pageId && pages.some((page) => page.id === pageId));
-}
-
 export function resolveDocsPageSelection(
   pages: readonly DocsPageItem[],
   requestedPageId: string | null | undefined,
@@ -474,27 +243,6 @@ export function resolveDocsPageSelection(
     return requestedPageId;
   }
   return pages[0]?.id ?? null;
-}
-
-export function resolveDocsRefreshSelection({
-  currentPageId,
-  pages,
-  requestedPageId,
-}: {
-  currentPageId: string | null;
-  pages: readonly DocsPageItem[];
-  requestedPageId: string | null | undefined;
-}): DocsRefreshSelection {
-  if (currentPageId && pages.some((page) => page.id === currentPageId)) {
-    return {
-      pageId: currentPageId,
-      shouldSelect: false,
-    };
-  }
-  return {
-    pageId: resolveDocsPageSelection(pages, requestedPageId),
-    shouldSelect: true,
-  };
 }
 
 export function resolveDefaultDocsCreateLocation(

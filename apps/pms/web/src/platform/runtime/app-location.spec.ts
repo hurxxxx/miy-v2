@@ -4,7 +4,6 @@ import {
   matchPmsRoute,
   PMS_WORKSPACE_KEY,
   resolveAppRoute,
-  WIDGET_ROUTE_PATHS,
 } from './app-location';
 
 describe('app routes (miy)', () => {
@@ -19,7 +18,7 @@ describe('app routes (miy)', () => {
       kind: 'task',
       taskId: 't 1',
     });
-    expect(resolveAppRoute(WIDGET_ROUTE_PATHS.myTasks)).toEqual({
+    expect(resolveAppRoute('/widgets/my-tasks')).toEqual({
       kind: 'widget',
       widget: 'my-tasks',
     });

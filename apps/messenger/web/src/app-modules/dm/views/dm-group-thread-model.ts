@@ -7,11 +7,6 @@ export interface DmThreadTextDraftOverride {
   value: string;
 }
 
-export interface DmGroupCreateCommand {
-  participantUserIds: string[];
-  title: string;
-}
-
 export type DmConversationCreateCommand =
   | { kind: 'direct'; recipientUserId: string }
   | { kind: 'group'; participantUserIds: string[]; title: string };
@@ -31,27 +26,6 @@ export function selectedDmGroupUserIdSet(
   selectedUsers: readonly IdentifiedDmUser[],
 ): Set<string> {
   return new Set(selectedUsers.map((selectedUser) => selectedUser.id));
-}
-
-export function resolveDmGroupCreateCommand(input: {
-  authenticated: boolean;
-  creatingGroup: boolean;
-  groupTitle: string;
-  selectedUsers: readonly IdentifiedDmUser[];
-}): DmGroupCreateCommand | null {
-  if (
-    !input.authenticated ||
-    input.selectedUsers.length < 2 ||
-    input.creatingGroup
-  ) {
-    return null;
-  }
-  return {
-    participantUserIds: input.selectedUsers.map(
-      (selectedUser) => selectedUser.id,
-    ),
-    title: input.groupTitle,
-  };
 }
 
 export function resolveDmConversationCreateCommand(input: {
@@ -106,13 +80,6 @@ export function isDirectDmGroupCreateActionDisabled(input: {
     directDmGroupParticipantUserIds(input).length < 2 ||
     input.selectedUsers.length === 0
   );
-}
-
-export function isDmGroupCreateActionDisabled(input: {
-  creatingGroup: boolean;
-  selectedUsers: readonly IdentifiedDmUser[];
-}): boolean {
-  return input.selectedUsers.length < 2 || input.creatingGroup;
 }
 
 export function createDmThreadTextDraftOverride(

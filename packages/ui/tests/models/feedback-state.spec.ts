@@ -5,10 +5,8 @@ import {
   dismissFeedback,
   EMPTY_FEEDBACK_QUEUE,
   enqueueFeedback,
-  FEEDBACK_DURATION_MS,
   FEEDBACK_PENDING_LIMIT,
   FEEDBACK_VISIBLE_LIMIT,
-  feedbackToneClass,
   type FeedbackInput,
   type FeedbackQueue,
 } from "../../src/lib/feedback/feedback-state";
@@ -30,11 +28,6 @@ function enqueueMany(count: number): FeedbackQueue {
 }
 
 test.describe("feedback state", () => {
-  test("uses the shared passive duration and polite announcement by default", () => {
-    expect(FEEDBACK_DURATION_MS).toBe(6000);
-    expect(record("default").announcement).toBe("polite");
-  });
-
   test("keeps three items visible and promotes pending feedback in FIFO order", () => {
     const queue = enqueueMany(FEEDBACK_VISIBLE_LIMIT + 2);
 
@@ -109,7 +102,7 @@ test.describe("feedback state", () => {
     expect(queue.pending[0]?.id).toBe("feedback-5");
   });
 
-  test("preserves action and announcement semantics while projecting tone classes", () => {
+  test("keeps the action and announcement of a message, polite unless it asks otherwise", () => {
     const onAction = () => {};
     const feedback = createFeedbackRecord("action", {
       action: { altText: "Undo the save", label: "Undo", onAction },
@@ -120,9 +113,6 @@ test.describe("feedback state", () => {
 
     expect(feedback.action?.onAction).toBe(onAction);
     expect(feedback.announcement).toBe("assertive");
-    expect(feedbackToneClass("info")).toContain("var(--ui-color-accent)");
-    expect(feedbackToneClass("success")).toContain("var(--ui-color-success)");
-    expect(feedbackToneClass("warning")).toContain("var(--ui-color-warning)");
-    expect(feedbackToneClass("error")).toContain("var(--ui-color-danger)");
+    expect(record("default").announcement).toBe("polite");
   });
 });

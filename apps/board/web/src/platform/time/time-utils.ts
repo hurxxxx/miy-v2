@@ -17,7 +17,6 @@ export {
   DATE_FORMAT_OPTIONS,
   DEFAULT_TIME_ZONE,
   TIME_ZONE_OPTIONS,
-  diffDateOnlyDays,
   getZonedDateParts,
   isSameDateInTimeZone,
   normalizeDateFormatPreference,

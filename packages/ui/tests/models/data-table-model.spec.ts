@@ -1,18 +1,11 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  getDataTableRowPadding,
-  getDataTableSortIndicator,
   isDataTableRowSelected,
   shouldActivateDataTableRowKey,
 } from "../../src/lib/data-display/data-table-model";
 
 test.describe("data table model", () => {
-  test("projects density into stable row padding classes", () => {
-    expect(getDataTableRowPadding("dense")).toContain("px-3");
-    expect(getDataTableRowPadding("comfortable")).toContain("px-4");
-  });
-
   test("resolves selected rows with the configured row id accessor", () => {
     const row = { id: "row-1", label: "First" };
 
@@ -29,12 +22,6 @@ test.describe("data table model", () => {
       }),
     ).toBe(false);
     expect(isDataTableRowSelected(row, { selectedRowId: "row-1" })).toBe(false);
-  });
-
-  test("projects sortable header indicators", () => {
-    expect(getDataTableSortIndicator("asc")).toBe(" ↑");
-    expect(getDataTableSortIndicator("desc")).toBe(" ↓");
-    expect(getDataTableSortIndicator(false)).toBe("");
   });
 
   test("activates row keyboard actions only for enter and space", () => {

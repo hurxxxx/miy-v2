@@ -32,6 +32,22 @@ describe('DM route contract helpers', () => {
     expect(dmRoutes.attachmentDownload('attachment-1')).toBe(
       '/v1/dm/attachments/attachment-1/download',
     );
+    expect(dmRoutes.attachmentPreview('attachment-1')).toBe(
+      '/v1/dm/attachments/attachment-1/preview',
+    );
+    expect(dmRoutes.conversationParticipants('c1')).toBe(
+      '/v1/dm/conversations/c1/participants',
+    );
+    expect(dmRoutes.leaveConversation('c1')).toBe(
+      '/v1/dm/conversations/c1/participants/me',
+    );
+    expect(dmRoutes.markRead('c1')).toBe('/v1/dm/conversations/c1/read');
+    expect(dmRoutes.listMessages('c1')).toBe(
+      '/v1/dm/conversations/c1/messages?limit=50',
+    );
+    expect(dmRoutes.users({ q: '김 개발', limit: 20 })).toBe(
+      '/v1/dm/users?q=%EA%B9%80+%EA%B0%9C%EB%B0%9C&limit=20',
+    );
   });
 
   it('keeps route IDs as short URL path segments', () => {
@@ -40,8 +56,10 @@ describe('DM route contract helpers', () => {
     expect(isDmRouteId('a'.repeat(DM_ROUTE_ID_MAX_LENGTH + 1))).toBe(false);
     expect(isDmRouteId('space id')).toBe(false);
     expect(isDmRouteId('c/1')).toBe(false);
+    expect(isDmRouteId('c\\1')).toBe(false);
     expect(isDmRouteId('%2e')).toBe(false);
     expect(() => dmRoutes.messages('c/1')).toThrow('DM route id');
+    expect(() => dmRoutes.attachmentDownload('a/b')).toThrow('DM route id');
   });
 
   it('normalizes query limits within the API contract range', () => {
@@ -67,12 +85,13 @@ describe('DM attachment policy helpers', () => {
     ).toBeNull();
     expect(resolveDmAttachmentUrl('//cdn.example.test/dm/attachments/a/content')).toBeNull();
     expect(resolveDmAttachmentUrl('/dm/attachments/a/edit')).toBeNull();
+    expect(resolveDmAttachmentUrl('/v1/users/me')).toBeNull();
     expect(resolveDmAttachmentUrl('/dm/attachments/a/content#fragment')).toBeNull();
     expect(resolveDmAttachmentUrl('/dm/attachments/a/content?x=1')).toBeNull();
     expect(resolveDmAttachmentUrl('/dm/attachments/a%2Fb/content')).toBeNull();
   });
 
-  it('exposes the attachment upload size contract', () => {
+  it('allows attachments up to the upload size limit', () => {
     expect(DM_MAX_ATTACHMENT_BYTES).toBe(10 * 1024 * 1024);
     expect(isDmAttachmentUploadFileAllowed({ size: 0 })).toBe(true);
     expect(

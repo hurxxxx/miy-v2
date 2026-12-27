@@ -5,7 +5,6 @@ import {
   buildInitialPlannerRange,
   formatLocalYmd,
   formatPlannerHeading,
-  persistTimelineRangeDays,
   readTimelineRangeDays,
 } from './planner-calendar-view-model';
 
@@ -44,10 +43,10 @@ describe('planner calendar view model', () => {
     });
   });
 
-  it('persists only supported timeline range sizes', () => {
+  it('reads only supported timeline range sizes', () => {
     expect(readTimelineRangeDays()).toBe(28);
 
-    persistTimelineRangeDays(56);
+    window.localStorage.setItem('miy:planner-timeline-range-days', '56');
     expect(readTimelineRangeDays()).toBe(56);
 
     window.localStorage.setItem('miy:planner-timeline-range-days', '7');

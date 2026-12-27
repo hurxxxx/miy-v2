@@ -49,9 +49,7 @@ export interface PlannerCalendarSession {
 
 export interface PlannerCalendarSessionCommand {
   gotoDate?: Date;
-  persistTimelineRangeDays?: TimelineRangeDays;
   clearEventQueryIntent?: boolean;
-  refreshNeeded?: boolean;
 }
 
 export interface PlannerCalendarSessionResult {
@@ -138,53 +136,6 @@ export function initializePlannerCalendarSession(args: {
     meetingCreateRange: null,
     creationChoice: null,
     previewMeetingId: null,
-  };
-}
-
-export function applySurfaceMode(
-  session: PlannerCalendarSession,
-  args: {
-    viewMode: PlannerViewMode;
-    surfaceMode: PlannerSurfaceMode;
-  },
-): PlannerCalendarSession {
-  return {
-    ...session,
-    pickerOpen: false,
-    calendarState: buildInitialPlannerRange(
-      session.calendarState.currentDate,
-      args.viewMode,
-      args.surfaceMode,
-      session.timelineRangeDays,
-    ),
-  };
-}
-
-export function selectTimelineRangeDays(
-  session: PlannerCalendarSession,
-  args: {
-    days: TimelineRangeDays;
-    viewMode: PlannerViewMode;
-    surfaceMode: PlannerSurfaceMode;
-  },
-): PlannerCalendarSessionResult {
-  const nextSession = {
-    ...session,
-    timelineRangeDays: args.days,
-    calendarState:
-      args.surfaceMode === 'timeline'
-        ? buildInitialPlannerRange(
-            session.calendarState.currentDate,
-            args.viewMode,
-            'timeline',
-            args.days,
-          )
-        : session.calendarState,
-  };
-
-  return {
-    session: nextSession,
-    command: { persistTimelineRangeDays: args.days },
   };
 }
 
@@ -299,64 +250,6 @@ export function openPlannerEventEdit(
     plannerEventId: eventId,
     plannerEventRange: null,
     plannerEventModalOpen: true,
-  };
-}
-
-export function chooseCalendarSelectionTarget(
-  session: PlannerCalendarSession,
-  args:
-    | {
-        selection: PlannerCreationChoice;
-        target?: undefined;
-      }
-    | {
-        target: 'event' | 'meeting' | 'dismiss';
-      },
-): PlannerCalendarSession {
-  if ('selection' in args) {
-    return {
-      ...session,
-      creationChoice: args.selection,
-    };
-  }
-
-  if (!session.creationChoice || args.target === 'dismiss') {
-    return {
-      ...session,
-      creationChoice: null,
-    };
-  }
-
-  if (args.target === 'event') {
-    return openPlannerEventCreate(
-      {
-        ...session,
-        creationChoice: null,
-      },
-      session.creationChoice.range,
-    );
-  }
-
-  return {
-    ...session,
-    meetingCreateRange: session.creationChoice.range,
-    meetingCreateOpen: true,
-    creationChoice: null,
-  };
-}
-
-export function handleMeetingCreated(
-  session: PlannerCalendarSession,
-  meetingId: string,
-): PlannerCalendarSessionResult {
-  return {
-    session: {
-      ...session,
-      meetingCreateOpen: false,
-      meetingCreateRange: null,
-      previewMeetingId: meetingId,
-    },
-    command: { refreshNeeded: true },
   };
 }
 

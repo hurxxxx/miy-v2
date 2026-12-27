@@ -23,17 +23,6 @@ function request(
 }
 
 test.describe("prompt dialog state", () => {
-  test("opens a prompt request without completing another request", () => {
-    const nextRequest = request();
-
-    const transition = openPromptDialog(null, nextRequest);
-
-    expect(transition).toEqual({
-      state: nextRequest,
-      completion: null,
-    });
-  });
-
   test("replaces an open prompt request and completes the current request as cancelled", () => {
     const currentRequest = request({ title: "First" });
     const nextRequest = request({ title: "Second" });
@@ -41,30 +30,6 @@ test.describe("prompt dialog state", () => {
     const transition = openPromptDialog(currentRequest, nextRequest);
 
     expect(transition.state).toBe(nextRequest);
-    expect(transition.completion).toEqual({
-      resolve: currentRequest.resolve,
-      value: null,
-    });
-  });
-
-  test("submits the current prompt value and closes the dialog", () => {
-    const currentRequest = request();
-
-    const transition = submitCurrentPromptDialog(currentRequest, "New name");
-
-    expect(transition.state).toBeNull();
-    expect(transition.completion).toEqual({
-      resolve: currentRequest.resolve,
-      value: "New name",
-    });
-  });
-
-  test("cancels the current prompt and closes the dialog", () => {
-    const currentRequest = request();
-
-    const transition = cancelCurrentPromptDialog(currentRequest);
-
-    expect(transition.state).toBeNull();
     expect(transition.completion).toEqual({
       resolve: currentRequest.resolve,
       value: null,

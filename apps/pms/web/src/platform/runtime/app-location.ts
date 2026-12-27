@@ -21,10 +21,6 @@ export type PmsRouteParams = {
  */
 export const PMS_WORKSPACE_KEY = 'pms';
 
-export const WIDGET_ROUTE_PATHS = {
-  myTasks: '/widgets/my-tasks',
-} as const;
-
 function decodeSegment(value: string): string {
   try {
     return decodeURIComponent(value);

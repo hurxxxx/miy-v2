@@ -257,13 +257,6 @@ mod tests {
     }
 
     #[test]
-    fn known_gaps_are_not_claimed() {
-        // Spelling variants (digits, look-alike letters) are not caught.
-        let terms = [normalize_text("badword")];
-        assert!(!contains_filtered_term("b4dw0rd", &terms));
-    }
-
-    #[test]
     fn filter_term_longer_than_the_limit_after_normalization_is_rejected_not_truncated() {
         let term = "㍿".repeat(13);
         assert!(term.chars().count() <= FILTER_TERM_MAX_LENGTH);

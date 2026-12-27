@@ -58,7 +58,3 @@ export function normalizeNativeDateTimeInputValue(
 ): string {
   return value?.match(NATIVE_DATE_TIME_INPUT_VALUE_RE) ? value : '';
 }
-
-export function nativeDateTimeInputValueToIso(value: string): string {
-  return new Date(value).toISOString();
-}

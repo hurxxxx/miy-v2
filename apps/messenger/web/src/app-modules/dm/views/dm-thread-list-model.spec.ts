@@ -10,10 +10,7 @@ import {
   buildDmThreadListItem,
   displayDmUserName,
   dmInitials,
-  dmMessagePreviewText,
   dmThreadDisplayName,
-  dmThreadPreviewText,
-  dmUnreadBadge,
 } from './dm-thread-list-model';
 
 function t(key: string, values?: Record<string, unknown>): string {
@@ -62,39 +59,31 @@ describe('dm thread list model', () => {
     ).toBe('Ada Lovelace, Grace Hopper, Katherine Johnson');
   });
 
-  it('creates localized message and thread previews', () => {
-    expect(dmMessagePreviewText(message({ body: ' hello ' }), t)).toBe(
-      ' hello ',
+  it('shows localized previews in the thread list', () => {
+    const preview = (last_message: DmMessage | null) =>
+      buildDmThreadListItem({
+        activeThreadId: 'c1',
+        currentUserId: 'u1',
+        thread: conversation({ last_message }),
+        translate: t,
+      }).preview;
+
+    expect(preview(null)).toBe('dm.emptyThread');
+    expect(preview(message({ body: 'Update', sender_name: 'Ada' }))).toBe(
+      'Ada: Update',
     );
     expect(
-      dmMessagePreviewText(
-        message({
-          attachments: [attachment({ filename: 'plan.pdf' })],
-          body: '',
-        }),
-        t,
+      preview(
+        message({ attachments: [attachment({ filename: 'plan.pdf' })] }),
       ),
-    ).toBe('dm.attachmentPreviewFile:filename=plan.pdf');
+    ).toBe('User One: dm.attachmentPreviewFile:filename=plan.pdf');
     expect(
-      dmMessagePreviewText(
+      preview(
         message({
           attachments: [attachment({ id: 'a1' }), attachment({ id: 'a2' })],
-          body: '',
         }),
-        t,
       ),
-    ).toBe('dm.attachmentPreviewCount:count=2');
-    expect(dmThreadPreviewText(conversation({ last_message: null }), t)).toBe(
-      'dm.emptyThread',
-    );
-    expect(
-      dmThreadPreviewText(
-        conversation({
-          last_message: message({ body: 'Update', sender_name: 'Ada' }),
-        }),
-        t,
-      ),
-    ).toBe('Ada: Update');
+    ).toBe('User One: dm.attachmentPreviewCount:count=2');
   });
 
   it('caps unread badges and builds stable thread list items', () => {
@@ -105,9 +94,6 @@ describe('dm thread list model', () => {
       unread_count: 12,
     });
 
-    expect(dmUnreadBadge(0)).toBeNull();
-    expect(dmUnreadBadge(3)).toBe('3');
-    expect(dmUnreadBadge(12)).toBe('9+');
     expect(
       buildDmThreadListItem({
         activeThreadId: 'c2',

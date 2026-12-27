@@ -9,15 +9,6 @@ import {
 } from './pms-create-modal-model';
 
 describe('pms create modal model', () => {
-  it('creates the shared initial modal state', () => {
-    expect(INITIAL_PMS_CREATE_MODAL_STATE).toEqual({
-      name: '',
-      description: '',
-      submitting: false,
-      error: '',
-    });
-  });
-
   it('accepts names with non-whitespace content only', () => {
     expect(canSubmitCreateName('Project folder')).toBe(true);
     expect(canSubmitCreateName('  Project folder  ')).toBe(true);

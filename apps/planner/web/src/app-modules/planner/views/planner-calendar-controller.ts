@@ -41,19 +41,6 @@ export type PlannerCalendarEventClickAction =
     }
   | { type: 'missingTaskList' };
 
-export function buildPlannerSurfaceModeSearchParams(
-  searchParams: URLSearchParams,
-  mode: PlannerSurfaceMode,
-): URLSearchParams {
-  const nextParams = new URLSearchParams(searchParams);
-  if (mode === 'timeline') {
-    nextParams.set('view', 'timeline');
-  } else {
-    nextParams.delete('view');
-  }
-  return nextParams;
-}
-
 export function movePlannerVisiblePeriod(
   session: PlannerCalendarSession,
   args: {

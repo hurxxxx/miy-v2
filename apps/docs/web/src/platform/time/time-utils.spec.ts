@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   DATE_FORMAT_STORAGE_KEY,
   TIME_ZONE_STORAGE_KEY,
-  diffDateOnlyDays,
   formatDateOnly,
   formatDateTime,
   formatRelativeTime,
@@ -73,7 +72,6 @@ describe('time-utils', () => {
       timeZone: 'America/Los_Angeles',
     })).toBe('May 2');
     expect(formatDateOnly('2026-05-02')).toBe('2026. 5. 2.');
-    expect(diffDateOnlyDays('2026-05-02', '2026-05-01')).toBe(1);
   });
 
   it('preserves caller date shape options when date preferences are enabled', () => {

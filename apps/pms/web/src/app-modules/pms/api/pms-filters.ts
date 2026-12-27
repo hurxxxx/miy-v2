@@ -1,5 +1,4 @@
 import type { TaskFilterParams, PmsTask, PmsTaskListStatus } from './pms-api';
-import { formatNativeDateInputValue } from '../../../platform/time/native-date-input';
 
 export const DEFAULT_ISSUE_ARCHIVED_STATE = 'active' as const;
 
@@ -168,8 +167,4 @@ export function filterDefaultVisibleTasks(
       task.progress !== 1 &&
       task.progress !== null,
   );
-}
-
-export function toLocalDateInputValue(value: Date = new Date()): string {
-  return formatNativeDateInputValue(value);
 }

@@ -2,10 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildPmsSpaceTaskToolPath,
-  buildPmsSpaceToolId,
   buildPmsSpaceToolPath,
-  buildPmsCreateTaskSearch,
-  buildPmsTaskListToolId,
   buildPmsTaskListToolPath,
   clearPmsCreateTaskSearchParams,
   readPmsCreateTaskRequest,
@@ -15,8 +12,7 @@ import {
 describe('PMS view route resolver', () => {
   // miy: paths are app-relative (`/lists/<id>`, `/spaces/<id>`); the previous implementation built
   // `/w/<workspaceSlug>/pms/...`. The workspace argument is ignored.
-  it('builds PMS navigation ids and workspace paths from route inputs', () => {
-    expect(buildPmsTaskListToolId('list-1')).toBe('pms-list-list-1');
+  it('builds PMS paths from route inputs', () => {
     expect(
       buildPmsTaskListToolPath({
         taskListId: 'list-1',
@@ -44,7 +40,6 @@ describe('PMS view route resolver', () => {
         workspaceSlug: 'hq',
       }),
     ).toBe('/lists/list-1?task=task-1');
-    expect(buildPmsSpaceToolId('space-1')).toBe('pms-space-space-1');
     expect(buildPmsSpaceToolPath('space-1', { workspaceSlug: 'hq' })).toBe(
       '/spaces/space-1',
     );
@@ -179,15 +174,10 @@ describe('PMS view route resolver', () => {
     ).toEqual({ kind: 'taskCreateFallback' });
   });
 
-  it('serializes and clears PMS create-task query state', () => {
-    const search = buildPmsCreateTaskSearch({
-      sourceTodoId: 'todo-1',
-      title: '  Follow up  ',
-    });
+  it('reads and clears PMS create-task query state', () => {
+    const search =
+      '?create=1&title=Follow+up+&source=personal-todo&sourceTodoId=todo-1';
 
-    expect(search).toBe(
-      '?create=1&title=Follow+up&source=personal-todo&sourceTodoId=todo-1',
-    );
     expect(readPmsCreateTaskRequest(new URLSearchParams(search))).toEqual({
       sourceTodoId: 'todo-1',
       title: 'Follow up',

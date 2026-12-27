@@ -163,7 +163,7 @@ Codex v1은 실행 명령 실패가 없었다. v2는 README 편집 명령의 인
 - v2 커밋: `f3d519a1d4da04b2cf92e90d778efa03aeb3c4f5`.
 - 최종 복구 커밋: `dab1648cc54df3bb4b7e2e5af16ca1e7fc316f3a`, 릴리스 `0.1.3`.
 - 최종 실행 이미지 ID: `sha256:e0c3cbfcd66785b5f232559455c34aca1acbdff23b32aee8b7d42302d1c57ea3`.
-- 검사 코드: `scripts/check-developer-workflow.mjs`, `scripts/check-workflow-deployment.mjs`.
+- 검사 코드: [`scripts/check-developer-workflow.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-developer-workflow.mjs), [`scripts/check-workflow-deployment.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-workflow-deployment.mjs).
 - 로컬 증거: `.local/evidence/workflow-mvib6wzm/{baseline,v1,v2,failure}.json`, 명령 로그와 화면. 실제 Codex 기록은 `.local/evidence/workflow-{v1,v2}-codex.jsonl`.
 
 ### 남은 범위
@@ -186,7 +186,7 @@ CLI 로그인은 localhost 개발 계정이며 정식 CLI OAuth는 미구현이�
 
 후속 확인: Rust PATH를 제외한 환경에서 전체 app check 통과, 계산기 테스트 12개 통과, 새 실행기로 실제 Codex `get_contract`·`search_api` 호출 및 cargo 버전 조회 성공. 코어 단위 검사 9개와 Clippy 경고 금지 검사도 통과했다. 계산기 0.1.1의 실제 Docker 이미지 ID는 `sha256:bd69c85419b09bb963e708da45a3da1e20b6d0e8103a2e998395eaec93e67c4e`이며 기존 설치 ID를 유지했다.
 
-접속은 `http://localhost:18000/apps/my-local-test`, 개발자 또는 관리자 계정을 사용한다. 등록된 메뉴 이름은 `내 로컬 테스트`, 앱 내부 제목은 `계산기`다. 일반 사용자에게는 별도 사용 권한이 필요하며 이 수정에서 권한을 확대하지 않았다. `scripts/check-calculator-recovery.mjs`로 배포 이미지 일치·버튼/키보드 연산·오류 복구·직접 URL 새로고침을 검사하고 `.local/evidence/calculator-*`에 결과를 기록한다.
+접속은 `http://localhost:18000/apps/my-local-test`, 개발자 또는 관리자 계정을 사용한다. 등록된 메뉴 이름은 `내 로컬 테스트`, 앱 내부 제목은 `계산기`다. 일반 사용자에게는 별도 사용 권한이 필요하며 이 수정에서 권한을 확대하지 않았다. [`scripts/check-calculator-recovery.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-calculator-recovery.mjs)로 배포 이미지 일치·버튼/키보드 연산·오류 복구·직접 URL 새로고침을 검사하고 `.local/evidence/calculator-*`에 결과를 기록한다.
 
 
 ## 구조 심층 진단과 핵심 9개 요건 개선
@@ -317,7 +317,7 @@ flowchart LR
 
 ### 실제 검증
 
-`scripts/check-components.mjs`를 실행해 별도 앱 `component-probe-mvj1s0ue`와 컴포넌트 `badge-mvj1s0ue`를 만들었다. 확인 주소는 [공용 컴포넌트 검증 앱](http://localhost:18000/environments/dev/apps/component-probe-mvj1s0ue)이며 관리자 또는 개발자로 접속한다. 최종 앱 버전은 0.1.1, 컴포넌트는 1.1.0으로 화면에 `badge v2`를 표시한다.
+[`scripts/check-components.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-components.mjs)를 실행해 별도 앱 `component-probe-mvj1s0ue`와 컴포넌트 `badge-mvj1s0ue`를 만들었다. 확인 주소는 [공용 컴포넌트 검증 앱](http://localhost:18000/environments/dev/apps/component-probe-mvj1s0ue)이며 관리자 또는 개발자로 접속한다. 최종 앱 버전은 0.1.1, 컴포넌트는 1.1.0으로 화면에 `badge v2`를 표시한다.
 
 | 검증 | 실제 결과 |
 | --- | --- |
@@ -427,7 +427,7 @@ Rust 단위 검사 12개, Clippy 경고 금지, 포맷·TypeScript 검사와 양
 
 ### 이번 검증
 
-`scripts/check-operations.mjs`가 임시 합성 앱을 새로 만들고 실제 CLI·Docker·PostgreSQL·Chrome으로 아래를 통과했다. 실패 원인 조사 중 로컬 preview가 취소된 history 이동의 일시적인 브라우저 URL을 읽는 결함을 발견해 history의 확정 위치를 사용하도록 수정했다. 이후 전체 회귀 검사가 통과했다.
+[`scripts/check-operations.mjs`](https://github.com/hurxxxx/miy-v2/blob/3b8daeee6248471372d20209fc14975e87343115/scripts/check-operations.mjs)가 임시 합성 앱을 새로 만들고 실제 CLI·Docker·PostgreSQL·Chrome으로 아래를 통과했다. 실패 원인 조사 중 로컬 preview가 취소된 history 이동의 일시적인 브라우저 URL을 읽는 결함을 발견해 history의 확정 위치를 사용하도록 수정했다. 이후 전체 회귀 검사가 통과했다.
 
 - 신규 init/login/컴포넌트 sync/등록·승인, app check/build/HTTP 업로드/dev 배포, 실제 라우터 실행.
 - 로컬 dev → dev-stop → dev: 실행기 종료·포트/잠금 해제·중복 실행 거부·DB 데이터 보존. 별도 시작 도중 종료 요청 검사도 통과.

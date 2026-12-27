@@ -22,17 +22,6 @@ const cli = join(app, ".miy-tools", process.platform === "win32" ? "miy.exe" : "
 if (!existsSync(cli))
   throw Error("Install miy and run miy app setup in the app directory first.");
 const env = { ...process.env };
-const fixtureState = resolve(import.meta.dirname, "../.local/workflow-app.json");
-if (existsSync(fixtureState)) {
-  const state = JSON.parse(readFileSync(fixtureState));
-  if (state.app && resolve(state.app) === app && state.configDir) {
-    // Only this exact generated workflow app inherits its isolated MIY vault.
-    // Codex's own login/model/approval configuration is untouched.
-    env.MIY_CONFIG_DIR = state.configDir;
-    env.MIY_CREDENTIAL_BACKEND = "file";
-    delete env.MIY_CONTEXT;
-  }
-}
 const doctor = cliData(
   execFileSync(cli, ["--output", "json", "doctor", "--for", "develop"], { cwd: app, env, encoding: "utf8" }),
   "doctor",
