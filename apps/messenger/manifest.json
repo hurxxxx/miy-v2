@@ -24,7 +24,7 @@
     "moduleEntry": "mf-manifest.json",
     "moduleExport": "./AppRoot"
   },
-  "version": "0.2.1",
+  "version": "0.2.2",
   "platformEndpoints": {
     "notificationCheck": "/platform/notification-check",
     "homeCard": "/platform/home-card",
