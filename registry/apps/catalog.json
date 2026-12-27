@@ -10,6 +10,11 @@
           "version": "0.1.0",
           "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
           "archiveSha256": "2f669509e3accff8f46657f9c2a0406cafacb2ecba0392c1226e70eaac654b51"
+        },
+        {
+          "version": "0.1.1",
+          "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+          "archiveSha256": "8b9d789fa869d4bda748831c94e6af8d0b4a52aba4b93906114a11e18a9c19e5"
         }
       ]
     },
@@ -37,6 +42,11 @@
           "version": "0.2.1",
           "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
           "archiveSha256": "965bc8a77604b8fd68d55261515d0968a84cbc7c7b60b25fe9af6297fd94cbab"
+        },
+        {
+          "version": "0.2.2",
+          "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+          "archiveSha256": "479ad2ebfd3317889c0219ea25658aa63c9e4cf3ee8d599aaad26d9c29049c56"
         }
       ]
     },
@@ -109,6 +119,11 @@
           "version": "0.1.0",
           "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
           "archiveSha256": "86dbd4b2aa8690fe800dbb5b8353559ebe8de0b2d953bd7f129e94cfb5721d8e"
+        },
+        {
+          "version": "0.1.1",
+          "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+          "archiveSha256": "ffe92f72ada89681a792d086672b8902c28850b62a9dcd89d57d9e43174fb0ab"
         }
       ]
     },
@@ -148,6 +163,11 @@
           "version": "0.1.0",
           "sourceCommit": "8ab5b24f2b82c9afbcc464ef21bec47fdaea0f6f",
           "archiveSha256": "59f3f5af6417c28cccc77c5bc8c61b82d5efefe9873da073c9e8063c72a5431d"
+        },
+        {
+          "version": "0.1.1",
+          "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+          "archiveSha256": "6fb130ff186c95e4c8f26dfc6091e48bf8d92d94911b66f6ce54a27b13d867af"
         }
       ]
     }
