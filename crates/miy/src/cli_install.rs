@@ -740,15 +740,39 @@ mod tests {
             assert!(text.contains(url), "wrong configured origin for {url}");
         }
 
-        // Parse the copyable steps from the HTTP response. Never execute them.
-        use clap::CommandFactory;
+        // Parse the commands from the HTTP response. Never execute them.
+        use clap::{CommandFactory, error::ErrorKind};
+        let parse = |example: &str| {
+            let args = shlex::split(example).expect("unbalanced quotes in setup command");
+            crate::Args::command().try_get_matches_from(args.into_iter().map(|word| {
+                if word.ends_with("_ID") || word.ends_with("UUID") {
+                    uuid::Uuid::nil().to_string()
+                } else {
+                    word
+                }
+            }))
+        };
+        // Commands named inside the sentences.
+        let named: Vec<_> = text
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|code| code.starts_with("miy "))
+            .collect();
+        assert!(!named.is_empty());
+        for command in named {
+            if let Err(e) = parse(command) {
+                assert!(
+                    matches!(e.kind(), ErrorKind::DisplayHelp | ErrorKind::DisplayVersion),
+                    "invalid command in the setup guide: {command}: {e}"
+                );
+            }
+        }
+        // The copyable steps, in order.
         let mut steps = Vec::new();
         for line in text.lines().filter(|line| line.starts_with("miy ")) {
-            let example = line.replace("LOGIN_ID", &uuid::Uuid::nil().to_string());
-            let args = shlex::split(&example).expect("unbalanced quotes in setup command");
-            let parsed = crate::Args::command()
-                .try_get_matches_from(args)
-                .unwrap_or_else(|e| panic!("invalid setup command {line}: {e}"));
+            let parsed =
+                parse(line).unwrap_or_else(|e| panic!("invalid setup command {line}: {e}"));
             let (group, command) = parsed.subcommand().unwrap();
             steps.push(match command.subcommand_name() {
                 Some(action) => format!("{group} {action}"),
