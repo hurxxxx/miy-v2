@@ -154,7 +154,9 @@ miy --yes context remove work
 
 로그아웃은 원격 철회 확인과 로컬 삭제 결과를 구분한다. `context remove`는 로컬 연결만 제거하고 원격 세션이나 앱 데이터를 삭제하지 않는다. 원격 철회가 필요하면 context 제거 전에 logout 또는 sessions revoke를 실행한다.
 
-다른 계정으로 전환하면 CLI 0.36.0 후보는 `accountChanged`와 `previousAccountNotice`로 알려 준다. 이전 계정의 연결은 남을 수 있다. 공유 단말에서 계정을 바꾸기 전에 이전 계정에서 로그아웃한다. 같은 연결로 같은 계정을 다시 승인하면 이전 연결의 원격 철회 결과를 확인한다. 별도 연결에서 승인한 세션까지 종료되지는 않는다.
+공유 단말에서는 계정을 바꾸기 전에 이전 계정에서 로그아웃한다. 계정을 전환해도 이전 계정의 연결은 남을 수 있다. CLI 0.36.0 후보는 전환 사실을 `accountChanged`와 `previousAccountNotice`로 알려 준다.
+
+같은 서버와 계정에 다시 로그인할 때 CLI 0.35.1은 이전 세션을 자동으로 종료하지 않는다. CLI 0.36.0 후보는 새 로그인을 저장한 뒤 교체된 세션의 종료를 시도한다. `data.previousSession.status`가 `revoked`이면 종료가 확인됐고, `unchanged`이면 세션 ID가 같다. 교체 결과가 없거나 `unconfirmed`이면 새 연결을 유지한 채 `miy --context CONTEXT auth sessions list`로 전체 세션 ID를 비교한다. 별도 연결에서 승인한 세션은 그대로 유지된다.
 
 ### 관리자 CLI 세션 관리
 

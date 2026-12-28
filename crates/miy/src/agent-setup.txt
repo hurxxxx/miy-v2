@@ -66,8 +66,9 @@ miy --context CONTEXT --output json --no-input auth wait LOGIN_ID
 
 - On `data.status = authenticated`, verify `auth status` again in the same context and run `miy --context CONTEXT --output json --no-input doctor --for operate`.
 - On `wrong_login_surface`, check the selected context. Use the business portal for CLI login, including development. Do not silently replace the user's project binding.
-- When `data.accountChanged` is true, relay `data.previousAccountNotice`. Switching accounts does not sign the previous user out.
-- Replacing a saved CLI login closes the previous connection for that server and user after saving the new one. If `data.previousSession.status = unconfirmed`, keep the new connection. Tell the user to review the previous connection with `miy --context CONTEXT auth sessions list`. Use the full session ID to distinguish clients.
+- Switching accounts leaves the previous user signed in. On shared computers, sign out before switching. When `data.accountChanged` is true, relay `data.previousAccountNotice`.
+- With CLI 0.35.1, signing in again can leave the previous session active. CLI 0.36.0 attempts to close a replaced session for the same server and user after saving the new login. Check `data.previousSession.status`. Only `revoked` confirms closure. `unchanged` means the session ID stayed the same.
+- If the result is `unconfirmed` or a replacement has no status, keep the new connection and review `miy --context CONTEXT auth sessions list` with the user. Identify the previous session by its full ID before any authorized revocation.
 - If authentication requests are temporarily limited, wait a minute and use the returned recovery command. Only pending, unexpired approvals can resume with `auth wait`. Start a fresh login if the previous approval has been consumed or renewal is uncertain.
 - On `login_wait_interrupted`, resume `auth wait` with the original loginId. On `login_verification_interrupted`, the approval was used. Start a new login in the original context. On `login_context_mismatch`, use the context that started the request.
 - On `login_expired`, issue a fresh request if sign-in is still wanted and send the new URL and code. On `login_not_approved`, the request may have been denied, expired or consumed. Recheck `auth status`; if sign-in is still needed, ask whether to try again. Stop on an explicit refusal.
