@@ -10,6 +10,8 @@
 4. `pnpm brand check`와 `pnpm brand preview`를 실행한다. 생성한 `preview.html`에서 탭·메뉴, 밝은 화면과 어두운 화면, 영어 문구를 확인한다. 확인용 JSON이 필요하면 `pnpm brand build --output /tmp/site-brand-candidate.json`처럼 별도 경로를 쓴다.
 5. 로컬 개발 서버와 Vite 미리보기는 기본 폴더의 공개본을 읽는다. 서버 설치는 별도로 연결한다. 대상이 실제 서버와 연결돼 있다면 일반 `pnpm brand build`가 곧 공개 파일 교체다. 반영 요청을 받은 경우 현재 원본과 공개본을 보관한 뒤 `pnpm brand build`, `pnpm brand check --built`를 실행한다. 각 출처의 `/site-brand.json`과 화면에서 새 결과를 확인한다.
 
+프록시 응답까지 검사하려면 `pnpm brand check --built`에 `--verify-origin "$ORIGIN"`을 출처별로 반복한다. 출처에는 스킴·호스트와 필요한 포트만 사용한다. 리디렉션 없이 200을 반환하고 JSON 형식·`no-store`·파일 내용이 일치해야 한다. 공개 반영 요청이 있을 때는 `build`에도 같은 옵션을 쓸 수 있다. 이때 프록시 검사가 실패하더라도 공개 파일 교체가 끝났을 수 있다. 실제 응답과 원본을 대조하고 필요한 경우 보관한 파일로 복구한다.
+
 모든 입력은 로그인 전에도 보인다. 비공개 정보·인증 설정·도메인·외부 이미지 주소를 넣지 않는다. 생성된 `public/site-brand.json`을 손으로 고치거나 고객별 파일을 공용 Git에 넣지 않는다. 사이트 변경을 위해 웹 소스, 공용 UI, 업무 앱, `miy` 명령·패키지명, `miy_app` 연결, 로그인·권한 코드를 수정할 필요가 없다.
 
 ## 코딩 에이전트에 보낼 요청 예시

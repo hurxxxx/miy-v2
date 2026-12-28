@@ -7,6 +7,8 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
+import sys
 
 MARKER = '.miy-runtime-owner.json'
 LOCK = '.miy-runtime.lock'
@@ -60,8 +62,77 @@ def under(value, root):
     return value == prefix or value.startswith(prefix + '/')
 
 
+def darwin_process_users(root):
+    """Inspect same-user processes and open files under the private workspace."""
+    users = set()
+    # ps flattens arguments and can escape paths. Match the unique ASCII
+    # directory name so aliases such as /tmp and /private/tmp agree.
+    name = os.fsencode(root.name)
+    saw_probe = False
+    try:
+        with subprocess.Popen(['/bin/ps', '-Eww', '-U', str(os.getuid()), '-o', 'pid=,command='],
+                              env={'LC_ALL': 'C', 'MIY_AUDIT_ROOT': str(root)},
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as ps:
+            try:
+                output, _ = ps.communicate(timeout=15)
+            except subprocess.TimeoutExpired:
+                ps.kill()
+                raise
+            for line in output.splitlines():
+                if name not in line:
+                    continue
+                fields = line.split(None, 1)
+                require(len(fields) == 2 and fields[0].isdigit(), 'process_inspection_unavailable')
+                pid = int(fields[0])
+                if pid == ps.pid:
+                    saw_probe = b'MIY_AUDIT_ROOT=' in fields[1]
+                elif pid != os.getpid():
+                    users.add(pid)
+            require(ps.returncode == 0 and saw_probe, 'process_inspection_unavailable')
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError('process_inspection_unavailable') from None
+
+    with (root / MARKER).open('rb') as marker:
+        try:
+            result = subprocess.run(['/usr/sbin/lsof', '-nP', '-F0pfn', '+D', str(root)],
+                                    capture_output=True, timeout=90)
+        except (OSError, subprocess.TimeoutExpired):
+            raise RuntimeError('file_inspection_unavailable') from None
+        users.update(darwin_open_files(root, marker.fileno(), result))
+    return sorted(users)
+
+
+def darwin_open_files(root, marker_fd, result):
+    # +D can exit 1 on a match when other paths are closed. Require our
+    # open marker in the result, and reject any warnings or other errors.
+    require(result.returncode in (0, 1) and not result.stderr, 'file_inspection_unavailable')
+    users = set()
+    saw_marker = False
+    pid = descriptor = None
+    for field in result.stdout.split(b'\0'):
+        field = field.lstrip(b'\n')
+        if field.startswith(b'p'):
+            require(field[1:].isdigit(), 'file_inspection_unavailable')
+            pid, descriptor = int(field[1:]), None
+        elif field.startswith(b'f'):
+            descriptor = field[1:]
+        elif field.startswith(b'n'):
+            require(pid and descriptor, 'file_inspection_unavailable')
+            path = os.fsdecode(field[1:])
+            if pid == os.getpid():
+                if path == str(root / MARKER) and descriptor == str(marker_fd).encode():
+                    saw_marker = True
+            elif descriptor in (b'cwd', b'rtd', b'txt') or any(
+                    under(path, root / relative) for relative in PAYLOADS):
+                users.add(pid)
+    require(saw_marker, 'file_inspection_unavailable')
+    return users
+
+
 def process_users(root, proc=Path('/proc')):
     """Check path references without logging process arguments or environments."""
+    if sys.platform == 'darwin' and proc == Path('/proc'):
+        return darwin_process_users(root)
     require(proc.is_dir(), 'process_inspection_unavailable')
     users = []
     for process in proc.iterdir():

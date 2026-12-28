@@ -265,6 +265,7 @@ test("database preview refuses blocked, wrong-environment, changed inventory and
   state.blocked = true;
   await verify.click();
   await expect(dialog).toContainText("사용 중인 DB 연결이 있습니다.");
+  await expect(dialog).toContainText("온라인 백업");
   await expect(dialog.locator('[type="submit"]')).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(verify).toBeFocused();

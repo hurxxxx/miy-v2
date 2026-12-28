@@ -236,6 +236,16 @@ pub(super) async fn run(h: &Harness) -> Result<()> {
         &response(submit(deploy_key).send().await?, 200).await?,
         deploy,
     )?;
+    let events: Vec<String> =
+        sqlx::query_scalar("SELECT action FROM audit WHERE actor=$1 AND target=$2 ORDER BY id")
+            .bind(&owner.id)
+            .bind(format!("app:{app}:environment:dev:job:{deploy}"))
+            .fetch_all(pool)
+            .await?;
+    ensure!(
+        events == ["runtime.deploy.requested", "runtime.deploy.cancelled"],
+        "replayed deployment or cancellation duplicated audit events"
+    );
     error(
         h.request(
             &owner,

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useSurface, useUser } from "../data/session";
 import { Panel } from "../ui";
 import { AdminApps } from "./AdminApps";
+import { AssignedReview } from "../deployments/AssignedReviews";
 import { Deployments } from "../deployments/Deployments";
 import { AdminDatabases } from "./AdminDatabases";
 import { AuditLog } from "./AdminAudit";
@@ -19,6 +20,9 @@ export function Admin() {
   const user = useUser();
   const { surface } = useSurface();
   const pathname = useLocation({ select: (location) => location.pathname });
+  if (surface === "console" && !user.admin && /^\/admin\/deployments\/[^/]+$/.test(pathname)) {
+    return <AssignedReview key={pathname} csrf={user.csrf} />;
+  }
   if (surface !== "console" || !user.admin) {
     return <Panel title={t("admin.adminRequired")}><p>{t("admin.signInAsAdmin")}</p></Panel>;
   }

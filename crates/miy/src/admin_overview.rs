@@ -97,6 +97,9 @@ pub async fn read(
         SELECT jsonb_build_object(
             'pendingRegistrations', (SELECT count(*) FROM app_registrations WHERE status = 'pending'),
             'pendingApprovals', (SELECT count(*) FROM current_installations WHERE awaiting_approval),
+            'pendingPromotions', (SELECT count(*) FROM promotion_requests pr
+                JOIN current_installations ci ON ci.app_id=pr.app_id AND ci.environment='dev'
+                WHERE pr.decision IS NULL AND NOT EXISTS (SELECT FROM official_apps o WHERE o.app_id=pr.app_id)),
             'runtimeIssues', (SELECT count(*) FROM current_installations WHERE issue IS NOT NULL),
             'approvalExamples', COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('appId', app_id, 'name', name, 'environment', environment)

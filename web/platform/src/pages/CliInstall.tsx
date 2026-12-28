@@ -44,7 +44,7 @@ function Command({ label, command }: { label: string; command: string }) {
   }
   return (
     <div className="cli-install-command">
-      <pre aria-label={label}><code>{command}</code></pre>
+      <pre role="group" aria-label={label}><code>{command}</code></pre>
       <Button type="button" aria-label={t("cliInstall.copyLabel", { label })} onClick={copy}>{t("cliInstall.copy")}</Button>
       {message && <p role="status">{message}</p>}
     </div>
@@ -104,6 +104,7 @@ function Install({ guide }: { guide: InstallGuide }) {
   return <>
     <section>
       <h3>{t("cliInstall.oneLineTitle")}</h3>
+      <p><Trans t={t} i18nKey="cliInstall.fileDelivery" components={markup} /></p>
       <p>{t("cliInstall.oneLineLead")}</p>
       <div className="cli-install-platforms">
         <section>
@@ -111,6 +112,11 @@ function Install({ guide }: { guide: InstallGuide }) {
           {guide.downloads?.some((item) => item.target !== "x86_64-pc-windows-msvc") ? <>
             <Command label={t("cliInstall.unixCommand")} command={guide.commands.unix} />
             <p><Trans t={t} i18nKey="cliInstall.unixNote" components={markup} /></p>
+            <details>
+              <summary>{t("cliInstall.unixPathHelp")}</summary>
+              <p><Trans t={t} i18nKey="cliInstall.unixPathNote" components={markup} /></p>
+              <Command label={t("cliInstall.unixPathCommand")} command={guide.commands.unix + " -s -- --persist-path"} />
+            </details>
           </> : <p>{t("cliInstall.unixMissing")}</p>}
         </section>
         <section>

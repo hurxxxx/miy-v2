@@ -24,10 +24,11 @@ export type DataImpact = {
   environment: "prod"; blocked: boolean; copiesData: false; nextAction: string; requestId?: string;
   /** Production already ran this release, and its schema has not changed since. */
   ranInProduction: boolean;
+  pendingMigrations?: { count: number; files: { version: string; fileName: string | null }[] };
   /** Absent when neither the installed nor the new release shares an API. */
   sharedApi?: SharedApi;
 };
-type Plan = {
+export type Plan = {
   releaseImpact: DataImpact;
   input: { target: Target; action: string; releaseId: string; imageId?: string | null };
   expectedState: { target: Target; installation: Snapshot | null; database: Database | null; officialAppDisabled?: boolean;
@@ -82,17 +83,22 @@ function matches(item: Snapshot | null, row?: Installation) {
 }
 
 const required = ["target", "authorization", "pendingOperation", "releaseAcceptance", "currentState", "input", "releaseImpact"];
-const validTarget = (target: Target, dev: Installation) =>
+type Candidate = Pick<Installation, "appId" | "releaseId"> & {
+  promotionRequest?: { id: string; releaseId: string } | null;
+};
+const validTarget = (target: Target, dev: Candidate) =>
   target?.appId === dev.appId && target.environment === "prod";
 
 /** The request that deploying this plan approves. When production goes back to
  *  a release that it already ran, a request for another one simply stays open. */
-export function decidedRequest(plan: Plan, dev: Installation) {
+export function decidedRequest<T extends { id: string; releaseId: string }>(
+  plan: Plan, dev: { releaseId: string; promotionRequest?: T | null },
+) {
   const open = dev.promotionRequest;
   return open && (open.releaseId === dev.releaseId || !plan.releaseImpact.ranInProduction) ? open : undefined;
 }
 
-function verifyPlan(plan: Plan, { dev, prod }: Pair) {
+export function verifyPlan(plan: Plan, { dev, prod }: { dev: Candidate; prod?: Installation }) {
   if (!validTarget(plan.input?.target, dev) || !validTarget(plan.expectedState?.target, dev) ||
       plan.input.action !== "promote" || plan.input.releaseId !== dev.releaseId ||
       plan.input.imageId != null || plan.requiresConfirmation !== true || plan.preservesDatabase !== true ||
@@ -107,6 +113,13 @@ function verifyPlan(plan: Plan, { dev, prod }: Pair) {
   const pin = plan.expectedState.review;
   const data = plan.releaseImpact;
   const api = data?.sharedApi;
+  const changes = data?.pendingMigrations;
+  if (changes !== undefined && (!changes || !Number.isSafeInteger(changes.count) || changes.count < 0 ||
+    !Array.isArray(changes.files) || changes.files.length !== Math.min(50, changes.count) ||
+    changes.files.some(file => !file || typeof file.version !== "string" || !/^[1-9][0-9]*$/.test(file.version) ||
+      (file.fileName !== null && (typeof file.fileName !== "string" || !/^[a-zA-Z0-9_.-]{1,92}\.sql$/.test(file.fileName)))))) {
+    throw new Error("invalid_plan");
+  }
   if (!pin || !/^[0-9a-f]{64}$/.test(pin.digest) || data?.environment !== "prod" ||
       data.copiesData !== false ||
       (api && (![api.added, api.changed, api.removed].every(Array.isArray) || !api.approvals)) ||

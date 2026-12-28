@@ -2,7 +2,7 @@ import { LogOut } from 'lucide-react';
 import { useNavigate, useParams } from '@tanstack/react-router';
 
 import { useSurface, useUser, type User } from '../../data/session';
-import { leaveForIdentityProvider, signOut } from '../../lib/sign-out';
+import { leaveForIdentityProvider, signOut, useBrowserSignOut } from '../../lib/sign-out';
 import { surfaceUrl } from '../../lib/paths';
 import { AppearanceSettingsSection } from './AppearanceSettingsSection';
 import { ProfileSettingsSection } from './ProfileSettingsSection';
@@ -35,6 +35,7 @@ function SettingsPageContent({
 }) {
   const options = useSurface();
   const navigate = useNavigate();
+  const logout = useBrowserSignOut(user.csrf);
   const installations = useInstallations();
   const ownEnvironment = portalEnvironment(options.surface, options.legacyPortal);
   const apps = ownEnvironment
@@ -71,10 +72,9 @@ function SettingsPageContent({
             {t('auth:settings.mySettings')}
           </h1>
           <button
-            className="app-text-control flex items-center gap-2 rounded-md px-3 py-1.5 text-app-danger transition-colors hover:bg-app-danger/10"
-            onClick={() => {
-              void signOut(user.csrf);
-            }}
+            className="app-text-control flex items-center gap-2 rounded-md px-3 py-1.5 text-app-danger-text transition-colors hover:bg-app-danger-bg"
+            disabled={logout.busy}
+            onClick={logout.start}
             type="button"
           >
             <LogOut size={15} />
@@ -82,6 +82,7 @@ function SettingsPageContent({
           </button>
         </div>
 
+        {logout.failed && <p role="alert" className="app-text-body text-app-danger-text">{t('portal:settings.signOutFailed')}</p>}
         <div className="grid grid-cols-[200px_1fr] gap-10 max-[820px]:grid-cols-1 max-[820px]:gap-6">
           <SettingsNavigation
             activeSection={state.activeSection}

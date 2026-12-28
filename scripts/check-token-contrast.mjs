@@ -44,6 +44,7 @@ const pairs = [
   ["ink-muted", "bg", TEXT],
   ["ink-muted", "surface", TEXT],
   ["ink-muted", "surface-subtle", TEXT],
+  ["ink-muted", "surface-hover", TEXT],
   ["ink-subtle", "bg", TEXT],
   ["ink-subtle", "surface", TEXT],
   ["accent-fg", "accent", TEXT],
@@ -55,6 +56,10 @@ const pairs = [
   ["success-text", "success-bg", TEXT],
   ["warning-text", "warning-bg", TEXT],
   ["danger-text", "danger-bg", TEXT],
+  ["danger-text", "bg", TEXT],
+  ["danger-text", "surface", TEXT],
+  ["danger-text", "surface-subtle", TEXT],
+  ["danger-text", "surface-hover", TEXT],
   ["danger", "bg", UI],
 ];
 

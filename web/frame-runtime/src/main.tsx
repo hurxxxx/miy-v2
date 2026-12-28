@@ -458,18 +458,52 @@ post({ type: "frame.ready", payload: {} });
 
 // Input state for the portal's leave checks. A legacy callback guard cannot be
 // evaluated across the frame boundary, so it keeps the state unknown.
-let reported = false;
+let lastState: NavigationState | undefined;
 let legacy = false;
+let interacted = false;
+
+// An activation on launch (including navigation started elsewhere) does
+// not mean the user interacted with a restored form in this frame.
+function firstInteraction(event: Event) {
+  if (!event.isTrusted || !navigator.userActivation?.hasBeenActive) return;
+  interacted = true;
+  for (const type of gestures) window.removeEventListener(type, firstInteraction, true);
+  // Saving a restored draft need not involve another edit. Hand off
+  // before that save completes so an immediately clean frame can leave.
+  if (lastState?.dirty) setNavigationState(lastState);
+}
+const gestures = ["pointerdown", "keydown", "input", "click"];
+
+// A browser reload can start before postMessage reaches the portal. Decide
+// from this document's current value synchronously, including a just-saved edit.
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+// There is no API to query whether the browser will honor a prompt from
+// a cross-origin child. WebKit ignores it even after a trusted gesture.
+// Only delegate from the portal on engines tested with real reloads.
+const childCanPrompt = /(?:Chrome|Chromium|Firefox)\//.test(navigator.userAgent);
+if (childCanPrompt) for (const type of gestures) window.addEventListener(type, firstInteraction, true);
 function setNavigationState(state: NavigationState) {
-  reported = true;
   if (legacy) return;
+  lastState = { ...state };
+  if (state.dirty) window.addEventListener("beforeunload", warnBeforeUnload);
+  else window.removeEventListener("beforeunload", warnBeforeUnload);
   post({
     type: "guard.state",
-    payload: { state: state.dirty ? "dirty" : "clean", ...(state.message ? { message: state.message } : {}) },
+    // A restored draft might predate any user action in this document.
+    // Keep the portal fallback until this frame can request its own prompt.
+    payload: {
+      state: state.dirty ? "dirty" : "clean",
+      ...(interacted ? { nativeUnload: true } : {}),
+      ...(state.message ? { message: state.message } : {}),
+    },
   });
 }
 function registerNavigationGuard() {
   legacy = true;
+  window.addEventListener("beforeunload", warnBeforeUnload);
   post({ type: "guard.state", payload: { state: "unknown" } });
   return () => undefined;
 }
@@ -632,7 +666,7 @@ function FrameApp({ View }: { View: ComponentType<AppProps> }) {
     setLocation(currentLocation);
     // Apps on the current SDK report their own state; otherwise start clean.
     const initial = setTimeout(() => {
-      if (!reported && !legacy) post({ type: "guard.state", payload: { state: "clean" } });
+      if (!lastState && !legacy) post({ type: "guard.state", payload: { state: "clean" } });
     }, 0);
     return () => {
       clearTimeout(initial);

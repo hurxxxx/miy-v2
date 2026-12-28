@@ -86,6 +86,32 @@ async function homeShortcuts(page: Page) {
   return page.locator("#my-shortcuts .shortcut-tile-name").allTextContents();
 }
 
+test("the narrow library keeps categories, search, sort and view controls usable", async ({ page }) => {
+  await openPortal(page);
+  await page.locator(".portal-library-link").click();
+  await expect(page.locator(".library-results .shortcut-tile")).toHaveCount(4);
+  for (const width of [320, 390, 480]) {
+    await page.setViewportSize({ width, height: 820 });
+    const scope = page.locator(".directory-scope");
+    await expect(scope).toBeVisible();
+    await scope.selectOption("category:c-work");
+    await expect(page.locator(".library-results .shortcut-tile")).toHaveCount(2);
+    const search = page.locator(".directory-field input");
+    expect((await search.boundingBox())?.width).toBeGreaterThan(100);
+    await search.fill("장부");
+    await expect(page.locator(".library-results .shortcut-tile-name")).toHaveText("장부");
+    await search.press("Escape");
+    await scope.selectOption("all");
+    await page.locator(".directory-tools select").selectOption("name");
+    for (const toggle of await page.locator(".directory-view button").all()) {
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await toggle.click();
+      await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
 test("a hundred apps remain searchable and retain the list position across visits", async ({ page }) => {
   const apps = Array.from({ length: 100 }, (_, i) => ({
     ...base, id: "installation-" + i, appId: "work-" + i, name: "업무 도구 " + (100 - i),

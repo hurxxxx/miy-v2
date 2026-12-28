@@ -69,7 +69,7 @@ export type FrameMessage =
   | { type: "frame.relaunch"; payload: Record<string, never> }
   | { type: "release.changed"; payload: Record<string, never> }
   | { type: "route.navigate"; payload: { path: string; replace: boolean } }
-  | { type: "guard.state"; payload: { state: InputState; message?: string } }
+  | { type: "guard.state"; payload: { state: InputState; message?: string; nativeUnload?: true } }
   | { type: "token.renew"; payload: Record<string, never> }
   /**
    * A platform keyboard shortcut pressed while the frame has focus. Keys typed in
@@ -192,7 +192,10 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
       return object(p) &&
         (p.state === "clean" || p.state === "dirty" || p.state === "unknown") &&
         (p.message === undefined || text(p.message, 512))
-        ? { type: m.type, payload: { state: p.state, ...(p.message ? { message: p.message } : {}) } }
+        ? { type: m.type, payload: {
+            state: p.state, ...(p.message ? { message: p.message } : {}),
+            ...(p.nativeUnload === true && p.state !== "unknown" ? { nativeUnload: true } : {}),
+          } }
         : null;
     case "shortcut":
       return object(p) && (PLATFORM_SHORTCUTS as readonly unknown[]).includes(p.name)

@@ -162,7 +162,7 @@
 .overview-refresh { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--portal-muted); }
 .overview-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
@@ -355,6 +355,23 @@
   .user-account-actions { justify-content: start; margin-top: 10px; }
   .user-account-actions > span { min-width: 7rem; margin-inline-end: 10px; font-weight: 600; }
 }
+.account-access { margin-block: 12px; overflow-wrap: anywhere; }
+.access-sources {
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--ui-color-surface-subtle);
+  border: 1px solid var(--ui-color-border);
+  border-radius: 8px;
+  p { margin: 6px 0; }
+}
+.access-sources-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+.access-sources-note, .access-sources code { color: var(--portal-muted); font-size: .8125rem; }
+.access-sources-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  > li { border-top: 1px solid var(--ui-color-border); margin-top: 10px; padding-top: 10px; }
+}
 .account-critical.ui-button { color: var(--ui-color-danger-text); }
 @media (max-width: 1023px) {
   .console-desk .admin-users-directory { grid-template-columns: minmax(0,1fr); }
@@ -506,6 +523,10 @@
   }
 }
 
+.audit-include { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.audit-names-hint { color: var(--portal-muted); font-size: .875rem; margin-block: 12px; }
+.audit-target { margin-bottom: 4px; font-weight: 550; }
+.audit-actor-id { display: block; margin-top: 4px; }
 .console-desk .audit-table {
   td { overflow-wrap: anywhere; vertical-align: top; }
   td:first-child { white-space: nowrap; color: var(--portal-muted); font-variant-numeric: tabular-nums; }

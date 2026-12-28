@@ -366,6 +366,11 @@ test("absolute frame expiry preserves dirty input until an explicitly confirmed 
   await input.fill("만료 후에도 남을 입력");
   await page.clock.fastForward(20_100);
   await expect(page.getByRole("alert")).toContainText("앱 세션이 끝났습니다");
+  await expect(input).toBeVisible();
+  await input.selectText();
+  expect(await input.evaluate((input: HTMLInputElement) => input.value.slice(
+    input.selectionStart ?? 0, input.selectionEnd ?? 0,
+  ))).toBe("만료 후에도 남을 입력");
   await expect(input).toHaveValue("만료 후에도 남을 입력");
   expect(frames).toEqual({ launches: 1, portal: 0, exchange: 0 });
   const reads = apiCalls.length;
@@ -408,7 +413,10 @@ for (const stage of ["portal", "exchange"] as const) {
       if (failure.status === 403) {
         await expect(page.locator("iframe.app-frame")).toBeHidden();
         await probe.evaluate(button => (button as HTMLButtonElement).click());
-      } else await probe.click();
+      } else {
+        await expect(input).toBeVisible();
+        await probe.click();
+      }
       await expect(retained.getByTestId("api-error")).toContainText(failure.expected);
       expect(apiCalls).toHaveLength(reads);
       expect(frames).toEqual({ launches: 1, portal: 1, exchange: stage === "exchange" ? 1 : 0 });
@@ -519,6 +527,7 @@ for (const state of ["dirty", "unknown", "clean"] as const) {
       await expect(page.getByRole("alert")).toHaveCount(0);
     } else {
       await expect(page.getByRole("alert")).toContainText("앱을 다시 열어야 합니다");
+      await expect(page.getByRole("alert")).toContainText("저장하지 않은 입력이 사라질 수");
       await expect(input).toHaveValue("재실행 요청 중 입력");
       await reopenFrame(page, "dismiss", state === "unknown" ? "저장 상태를 확인할 수 없습니다" : "저장하지 않은 제목");
       await expect(input).toHaveValue("재실행 요청 중 입력");

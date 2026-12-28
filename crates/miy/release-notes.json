@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.36.0",
+      "bundleVersion": "0.24.0",
+      "rustSdkVersion": "0.13.0",
+      "date": "2026-12-27",
+      "ko": {
+        "change": "개발 미리보기 종료와 남은 프로세스 확인을 개선했습니다. 빠른 검사에 SQL 파일 검사를 추가했고, 작업이 실패하면 확인할 명령과 서버가 확인한 DB 오류 코드를 안내합니다. 새 앱의 API 스키마는 UUID와 날짜를 지원합니다.",
+        "action": "CLI 업데이트 후 기존 프로젝트에서 전역 miy app setup을 실행하고 프로젝트 MCP를 다시 시작하세요. 기존 앱의 Rust 의존성은 유지됩니다. 적용한 SQL은 그대로 두고 새 파일을 뒤에 추가하세요."
+      },
+      "en": {
+        "change": "Preview shutdown detects remaining processes. The offline harness checks SQL files. Failed jobs point to their receipt and show confirmed database diagnostics. New app API schemas support UUIDs and dates.",
+        "action": "Update the CLI, run the global miy app setup in existing projects and restart the project MCP. Existing Rust dependencies are preserved. Keep applied SQL unchanged and append new migrations."
+      }
+    },
+    {
       "cliVersion": "0.35.1",
       "bundleVersion": "0.24.0",
       "rustSdkVersion": "0.13.0",

@@ -6,6 +6,7 @@ export interface AcceptanceRecord {
   checks: RecordedCheck[];
   note: string;
   recordedBy: string;
+  recordedByName?: string | null;
   /** The record has structured checks, not only a note (0.7.0 servers: default list only). */
   structured: boolean;
 }
@@ -34,6 +35,8 @@ export interface AdminOverviewResponse {
   /** Pass as `approvalCursor` to read the next page of pending approvals. */
   approvalNextCursor: string | null;
   pendingApprovals: number;
+  /** Deployment requests in the administrator's review queue, separate from permissions. */
+  pendingPromotions?: number | null;
   pendingRegistrations: number;
   runtimeExamples: AdminRuntimeExample[];
   runtimeIssues: number;
@@ -74,6 +77,8 @@ export interface App {
 export interface AppDetail {
   app: App;
   installations: Installation[];
+  /** Current management read scope, independent of whether an installation exists. */
+  manageableEnvironments?: Environment[] | null;
 }
 
 export type AppDistribution = "default_official" | "optional_official" | "organization";
@@ -127,18 +132,35 @@ export interface AuditEntry {
   actorName: string | null;
   at: string;
   id: number;
+  previousGroupName: string | null;
+  previousVersion?: string | null;
   requestId: string;
   target: string | null;
+  /** App and environment resolved from a matching installation or runtime job. */
+  targetAppId?: string | null;
+  targetAppName: string | null;
+  targetEnvironment?: Environment | null;
+  targetGroupName: string | null;
+  /** Current display names, separate from the immutable target identifiers. */
+  targetUserName: string | null;
+  /**
+   * Release versions selected by the immutable request or runtime job.
+   * The action indicates whether the transition was requested or completed.
+   */
+  targetVersion?: string | null;
+  versionDowngrade?: boolean | null;
 }
 
 export interface AuditPage {
   entries: AuditEntry[];
-  /** Pass as `before` to read older entries. */
+  /** Pass as `cursor` to read older entries. */
   nextCursor: number | null;
 }
 
 /** One of the signed-in person's live browser sessions (`GET /api/v1/me/sessions`). */
 export interface BrowserSession {
+  /** Unexpired apps and panels, including pending launches, held by this session. */
+  activeFrameCount: number;
   createdAt: string;
   /** The session this request was made with. */
   current: boolean;
@@ -153,6 +175,14 @@ export interface BrowserSession {
 
 export interface BrowserSessionPage {
   items: BrowserSession[];
+}
+
+export type ClosedPromotionDecision = "rejected" | "withdrawn";
+
+export interface ClosedPromotionRequest {
+  decision: ClosedPromotionDecision;
+  id: string;
+  releaseId: string;
 }
 
 export type DateFormat = "korean" | "iso" | "us" | "european" | "locale";
@@ -338,6 +368,11 @@ export interface Installation {
   canOpen: boolean;
   /** A promotion request on the app's prod environment would be admitted. */
   canPromote: boolean;
+  /**
+   * The most recent request was declined or withdrawn on this dev release.
+   * A later submission or a change of release supersedes this summary.
+   */
+  closedPromotionRequest?: ClosedPromotionRequest | null;
   dbStatus: string;
   desiredState: string;
   /** Current dev admission of a user-created app, when applicable. */
@@ -360,9 +395,18 @@ export interface Installation {
   manifestName: string;
   /** The platform display name. */
   name: string;
+  /** Display name for management readers only. The subject remains the identity. */
+  ownerName?: string | null;
   ownerSubject: string | null;
   /** Side-panel screens the release declares (`panels` in its manifest). */
   panels: InstallationPanel[];
+  /**
+   * Dev management console only. Present when the latest request is approved
+   * for this release. Only the submitter receives migration diagnostics.
+   */
+  promotionOutcome?: PromotionOutcome | null;
+  /** Latest rejection for this dev release, superseded by a new submission. */
+  promotionRejection?: string | null;
   /** Pending review for the app. Only present on the dev management view. */
   promotionRequest?: PromotionReview | null;
   releaseId: string;
@@ -370,6 +414,11 @@ export interface Installation {
   sourceCommit: string | null;
   /** 0.7.0 servers send it only in the default list. */
   ui: UiModule;
+  /**
+   * The current runtime is temporarily unavailable during replacement.
+   * Does not authorize opening a new frame.
+   */
+  updateInProgress?: boolean | null;
   version: string;
 }
 
@@ -392,6 +441,7 @@ export interface LastOperation {
   action: string;
   errorCode: string | null;
   id: string;
+  migrationFailure?: MigrationFailure | null;
   /** Release selected by this job, which can differ from the installation's active release. */
   releaseId: string | null;
   retryable: boolean;
@@ -432,6 +482,18 @@ export interface LegacyAppRegistration {
 
 /** Display languages the platform offers. */
 export type Locale = "ko-KR" | "en-US";
+
+/**
+ * Available only after PostgreSQL confirmed rollback of the migration batch.
+ * Never expose SQL, driver messages, constraint names or business rows.
+ */
+export interface MigrationFailure {
+  fileName: string | null;
+  rolledBack: boolean;
+  sqlState: string;
+  /** None for a deferred constraint violation detected at the batch boundary. */
+  version: number | null;
+}
 
 /** One notification in the signed-in person's inbox of this environment. */
 export interface NotificationItem {
@@ -513,8 +575,15 @@ export interface PreviewContext {
   subjectId: string;
 }
 
+export interface PromotionOutcome {
+  migrationFailure?: MigrationFailure | null;
+  releaseId: string;
+  status: string;
+}
+
 export interface PromotionReview {
   actor: string;
+  actorName?: string | null;
   id: string;
   releaseId: string;
   submittedAt: string;
@@ -567,6 +636,7 @@ export interface RuntimeJob {
   imageId: string | null;
   /** 0.7.0 servers send it only for a single job. */
   installationId: string | null;
+  migrationFailure?: MigrationFailure | null;
   releaseId: string | null;
   /** The idempotency key the request was submitted with. */
   requestId: string;

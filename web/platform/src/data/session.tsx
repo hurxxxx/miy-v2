@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { checkReviewDraft, clearReviewDraft } from "./review-draft";
 import { useConfirm } from "../ui";
 import type { DateFormat, Locale, ThemePreference } from "@miy/frame-protocol";
 import { loginReturnPath, saveLoginReturn } from "../lib/paths";
@@ -54,6 +55,7 @@ export type User = {
   name: string;
   preferences: Preferences;
   admin: boolean;
+  development?: boolean;
   csrf: string;
   browserPurpose: BrowserSurface | null;
   portalOrigin: string;
@@ -77,14 +79,15 @@ export function surfaceOrigin(
 // A failed read is never shown as "signed out": only HTTP 401 means anonymous.
 export type SessionState =
   | { status: "loading" }
-  | { status: "anonymous" }
-  | { status: "ready"; user: User }
+  | { status: "anonymous"; ended?: boolean }
+  | { status: "ready"; user: User; verificationUnavailable?: boolean }
   | { status: "error"; code: string };
 
 type SessionContextValue = {
   state: SessionState;
   options?: LoginOptions;
   retry: () => void;
+  verifySession: (csrf: string) => void;
   isCurrentSession: (csrf: string) => boolean;
   /** Merge only the fields written by this request, for the session that sent it. */
   updateUser: (csrf: string, saved: Pick<User, "name" | "preferences">, fields: (keyof Preferences | "name")[]) => void;
@@ -163,23 +166,87 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const controller = useRef<AbortController>(undefined);
   const currentOptions = useRef<LoginOptions>(undefined);
   const sessionCsrf = useRef<string>(undefined);
+  const verification = useRef<AbortController>(undefined);
   const isCurrentSession = useCallback((csrf: string) => csrf === sessionCsrf.current, []);
   const retry = useCallback(() => {
     controller.current?.abort();
+    verification.current?.abort();
+    verification.current = undefined;
     sessionCsrf.current = undefined;
     setState({ status: "loading" });
     setAttempt((value) => value + 1);
   }, []);
-  const consoleCsrf = state.status === "ready" && state.user.browserPurpose === "console" ? state.user.csrf : null;
+  // A rejected app request does not prove the browser session ended. Confirm
+  // against this origin's identity endpoint, once per session at a time.
+  const currentUserId = state.status === "ready" ? state.user.id : undefined;
+  const verifySession = useCallback((csrf: string) => {
+    const surface = currentOptions.current;
+    if (!surface || !isCurrentSession(csrf) || verification.current) return;
+    const check = new AbortController();
+    verification.current = check;
+    const timeout = setTimeout(() => check.abort(), 8000);
+    void readSession(surface, check.signal).then((user) => {
+      if (check.signal.aborted || !isCurrentSession(csrf)) return;
+      if (user === null) {
+        // A confirmed sign-out ends all authenticated polling and removes
+        // the prior account's content, even on a shared terminal.
+        clearReviewDraft();
+        sessionCsrf.current = undefined;
+        setState({ status: "anonymous", ended: true });
+      } else if (user.csrf !== csrf || user.id !== currentUserId) {
+        retry();
+      } else if (surface.surface === "console") {
+        // Revoking the administrator role need not end this session. Refresh
+        // authority without overwriting profile edits or pending preferences.
+        setState(current => {
+          if (current.status !== "ready" || current.user.csrf !== csrf) return current;
+          const prior = current.user;
+          const { admin, canManageConsole, developerSettingsApps } = user;
+          if (!current.verificationUnavailable && prior.admin === admin && prior.canManageConsole === canManageConsole
+            && JSON.stringify(prior.developerSettingsApps) === JSON.stringify(developerSettingsApps)) return current;
+          return { status: "ready", user: { ...prior, admin, canManageConsole, developerSettingsApps } };
+        });
+      }
+    }).catch(() => {
+      // A network or server failure must not discard an open editor.
+      if (surface.surface === "console" && verification.current === check && isCurrentSession(csrf))
+        setState(current => current.status === "ready" && current.user.csrf === csrf
+          ? { ...current, verificationUnavailable: true } : current);
+    }).finally(() => {
+      clearTimeout(timeout);
+      if (verification.current === check) verification.current = undefined;
+    });
+  }, [currentUserId, isCurrentSession, retry]);
+  const csrf = state.status === "ready" ? state.user.csrf : undefined;
   useEffect(() => {
-    if (!consoleCsrf || options?.developmentLogin) return;
+    if (!csrf) return;
+    const verify = () => verifySession(csrf);
+    const visible = () => { if (!document.hidden) verify(); };
+    document.addEventListener("visibilitychange", visible);
+    // Portals already poll the installation list. Console pages do not.
+    // Reading /me never records user input or extends the console idle limit.
+    const timer = options?.surface === "console" ? setInterval(verify, 15000) : undefined;
+    if (options?.surface === "console") window.addEventListener("focus", visible);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", visible);
+      document.removeEventListener("visibilitychange", visible);
+      verification.current?.abort();
+      verification.current = undefined;
+    };
+  }, [csrf, options?.surface, verifySession]);
+  const consoleCsrf = state.status === "ready" && state.user.browserPurpose === "console" ? state.user.csrf : null;
+  // The installation can offer development login alongside real OIDC.
+  const developmentSession = state.status === "ready" && (state.user.development ?? options?.developmentLogin);
+  useEffect(() => {
+    if (!consoleCsrf || developmentSession) return;
     let last = 0;
     const activity = (event: Event) => {
       if (!event.isTrusted || Date.now() - last < 45000 || document.hidden) return;
       last = Date.now();
       void fetch("/api/v1/me/activity", {
         method: "POST", headers: { "x-miy-csrf": consoleCsrf }, credentials: "same-origin",
-      }).then((r) => { if (r.status === 401 && isCurrentSession(consoleCsrf)) retry(); }).catch(() => undefined);
+      }).then((r) => { if (r.status === 401) verifySession(consoleCsrf); }).catch(() => undefined);
     };
     const reauthenticate = async () => {
       if (!isCurrentSession(consoleCsrf)) return;
@@ -190,6 +257,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (approved && isCurrentSession(consoleCsrf)) {
         const target = window.location.pathname + window.location.search + window.location.hash;
         saveLoginReturn(loginReturnPath(target, window.location.origin, "console"));
+        window.dispatchEvent(new Event("miy:before-reauthenticate"));
         window.location.assign("/auth/login?prompt=login");
       }
     };
@@ -201,7 +269,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("miy:reauthenticate", reauthenticate);
       events.forEach((type) => window.removeEventListener(type, activity));
     };
-  }, [consoleCsrf, options?.developmentLogin, isCurrentSession, retry, t, confirm, cancel]);
+  }, [consoleCsrf, developmentSession, isCurrentSession, verifySession, t, confirm, cancel]);
   useEffect(() => {
     const channel = typeof BroadcastChannel === "undefined" ? undefined : new BroadcastChannel(SESSION_CHANNEL);
     channel?.addEventListener("message", (event) => {
@@ -249,6 +317,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (current.signal.aborted) return;
         // The saved choice wins over this browser's copy from now on (a server
         // without saved preferences leaves this browser's copy in effect).
+        checkReviewDraft(user?.browserPurpose === "console" ? user.id : undefined);
         sessionCsrf.current = user?.csrf;
         if (user?.preferences) adopt(displayOf(user.preferences));
         setState(user ? { status: "ready", user } : { status: "anonymous" });
@@ -273,7 +342,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (current.status !== "ready" || current.user.csrf !== csrf) return current;
         const user = current.user;
         return {
-          status: "ready",
+          ...current,
           user: {
             ...user,
             name: fields.includes("name") ? saved.name : user.name,
@@ -285,7 +354,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
   return (
-    <SessionContext.Provider value={{ state, options, retry, isCurrentSession, updateUser }}>
+    <SessionContext.Provider value={{ state, options, retry, verifySession, isCurrentSession, updateUser }}>
       {children}
       {dialog}
     </SessionContext.Provider>

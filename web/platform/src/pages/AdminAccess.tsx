@@ -1,17 +1,75 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { request, type Environment, type Group } from "@miy/sdk";
+import { isApiError, request, type Environment, type Group } from "@miy/sdk";
+import { fetchAdminUsers, type AdminUser } from "./admin-users-directory";
 import { useFeedback, type DirectoryProvider } from "@miy/ui";
+import { AccessSources } from "./AccountAccess";
 import { AdminDirectoryPicker } from "../components/AdminDirectoryPicker";
 import { X } from "lucide-react";
 import { matchesQuery } from "../components/ConsoleList";
 import { LoadError } from "../components/LoadState";
 import { useAdminAppRead } from "../data/admin-apps";
+import { useSession, useUser, type User } from "../data/session";
 import { Badge, Button, Field, Loading, Panel, useConfirm } from "../ui";
 import "../styles/app-access.css";
 
 export type DirectoryUser = { id: string; name: string };
-type Account = DirectoryUser & { enabled: boolean };
+// The grant forms support local initial-consonant search and must detect
+// namesakes even when they fall on different directory pages.
+async function grantAccounts(_path: string, signal: AbortSignal) {
+  const users = new Map<string, AdminUser>();
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const page = await fetchAdminUsers({}, { limit: 200, cursor, signal });
+    for (const user of page.items) users.set(user.id, user);
+    cursor = page.nextCursor;
+    if (cursor && seen.has(cursor)) throw new Error("invalid_directory_cursor");
+    if (cursor) seen.add(cursor);
+  } while (cursor && !signal.aborted);
+  return Array.from(users.values());
+}
+
+const VerifyGrantAccess = createContext<((signal: AbortSignal) => Promise<void>) | null>(null);
+const GrantPaused = createContext(false);
+
+// The console session already checks for role changes on focus and every
+// 15 seconds. Recheck the same administrator before local searches and writes.
+// Directory outages must not block revoking an existing grant by account ID.
+export function GrantBoundary({ children }: { children: ReactNode }) {
+  const { t } = useTranslation("console");
+  const { state, verifySession } = useSession();
+  const { id, csrf } = useUser();
+  const [failure, setFailure] = useState<"denied" | "unavailable">();
+  const verify = useCallback(async (signal: AbortSignal) => {
+    try {
+      const me = await request<Pick<User, "admin" | "browserPurpose" | "id" | "csrf">>("/api/v1/me", undefined, { signal });
+      if (!signal.aborted && (me.admin !== true || me.browserPurpose !== "console" || me.id !== id || me.csrf !== csrf)) {
+        setFailure("denied");
+        verifySession(csrf);
+        throw new Error("admin_required");
+      }
+    } catch (error) {
+      if (!signal.aborted) {
+        const denied = isApiError(error) && (error.status === 401 || error.status === 403);
+        setFailure(previous => denied || previous === "denied" ? "denied" : "unavailable");
+      }
+      throw error;
+    }
+  }, [id, csrf, verifySession]);
+  const retry = () => {
+    if (state.status === "ready") verifySession(state.user.csrf);
+    if (failure) void verify(new AbortController().signal).then(() => setFailure(undefined), () => {});
+  };
+  if (failure === "denied") return <LoadError message={t("paths.denied")} onRetry={retry} />;
+  const paused = !!failure || (state.status === "ready" && !!state.verificationUnavailable);
+  return <VerifyGrantAccess.Provider value={verify}>
+    {paused && <LoadError message={t("paths.paused")} onRetry={retry} />}
+    <GrantPaused.Provider value={paused}>
+      <div inert={paused} style={{ display: paused ? "none" : "contents" }}>{children}</div>
+    </GrantPaused.Provider>
+  </VerifyGrantAccess.Provider>;
+}
 type GroupGrant = {
   groupId: string;
   environment: Environment;
@@ -43,21 +101,25 @@ function userLabel(user: DirectoryUser) {
   return `${user.name} (${user.id})`;
 }
 
-function GrantScope({ individual = false, environment }: { individual?: boolean; environment?: Environment }) {
+function reviewLabel(user: DirectoryUser & { primaryGroupName?: string | null }) {
+  return [userLabel(user), user.primaryGroupName].filter(Boolean).join(" · ");
+}
+
+function GrantScope({ individual = false, environment, disabled }: { individual?: boolean; environment?: Environment; disabled?: boolean }) {
   const { t } = useTranslation("console");
   const [selected, setSelected] = useState<Environment>("dev");
   const scope = environment ?? selected;
   return (
     <>
       <Field label={t("admin.environment")}>
-        <select name="environment" value={scope} onChange={event => setSelected(event.target.value as Environment)}>
+        <select name="environment" disabled={disabled} value={scope} onChange={event => setSelected(event.target.value as Environment)}>
           {(environment ? [environment] : environments).map((environment) => (
             <option value={environment} key={environment}>{t(`environments.${environment}`)}</option>
           ))}
         </select>
       </Field>
       <Field label={t("admin.permission")}>
-        <select name="permission" key={scope}>
+        <select name="permission" disabled={disabled} key={scope}>
           {(individual && scope === "prod" ? individualPermissions : groupPermissions).map((permission) => (
             <option value={permission} key={permission}>
               {t(`${individual ? "admin" : "access"}.permissions.${permission}`)}
@@ -70,24 +132,28 @@ function GrantScope({ individual = false, environment }: { individual?: boolean;
 }
 
 function GrantRecipient({ kind, entries, value, onSelect, busy }: {
-  kind: "user" | "group"; entries?: (DirectoryUser & { enabled?: boolean; active?: boolean })[];
+  kind: "user" | "group"; entries?: (DirectoryUser & { enabled?: boolean; active?: boolean; primaryGroupName?: string | null })[];
   value: string; onSelect: (id: string) => void; busy: boolean;
 }) {
   const { t, i18n } = useTranslation("console");
   const host = useRef<HTMLDivElement>(null);
+  const verify = useContext(VerifyGrantAccess);
   const label = t(kind === "user" ? "admin.user" : "access.group");
   const options = useMemo(() => (entries ?? []).filter(row => row.active !== false).map(row => ({
-    kind, id: row.id, name: userLabel(row), description: row.enabled === false ? t("access.userDisabled") : undefined,
+    kind, id: row.id, name: userLabel(row),
+    description: [row.primaryGroupName, row.enabled === false && t("access.userDisabled")].filter(Boolean).join(" · ") || undefined,
   })).sort((a, b) => a.name.localeCompare(b.name, i18n.language)), [entries, kind, t, i18n.language]);
   const provider = useMemo<DirectoryProvider>(() => ({
-    async load({ query, limit, cursor }) {
+    async load({ query, limit, cursor, signal }) {
+      if (!verify) throw new Error("missing_grant_boundary");
+      await verify(signal);
       const matches = matchesQuery(query);
       const results = options.filter(option => matches(option.name));
       const start = Number(cursor ?? 0);
       const end = start + limit;
       return { items: results.slice(start, end), nextCursor: end < results.length ? String(end) : null };
     },
-  }), [options]);
+  }), [options, verify]);
   const selected = options.find(option => option.id === value);
   function change(id: string) {
     onSelect(id);
@@ -123,10 +189,41 @@ function GrantRecipient({ kind, entries, value, onSelect, busy }: {
 
 function useGrantReview() {
   const { t } = useTranslation("console");
-  const { confirm, dialog } = useConfirm();
+  const { confirm: show, dialog, cancel } = useConfirm();
+  const verify = useContext(VerifyGrantAccess);
+  const paused = useContext(GrantPaused);
+  const pending = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
+  useLayoutEffect(() => {
+    if (paused) cancel();
+    return () => pending.current?.abort();
+  }, [paused, cancel]);
+
+  // Role revocation can race a selection or an already open dialog. Verify
+  // on both sides of the prompt and never replay an interrupted submission.
+  async function confirm(options?: Parameters<typeof show>[0]) {
+    if (!verify || paused || pending.current) return false;
+    const check = new AbortController();
+    pending.current = check;
+    setChecking(true);
+    try {
+      await verify(check.signal);
+      if (check.signal.aborted) return false;
+      if (options) {
+        if (!await show(options) || check.signal.aborted) return false;
+        await verify(check.signal);
+      }
+      return !check.signal.aborted;
+    } catch {
+      return false;
+    } finally {
+      pending.current = null;
+      setChecking(false);
+    }
+  }
   async function review(app: string, recipient: string, environment: Environment,
-    permission: UserGrant["permission"], enabled: boolean) {
-    if (environment !== "prod" && permission !== "deploy") return true;
+    permission: UserGrant["permission"], enabled: boolean, reason?: "duplicate" | "id") {
+    if (!reason && environment !== "prod" && permission !== "deploy") return confirm();
     return confirm({
       title: t(enabled ? "access.grantReview" : "access.revokeReview", {
         environment: t(`environments.${environment}`), permission: t(`access.permissions.${permission}`),
@@ -134,6 +231,9 @@ function useGrantReview() {
       body: <>
         <p><strong>{app}</strong></p>
         <p>{recipient}</p>
+        {reason === "duplicate" && <p>{t("paths.duplicate")}</p>}
+        {reason === "id" && <p>{t("access.checkId")}</p>}
+        {!enabled && <p>{t("paths.revokeNote")}</p>}
         {environment === "prod" && permission === "deploy" &&
           <p>{t(enabled ? "access.deployImpact" : "access.revokeDeployImpact")}</p>}
       </>,
@@ -141,25 +241,97 @@ function useGrantReview() {
       tone: enabled ? "primary" : "danger",
     });
   }
-  return { confirm, dialog, review };
+  return { confirm, dialog: paused ? null : dialog, review, checking };
+}
+
+// A directory outage must not require a blind write. Match an existing
+// personal grant in the chosen scope, then recheck the administrator and
+// confirm its exact identifiers. This path can only revoke.
+function requiresSignIn(error: unknown) {
+  return isApiError(error) && error.status === 403 && error.code === "reauthentication_required";
+}
+
+function RevokeById({ csrf, report }: AdminAccessProps) {
+  const { t } = useTranslation("console");
+  const { confirm, review, dialog } = useGrantReview();
+  const paused = useContext(GrantPaused);
+  const lookup = useRef<AbortController | null>(null);
+  const [busy, setBusy] = useState(false);
+  useLayoutEffect(() => () => lookup.current?.abort(), [paused]);
+
+  async function revoke(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (paused || lookup.current) return;
+    const data = new FormData(event.currentTarget);
+    const appId = String(data.get("app")).trim();
+    const userId = String(data.get("user")).trim();
+    const environment = data.get("environment") as Environment;
+    const permission = data.get("permission") as UserGrant["permission"];
+    if (!appId || !userId) return;
+    const check = new AbortController();
+    lookup.current = check;
+    setBusy(true);
+    try {
+      if (!await confirm() || check.signal.aborted) return;
+      const query = new URLSearchParams({ appId, environment, limit: "200" });
+      const seen = new Set<string>();
+      for (;;) {
+        const page = await request<{ grants: (UserGrant & { appId: string })[]; nextCursor: string | null }>(
+          "/api/v1/grants?" + query, undefined, { signal: check.signal });
+        if (check.signal.aborted) return;
+        if (page.grants.some(g => g.appId === appId && g.environment === environment &&
+            g.userId === userId && g.permission === permission)) break;
+        if (!page.nextCursor) return report(t("access.noExactGrant"));
+        if (seen.has(page.nextCursor)) throw new Error("invalid_grants_cursor");
+        seen.add(page.nextCursor);
+        query.set("cursor", page.nextCursor);
+      }
+      if (!await review(appId, userId, environment, permission, false, "id") || check.signal.aborted) return;
+      const result = await request<{ changed: boolean }>("/api/v1/grants", csrf, {
+        method: "PUT", body: JSON.stringify({ appId, userId, environment, permission, enabled: false }),
+      });
+      report(t(result.changed === false ? "admin.grantUnchanged" : "access.userRevoked"));
+    } catch (error) {
+      if (!check.signal.aborted) report(requiresSignIn(error) ? t("access.signInAgain") : String(error));
+    } finally {
+      lookup.current = null;
+      setBusy(false);
+    }
+  }
+
+  return <>
+    {dialog}
+    <p className="access-hint">{t("access.checkId")}</p>
+    <form className="access-toolbar" onSubmit={revoke}>
+      <Field label={t("admin.appId")}>
+        <input name="app" required maxLength={48} pattern="[a-z](?:[a-z0-9]|-)*" autoComplete="off" readOnly={busy} />
+      </Field>
+      <Field label={t("access.accountId")}><input name="user" required autoComplete="off" readOnly={busy} /></Field>
+      <GrantScope individual disabled={busy} />
+      <Button type="submit" disabled={busy}>{t("admin.revoke")}</Button>
+    </form>
+  </>;
 }
 
 export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
   const { t } = useTranslation("console");
-  const accounts = useAdminAppRead<Account[]>("/api/v1/users");
-  const [saving, setSaving] = useState(false);
+  const accounts = useAdminAppRead("/api/v1/users/directory", undefined, grantAccounts);
+  const outage = isApiError(accounts.error) && (accounts.error.kind === "network" || (accounts.error.status ?? 0) >= 500);
+  const [writing, setSaving] = useState(false);
   const [recipient, setRecipient] = useState("");
-  const { review, dialog } = useGrantReview();
+  const { review, dialog, checking } = useGrantReview();
+  const saving = writing || checking;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
     const form = new FormData(event.currentTarget);
     const account = accounts.data?.find(row => row.id === recipient);
-    if (!account || !await review(String(form.get("app")), userLabel(account), form.get("environment") as Environment,
-      form.get("permission") as UserGrant["permission"], form.get("enabled") === "true")) return;
+    if (!account || !await review(String(form.get("app")), reviewLabel(account), form.get("environment") as Environment,
+      form.get("permission") as UserGrant["permission"], form.get("enabled") === "true",
+      accounts.data?.some(other => other.id !== account.id && other.name === account.name) ? "duplicate" : undefined)) return;
     setSaving(true);
     try {
-      await request("/api/v1/grants", csrf, {
+      const result = await request<{ changed: boolean }>("/api/v1/grants", csrf, {
         method: "PUT",
         body: JSON.stringify({
           userId: account.id,
@@ -169,9 +341,9 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
           enabled: form.get("enabled") === "true",
         }),
       });
-      report(t("admin.grantChanged"));
+      report(t(result.changed === false ? "admin.grantUnchanged" : "admin.grantChanged"));
     } catch (error) {
-      report(String(error));
+      report(requiresSignIn(error) ? t("access.signInAgain") : String(error));
     } finally {
       setSaving(false);
     }
@@ -181,9 +353,11 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
     <div className="access-detail">
       {dialog}
       <p className="access-hint">{t("access.preRegistrationHint")}</p>
-      {accounts.error && <LoadError message={t("access.usersLoadFailed")} onRetry={accounts.refresh} />}
+      <p className="access-hint">{t("paths.immediate")}</p>
+      {accounts.error && <LoadError message={t(isApiError(accounts.error) && accounts.error.status === 403 ? "paths.denied" : "access.usersLoadFailed")} onRetry={accounts.refresh} />}
       {!accounts.data && !accounts.error && <Loading />}
-      {accounts.data && (
+      {outage && <RevokeById csrf={csrf} report={report} />}
+      {accounts.data && !accounts.error && (
         <form className="access-toolbar" onSubmit={submit}>
           <Field label={t("admin.appId")}>
             <input name="app" required maxLength={48} pattern="[a-z](?:[a-z0-9]|-)*" autoComplete="off" />
@@ -214,15 +388,17 @@ export function AppAccessAdmin({
   const feedback = useFeedback();
   const base = `/api/v1/apps/${encodeURIComponent(appId)}`;
   const { data, error, refresh } = useAdminAppRead<Access>(`${base}/access`);
-  const users = useAdminAppRead<Account[]>("/api/v1/users");
+  const users = useAdminAppRead("/api/v1/users/directory", undefined, grantAccounts);
   const groups = useAdminAppRead<Group[]>("/api/v1/groups");
   const access = data?.appId === appId ? data : undefined;
   const activeGroups = groups.data?.filter((group) => group.active) ?? [];
-  const [saving, setSaving] = useState(false);
+  const [writing, setSaving] = useState(false);
   const mounted = useRef(false);
-  const { confirm, dialog, review } = useGrantReview();
+  const { confirm, dialog, review, checking } = useGrantReview();
+  const saving = writing || checking;
   const [userId, setUserId] = useState("");
   const [groupId, setGroupId] = useState("");
+  const [revoked, setRevoked] = useState<{ id: string; app: string; name: string; environment: Environment; permission: UserGrant["permission"] }>();
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
@@ -231,11 +407,16 @@ export function AppAccessAdmin({
   async function apply(path: string, body: unknown, done: string, changesApp = false) {
     if (saving) return;
     setSaving(true);
+    setRevoked(undefined);
     try {
-      await request(path, csrf, { method: "PUT", body: JSON.stringify(body) });
-      feedback.success(t("access.appChangeResult", { app: appName, result: done }));
+      const receipt = await request<{ changed?: boolean }>(path, csrf, { method: "PUT", body: JSON.stringify(body) });
+      const unchanged = path === "/api/v1/grants" && receipt.changed === false;
+      const result = unchanged ? t("admin.grantUnchanged") : done;
+      feedback.success(t("access.appChangeResult", { app: appName, result }));
+      return !unchanged;
     } catch (failure) {
-      feedback.error(t("access.appChangeFailed", { app: appName, error: String(failure) }));
+      feedback.error(requiresSignIn(failure) ? t("access.signInAgain") :
+        t("access.appChangeFailed", { app: appName, error: String(failure) }));
     } finally {
       if (mounted.current) {
         await refresh();
@@ -276,11 +457,15 @@ export function AppAccessAdmin({
   async function changeGrant(grant: GroupGrant | UserGrant, enabled: boolean) {
     const group = "groupId" in grant;
     const id = group ? grant.groupId : grant.userId;
-    const subject = group ? groups.data?.find(row => row.id === id && row.active) : users.data?.find(row => row.id === id);
+    const subject = group ? groups.data?.find(row => row.id === id && (!enabled || row.active)) : users.data?.find(row => row.id === id);
     if (saving || (enabled && !subject) || (environment && grant.environment !== environment)) return;
-    if (!await review(appName + " · " + appId, subject ? userLabel(subject) : id, grant.environment, grant.permission, enabled)) return;
+    const duplicate = !group && users.data?.some(other => other.id !== id && other.name === subject?.name);
+    if (!await review(appName + " · " + appId, subject ? reviewLabel(subject) : id, grant.environment, grant.permission, enabled, !subject ? "id" : duplicate ? "duplicate" : undefined)) return;
     const result = group ? t(enabled ? "access.groupGranted" : "access.groupRevoked") : t(enabled ? "admin.grantChanged" : "access.userRevoked");
-    await apply(group ? "/api/v1/group-grants" : "/api/v1/grants", { ...grant, appId, enabled }, result);
+    const saved = await apply(group ? "/api/v1/group-grants" : "/api/v1/grants", { ...grant, appId, enabled }, result);
+    if (saved && !group && !enabled && mounted.current) {
+      setRevoked({ id, name: subject ? userLabel(subject) : id, app: appId, environment: grant.environment, permission: grant.permission });
+    }
   }
 
   function addGroupGrant(event: FormEvent<HTMLFormElement>) {
@@ -297,6 +482,8 @@ export function AppAccessAdmin({
       permission: form.get("permission") as UserGrant["permission"] }, true);
   }
 
+  if ([error, users.error, groups.error].some(reason => isApiError(reason) && (reason.status === 401 || reason.status === 403)))
+    return <LoadError message={t("paths.denied")} onRetry={() => void Promise.all([refresh(), users.refresh(), groups.refresh()])} />;
   if (error || (data && !access)) return <LoadError message={t("access.appAccessLoadFailed")} onRetry={refresh} />;
   if (!access) return <Loading />;
   const groupGrants = access.groupGrants.filter(grant => !environment || grant.environment === environment);
@@ -305,6 +492,7 @@ export function AppAccessAdmin({
   return (
     <Panel title={t("access.appAccess")} className="app-access-panel">
       {dialog}
+      {environment !== "prod" && <p className="access-hint">{t("paths.immediate")}</p>}
       <div className="app-access-policy">
         <div className="ui-field">
           <span className="ui-field-label">{t("access.companyUse")}</span>
@@ -348,6 +536,8 @@ export function AppAccessAdmin({
               <li key={`${grant.groupId}-${grant.environment}-${grant.permission}`}>
                 <span>
                   {groups.data?.find((group) => group.id === grant.groupId)?.name ?? grant.groupId} · {t(`environments.${grant.environment}`)} · {t(`access.permissions.${grant.permission}`)}
+                  {groups.data?.some(g => g.id === grant.groupId && !g.active) &&
+                    <> <Badge tone="warning">{t("paths.inactiveGrant")}</Badge></>}
                 </span>
                 <Button
                   size="sm"
@@ -370,6 +560,11 @@ export function AppAccessAdmin({
           <GrantScope individual environment={environment} />
           <Button type="submit" disabled={!!users.error || !users.data?.some(user => user.id === userId) || saving}>{t("admin.grant")}</Button>
         </form>
+        {revoked && revoked.app === appId && (!environment || environment === revoked.environment) &&
+          <div className="account-access">
+            <strong>{revoked.name} · {t(`access.permissions.${revoked.permission}`)}</strong>
+            <AccessSources userId={revoked.id} app={appId} environment={revoked.environment} revoked={revoked.permission} />
+          </div>}
         {userGrants.length === 0 ? (
           <p className="ui-empty-inline">{t("access.noUserGrants")}</p>
         ) : (

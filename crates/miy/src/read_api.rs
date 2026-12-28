@@ -321,10 +321,11 @@ async fn page_for(
             "NULL::text",
         ),
         "grants" => (
-            "grants t",
+            "grants t LEFT JOIN users gu ON gu.id=t.user_id LEFT JOIN apps ga ON ga.id=t.app_id",
             "jsonb_build_array(t.app_id,t.environment,t.user_id,t.permission)::text",
-            "jsonb_build_object('userId',t.user_id,'appId',t.app_id,'environment',t.environment,'permission',t.permission)",
-            "($2 OR t.user_id=$1)",
+            "jsonb_build_object('userId',t.user_id,'appId',t.app_id,'environment',t.environment,'permission',t.permission)
+             || CASE WHEN $2 THEN jsonb_build_object('userName',gu.name,'appName',ga.name) ELSE '{}'::jsonb END",
+            "(t.user_id=$1 OR $2) AND (NOT $2 OR EXISTS(SELECT FROM users viewer WHERE viewer.id=$1 AND viewer.enabled AND viewer.admin))",
             "t.app_id",
             "t.environment",
             "NULL::text",
@@ -525,10 +526,8 @@ pub async fn app(
         )
         .await?;
     }
-    if !policy::Facts::load(&s.pool, &p, Some(&id))
-        .await?
-        .sees_app(&id)
-    {
+    let facts = policy::Facts::load(&s.pool, &p, Some(&id)).await?;
+    if !facts.sees_app(&id) {
         return Err(ApiError::not_found());
     }
     let app = sqlx::query_scalar::<_, sqlx::types::Json<App>>(&format!(
@@ -541,6 +540,13 @@ pub async fn app(
     .0;
     // Published CLI app show/status uses this detail. Preserve its management
     // visibility without granting prod Use; each returned row carries canOpen.
+    use crate::runtime_contract::Environment;
+    let manageable_environments = p.browser_purpose.is_none().then(|| {
+        [Environment::Dev, Environment::Prod]
+            .into_iter()
+            .filter(|env| facts.flags(&id, env.as_str()).can_manage)
+            .collect()
+    });
     let installs = page_for(
         &s,
         &p,
@@ -556,6 +562,7 @@ pub async fn app(
     Ok(Json(serde_json::to_value(AppDetail {
         app,
         installations: installs.installations,
+        manageable_environments,
     })?))
 }
 #[cfg(test)]

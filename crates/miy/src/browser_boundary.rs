@@ -71,6 +71,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/device/{id}" => Access::Public,
         // Each surface reads and changes only the signed-in person's own record.
         "/me" | "/me/preferences" | "/me/sessions" | "/me/sessions/{id}" => Access::Shared,
+        "/me/memberships" if read => Access::Shared,
         "/me/workspaces" | "/me/materials" | "/me/materials/{id}/{part}" | "/me/tutorial/{key}"
             if read =>
         {
@@ -170,6 +171,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/users/directory"
         | "/users/{id}"
         | "/users/{id}/state"
+        | "/users/{id}/app-access"
         | "/users/{id}/sign-in-as"
         | "/apps/{app}/releases"
         | "/installations"
@@ -203,6 +205,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/runtime/logs/{id}"
         | "/runtime/jobs"
         | "/runtime/installations"
+        | "/runtime/production-reviews"
+        | "/runtime/production-notices"
         | "/runtime/jobs/{id}"
         | "/runtime/jobs/{id}/events"
         | "/dev/jobs"
@@ -297,6 +301,10 @@ mod tests {
             access("/api/v1/cli/agent-setup", &Method::GET),
             Some(Access::Public)
         );
+        assert_eq!(
+            access("/api/v1/runtime/production-reviews", &Method::GET),
+            Some(Access::Console)
+        );
         assert_eq!(access("/api/v1/cli/agent-setup", &Method::POST), None);
         assert_eq!(access("/api/v1/new-management-route", &Method::GET), None);
     }
@@ -310,6 +318,8 @@ mod tests {
         let decided = [
             "/apps/{app}/runtime",
             "/apps/{app}/promotion-requests/{id}/resolve",
+            // Personal grants check in the handler so refusals can be audited.
+            "/grants",
         ];
         let ordinary = [
             // Signing in and out, and ending the person's own sessions.

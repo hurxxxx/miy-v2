@@ -123,8 +123,9 @@ pub(crate) async fn server_built(
     app: &str,
     actor: &str,
     image: &str,
+    version: &str,
 ) -> Result<()> {
-    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,step,image_id,version,bundle_version,finished_at) VALUES($1,$2,$3,$1,repeat('0',40),$4,1,$5,'succeeded','succeeded',$6,'0.0.0',$7,now())")
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,size_bytes,platform,status,step,image_id,version,bundle_version,finished_at) VALUES($1,$2,$3,$1,repeat('0',40),$4,1,$5,'succeeded','succeeded',$6,$8,$7,now())")
         .bind(Uuid::new_v4())
         .bind(app)
         .bind(actor)
@@ -132,12 +133,13 @@ pub(crate) async fn server_built(
         .bind(crate::runtime_platform::server().context("unsupported_server_platform")?)
         .bind(image)
         .bind(crate::bundle::VERSION)
+        .bind(version)
         .execute(pool)
         .await?;
     Ok(())
 }
 async fn job(pool: &sqlx::PgPool, id: Uuid) -> Result<Value> {
-    Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',id,'status',status,'step',step,'errorCode',error_code,'releaseId',release_id,'failureClass',failure_class,'retryable',retryable) FROM runtime_jobs WHERE id=$1").bind(id).fetch_one(pool).await?)
+    Ok(sqlx::query_scalar("SELECT jsonb_build_object('id',id,'status',status,'step',step,'errorCode',error_code,'migrationFailure',migration_failure,'releaseId',release_id,'failureClass',failure_class,'retryable',retryable) FROM runtime_jobs WHERE id=$1").bind(id).fetch_one(pool).await?)
 }
 async fn finish(pool: &sqlx::PgPool, id: Uuid) -> Result<Value> {
     runtime::tick(pool).await?;
@@ -1142,7 +1144,16 @@ async fn isolated_runtime_regression() -> Result<()> {
     );
     // Another app's build of the same image does not make it this app's build.
     for name in cfg["images"].as_object().context("images")?.keys() {
-        server_built(&pool, "audit-runtime", "audit-admin", &image(name)).await?;
+        server_built(
+            &pool,
+            "audit-runtime",
+            "audit-admin",
+            &image(name),
+            cfg["images"][name]["version"]
+                .as_str()
+                .context("fixture image version")?,
+        )
+        .await?;
     }
     let denied = runtime::request(
         &s,
@@ -1558,12 +1569,42 @@ async fn isolated_runtime_regression() -> Result<()> {
         ("wrong-app", "wrong-app"),
         ("v1-conflict", "immutable-version"),
     ] {
-        let id = submit(&s, &dev, "deploy", "dev", Some(&image(variant)), None, key).await?;
+        let id = if variant == "v1-conflict" {
+            let candidate = image(variant);
+            let plan = crate::runtime_preflight::inspect(
+                &s, &dev, "audit-runtime",
+                serde_json::from_value(json!({"target":{"appId":"audit-runtime","environment":"dev"},"action":"deploy","imageId":candidate}))?,
+            ).await.map_err(|e| anyhow::anyhow!(e.code))?;
+            let mut request = req("deploy", "dev", Some(&candidate), None, key);
+            request.expected_state = Some(plan.expected_state.clone());
+            let rejected = runtime::request(&s, &dev, "audit-runtime", request).await;
+            report(
+                "same-version image substitution rejected before queuing",
+                !plan.can_submit
+                    && plan.checks.iter().any(|c| {
+                        c.code
+                            == Some(crate::runtime_contract::FailureCode::ImmutableReleaseConflict)
+                    })
+                    && rejected
+                        .as_ref()
+                        .err()
+                        .is_some_and(|e| e.code == "immutable_release_conflict"),
+                json!({"checks":plan.checks,"submission":rejected.err().map(|e| e.code)}),
+            );
+            // Also exercise the worker with a job already in the queue at upgrade.
+            let id = Uuid::new_v4();
+            sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,image_id,idempotency_key,input_hash,expected_state) VALUES($1,'audit-runtime','dev','audit-dev','deploy',$2,'queued-before-version-check','fixture',$3)")
+                .bind(id).bind(candidate).bind(serde_json::to_value(plan.expected_state)?).execute(&pool).await?;
+            id
+        } else {
+            submit(&s, &dev, "deploy", "dev", Some(&image(variant)), None, key).await?
+        };
         let j = finish(&pool, id).await?;
         let after = runtime::inspect(initial["runtimeContainer"].as_str().unwrap()).await?;
         report(
             key,
             j["status"] == "failed"
+                && (variant != "v1-conflict" || j["errorCode"] == "immutable_release_conflict")
                 && after["Id"] == docker["Id"]
                 && after["State"]["Running"] == true,
             json!({"job":j,"oldContainerPreserved":after["Id"]==docker["Id"]}),
@@ -1684,27 +1725,114 @@ async fn isolated_runtime_regression() -> Result<()> {
         "bad-migration",
     )
     .await?;
-    let j = finish(&pool, id).await?;
+    // Reject the first two recovery receipts after SQL has rolled back.
+    // A sequence records attempts even when the transaction is aborted.
+    pool.execute(
+        format!(
+            "CREATE SEQUENCE receipt_probe;
+        CREATE FUNCTION reject_receipt() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            IF nextval('receipt_probe') <= 2 THEN RAISE EXCEPTION 'fixture receipt error'; END IF;
+            RETURN NEW;
+        END $$;
+        CREATE TRIGGER reject_receipt BEFORE UPDATE ON db_resources FOR EACH ROW
+        WHEN (OLD.installation_id='{dev_id}' AND OLD.status='failed' AND NEW.status='ready')
+        EXECUTE FUNCTION reject_receipt()"
+        )
+        .as_str(),
+    )
+    .await?;
+    let failed = finish(&pool, id).await;
+    let attempts: i64 = sqlx::query_scalar("SELECT last_value FROM receipt_probe")
+        .fetch_one(&pool)
+        .await?;
+    pool.execute("DROP TRIGGER reject_receipt ON db_resources; DROP FUNCTION reject_receipt(); DROP SEQUENCE receipt_probe").await?;
+    let j = failed?;
+    let child_jobs: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM jobs WHERE installation_id=$1 AND release_id=$2")
+            .bind(dev_id)
+            .bind(uuid(&j["releaseId"]))
+            .fetch_one(&pool)
+            .await?;
     let mut admin_db = db(&pool, dev_id, false).await?;
     let bad_columns:i64=sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='app' AND table_name='records' AND column_name='failed_column'").fetch_one(&mut admin_db).await?;
     let value: String = sqlx::query_scalar("SELECT value FROM app.records WHERE id=1")
         .fetch_one(&mut devdb)
         .await?;
+    let after_bad = inst(&pool, "dev").await?;
     report(
-        "failed migration rolls back DDL and preserves data",
+        "a failed second migration rolls back the batch and restores the healthy predecessor",
         j["status"] == "failed"
+            && attempts == 3
+            && child_jobs == 1
             && j["errorCode"] == "migration_failed"
+            && j["migrationFailure"]
+                == json!({"version":4,"fileName":"0004_audit.sql","sqlState":"42883","rolledBack":true})
+            && after_bad["releaseId"] == updated["releaseId"]
+            && after_bad["runtimeStatus"] == "running"
+            && after_bad["dbStatus"] == "ready"
+            && after_bad["healthStatus"] == "healthy"
             && j["failureClass"] == "never"
             && j["retryable"] == false
             && bad_columns == 0
             && value == "dev-retained",
-        json!({"job":j,"partialColumnCount":bad_columns,"state":inst(&pool,"dev").await?,"retainedValue":value}),
+        json!({"job":j,"receiptAttempts":attempts,"databaseJobs":child_jobs,"partialColumnCount":bad_columns,"state":after_bad,"retainedValue":value}),
     );
-    let recovered = deployed(&s, &dev, &image("recovery"), "forward-recovery").await?;
+    // A real new migration commits before the worker exits. The same job
+    // must survive a second interruption without reapplying the DDL or being
+    // rejected as a fresh deployment against a changed predecessor.
+    let retry = submit(
+        &s,
+        &dev,
+        "deploy",
+        "dev",
+        Some(&image("recovery")),
+        None,
+        "forward-recovery",
+    )
+    .await?;
+    for _ in 0..2 {
+        let mut child = worker(Some("after_migration"), None)?;
+        let exit = tokio::time::timeout(Duration::from_secs(45), child.wait()).await??;
+        let interrupted = job(&pool, retry).await?;
+        ensure!(
+            exit.code() == Some(86)
+                && interrupted["status"] == "running"
+                && interrupted["step"] == "preparing_database",
+            "migration replay marker lost"
+        );
+        runtime::recover(&pool).await?;
+        let paused: bool=sqlx::query_scalar(&format!("SELECT coalesce(({row}->>'updateInProgress')::boolean,false)
+           FROM installations t JOIN releases r ON r.id=t.release_id JOIN apps a ON a.id=t.app_id WHERE t.id=$1",
+           row=domain::INSTALLATION_ROW)).bind(dev_id).fetch_one(&pool).await?;
+        ensure!(
+            paused,
+            "a requeued replacement must preserve existing editors"
+        );
+    }
+    let mut resume = worker(None, None)?;
+    let final_job = terminal(&pool, retry).await?;
+    resume.kill().await?;
+    let _ = resume.wait().await;
+    let recovered = inst(&pool, "dev").await?;
+    let history: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM app._sqlx_migrations WHERE success")
+            .fetch_one(&mut admin_db)
+            .await?;
+    let terminal_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit WHERE target=$1 AND action='runtime.deploy.succeeded'",
+    )
+    .bind(format!("app:audit-runtime:environment:dev:job:{retry}"))
+    .fetch_one(&pool)
+    .await?;
     report(
-        "new release recovers failed update",
-        recovered["runtimeStatus"] == "running" && recovered["dbStatus"] == "ready",
-        recovered.clone(),
+        "new release recovers after two worker exits following the migration commit",
+        recovered["runtimeStatus"] == "running"
+            && recovered["dbStatus"] == "ready"
+            && final_job["status"] == "succeeded"
+            && history == 3
+            && terminal_events == 1,
+        json!({"recovered":recovered,"successfulMigrations":history,"terminalEvents":terminal_events}),
     );
     // Reject only this isolated installation's new healthy audit transition.
     // Its candidate passes real HTTP health, but activation cannot commit.
@@ -1801,14 +1929,17 @@ async fn isolated_runtime_regression() -> Result<()> {
     let value: String = sqlx::query_scalar("SELECT value FROM app.records WHERE id=1")
         .fetch_one(&mut devdb)
         .await?;
+    let after_refusal = inst(&pool, "dev").await?;
     report(
-        "old image cannot silently roll back advanced schema",
+        "old image cannot roll back an advanced schema or stop the current release",
         rollback["status"] == "failed"
             && rollback["errorCode"] == "migration_history_mismatch"
+            && rollback["step"] == "checking_migrations"
+            && after_refusal == newer
             && rollback["failureClass"] == "never"
             && rollback["retryable"] == false
             && value == "dev-retained",
-        json!({"job":rollback,"state":inst(&pool,"dev").await?,"retainedValue":value,"automaticRollbackSupported":false}),
+        json!({"job":rollback,"state":after_refusal,"retainedValue":value,"automaticRollbackSupported":false}),
     );
     deployed(&s, &dev, &image("recovery"), "restore-current").await?;
     // Crash occurs in the unchanged worker after actual DB creation.
@@ -2025,17 +2156,29 @@ async fn isolated_runtime_regression() -> Result<()> {
         "none",
         "--memory",
         "64m",
+        // The fixture exits immediately unless it runs as the app account.
+        // The ownership label, not an unrelated startup failure, must differ.
+        "--user",
+        "10001:10001",
         "--label",
         &format!("org.miy.installation={}", Uuid::new_v4()),
         &image("v1"),
     ])
     .await?;
+    let foreign_before = runtime::inspect(&foreign).await?;
+    anyhow::ensure!(
+        foreign_before["State"]["Running"] == true,
+        "foreign fixture failed to start"
+    );
     let forbidden = submit(&s, &dev, "remove", "dev", None, None, "foreign-container").await?;
     let foreign_job = finish(&pool, forbidden).await?;
     let kept = runtime::inspect(&foreign).await?;
     report(
         "foreign same-name container is preserved",
-        foreign_job["status"] == "failed" && kept["State"]["Running"] == true,
+        foreign_job["status"] == "failed"
+            && kept["State"]["Running"] == true
+            && kept["Id"] == foreign_before["Id"]
+            && kept["State"]["StartedAt"] == foreign_before["State"]["StartedAt"],
         foreign_job,
     );
     runtime::docker(&["rm", "-f", &foreign]).await?;

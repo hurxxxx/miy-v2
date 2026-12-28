@@ -17,6 +17,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV = {key: value for key, value in os.environ.items() if not key.startswith('MIY_')}
@@ -283,6 +284,11 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
                 require(status == 200 and json.loads(body)['name'] == expected and
                         'no-store' in headers.get('Cache-Control', '') and
                         headers.get_content_type() == 'application/json', f'{kind} public brand did not update')
+                # Run the operator's exact response check as well as the
+                # immediate first GET above. Override the CA file for this check.
+                trust = {'SSL_CERT_FILE': str(tls_material[0])} if tls_material else {}
+                with patch.dict(os.environ, trust):
+                    site_brand.verify_proxy(site_brand.proxy_origin(origin), site_brand.prepare(brand))
                 require(fetch(origin, '/brand.json')[2] != (brand / 'brand.json').read_bytes(),
                         f'{kind} exposed branding source')
         for origin, surface in [(portal, 'portal'), (console, 'console'), (dev_portal, 'dev_portal')]:

@@ -4,7 +4,7 @@ use crate::{
     State,
     acceptance_contract::PromotionSubmission,
     api_error::{ApiError, ApiResult},
-    auth::Principal,
+    auth::{BrowserPurpose, Principal},
     contract::hash,
     delegations::Action,
     policy::{self, AppAction, Write},
@@ -13,7 +13,7 @@ use crate::{
 };
 use axum::{
     Extension, Json,
-    extract::{Path, State as S},
+    extract::{Path, Query, State as S},
     http::HeaderMap,
 };
 use serde::Deserialize;
@@ -26,6 +26,18 @@ const APPROVE: AppAction = AppAction::Request(Action::Promote);
 
 fn changed() -> ApiError {
     ApiError::conflict("promotion_review_changed")
+}
+
+// Only the immutable request identifier connects decisions. The summary,
+// rejection reason and private verification notes stay outside the audit log.
+async fn audit_request(
+    conn: &mut PgConnection,
+    actor: &str,
+    app: &str,
+    id: Uuid,
+    event: &str,
+) -> ApiResult<()> {
+    crate::audit::record(conn, actor, event, &format!("app:{app}:promotion:{id}")).await
 }
 
 async fn lock(conn: &mut PgConnection, app: &str) -> ApiResult<()> {
@@ -122,11 +134,13 @@ pub(crate) async fn submit(
                 "promotion_already_in_progress_or_current",
             ));
         }
-        sqlx::query_scalar("INSERT INTO promotion_requests(app_id,release_id,actor,delegation_id,request_id,summary,evidence_hash)
+        let id: Uuid = sqlx::query_scalar("INSERT INTO promotion_requests(app_id,release_id,actor,delegation_id,request_id,summary,evidence_hash)
             VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id")
             .bind(app).bind(release).bind(&p.id).bind(p.delegation_id).bind(input.request_id).bind(summary)
             .bind(hash(serde_json::to_vec(&value)?)).fetch_optional(&mut *tx).await?
-            .ok_or_else(||ApiError::conflict("promotion_request_exists"))?
+            .ok_or_else(||ApiError::conflict("promotion_request_exists"))?;
+        audit_request(&mut tx, &p.id, app, id, "promotion.submitted").await?;
+        id
     };
     let result = record(&mut tx, id).await?;
     tx.decide(p, app, "dev", REQUEST).await?.commit().await?;
@@ -134,9 +148,9 @@ pub(crate) async fn submit(
 }
 
 const VIEW:&str="jsonb_build_object('id',q.id,'requestId',q.request_id,'releaseId',q.release_id,
-    'actor',q.actor,'summary',q.summary,'submittedAt',q.submitted_at,
+    'actor',q.actor,'actorName',(SELECT u.name FROM users u WHERE u.id=q.actor),'summary',q.summary,'submittedAt',q.submitted_at,
     'status',CASE WHEN q.decision='approved' THEN j.status ELSE coalesce(q.decision,'pending') END,
-    'decision',q.decision,'decidedBy',q.resolved_by,'decidedAt',q.resolved_at,'reason',q.reason,
+    'decision',q.decision,'decidedBy',q.resolved_by,'decidedByName',(SELECT u.name FROM users u WHERE u.id=q.resolved_by),'decidedAt',q.resolved_at,'reason',q.reason,
     'nextAction',CASE WHEN q.decision IS NULL THEN 'await_review' WHEN q.decision='rejected' THEN 'revise'
         WHEN j.status='failed' THEN 'contact_reviewer' WHEN j.status IN ('queued','running') THEN 'wait' ELSE 'none' END)";
 async fn record(conn: &mut PgConnection, id: Uuid) -> ApiResult<Value> {
@@ -144,19 +158,215 @@ async fn record(conn: &mut PgConnection, id: Uuid) -> ApiResult<Value> {
         .bind(id).fetch_one(conn).await?)
 }
 
+#[derive(Deserialize)]
+pub struct HistoryPage {
+    pub before: Option<Uuid>,
+}
+
 pub async fn history(
     S(s): S<State>,
     Extension(p): Extension<Principal>,
     Path(app): Path<String>,
+    Query(page): Query<HistoryPage>,
 ) -> ApiResult<Json<Value>> {
-    list(&s, &p, &app).await.map(Json)
+    history_page(&s, &p, &app, page.before).await.map(Json)
 }
+const MATCHING_JOB: &str = "q.decision='approved' AND j.app_id=q.app_id
+    AND j.environment='prod' AND j.action='promote' AND j.release_id=q.release_id";
+
+// Share the same positive field list across CLI request history and the console.
+// No production job ID, database record, raw SQL or server error message.
+const DIAGNOSTIC: &str = "CASE WHEN j.status='failed' AND j.error_code='migration_failed' AND j.migration_failure IS NOT NULL
+    THEN jsonb_build_object('migrationFailure',jsonb_build_object(
+        'version',j.migration_failure->'version','fileName',j.migration_failure->'fileName',
+        'sqlState',j.migration_failure->'sqlState','rolledBack',j.migration_failure->'rolledBack'))
+    ELSE '{}'::jsonb END";
+
+/// The latest request supersedes earlier results, even when withdrawn or
+/// submitted by someone else. The console list checks dev management read
+/// (the same permission as request history). Only the matching submitter
+/// gets diagnostic fields. $1 is absent outside the direct management console.
+pub(crate) fn latest_outcome() -> String {
+    format!(
+        "CASE WHEN $1::text IS NOT NULL AND t.environment='dev' THEN (
+        SELECT CASE WHEN q.release_id=t.release_id AND {MATCHING_JOB}
+            THEN jsonb_build_object('status',j.status,'releaseId',q.release_id) ||
+                CASE WHEN q.actor=$1 THEN {DIAGNOSTIC} ELSE '{{}}'::jsonb END END
+        FROM promotion_requests q LEFT JOIN runtime_jobs j ON j.id=q.job_id
+        WHERE q.app_id=t.app_id ORDER BY q.submitted_at DESC,q.id DESC LIMIT 1
+    ) END"
+    )
+}
+
+// A production deployer can decide a pending request without managing dev.
+// Only the review summary is intended for the recipient. Never reuse VIEW,
+// acceptance notes, tester identities, diagnostics, grants or dev job details.
+// For each requested platform permission, expose only its current production
+// state. A prior release or a dev approval cannot establish production access.
+async fn pending(pool: &PgPool, approved_apps: &[String]) -> ApiResult<Value> {
+    let requests: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+             'id',q.id,'appId',q.app_id,'appInstanceId',a.app_instance_id,'name',a.name,
+             'releaseId',q.release_id,'version',r.version,'sourceCommit',r.source_commit,
+             'imageId',r.image_id,'submittedAt',q.submitted_at,'summary',q.summary,
+             'status','pending','requestedPermissions',coalesce(r.manifest->'requestedPermissions','[]'),
+             'productionReleaseId',current_prod.id,
+             'productionPlatformPermissions',coalesce((
+                 SELECT jsonb_object_agg(k,CASE
+                     WHEN NOT (coalesce(current_prod.manifest->'requestedPermissions','[]') ? k) THEN 'new'
+                     WHEN consent.permissions ? k THEN 'approved'
+                     WHEN consent.installation_id IS NULL OR (consent.reviewed_permissions ? k) IS FALSE THEN 'pending'
+                     ELSE 'excluded' END)
+                 FROM jsonb_array_elements_text(r.manifest->'requestedPermissions') AS keys(k)
+                 WHERE starts_with(k,'platform:')
+             ),'{}'::jsonb),
+             'passed',(SELECT count(*) FROM jsonb_array_elements(c.checks) AS check_row
+                 WHERE check_row->>'result'='passed'),
+             'notRun',(SELECT count(*) FROM jsonb_array_elements(c.checks) AS check_row
+                 WHERE check_row->>'result'='not_run'))
+         FROM promotion_requests q JOIN apps a ON a.id=q.app_id
+         JOIN releases r ON r.id=q.release_id AND r.app_id=q.app_id
+         LEFT JOIN release_checks c ON c.release_id=q.release_id
+         LEFT JOIN installations prod ON prod.app_id=q.app_id AND prod.environment='prod'
+         LEFT JOIN releases current_prod ON current_prod.id=prod.release_id AND current_prod.app_id=q.app_id
+         LEFT JOIN installation_permissions consent ON consent.installation_id=prod.id AND consent.release_id=current_prod.id
+         WHERE q.decision IS NULL AND q.app_id=ANY($1)
+         ORDER BY q.submitted_at DESC,q.id DESC",
+    )
+    .bind(approved_apps)
+    .fetch_all(pool)
+    .await?;
+    Ok(json!({"requests": requests}))
+}
+
+fn direct_console(p: &Principal) -> bool {
+    p.verified_browser() && p.browser_purpose == Some(BrowserPurpose::Console)
+}
+
+/// The console may have a review to show before a production installation exists.
+pub async fn inbox(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResult<Json<Value>> {
+    if !direct_console(&p) {
+        return Err(ApiError::forbidden());
+    }
+    let mut apps: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT app_id FROM promotion_requests WHERE decision IS NULL")
+            .fetch_all(&s.pool)
+            .await?;
+    let facts = policy::Facts::load(&s.pool, &p, None).await?;
+    apps.retain(|app| facts.decide(app, "prod", APPROVE).is_ok());
+    pending(&s.pool, &apps).await.map(Json)
+}
+
+/// A console-only view for the header. No portal inbox records, delivery
+/// callbacks or stored read receipts. Review eligibility and authorship are
+/// independent, and neither can substitute for current dev management access.
+pub async fn notices(S(s): S<State>, Extension(p): Extension<Principal>) -> ApiResult<Json<Value>> {
+    if !direct_console(&p) {
+        return Err(ApiError::forbidden());
+    }
+    let apps: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT app_id FROM promotion_requests
+         WHERE decision IS NULL OR (actor=$1 AND delegation_id IS NULL)",
+    )
+    .bind(&p.id)
+    .fetch_all(&s.pool)
+    .await?;
+    let facts = policy::Facts::load(&s.pool, &p, None).await?;
+    let eligible = |env, action| {
+        apps.iter()
+            .filter(|app| facts.decide(app, env, action).is_ok())
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM promotion_requests WHERE app_id=ANY($1) AND decision IS NULL",
+    )
+    .bind(eligible("prod", APPROVE))
+    .fetch_one(&s.pool)
+    .await?;
+    let submissions: Vec<Value> = sqlx::query_scalar(
+        "WITH latest AS (
+             SELECT DISTINCT ON (app_id) app_id,id,release_id,submitted_at,decision,resolved_at,job_id
+             FROM promotion_requests WHERE actor=$1 AND delegation_id IS NULL AND app_id=ANY($2)
+             ORDER BY app_id,submitted_at DESC,id DESC
+         )
+         SELECT jsonb_build_object(
+             'appInstanceId',a.app_instance_id,'name',a.name,'releaseVersion',r.version,
+             'status',CASE WHEN q.decision='approved' THEN coalesce(j.status,'unknown')
+                           ELSE coalesce(q.decision,'pending') END,
+             'updatedAt',coalesce(j.updated_at,q.resolved_at,q.submitted_at))
+         FROM latest q JOIN apps a ON a.id=q.app_id
+         JOIN releases r ON r.app_id=q.app_id AND r.id=q.release_id
+         LEFT JOIN runtime_jobs j ON j.id=q.job_id AND q.decision='approved'
+             AND j.app_id=q.app_id AND j.release_id=q.release_id
+             AND j.environment='prod' AND j.action='promote'
+         ORDER BY coalesce(j.updated_at,q.resolved_at,q.submitted_at) DESC,q.id DESC LIMIT 10",
+    )
+    .bind(&p.id)
+    .bind(eligible("dev", AppAction::Observe))
+    .fetch_all(&s.pool)
+    .await?;
+    Ok(Json(json!({"pending":pending,"submissions":submissions})))
+}
+
 pub(crate) async fn list(s: &State, p: &Principal, app: &str) -> ApiResult<Value> {
-    policy::require(s, p, app, "dev", AppAction::Observe).await?;
-    let requests:Vec<Value>=sqlx::query_scalar(&format!("SELECT {VIEW} FROM promotion_requests q
-        LEFT JOIN runtime_jobs j ON j.id=q.job_id WHERE q.app_id=$1 ORDER BY q.submitted_at DESC,q.id DESC LIMIT 25"))
-        .bind(app).fetch_all(&s.pool).await?;
-    Ok(json!({"requests":requests}))
+    history_page(s, p, app, None).await
+}
+
+async fn history_page(
+    s: &State,
+    p: &Principal,
+    app: &str,
+    before: Option<Uuid>,
+) -> ApiResult<Value> {
+    let facts = policy::Facts::load(&s.pool, p, Some(app)).await?;
+    if let Err(denial) = facts.decide(app, "dev", AppAction::Observe) {
+        let direct_cli = p.cli_session_id.is_some()
+            && p.delegation_id.is_none()
+            && p.browser_source.is_none()
+            && p.preview_login.is_none();
+        if !(direct_console(p) || direct_cli) || facts.decide(app, "prod", APPROVE).is_err() {
+            return Err(denial.into());
+        }
+        return pending(&s.pool, &[app.to_owned()]).await;
+    }
+    // An undelegated submitter with current dev read access can diagnose a
+    // migration failure on their exact request without prod job or log access.
+    // A pending-only reviewer never reaches this query. Restrict account
+    // state to the administrator reviewing a pending item in their own console.
+    let admin = direct_console(p) && facts.user.is_some_and(|u| u.enabled && u.admin);
+    let mut requests: Vec<Value> = sqlx::query_scalar(&format!(
+        "SELECT {VIEW} ||
+         jsonb_build_object('releaseVersion',r.version,'followsRejection',coalesce((
+             SELECT prior.decision='rejected' FROM promotion_requests prior
+             WHERE prior.app_id=q.app_id AND (prior.submitted_at,prior.id)<(q.submitted_at,q.id)
+             ORDER BY prior.submitted_at DESC,prior.id DESC LIMIT 1),false)) ||
+         CASE WHEN $3 AND q.decision IS NULL THEN
+             jsonb_build_object('actorEnabled',(SELECT u.enabled FROM users u WHERE u.id=q.actor))
+             ELSE '{{}}'::jsonb END ||
+         CASE WHEN q.actor=$2 AND {MATCHING_JOB} THEN {DIAGNOSTIC}
+             ELSE '{{}}'::jsonb END
+         FROM promotion_requests q
+         JOIN releases r ON r.id=q.release_id AND r.app_id=q.app_id
+         LEFT JOIN runtime_jobs j ON j.id=q.job_id
+         WHERE q.app_id=$1 AND ($4::uuid IS NULL OR (q.submitted_at,q.id)<(
+             SELECT anchor.submitted_at,anchor.id FROM promotion_requests anchor
+             WHERE anchor.app_id=$1 AND anchor.id=$4))
+         ORDER BY q.submitted_at DESC,q.id DESC LIMIT 26"
+    ))
+    .bind(app)
+    .bind(p.delegation_id.is_none().then_some(&p.id))
+    .bind(admin)
+    .bind(before)
+    .fetch_all(&s.pool)
+    .await?;
+    let more = requests.len() > 25;
+    requests.truncate(25);
+    let mut result = json!({"requests":requests});
+    if more {
+        result["nextBefore"] = requests[24]["id"].clone();
+    }
+    Ok(result)
 }
 
 #[derive(Deserialize)]
@@ -208,10 +418,69 @@ pub async fn resolve(
     } else {
         sqlx::query("UPDATE promotion_requests SET decision=$2,reason=$3,resolved_by=$4,resolved_at=clock_timestamp() WHERE id=$1")
             .bind(id).bind(input.decision).bind(reason).bind(&p.id).execute(&mut *tx).await?;
+        audit_request(
+            &mut tx,
+            &p.id,
+            &app,
+            id,
+            if env == "prod" {
+                "promotion.rejected"
+            } else {
+                "promotion.withdrawn"
+            },
+        )
+        .await?;
     }
-    let v = record(&mut tx, id).await?;
+    // A production decision does not grant permission to read dev history.
+    let v = if env == "prod" {
+        json!({"id": id, "status": "rejected"})
+    } else {
+        record(&mut tx, id).await?
+    };
     tx.decide(&p, &app, env, action).await?.commit().await?;
     Ok(Json(v))
+}
+
+// Compare the two server records, never a local manifest or a client flag.
+// The same comparison runs on preflight, admission, and before worker changes.
+async fn dev_downgrade(
+    pool: &PgPool,
+    app: &str,
+    installed: Uuid,
+    release: Option<Uuid>,
+    image: Option<&str>,
+) -> ApiResult<Option<(String, Value)>> {
+    let version = |id| {
+        sqlx::query_scalar::<_, String>("SELECT version FROM releases WHERE app_id=$1 AND id=$2")
+            .bind(app)
+            .bind(id)
+            .fetch_optional(pool)
+    };
+    let (image, requested) = if let Some(id) = release {
+        let Some(image) = crate::official_catalog::release_image(pool, app, id).await? else {
+            return Ok(None); // reported by the official release check
+        };
+        (image, version(id).await?.ok_or_else(changed)?)
+    } else if let Some(image) = image {
+        let Some(build) = runtime::deployable_build(pool, app, image).await? else {
+            return Ok(None); // reported by the build admission check
+        };
+        (
+            image.to_owned(),
+            build
+                .get::<Option<String>, _>("version")
+                .ok_or_else(|| ApiError::conflict("build_version_missing"))?,
+        )
+    } else {
+        return Ok(None);
+    };
+    let current = version(installed).await?.ok_or_else(changed)?;
+    let before = crate::contract::stored_version_key(&current).ok_or_else(changed)?;
+    let after = crate::contract::version_key(&requested).ok_or_else(changed)?;
+    if before == after && current != requested {
+        return Err(ApiError::conflict("immutable_release_conflict"));
+    }
+    Ok((after < before).then(|| (image, json!({"current":current,"requested":requested}))))
 }
 
 /// Pin the inputs that the installation snapshot alone cannot cover. Only
@@ -233,12 +502,49 @@ pub(crate) async fn review(
     let mut blocked = false;
     let mut inputs = json!({"app":app,"environment":env,"release":release,"image":image});
     let mut pending = None;
+    if env == "dev"
+        && let Some(installation) = &current.installation
+        && let Some((target_image, change)) =
+            dev_downgrade(pool, app, installation.release_id, release, image).await?
+    {
+        // The CLI sees an image on retry. The server retains the original
+        // official release selector. Both must pin the exact same build.
+        inputs =
+            json!({"app":app,"environment":env,"image":target_image,"versionDowngrade":change});
+        details["versionDowngrade"] = change;
+        details["nextAction"] = json!("review_version_downgrade");
+    }
     if env == "prod" {
         let id = release.ok_or_else(changed)?;
         let evidence = evidence(pool, app, id).await?;
         // Going back needs no new proof from dev, which may already run the
         // next release. Everything else below still applies.
         let returning = runtime::returning_image(pool, app, id).await?.is_some();
+        // Disclose versions only for a release with current evidence or a
+        // verified previous production run. Both versions are stored records.
+        if (returning || evidence.is_some())
+            && let Some(installed) = current.installation.as_ref()
+            && installed.release_id != id
+        {
+            let (running, requested): (String, String) = sqlx::query_as(
+                "SELECT a.version, b.version FROM releases a JOIN releases b ON b.app_id=a.app_id
+                 WHERE a.app_id=$1 AND a.id=$2 AND b.id=$3",
+            )
+            .bind(app)
+            .bind(installed.release_id)
+            .bind(id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(changed)?;
+            if crate::contract::stored_version_key(&requested).ok_or_else(changed)?
+                < crate::contract::stored_version_key(&running).ok_or_else(changed)?
+            {
+                let change = json!({"current":running,"requested":requested});
+                inputs["versionDowngrade"] = change.clone();
+                details["versionDowngrade"] = change;
+                details["nextAction"] = json!("review_version_downgrade");
+            }
+        }
         // Do not expose notes, grants, user IDs or group membership to a
         // reviewer who can deploy but cannot read dev management details.
         let policy:Value=sqlx::query_scalar("SELECT jsonb_build_object(
@@ -288,7 +594,7 @@ pub(crate) async fn review(
             details["nextAction"] = json!("app_disabled");
         }
     }
-    if env == "prod" {
+    if env == "prod" || details.get("versionDowngrade").is_some() {
         current.review = Some(ReviewPin {
             digest: hash(serde_json::to_vec(&inputs)?),
             promotion_request_id: pending,
@@ -358,6 +664,7 @@ pub(crate) async fn consume(
         if n != 1 {
             return Err(changed());
         }
+        audit_request(tx, reviewer, app, id, "promotion.approved").await?;
     }
     Ok(())
 }

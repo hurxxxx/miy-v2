@@ -70,10 +70,19 @@ export async function decodeBrand(raw) {
 }
 
 async function fetchJson(signal) {
-  const response = await fetch("/site-brand.json", {
+  const options = {
     cache: "no-store", credentials: "omit", redirect: "error", referrerPolicy: "no-referrer",
     signal: AbortSignal.any([signal, AbortSignal.timeout(2600)]),
-  });
+  };
+  let response = await fetch("/site-brand.json", options);
+  // A bind mount can briefly report a missing file during an atomic swap.
+  // Keep one deadline and stop if a newer page refresh supersedes this read.
+  if (response.status === 404) {
+    await response.body?.cancel();
+    await new Promise(resolve => setTimeout(resolve, 80));
+    options.signal.throwIfAborted();
+    response = await fetch("/site-brand.json", options);
+  }
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("unavailable");
   if (response.headers.get("content-type")?.includes("text/html")) return null;

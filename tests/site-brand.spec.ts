@@ -39,6 +39,16 @@ async function png(page: Page, width: number) {
   }, width);
 }
 
+test("a transient 404 during a brand update recovers on the login page", async ({ page }) => {
+  const state = await installation(page);
+  state.file = { name: "Updated" };
+  await mockSurface(page, "console");
+  await page.route("**/site-brand.json", route => route.fulfill({ status: 404 }), { times: 1 });
+  await page.goto("/");
+  await expect(page).toHaveTitle("Updated Console · 로그인");
+  await expect(page.locator(".login-brand .site-name")).toHaveText("Updated");
+});
+
 test("the same public file supplies login, tab icon and install guide without session data", async ({ page }) => {
   const state = await installation(page);
   state.file = { name: "Shared Workspace", loginMessage: "<b>Read me</b>", accent: "#0055AB",

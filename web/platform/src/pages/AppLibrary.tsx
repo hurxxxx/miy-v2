@@ -94,6 +94,12 @@ export function AppLibrary() {
           </h1>
           <EditShortcuts />
         </div>
+        <select className="directory-scope" aria-label={t("desktop.byCategory")}
+          value={selected.id} onChange={event => setFilter(event.target.value)}>
+          {[...filters, ...categoryFilters].map(group => (
+            <option key={group.id} value={group.id}>{group.title} ({group.items.length})</option>
+          ))}
+        </select>
         <div className="directory-tools">
           <div className="directory-field">
             <Search size={19} aria-hidden />

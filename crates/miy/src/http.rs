@@ -211,6 +211,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/me/materials/{id}/{part}",
             axum::routing::get(crate::materials::content),
         )
+        .route("/me/memberships", axum::routing::get(my_memberships))
         .route("/me/preferences", axum::routing::patch(update_preferences))
         .route(
             "/me/activity",
@@ -386,6 +387,10 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/users/{id}", axum::routing::patch(update_user))
         .route("/users/{id}/state", axum::routing::post(set_user_state))
         .route(
+            "/users/{id}/app-access",
+            axum::routing::get(account_app_access),
+        )
+        .route(
             "/users/{id}/sign-in-as",
             axum::routing::post(crate::user_switch::start),
         )
@@ -495,6 +500,14 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route(
             "/dev/jobs/{id}/cancel",
             axum::routing::post(crate::dev_jobs::withdraw),
+        )
+        .route(
+            "/runtime/production-notices",
+            axum::routing::get(crate::promotion::notices),
+        )
+        .route(
+            "/runtime/production-reviews",
+            axum::routing::get(crate::promotion::inbox),
         )
         .route("/runtime/jobs", axum::routing::get(crate::read_api::jobs))
         .route(
@@ -968,7 +981,6 @@ pub(crate) fn needs_recent_sign_in(route: &str) -> bool {
             | "/groups/{id}"
             | "/groups/{id}/members"
             | "/groups/{id}/parent"
-            | "/grants"
             | "/group-grants"
             | "/apps/{app}/admission"
             | "/apps/{app}/control"
@@ -1189,10 +1201,10 @@ async fn set_user_state(
     }
     // Fence pending browser callbacks and IdP-signed access tokens across
     // state changes. Idempotent requests must not disturb active sessions.
-    sqlx::query("UPDATE users SET enabled=$2, browser_login_after=CASE WHEN enabled<>$2 THEN clock_timestamp() ELSE browser_login_after END WHERE id=$1")
+    let fence: Option<chrono::DateTime<chrono::Utc>> = sqlx::query_scalar("UPDATE users SET enabled=$2, browser_login_after=CASE WHEN enabled<>$2 THEN clock_timestamp() ELSE browser_login_after END WHERE id=$1 RETURNING browser_login_after")
         .bind(&id)
         .bind(input.enabled)
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await?;
     if !input.enabled {
         crate::user_switch::revoke_for_user(&mut tx, &id, true).await?;
@@ -1205,6 +1217,16 @@ async fn set_user_state(
     let change = format!("user:{id}:from:{before}:to:{}", input.enabled);
     crate::audit::record(&mut tx, &p.id, action, &change).await?;
     tx.commit().await?;
+    // OIDC auth_time has whole-second precision. Keep refusing the entire
+    // transition second, including pending sign-ins. Only announce reactivation
+    // once a new sign-in can clear that fence, without holding any DB locks.
+    if input.enabled
+        && !before
+        && let Some(fence) = fence
+    {
+        let micros = 1_000_000 - fence.timestamp_subsec_micros();
+        tokio::time::sleep(std::time::Duration::from_micros(micros.into())).await;
+    }
     Ok(Json(
         json!({"userId":id,"enabled":input.enabled,"source":"core","sessionsRevoked":!input.enabled}),
     ))
@@ -1315,6 +1337,9 @@ async fn runtime_job(
 async fn me(S(s): S<State>, axum::Extension(p): P) -> ApiResult<Json<Value>> {
     Ok(Json(domain::me(&s, &p).await?))
 }
+async fn my_memberships(S(s): S<State>, axum::Extension(p): P) -> ApiResult<Json<Value>> {
+    Ok(Json(crate::groups::mine(&s, &p).await?))
+}
 async fn launcher_categories(
     S(s): S<State>,
     axum::Extension(p): P,
@@ -1419,9 +1444,10 @@ async fn create_installation(
 async fn grant(
     S(s): S<State>,
     axum::Extension(p): P,
+    headers: HeaderMap,
     Json(v): Json<domain::Grant>,
 ) -> ApiResult<Json<Value>> {
-    Ok(Json(domain::grant(&s, &p, v).await?))
+    Ok(Json(domain::grant(&s, &p, &headers, v).await?))
 }
 async fn audit_list(
     S(s): S<State>,
@@ -1470,6 +1496,16 @@ async fn groups_set_member(
     Json(v): Json<crate::groups::Membership>,
 ) -> ApiResult<Json<Value>> {
     Ok(Json(crate::groups::set_member(&s, &p, id, v).await?))
+}
+async fn account_app_access(
+    S(s): S<State>,
+    axum::Extension(p): P,
+    Path(id): Path<String>,
+    Query(scope): Query<crate::policy::account_access::Scope>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(
+        crate::policy::account_access::read(&s, &p, &id, scope).await?,
+    ))
 }
 async fn user_primary_group(
     S(s): S<State>,
@@ -1724,6 +1760,9 @@ async fn callback(
         Ok(session) => (if checking { "/?login=checked" } else { "/" }, session),
         // This browser signed out here before. A check finds nobody signed in,
         // and a person who asked to sign in continues at the sign-in form.
+        Err(error) if error.code == crate::session_control::SIGN_OUT_PENDING => {
+            ("/?login=signing-out", None)
+        }
         Err(error) if error.code == crate::session_control::SSO_ENDED => (
             if checking {
                 "/?login=checked"

@@ -1318,7 +1318,7 @@ dependencies = [
 
 [[package]]
 name = "miy"
-version = "0.35.1"
+version = "0.36.0"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -1330,6 +1330,7 @@ dependencies = [
  "futures-util",
  "hex",
  "jsonwebtoken",
+ "libc",
  "proc-macro2",
  "rand 0.8.8",
  "reqwest",
@@ -1373,6 +1374,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "sqlx",
+ "tempfile",
  "tokio",
  "tokio-util",
  "url",

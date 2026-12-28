@@ -14,7 +14,7 @@ import { hasDevelopmentInstall } from "../deployments/releases";
 import { useAdminAppRead, useConsoleCatalog } from "../data/admin-apps";
 import { distributionLabelKeys } from "../data/installations";
 import { AppMark, Badge, Button, EmptyState, Loading, Panel, appIconKey, useConfirm } from "../ui";
-import { AppAccessAdmin, PreRegistrationGrant } from "./AdminAccess";
+import { AppAccessAdmin, GrantBoundary, PreRegistrationGrant } from "./AdminAccess";
 import "../styles/admin-app-detail.css";
 
 type Props = { csrf: string; report: (message: string) => void };
@@ -192,7 +192,7 @@ function RegistrationRequests({ csrf, report, onApproved }: Props & { onApproved
       ))}
       <details className="mt-4" onToggle={(event) => setPreassignOpen(event.currentTarget.open)}>
         <summary>{t("access.preRegistration")}</summary>
-        {preassignOpen && <PreRegistrationGrant csrf={csrf} report={report} />}
+        {preassignOpen && <GrantBoundary><PreRegistrationGrant csrf={csrf} report={report} /></GrantBoundary>}
       </details>
       </>}
     </Panel>
@@ -269,7 +269,9 @@ function AdminAppDetail({ appId, tab, csrf }: { appId: string; tab: string; csrf
             ))}
           </nav>
           </div>
-          {tab === "access" && <AppAccessAdmin key={environment ?? "all"} appId={app.id} appName={app.name} csrf={csrf} environment={environment} refreshApp={detail.refresh} />}
+          {tab === "access" && <GrantBoundary key={app.id + (environment ?? "all")}>
+            <AppAccessAdmin appId={app.id} appName={app.name} csrf={csrf} environment={environment} refreshApp={detail.refresh} />
+          </GrantBoundary>}
           {tab === "installations" && (
             <>
               {official && <OfficialReleasePanel key={app.id + (environment ?? "dev")} app={app} routeId={appId}

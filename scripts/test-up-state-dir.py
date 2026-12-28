@@ -38,10 +38,14 @@ if name == 'python3':
             elif arg.startswith('--state-dir='): selected = arg.split('=', 1)[1]
         target = Path(selected or root / '.local').resolve()
         assert target.is_relative_to(root), 'fixture cannot write outside its temporary checkout'
-        target.mkdir(parents=True)
+        target.mkdir(parents=True, exist_ok=True)
         settings = {'origin': 'https://portal.invalid', 'consoleOrigin': 'https://console.invalid',
             'devPortalOrigin': 'https://dev.invalid', 'identityAdminUrl': 'http://127.0.0.1:18181/identity',
             'proxyMode': 'external', 'developmentLogin': False}
+        if '--profile' not in args:
+            settings['proxyMode'] = 'local'
+            if os.environ.get('MIY_UP_TEST_CA'):
+                settings['caFile'] = str(target / 'test CA.pem')
         (target / 'server.json').write_text(json.dumps(settings))
         (target / 'compose.env').write_text('# fixture only\n')
         # Model bootstrap's absolute MIY_FRAME_RUNTIME_DIR contract independently
@@ -61,12 +65,18 @@ elif name == 'pnpm':
         package = root / 'web/frame-runtime'
         destination = (package / out).resolve()
         assert destination.is_relative_to(root), 'frame build escaped its fixture'
-        destination.mkdir(parents=True)
+        destination.mkdir(parents=True, exist_ok=True)
         (destination / 'index.html').write_text('fixture frame runtime\n')
 elif name == 'docker':
-    assert args[0] == 'compose' and args[1] == '--env-file'
-    assert args[3:] == ['up', '-d', 'postgres', 'keycloak']
-    assert Path(args[2]).is_file()
+    if args[0] == 'compose':
+        assert args[1] == '--env-file' and Path(args[2]).is_file()
+        assert args[3:] in (['up', '-d', 'postgres', 'keycloak'], ['up', '-d'])
+    elif args[0] == 'build':
+        assert args[1:3] == ['-f', 'ops/browser.Dockerfile']
+    elif args == ['inspect', 'miy-v2-validation-browser']:
+        sys.exit(1)
+    else:
+        assert args[:4] == ['run', '-d', '--name', 'miy-v2-validation-browser']
 elif name == 'cargo':
     assert args == ['build', '--locked']
 elif name == 'bash':
@@ -74,7 +84,7 @@ elif name == 'bash':
                     ['scripts/run-service.sh', 'catalog-sync', '--file',
                      os.environ.get('MIY_OFFICIAL_APP_CATALOG', 'registry/apps/catalog.json')])
 elif name == 'curl':
-    assert args[-1].endswith(('/.well-known/openid-configuration', '/api/health'))
+    assert args[-1].endswith(('/.well-known/openid-configuration', '/api/health', '/json/version'))
 else:
     raise AssertionError('unexpected external command')
 '''
@@ -105,7 +115,7 @@ class UpStateDirectoryTests(unittest.TestCase):
         if env_state is not None:
             self.env['MIY_STATE_DIR'] = env_state
         # Start outside the checkout too: up.sh is responsible for selecting it.
-        result = subprocess.run(['/usr/bin/bash', str(self.root / 'scripts/up.sh'),
+        result = subprocess.run(['bash', str(self.root / 'scripts/up.sh'),
                                  '--profile', 'server', '--origin', 'https://portal.invalid', *args],
                                 cwd=self.root.parent, env=self.env, capture_output=True, text=True,
                                 timeout=15)
@@ -130,6 +140,26 @@ class UpStateDirectoryTests(unittest.TestCase):
         started = next(i for i, event in enumerate(events) if event['args'] == ['scripts/services.py', 'start'])
         imported = next(i for i, event in enumerate(events) if 'catalog-sync' in event['args'])
         self.assertLess(started, imported)
+
+    def test_local_profile_without_arguments_preserves_optional_ca_and_browser_flags(self):
+        for ca in (False, True):
+            with self.subTest(ca=ca):
+                self.log.unlink(missing_ok=True)
+                if ca:
+                    self.env['MIY_UP_TEST_CA'] = '1'
+                result = subprocess.run(['bash', str(self.root / 'scripts/up.sh')],
+                                        cwd=self.root.parent, env=self.env, capture_output=True,
+                                        text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                events = [json.loads(line) for line in self.log.read_text().splitlines()]
+                browser = next(e['args'] for e in events if e['name'] == 'docker' and e['args'][0] == 'run')
+                self.assertIn('--add-host=host.docker.internal:host-gateway', browser)
+                pem = str(self.root / '.local' / 'test CA.pem')
+                self.assertEqual(pem + ':/miy-ca.crt:ro' in browser, ca)
+                health = [e['args'] for e in events if e['name'] == 'curl' and e['args'][-1].endswith('/api/health')]
+                self.assertEqual(len(health), 3)
+                for args in health:
+                    self.assertEqual(args[:-1], ['-fsS', '--cacert', pem] if ca else ['-fsS'])
 
     def test_operator_selected_catalog(self):
         self.env['MIY_OFFICIAL_APP_CATALOG'] = str(self.root / 'verified product catalog.json')
@@ -156,7 +186,7 @@ class UpStateDirectoryTests(unittest.TestCase):
 
     def test_path_resolution_failure_stops_before_any_setup(self):
         self.env.update({'MIY_STATE_DIR': 'state', 'MIY_UP_TEST_FAIL_NORMALIZATION': '1'})
-        result = subprocess.run(['/usr/bin/bash', str(self.root / 'scripts/up.sh')],
+        result = subprocess.run(['bash', str(self.root / 'scripts/up.sh')],
                                 cwd=self.root.parent, env=self.env, capture_output=True,
                                 timeout=15)
         self.assertEqual(result.returncode, 23)
@@ -168,7 +198,7 @@ class UpStateDirectoryTests(unittest.TestCase):
     def test_empty_explicit_paths_are_rejected_before_setup(self):
         for args in (['--state-dir', ''], ['--state-dir=']):
             with self.subTest(args=args):
-                result = subprocess.run(['/usr/bin/bash', str(self.root / 'scripts/up.sh'), *args],
+                result = subprocess.run(['bash', str(self.root / 'scripts/up.sh'), *args],
                                         cwd=self.root.parent, env=self.env, capture_output=True,
                                         timeout=15)
                 self.assertNotEqual(result.returncode, 0)

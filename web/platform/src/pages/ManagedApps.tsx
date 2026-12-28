@@ -1,20 +1,23 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "@tanstack/react-router";
 import { ListSearch, matchesQuery, useConsolePage } from "../components/ConsoleList";
 import { useConsoleCatalog } from "../data/admin-apps";
-import { distributionLabelKeys, useManagedInstallations } from "../data/installations";
+import { distributionLabelKeys, useManagedInstallations, type ManagedInstallation } from "../data/installations";
 import { useUser } from "../data/session";
 import { currentEnvironment } from "../lib/paths";
 import { LoadError, StaleNotice } from "../components/LoadState";
 import { PortalAppLinks } from "../components/PortalAppLinks";
 import { DevJobs } from "../components/DevJobs";
+import { PromotionHistory } from "../deployments/PromotionHistory";
 import { ReviewLink } from "../deployments/ReviewLink";
 import { RecordAcceptance } from "../deployments/Acceptance";
+import { ReviewReturn } from "../deployments/review-focus";
+import { AssignedReviews } from "../deployments/AssignedReviews";
 import { hasDevelopmentInstall, testable } from "../deployments/releases";
 import { RuntimeControls } from "../components/RuntimeControls";
-import { RuntimeHealth } from "../components/RuntimeHealth";
+import { MigrationDiagnostic, RuntimeHealth } from "../components/RuntimeHealth";
 import {
   AppMark,
   Badge,
@@ -26,11 +29,35 @@ import {
 } from "../ui";
 import "../styles/managed-apps.css";
 
+// An administrator may promote the same build again outside this request.
+// Never infer the running version from the result of the reviewed job.
+function RequestOutcome({ app, runningVersion }: { app: ManagedInstallation; runningVersion?: string }) {
+  const { t } = useTranslation("deployments");
+  const result = app.promotionOutcome;
+  if (!result || result.releaseId !== app.releaseId) return null;
+  const label = t("submission.outcome." + result.status,
+    { defaultValue: t("submission.outcome.unknown"), version: app.version });
+  return (
+    <div role="status" className="managed-review-notice">
+      <strong>{t("submission.latestResult", { result: label })}</strong>
+      {result.status === "failed" && <MigrationDiagnostic failure={result.migrationFailure} />}
+      {runningVersion
+        ? <p>{t("submission.runningVersion", { version: runningVersion })}</p>
+        : <p>{t("submission.requestScope")}</p>}
+    </div>
+  );
+}
+
 export function ManagedApps() {
   const { t } = useTranslation("portal");
   const user = useUser();
   const managed = useManagedInstallations();
   const environment = currentEnvironment(useLocation().pathname);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnToReview = useContext(ReviewReturn);
+  useLayoutEffect(() => {
+    if (!returnToReview?.current && document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, [environment, returnToReview]);
   const { data: catalog, error: catalogError, refresh: loadCatalog } = useConsoleCatalog();
   const [view, show] = useState<"installed" | "official" | "organization">("installed");
   const [query, search] = useState("");
@@ -52,6 +79,9 @@ export function ManagedApps() {
   const { rows, pager } = useConsolePage(filtered, JSON.stringify([environment, query, state]), { limit: 12 });
   const candidates = new Map((managed.items ?? []).filter(hasDevelopmentInstall)
     .map(app => [app.appInstanceId, app.releaseId]));
+  const runningVersions = new Map((managed.status === "ready" ? managed.items ?? [] : [])
+    .filter(app => app.environment === "prod" && app.canManage && app.runtimeStatus === "running" && app.dbStatus === "ready")
+    .map(app => [app.appId, app.version]));
   const installedIds = new Set(apps.map((app) => app.appId));
   const removedIds = new Set(environmentInstallations
     .filter((app) => app.runtimeStatus === "removed").map((app) => app.appId));
@@ -73,11 +103,16 @@ export function ManagedApps() {
   return (
     <>
       <div className="page-header">
-        <h1>{t("managedApps.title")}</h1>
+        <h1 tabIndex={-1} ref={heading}>{t("managedApps.title")}</h1>
         {user.admin && <Link className="ui-button ui-button-sm ui-button-secondary" to="/admin/deployments">
           {t("console:overview.reviewReleases")}
         </Link>}
       </div>
+      {environment === "dev" && !user.admin && user.canManageConsole &&
+        <Link className="ui-button ui-button-sm ui-button-secondary" to="/environments/$environment" params={{ environment: "prod" }}>
+          {t("deployments:assigned.goToReviews")}
+        </Link>}
+      {environment === "prod" && !user.admin && <AssignedReviews />}
       {user.admin && <nav className="admin-views" aria-label={t("managedApps.title")}>
         {([
           ["installed", t("console:apps.installed"), managed.items ? apps.length : null],
@@ -174,7 +209,7 @@ export function ManagedApps() {
                             to="/developer/apps/$appInstanceId/settings"
                             params={{ appInstanceId: app.appInstanceId }}
                           >
-                            {t("shortcuts.settings")}
+                            <span className="sr-only">{app.name} </span>{t("shortcuts.settings")}
                           </Link>
                         )}
                       {app.appInstanceId && candidates.has(app.appInstanceId) && app.canManage && (
@@ -193,6 +228,18 @@ export function ManagedApps() {
                       <PortalAppLinks app={app} primaryClass="app-card-open" label={t("managedApps.openInPortal")}
                         unavailable={t(app.appDisabled ? "managedApps.disabledNotice" : "managedApps.cannotOpen")} />
                     </div>
+                    {app.environment === "dev" && app.canManage && app.appInstanceId &&
+                      <PromotionHistory key={app.appInstanceId} uuid={app.appInstanceId} name={app.name} stale={managed.status !== "ready"} />}
+                    {app.environment === "dev" && app.canManage && (app.promotionRequest || app.promotionRejection) && (
+                      <p role="status" className="managed-review-notice">
+                        {app.promotionRequest
+                          ? t(app.promotionRequest.releaseId === app.releaseId ? "deployments:submission.pending" : "deployments:submission.otherRelease")
+                          : t("deployments:submission.rejected", { reason: app.promotionRejection })}
+                      </p>
+                    )}
+                    {app.environment === "dev" && app.canManage && !app.promotionRequest && !app.promotionRejection && (
+                      <RequestOutcome app={app} runningVersion={runningVersions.get(app.appId)} />
+                    )}
                     {app.kind === "docker_app" && app.canManage && (user.admin ? (
                       <ControlDisclosure name={app.name}>
                         <RuntimeControls app={app} csrf={user.csrf} refresh={refresh} />
@@ -246,18 +293,20 @@ export function ManagedApps() {
           <h2 id="managed-organization-apps" className="page-section-title">{t("managedApps.catalogTitle")}</h2>
           <p>{t("managedApps.catalogLead")}</p>
           {managed.status === "error" && <p>{t("managedApps.installationsUnknown")}</p>}
-          <ul>
+          <ul className="managed-organization-list">
             {organizationApps.map((app) => (
               <li key={app.id}>
                 {environment === "dev" &&
                   app.appInstanceId &&
                   user.developerSettingsApps?.includes(app.appInstanceId) && (
-                    <Link
-                      to="/developer/apps/$appInstanceId/settings"
-                      params={{ appInstanceId: app.appInstanceId }}
-                    >
-                      {t("shortcuts.settings")} ·{" "}
-                    </Link>
+                    <>
+                      <Link
+                        to="/developer/apps/$appInstanceId/settings"
+                        params={{ appInstanceId: app.appInstanceId }}
+                      >
+                        <span className="sr-only">{app.name} </span>{t("shortcuts.settings")}
+                      </Link>{" · "}
+                    </>
                   )}
                 {user.admin && environment !== "invalid" ? (
                   <Link to="/admin/apps/$appId/$tab" params={{ appId: app.appInstanceId ?? app.id, tab: "installations" }}

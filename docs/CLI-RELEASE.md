@@ -4,6 +4,18 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## 소스 후보 0.36.0
+
+이 후보의 서버는 dev에 더 낮은 버전을 배포할 때 현재 버전과 요청 버전을 비교하고 승인 여부를 확인한다. CLI·HTTP MCP의 [검토 절차](RUNNING.md)를 함께 적용한다. 게시된 이전 서버에는 이 보호가 없을 수 있다. 같은 버전의 다른 이미지도 소스 후보에서 접수 전에 거부한다.
+
+게시 전 후보는 지침 1.13.0, 개발 번들 0.24.0, Rust SDK 0.13.0을 사용한다. 새 앱의 UUID·날짜 타입, SQL 파일 빠른 검사, 미리보기 종료, 실패한 작업 진단을 갱신했다. 기존 프로젝트에서 도구만 갱신할 때는 새 전역 CLI로 `miy app setup`을 실행한다. 기존 프로젝트의 Rust 의존성은 자동으로 바뀌지 않는다. SDK를 변경할 때는 별도로 `miy app upgrade`의 계획과 변경 파일을 확인한다.
+
+macOS ARM64 후보는 릴리스 링크 때 로컬 디버그 정보를 제거해 빌드 폴더에 따라 실행 파일이 달라지는 문제를 줄였다. [격리 검증](releases/enterprise-e2e-2026-12-28-remediation.md)은 동일한 입력·도구의 결과를 다룬다. Developer ID 서명·공증과 배포 채널을 통한 새 Mac 설치는 별도 인수 항목이다.
+
+Unix 포털 설치 스크립트는 코어가 제공한다. 기존 설치본을 가리키는 임시 경로를 계속 사용하려면 새 터미널에서 먼저 확인하고 필요한 경우에만 `--persist-path`를 쓴다. 파일 설치기는 압축 파일 안에 들어 있으며 시작 파일을 편집하지 않는다. [설치·계정 전환·관리자 재로그인](RUNNING.md#관리자-cli-세션-관리) 절차에서 적용 대상을 확인한다.
+
+소스 후보를 실행하는 서버도 기존 게시본 0.35.1의 다운로드 정보를 그대로 제공할 수 있다. 설치 페이지와 실제 배포 CLI의 버전을 확인한다. 0.35.1의 빠른 검사는 중복 SQL 번호나 명시적 트랜잭션 문장을 놓칠 수 있다. 0.36.0 게시와 게시 후 설치 검증은 아직 하지 않았다.
+
 ## miy.works 개인 CLI 0.35.1
 
 2026-12-26 UTC에 [설치 페이지](https://portal.miy.works/cli/install#cli-setup), 서버 개인 CLI와 웹 Codex의 전용 CLI를 갱신했다. 명령 설명에 업무 MCP 출력 형식과 앱 승격 신청·철회·상태 조회의 응답 형식을 반영했다. Codex에서 별도의 MIY 설정을 사용하는 경우 [업무 데이터 연결](https://portal.miy.works/cli/install#mcp-setup)의 설정을 확인한다. 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0을 유지하며 기존 업무 앱을 재배포할 필요가 없다.
@@ -110,6 +122,8 @@ Linux 격리 검증에서 실제 CLI의 프리뷰 시작 요청은 미설치 앱
 앞서 0.14.0의 `e5ee24f`는 여러 CLI·MCP 호출에서 동시에 로그인 갱신할 때 다른 명령이 `reauthentication_required`로 끝나는 문제를 고쳤다. 0.13.0의 `f8228e1`은 2026-11-20에 게시했다. [0.14.0 반영 기록](releases/miy-works-0.14.0-2026-11-21-deployment.json) · [0.13.0 반영 기록](releases/miy-works-0.13.0-2026-11-20-deployment.json)
 
 Core는 `MIY_CLI_RELEASE_DIR/release-index.json`을 검증하여 `/api/v1/cli/install.sh`와 `/api/v1/cli/install.ps1`을 제공한다. 각 응답은 한 번 읽은 후보의 immutable URL·아카이브/바이너리 SHA-256·버전과 설정된 `MIY_ORIGIN`을 포함한다. URL·해시는 실행 중 별도 mutable index에서 다시 읽지 않는다. 5개 CLI·2개 helper가 완성된 후보를 기존 `stage-cli-release.py`로 게시해야 하며, 미게시 상태나 실행 중인 Core와 index의 CLI 버전이 다르면 503으로 종료한다. 버전 변경은 모든 target을 먼저 준비한 뒤 Core·worker를 중지한 동안 catalog와 바이너리를 함께 교체한다. 복구할 때도 이전 Core·catalog를 함께 복원한다. 온라인 스크립트는 Core에 포함되므로 서버 바이너리 교체가 필요하다. 기존 게시 패키지는 다시 쓰지 않는다.
+
+이 소스의 Unix 온라인 설치기는 배포된 아카이브의 설치기를 호출하기 전에 대상 경로의 기존 CLI와 게시 버전을 비교한다. 기존 버전이 높을 때는 명시적인 `--allow-downgrade`가 필요하다. 이 검사는 Core의 설치 스크립트에서 수행한다. 이미 게시된 패키지의 내용은 바뀌지 않는다.
 
 설치 화면은 명령 한 줄을 우선 표시하고, 패키지·GUI 설치기 직접 다운로드는 접힌 추가 선택지로 제공한다. `scripts/install-cli-online.sh`·`.ps1`은 서버가 값을 넣는 템플릿이므로 저장소 원문을 직접 실행하지 않는다. 사용법과 사용자 PATH 정책은 [RUNNING](RUNNING.md#설치와-발견)에 있다.
 

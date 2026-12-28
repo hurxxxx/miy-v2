@@ -29,6 +29,69 @@ pub enum Outcome {
     Raw,
 }
 
+// A dry-run can fill several terminal screens. Put any required downgrade
+// decision before the detailed fields, without changing machine output.
+fn downgrade_notice(value: &Value) -> Option<String> {
+    let change = value.pointer("/releaseImpact/versionDowngrade")?;
+    let environment = if value
+        .pointer("/input/target/environment")
+        .and_then(Value::as_str)
+        == Some("prod")
+    {
+        crate::runtime_contract::Environment::Prod
+    } else {
+        crate::runtime_contract::Environment::Dev
+    };
+    let (current, requested) = crate::cli_remote::downgrade_versions(change, environment)?;
+    Some(format!(
+        "WARNING — {environment} version downgrade from {current} to {requested}. Review the saved plan and use --if-current. --yes alone cannot authorize this change. The database is not rolled back."
+    ))
+}
+
+pub(crate) fn running_notice(environment: crate::runtime_contract::Environment) -> &'static str {
+    match environment {
+        crate::runtime_contract::Environment::Prod => {
+            "This exact release is already running in prod. Promoting it again stops and replaces the running app without changing the version. Skip this step unless you intend to redeploy."
+        }
+        crate::runtime_contract::Environment::Dev => {
+            "This build is already running in dev. Deploying it again stops and replaces the running app. Skip this step unless you intend to redeploy."
+        }
+    }
+}
+
+fn plan_notice(value: &Value) -> Option<String> {
+    if value["canSubmit"] == false
+        && let Some(message) = value
+            .get("checks")
+            .and_then(Value::as_array)
+            .and_then(|checks| {
+                crate::runtime_contract::primary_guidance(
+                    checks
+                        .iter()
+                        .filter(|check| check["status"] == "failed")
+                        .filter_map(|check| {
+                            Some((
+                                check["name"].as_str()?.parse().ok()?,
+                                check["code"].as_str()?.parse().ok()?,
+                            ))
+                        }),
+                )
+            })
+    {
+        return Some(format!("Cannot submit. {message}"));
+    }
+    if value["canSubmit"] == true
+        && value.pointer("/releaseImpact/alreadyRunning") == Some(&Value::Bool(true))
+        && let Some(environment) = value
+            .pointer("/input/target/environment")
+            .and_then(Value::as_str)
+            .and_then(|v| v.parse().ok())
+    {
+        return Some(format!("WARNING — {}", running_notice(environment)));
+    }
+    downgrade_notice(value)
+}
+
 fn text_value(writer: &mut impl Write, value: &Value, indent: usize) -> io::Result<()> {
     let padding = " ".repeat(indent);
     match value {
@@ -116,6 +179,13 @@ fn emit_to(
         Ok(Outcome::Raw) => Ok(0),
         Ok(Outcome::Data(data)) => {
             let meta = metadata(data, context);
+            let notice = if mode == OutputMode::Text
+                && matches!(command, "app deploy" | "app promote" | "job retry")
+            {
+                plan_notice(data)
+            } else {
+                None
+            };
             let projected;
             let data = if let Some(fields) = crate::cli_config::options().fields.as_deref() {
                 match crate::cli_input::project(data, fields) {
@@ -131,6 +201,9 @@ fn emit_to(
                 data
             };
             if mode == OutputMode::Text {
+                if let Some(notice) = notice {
+                    writeln!(stdout, "{notice}")?;
+                }
                 text_value(stdout, data, 0)?;
             } else {
                 json_line(
@@ -232,6 +305,93 @@ mod tests {
             assert_eq!(mode.resolve(true), mode);
             assert_eq!(mode.resolve(false), mode);
         }
+    }
+
+    #[test]
+    fn dev_downgrade_notice_precedes_the_plan_in_text_only() {
+        let value =
+            json!({"releaseImpact":{"versionDowngrade":{"current":"1.10.0","requested":"1.9.0"}}});
+        for mode in [OutputMode::Text, OutputMode::Json] {
+            let mut stdout = Vec::new();
+            let mut stderr = Vec::new();
+            let code = emit_to(
+                mode,
+                "app deploy",
+                &Ok(Outcome::Data(value.clone())),
+                false,
+                &OutputContext::default(),
+                &mut stdout,
+                &mut stderr,
+            )
+            .unwrap();
+            assert_eq!(code, 0);
+            assert!(stderr.is_empty());
+            if mode == OutputMode::Text {
+                let text = String::from_utf8(stdout).unwrap();
+                assert!(text.starts_with("WARNING — dev version downgrade from 1.10.0 to 1.9.0."));
+                assert!(text.contains("versionDowngrade"));
+            } else {
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&stdout).unwrap()["data"],
+                    value
+                );
+            }
+        }
+        let legacy = json!({"releaseImpact":{"versionDowngrade":{"current":"01.010.0","requested":"1.9.0"}}});
+        assert!(
+            downgrade_notice(&legacy)
+                .unwrap()
+                .contains("01.010.0 to 1.9.0")
+        );
+        for requested in ["1.10.0", "1.12.0", "1.0.0\ninvalid", "01.9.0"] {
+            assert!(downgrade_notice(&json!({"releaseImpact":{"versionDowngrade":{"current":"1.10.0","requested":requested}}})).is_none());
+        }
+    }
+
+    #[test]
+    fn running_release_notice_does_not_mistake_a_return_for_a_repeat() {
+        let mut plan = json!({"input":{"target":{"environment":"prod"}},"canSubmit":true,"releaseImpact":{"ranInProduction":true}});
+        assert!(plan_notice(&plan).is_none());
+        plan["releaseImpact"]["alreadyRunning"] = json!(true);
+        assert!(
+            plan_notice(&plan)
+                .unwrap()
+                .contains("already running in prod")
+        );
+        plan["input"]["target"]["environment"] = json!("dev");
+        assert!(
+            plan_notice(&plan)
+                .unwrap()
+                .contains("already running in dev")
+        );
+        plan["canSubmit"] = json!(false);
+        assert!(plan_notice(&plan).is_none());
+    }
+
+    #[test]
+    fn production_downgrade_and_official_refusal_identify_the_required_action() {
+        let mut plan = json!({"input":{"target":{"environment":"prod"}},"releaseImpact":{"versionDowngrade":{"current":"1.10.0","requested":"01.9.0"}}});
+        let notice = plan_notice(&plan).unwrap();
+        assert!(notice.contains("prod version downgrade from 1.10.0 to 01.9.0"));
+        assert!(notice.contains("--if-current"));
+        plan["input"]["target"]["environment"] = json!("dev");
+        assert!(plan_notice(&plan).is_none());
+        let rejected = json!({"canSubmit":false,"checks":[{"name":"officialRelease","status":"failed","code":"official_release_required","reason":"arbitrary text"}]});
+        let notice = plan_notice(&rejected).unwrap();
+        assert!(notice.contains("miy app build") && !notice.contains("arbitrary text"));
+        let mut denied = json!({"canSubmit":false,"checks":[{"name":"releaseAcceptance","status":"failed","code":"release_not_accepted","reason":"untrusted explanation"}]});
+        let notice = plan_notice(&denied).unwrap();
+        assert!(notice.contains("release ID") && !notice.contains("untrusted explanation"));
+        let mut both = denied.clone();
+        both["checks"].as_array_mut().unwrap().insert(
+            0,
+            json!({"name":"releaseImpact","status":"failed","code":"release_impact_blocked"}),
+        );
+        assert_eq!(plan_notice(&both).as_deref(), Some(notice.as_str()));
+        both["checks"].as_array_mut().unwrap().reverse();
+        assert_eq!(plan_notice(&both).as_deref(), Some(notice.as_str()));
+        denied["checks"][0]["name"] = json!("image");
+        assert!(plan_notice(&denied).is_none());
     }
 
     #[test]

@@ -3,10 +3,12 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { ChevronDown, Download, UserPlus } from "lucide-react";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { request, type Group } from "@miy/sdk";
+import { isApiError, request, type Group } from "@miy/sdk";
+import { AccountAccess, AccessSources } from "./AccountAccess";
 import { usePrompt } from "@miy/ui";
 import { formatDateTime } from "../platform/time/time-utils";
 import { Badge, Button, Field, Loading, Notice, Panel, useConfirm, type Tone } from "../ui";
+import { useConsoleCatalog } from "../data/admin-apps";
 import { AdminOrganizationTree } from "./AdminOrganizationTree";
 import { fetchAdminUsers, type AdminUser, type AdminUserFilters } from "./admin-users-directory";
 
@@ -71,7 +73,7 @@ function when(value: string) {
 }
 
 type DirectoryPage = Awaited<ReturnType<typeof fetchAdminUsers>>;
-type DirectoryResult = { key: string; page?: DirectoryPage; failed?: true };
+type DirectoryResult = { key: string; page?: DirectoryPage; failed?: true; forbidden?: boolean };
 const FIRST_PAGE = [null];
 
 function readFilters(search: string): AdminUserFilters {
@@ -107,6 +109,32 @@ function downloadCsv(t: TFunction<"console">, users: AdminUser[]) {
   link.download = t("users.csvFileName");
   link.click();
   URL.revokeObjectURL(url);
+}
+
+// Keep suspension available even when the catalog cannot load. Ownership,
+// permission grants and the application's business roles are separate.
+function OwnedApps({ subject }: { subject: string }) {
+  const { t } = useTranslation("console");
+  const catalog = useConsoleCatalog();
+  if (catalog.error) return <p role="alert">{t("users.ownershipUnavailable")}</p>;
+  if (!catalog.data) return <p role="status">{t("users.checkingOwnership")}</p>;
+  const owned = catalog.data.filter(app => app.ownerSubject === subject);
+  if (!owned.length) return <p>{t("users.noOwnedApps")}</p>;
+  return (
+    <>
+      <p><strong>{t("users.ownedApps", { count: owned.length })}</strong></p>
+      <ul>
+        {owned.map(app => (
+          <li key={app.appInstanceId ?? app.id}>
+            <Link to="/admin/apps/$appId" params={{ appId: app.appInstanceId ?? app.id }}>
+              {app.name} <code>{app.appKey ?? app.id}</code>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p>{t("users.ownershipHandoff")}</p>
+    </>
+  );
 }
 
 export function UserAdmin({ csrf, selfId, report }: Props) {
@@ -158,7 +186,9 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     const controller = new AbortController();
     fetchAdminUsers(filters, { cursor, signal: controller.signal })
       .then((page) => { if (!controller.signal.aborted) setResult({ key, page }); })
-      .catch(() => { if (!controller.signal.aborted) setResult({ key, failed: true }); });
+      .catch(error => { if (!controller.signal.aborted) setResult({
+        key, failed: true, forbidden: isApiError(error) && error.status === 403,
+      }); });
     return () => controller.abort();
   }, [cursor, filters, key]);
   useEffect(() => {
@@ -390,6 +420,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
         <p>
           <strong>{user.name}</strong> {t("users.removeAdminBody")}
           {user.id === selfId && ` ${t("users.thisIsYou")}`}
+          {user.enabled && ` ${t("users.keepAdministrator")}`}
         </p>
       ),
       confirmLabel: t(next ? "users.makeAdmin" : "users.removeAdminConfirm"),
@@ -403,7 +434,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
     const next = !user.canDevelop;
     if (!await confirm({
       title: t("users.developerChange"),
-      body: <p><strong>{user.name}</strong> · {t(next ? "users.developerAddNote" : "users.developerRemoveNote")}</p>,
+      body: <p><strong>{user.name}</strong> · {t(next ? "users.developerAddNote" : "users.developerRemoveNote")} {t("users.developerHint")}</p>,
       confirmLabel: t(next ? "users.allowDeveloper" : "users.removeDeveloper"),
       tone: next ? "primary" : "danger",
     })) return;
@@ -417,12 +448,30 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
       const ok = await confirm({
         title: t("users.disableTitle"),
         body: (
-          <p>
-            <strong>{user.name}</strong> {t("users.disableBody")}
-          </p>
+          <>
+            <p>
+              <strong>{user.name}</strong> {t("users.disableBody")}
+              {user.id === selfId && ` ${t("users.thisIsYou")}`}
+            </p>
+            {user.admin && <p>{t("users.keepAdministrator")}</p>}
+            <OwnedApps subject={user.id} />
+          </>
         ),
         confirmLabel: t("users.disable"),
         tone: "danger",
+      });
+      if (!ok) return;
+    } else {
+      const ok = await confirm({
+        title: t("users.enableTitle"),
+        body: setReady => <>
+          <p><strong>{user.name} ({user.id})</strong></p>
+          <p>{t("users.enableBody")}</p>
+          {user.admin && <p>{t("users.enableAdmin")}</p>}
+          <AccessSources userId={user.id} reactivation={{ admin: user.admin, setReady }} />
+        </>,
+        confirmLabel: t("users.enable"),
+        tone: "primary",
       });
       if (!ok) return;
     }
@@ -572,7 +621,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           </form>
           {visible?.failed && (
             <Notice role="alert" tone="danger" actions={<Button size="sm" onClick={refresh}>{t("users.retryDirectory")}</Button>}>
-              {t("users.directoryLoadFailed")}
+              {t(visible.forbidden ? "paths.denied" : "users.directoryLoadFailed")}
             </Notice>
           )}
           {!visible && <Loading />}
@@ -608,6 +657,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
                     {expanded === user.id && <div className="account-operations" id="account-operations"
                       onKeyDown={event => { if (event.key === "Escape") { actionToggle.current?.focus(); setExpanded(undefined); } }}>
                       <div className="account-identity">{t("users.loginId")} <code>{user.id}</code></div>
+                      <AccountAccess key={[user.id, user.enabled, user.admin].join("/")} userId={user.id} primaryGroupId={user.primaryGroupId} />
                       <div className="user-account-actions">
                         <span>{t("users.roleAndName")}</span>
                         <Button size="sm" disabled={busy} onClick={() => void rename(user)}>{t("users.rename")}</Button>
@@ -690,7 +740,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
               <Field label={t("users.name")} hint={t("users.nameHint")}>
                 <input name="name" required maxLength={120} autoComplete="off" />
               </Field>
-              <Field label={t("users.developerRole")}>
+              <Field label={t("users.developerRole")} hint={t("users.developerHint")}>
                 <select name="canDevelop" defaultValue="false">
                   <option value="false">{t("users.notAllowed")}</option>
                   <option value="true">{t("users.allowed")}</option>
@@ -778,7 +828,7 @@ export function UserAdmin({ csrf, selfId, report }: Props) {
           <Field label={t("users.displayName")}>
             <input name="name" required maxLength={120} autoComplete="off" />
           </Field>
-          <Field label={t("users.developerRole")}>
+          <Field label={t("users.developerRole")} hint={t("users.developerHint")}>
             <select name="canDevelop" defaultValue="false">
               <option value="false">{t("users.notAllowed")}</option>
               <option value="true">{t("users.allowed")}</option>

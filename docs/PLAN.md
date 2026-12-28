@@ -166,6 +166,7 @@ STO-14의 실패한 증표 재시도는 소스에 반영했다. 브라우저의 
 
 | 대기 묶음 | 남은 확인 | 수행 시점·정본 |
 | --- | --- | --- |
+| 기업용 기능 인수 | 기능 안정화 진행 중. CLI 0.36.0·코어 schema 59 후보에 설치 경로 복구, 관리자 CLI의 운영 배포 권한 변경 시 재인증, 앱 상태·감사 표시, 본인 소속, 배포 소식·신청 이력, 미저장 입력 보호를 반영했다. WebKit에서 포털로 상태가 전달되기 전의 즉시 새로고침은 확인을 보장하지 않는다. 게시본은 0.35.1이다. 서명된 납품본과 고객 설치에서의 인수는 남아 있다. Mac Docker의 이전 방식 대조 실패를 별도 기록한다. 모바일·Windows는 제외하고 보안·부하는 후속 점검으로 분리한다. | [기능 수정·독립 재검증](releases/enterprise-e2e-2026-12-28-remediation.md) · [후보 재검증과 남은 조건](releases/enterprise-e2e-2026-12-27-candidate.md) · [추가 검증과 판정](releases/enterprise-e2e-2026-12-27-followup.md) · [독립 E2E 비교](releases/enterprise-e2e-2026-12-27.md) · [CLI 게시 상태](CLI-RELEASE.md) |
 | 설치별 앱 운영 책임자 | miy.works에 콘솔 지정·SDK 수락·부재 시 복구, 코어 schema 39와 CLI 0.22.0 / 번들 0.16.0을 반영했다. PLM 0.1.4의 dev·prod에서 확인했고 최초 게시 당시 prod 지정은 당사자 수락 대기 | [권한 정책](CORE-PERMISSIONS.md#설치별-앱-운영-책임자-지정과-복구) · [격리 검증](releases/installation-stewards-2026-11-26-validation.json) · [운영 반영 기록](releases/miy-works-installation-stewards-2026-11-26-deployment.json) |
 | 하루 변경 리뷰 후속 반영 | Core·웹 반영, 메신저·PMS 0.1.2 공식 게시와 실제 설치 화면 인수 | [로컬·격리 검증 기록](releases/daily-change-review-fixes-2026-11-23-validation.json) · [서버 운영 안내](SERVER-OPERATIONS.md). 설치된 메신저·PMS는 배포 기록상 0.1.1이다 |
 | 파일럿 리뷰 후속 | 서버 반영 완료. 남은 것은 새 프록시 복구 도구의 실제 복구와 새 파일럿 검사의 실서버 실행 | [후속 검증](releases/pilot-review-fixes-2026-11-15-validation.json). 기존 배포물과 .local의 당시 도구·백업을 보존하며, 확인만을 위해 운영 복구를 실행하지 않음 |

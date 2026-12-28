@@ -132,11 +132,16 @@ impl FailureCode {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RuntimeFailure {
     pub code: FailureCode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_failure: Option<crate::api_contract::MigrationFailure>,
 }
 
 impl RuntimeFailure {
     pub const fn new(code: FailureCode) -> Self {
-        Self { code }
+        Self {
+            code,
+            migration_failure: None,
+        }
     }
     pub const fn code(&self) -> &'static str {
         self.code.as_str()
@@ -217,6 +222,32 @@ pub struct ExpectedState {
     pub official_app_disabled: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review: Option<ReviewPin>,
+}
+
+impl ExpectedState {
+    /// A stopped installation of the same release may require recovery.
+    /// Compare only the exact pinned release or server-built dev image.
+    pub fn already_running(&self, input: &PreflightInput) -> bool {
+        let Some(installed) = &self.installation else {
+            return false;
+        };
+        if self.target != input.target
+            || installed.runtime_status != RuntimeStatus::Running
+            || installed.desired_state != DesiredState::Running
+        {
+            return false;
+        }
+        match (self.target.environment, input.action, input.release_id) {
+            (Environment::Prod, Operation::Promote, Some(release))
+            | (Environment::Dev, Operation::Deploy, Some(release)) => {
+                installed.release_id == release
+            }
+            (Environment::Dev, Operation::Deploy, None) => {
+                input.image_id.is_some() && input.image_id == installed.image_id
+            }
+            _ => false,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -441,6 +472,8 @@ pub fn compare_expected(
     }
 }
 
+pub const OFFICIAL_RELEASE_GUIDANCE: &str = "The --release option requires a registered official release for this app. For a project build, check out the intended commit, run miy app build, then use miy app deploy --environment dev --dry-run without --release.";
+
 string_enum!(CheckName {
     Input => "input", Target => "target", Authorization => "authorization",
     PendingOperation => "pendingOperation", CurrentState => "currentState",
@@ -458,6 +491,41 @@ pub struct PreflightCheck {
     pub code: Option<FailureCode>,
     pub reason: Option<String>,
 }
+/// Only known check/code pairs provide a public explanation. Do not expose
+/// database errors, identifiers from another app or private acceptance data.
+pub const fn failure_guidance(name: CheckName, code: FailureCode) -> Option<&'static str> {
+    match (name, code) {
+        (CheckName::OfficialRelease, FailureCode::OfficialReleaseRequired) => {
+            Some(OFFICIAL_RELEASE_GUIDANCE)
+        }
+        (CheckName::ReleaseAcceptance, FailureCode::ReleaseNotAccepted) => Some(
+            "Check the release ID for this app. Promotion requires passing evidence on the current dev schema or a previous production run with matching database history.",
+        ),
+        (CheckName::ReleaseImpact, FailureCode::ReleaseImpactBlocked) => Some(
+            "Production review is blocked. Check the request, the development test evidence and the company app setting.",
+        ),
+        (CheckName::Image, FailureCode::ImmutableReleaseConflict) => Some(
+            "This version already has a different image or official release identity. Compare the deployed commit with your checkout using miy app status --environment dev. Incorporate current changes before increasing the version, committing and running miy app build.",
+        ),
+        (CheckName::Image, FailureCode::ServerBuildRequired) => Some(
+            "The server runs only images it built itself. Run miy app build, deploy that build to dev and accept it before promoting.",
+        ),
+        _ => None,
+    }
+}
+
+/// A release that cannot be promoted also fails the general impact check.
+/// Lead with the actionable cause regardless of the wire order.
+pub fn primary_guidance(
+    failures: impl IntoIterator<Item = (CheckName, FailureCode)>,
+) -> Option<&'static str> {
+    failures
+        .into_iter()
+        .filter_map(|(name, code)| failure_guidance(name, code).map(|reason| (name, reason)))
+        .min_by_key(|(name, _)| *name == CheckName::ReleaseImpact)
+        .map(|(_, reason)| reason)
+}
+
 #[cfg(any(feature = "server", test))]
 impl PreflightCheck {
     pub const fn passed(name: CheckName) -> Self {
@@ -468,12 +536,13 @@ impl PreflightCheck {
             reason: None,
         }
     }
-    pub const fn failed(name: CheckName, code: FailureCode) -> Self {
+    pub fn failed(name: CheckName, code: FailureCode) -> Self {
+        let reason = failure_guidance(name, code).map(str::to_owned);
         Self {
             name,
             status: CheckStatus::Failed,
             code: Some(code),
-            reason: None,
+            reason,
         }
     }
     pub fn not_checked(name: CheckName, reason: impl Into<String>) -> Self {
@@ -487,7 +556,10 @@ impl PreflightCheck {
     fn valid(&self) -> bool {
         match self.status {
             CheckStatus::Passed => self.code.is_none() && self.reason.is_none(),
-            CheckStatus::Failed => self.code.is_some() && self.reason.is_none(),
+            // A failure only carries the fixed guidance for its typed code.
+            CheckStatus::Failed => self
+                .code
+                .is_some_and(|code| *self == Self::failed(self.name, code)),
             CheckStatus::NotChecked => {
                 self.code.is_none()
                     && self
@@ -518,6 +590,9 @@ pub struct OfficialPromotion {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PreflightResult {
     pub input: PreflightInput,
+    /// The CLI binds a reviewed job retry to the selected failed job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_of: Option<uuid::Uuid>,
     pub expected_state: ExpectedState,
     pub can_submit: bool,
     pub fully_checked: bool,
@@ -702,6 +777,7 @@ pub fn preflight(
         Operation::Remove => vec![PlannedChange::StopRuntime, PlannedChange::RemoveRuntime],
     };
     Ok(PreflightResult {
+        retry_of: None,
         official_release: None,
         release_impact: None,
         input: input.clone(),
@@ -757,6 +833,39 @@ mod tests {
             release_id: (action == Operation::Promote).then(|| Uuid::from_u128(2)),
         }
     }
+    #[test]
+    fn same_image_warning_requires_a_live_matching_dev_target() {
+        let mut snapshot = current();
+        let mut deploy = input(Operation::Deploy, Environment::Dev);
+        assert!(snapshot.already_running(&deploy));
+        deploy.image_id = Some(format!("sha256:{}", "b".repeat(64)));
+        assert!(!snapshot.already_running(&deploy));
+        deploy.image_id = None;
+        snapshot.installation.as_mut().unwrap().image_id = None;
+        assert!(!snapshot.already_running(&deploy));
+        deploy.release_id = Some(Uuid::from_u128(2));
+        assert!(snapshot.already_running(&deploy));
+        snapshot.installation.as_mut().unwrap().desired_state = DesiredState::Stopped;
+        assert!(!snapshot.already_running(&deploy));
+    }
+
+    #[test]
+    fn same_release_warning_requires_a_live_matching_production_target() {
+        let mut snapshot = current();
+        let mut promote = input(Operation::Promote, Environment::Prod);
+        assert!(!snapshot.already_running(&promote));
+        snapshot.target = promote.target.clone();
+        assert!(snapshot.already_running(&promote));
+        assert!(!snapshot.already_running(&input(Operation::Restart, Environment::Prod)));
+        promote.release_id = Some(Uuid::from_u128(3));
+        assert!(!snapshot.already_running(&promote));
+        promote.release_id = Some(Uuid::from_u128(2));
+        snapshot.installation.as_mut().unwrap().runtime_status = RuntimeStatus::Stopped;
+        assert!(!snapshot.already_running(&promote));
+        snapshot.installation = None;
+        assert!(!snapshot.already_running(&promote));
+    }
+
     fn authorized() -> Vec<PreflightCheck> {
         [
             CheckName::Target,
@@ -922,6 +1031,33 @@ mod tests {
         assert_eq!(plan.desired_state, DesiredState::Running);
         assert_eq!(plan.changes.last(), Some(&PlannedChange::StartRuntime));
         assert_eq!(plan.expected_state, snapshot);
+    }
+
+    #[test]
+    fn official_release_refusal_includes_fixed_guidance_and_cannot_submit() {
+        let mut request = input(Operation::Deploy, Environment::Dev);
+        request.image_id = None;
+        request.release_id = Some(Uuid::from_u128(23));
+        let mut checks = authorized();
+        checks.push(PreflightCheck::failed(
+            CheckName::OfficialRelease,
+            FailureCode::OfficialReleaseRequired,
+        ));
+        let plan = preflight(&request, &current(), checks.clone()).unwrap();
+        assert!(!plan.can_submit);
+        let check = plan
+            .checks
+            .iter()
+            .find(|c| c.name == CheckName::OfficialRelease)
+            .unwrap();
+        assert_eq!(check.status, CheckStatus::Failed);
+        assert_eq!(check.reason.as_deref(), Some(OFFICIAL_RELEASE_GUIDANCE));
+        checks.last_mut().unwrap().reason = Some("arbitrary message".to_owned());
+        assert!(preflight(&request, &current(), checks.clone()).is_err());
+        let check = checks.last_mut().unwrap();
+        check.name = CheckName::Image;
+        check.reason = Some(OFFICIAL_RELEASE_GUIDANCE.to_owned());
+        assert!(preflight(&request, &current(), checks).is_err());
     }
 
     #[test]

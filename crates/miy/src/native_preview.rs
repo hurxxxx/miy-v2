@@ -8,6 +8,34 @@ use anyhow::{Context, Result, ensure};
 use std::{path::PathBuf, process::Stdio, time::Duration};
 use uuid::Uuid;
 
+// The run marker is written before launch, unlike the ready marker. Keep an
+// advisory lock in the child even if the launcher is killed during startup.
+// The parent never has to infer process ownership from a recycled PID.
+#[cfg(unix)]
+pub(super) fn inherit_run_lock(
+    command: &mut tokio::process::Command,
+    path: &std::path::Path,
+) -> Result<()> {
+    use std::os::unix::{fs::OpenOptionsExt, io::AsRawFd};
+    let marker = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)?;
+    ensure!(marker.metadata()?.is_file(), "invalid_preview_owner");
+    marker.try_lock()?;
+    // SAFETY: the closure owns the descriptor until exec. Only the child
+    // clears its close-on-exec flag, using async-signal-safe fcntl.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::fcntl(marker.as_raw_fd(), libc::F_SETFD, 0) == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    Ok(())
+}
+
 pub fn build() -> Result<PathBuf> {
     let version = app_cli::output("rustc", &["-vV"])?;
     let host = version
@@ -69,8 +97,16 @@ impl Backend {
             .stdin(Stdio::null())
             .stdout(Stdio::from(std::io::stderr()))
             .stderr(Stdio::inherit());
+        #[cfg(unix)]
+        inherit_run_lock(&mut command, ".miy/preview-run.json".as_ref())?;
         drop(listener);
         let (child, guard) = owned_process::spawn(&mut command).await?;
+        drop(command);
+        #[cfg(unix)]
+        app_cli::save(
+            ".miy/preview-backend.json",
+            &serde_json::json!({"runtime":"native", "backendPid":child.id(), "backendPort":port}),
+        )?;
         let mut backend = Self {
             child,
             _guard: guard,

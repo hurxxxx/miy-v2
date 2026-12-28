@@ -284,6 +284,7 @@ pub async fn approve(
     S(state): S<State>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
+    headers: HeaderMap,
     Json(request): Json<Approval>,
 ) -> ApiResult<Response> {
     if principal.csrf.is_none()
@@ -312,8 +313,31 @@ pub async fn approve(
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-    let changed = sqlx::query("UPDATE cli_device_authorizations SET status=$3,user_id=$4 WHERE id=$1 AND user_code_hash=$2 AND status='pending' AND expires_at>clock_timestamp()")
-        .bind(id).bind(code_hash(id,&code)).bind(status).bind(&principal.id).execute(&mut *tx).await?.rows_affected();
+    // Approval and token issuance do not prove a fresh sign-in. Only a direct
+    // console session can pass the identity provider's original auth_time on.
+    let console = if principal.verified_browser() {
+        state
+            .auth
+            .session_hash(&headers, auth::BrowserPurpose::Console)
+    } else {
+        None
+    };
+    let changed = sqlx::query(
+        "UPDATE cli_device_authorizations SET status=$3,user_id=$4,
+           verified_at=CASE WHEN $3='approved' THEN (
+             SELECT verified_at FROM sessions WHERE id_hash=$5 AND user_id=$4
+             AND browser_purpose='console' AND impersonator_user_id IS NULL
+           ) END
+         WHERE id=$1 AND user_code_hash=$2 AND status='pending' AND expires_at>clock_timestamp()",
+    )
+    .bind(id)
+    .bind(code_hash(id, &code))
+    .bind(status)
+    .bind(&principal.id)
+    .bind(console)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
     if changed != 1 {
         return Err(ApiError::conflict("login_request_expired_or_decided"));
     }
@@ -415,9 +439,17 @@ async fn exchange_device(pool: &PgPool, id: Uuid, secret: &str) -> ApiResult<Res
     }
     let user = user.unwrap();
     let session = Uuid::new_v4();
-    let expires: DateTime<Utc> = sqlx::query_scalar("INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES($1,$2,$3,$4) RETURNING expires_at")
-        .bind(session).bind(&user).bind(row.get::<Uuid,_>("client_id")).bind(row.get::<String,_>("client_name"))
-        .fetch_one(&mut *tx).await?;
+    let expires: DateTime<Utc> = sqlx::query_scalar(
+        "INSERT INTO cli_sessions(id,user_id,client_id,client_name,verified_at)
+         VALUES($1,$2,$3,$4,$5) RETURNING expires_at",
+    )
+    .bind(session)
+    .bind(&user)
+    .bind(row.get::<Uuid, _>("client_id"))
+    .bind(row.get::<String, _>("client_name"))
+    .bind(row.get::<Option<DateTime<Utc>>, _>("verified_at"))
+    .fetch_one(&mut *tx)
+    .await?;
     let tokens = issue(&mut tx, session, &user, expires).await?;
     sqlx::query("UPDATE cli_device_authorizations SET status='consumed' WHERE id=$1")
         .bind(id)
@@ -526,17 +558,45 @@ pub async fn principal(state: &State, token: &str) -> ApiResult<Principal> {
     if !valid_secret(token, ACCESS_PREFIX) {
         return Err(ApiError::unauthorized());
     }
-    let row = sqlx::query("SELECT s.id AS cli_session_id,s.delegation_id,s.user_id,u.enabled FROM cli_access_tokens a JOIN cli_sessions s ON s.id=a.session_id JOIN users u ON u.id=s.user_id WHERE a.token_hash=$1 AND a.expires_at>now() AND s.expires_at>now() AND s.revoked_at IS NULL")
-        .bind(hash(token)).fetch_optional(&state.pool).await?.ok_or_else(ApiError::unauthorized)?;
+    let row = sqlx::query(
+        "SELECT s.id AS cli_session_id,s.delegation_id,s.user_id,u.enabled,
+                s.last_used_at < now()-interval '1 minute' AS update_activity
+         FROM cli_access_tokens a JOIN cli_sessions s ON s.id=a.session_id
+         JOIN users u ON u.id=s.user_id WHERE a.token_hash=$1
+         AND a.expires_at>now() AND s.expires_at>now() AND s.revoked_at IS NULL",
+    )
+    .bind(hash(token))
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(ApiError::unauthorized)?;
     active_result(Some(row.get("enabled")))?;
     if let Some(id) = row.get::<Option<Uuid>, _>("delegation_id") {
         crate::delegations::active(&state.pool, row.get("user_id"), id).await?;
+    }
+    let session: Uuid = row.get("cli_session_id");
+    // The activity list should reflect authenticated API use between refreshes.
+    // Bound the write rate even for concurrent requests. Never extend a session
+    // or the original sign-in time as a result of using a command.
+    if row.get::<bool, _>("update_activity")
+        && sqlx::query(
+            "UPDATE cli_sessions SET last_used_at=now()
+             WHERE id=(SELECT id FROM cli_sessions WHERE id=$1 AND revoked_at IS NULL
+                AND expires_at>now() AND last_used_at<now()-interval '1 minute'
+                FOR UPDATE SKIP LOCKED)",
+        )
+        .bind(session)
+        .execute(&state.pool)
+        .await
+        .is_err()
+    {
+        // Authentication has succeeded. A usage timestamp is informational.
+        tracing::warn!(event = "cli_session_activity_failed");
     }
     Ok(Principal {
         browser_source: None,
         browser_purpose: None,
         preview_login: None,
-        cli_session_id: Some(row.get("cli_session_id")),
+        cli_session_id: Some(session),
         delegation_id: row.get("delegation_id"),
         id: row.get("user_id"),
         scopes: vec!["miy.read".into(), "miy.dev".into()],

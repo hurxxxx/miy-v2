@@ -2,7 +2,7 @@
   "contractVersion": "miy.app/v1alpha1",
   "id": "common-work",
   "name": "프로젝트와 업무",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "runtime": { "profile": "rust-web-v1" },
   "ui": { "delivery": "module", "moduleEntry": "mf-manifest.json", "moduleExport": "./AppRoot", "contractVersion": "miy.ui/v1alpha1" },
   "resources": { "database": "postgresql" },

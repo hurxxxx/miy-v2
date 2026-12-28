@@ -182,6 +182,7 @@ fn remove_state() {
         ".miy/preview.json",
         ".miy/preview-run.json",
         ".miy/preview-stop.json",
+        ".miy/preview-backend.json",
     ] {
         let _ = std::fs::remove_file(path);
     }
@@ -192,6 +193,96 @@ fn stop_requested(run: &str) -> bool {
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|v| v["runId"] == run)
 }
+
+// A dead runner releases its lock even if a native child survived. A saved
+// PID is not proof of ownership. Check the loopback listener without sending
+// requests or signalling an unrelated process that may have reused the port.
+#[cfg(unix)]
+async fn verify_native_exit(path: &std::path::Path) -> Result<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let marker = match std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path.with_file_name("preview-run.json"))
+    {
+        Ok(marker) => {
+            ensure!(marker.metadata()?.is_file(), "invalid_preview_owner");
+            Some(marker)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error.into()),
+    };
+    let hint = std::fs::read(path.with_file_name("preview-backend.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+    let state = match std::fs::read(path) {
+        Ok(bytes) => {
+            Some(serde_json::from_slice::<Value>(&bytes).context("invalid_preview_owner")?)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    let port = state
+        .as_ref()
+        .or(hint.as_ref())
+        .filter(|s| s["runtime"] == "native")
+        .map(|s| {
+            s["backendPort"]
+                .as_u64()
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|p| *p != 0)
+                .context("invalid_preview_owner")
+        })
+        .transpose()?;
+    // A cancelled startup may have sent a signal without reaping the child.
+    // Share the same bounded wait between the lock and the loopback probe.
+    let mut locked = marker.is_some();
+    for attempt in 0..=10 {
+        if locked {
+            locked = marker.as_ref().is_some_and(|f| f.try_lock().is_err());
+        }
+        if !locked {
+            let Some(port) = port else { return Ok(()) };
+            match tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+                Ok(_) => return Ok(()),
+                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {}
+                Err(_) => break,
+            }
+        }
+        if attempt < 10 {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    }
+    let pid = hint
+        .as_ref()
+        .and_then(|v| v["backendPid"].as_u64())
+        .and_then(|p| u32::try_from(p).ok())
+        .filter(|p| *p > 1);
+    let error = CliError::new(
+        Category::Environment,
+        "preview_cleanup_failed",
+        "Cannot confirm that the native backend stopped. Check the process holding .miy/preview-run.json and the backend port. Verify the project and executable before stopping your backend, then run miy app dev-stop. Never rely on the saved PID alone.",
+    )
+    .with_details(json!({"cleanupComplete":false,"backendPort":port,"backendPidHint":pid,"runLocked":locked}));
+    let error = match (locked, port) {
+        (false, Some(port)) => {
+            error.with_recovery("lsof", &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN"])
+        }
+        _ => error.with_recovery("lsof", &[".miy/preview-run.json"]),
+    };
+    Err(error.into())
+}
+
+async fn verify_stopped(runtime: Runtime) -> Result<()> {
+    match runtime {
+        Runtime::Docker => cleanup_docker().await,
+        #[cfg(unix)]
+        Runtime::Native => verify_native_exit(".miy/preview.json".as_ref()).await,
+        #[cfg(not(unix))]
+        Runtime::Native => Ok(()),
+    }
+}
+
 pub async fn stop() -> Result<Value> {
     if let Some(reply) = hosted_control("stop").await? {
         eprintln!("{reply}");
@@ -226,10 +317,10 @@ pub async fn stop() -> Result<Value> {
             tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
     }
-    if runtime == Runtime::Docker {
-        cleanup_docker().await?;
-    }
-    crate::development_client::stop_saved().await?;
+    let cleaned = verify_stopped(runtime).await;
+    let released = crate::development_client::stop_saved().await;
+    cleaned?;
+    released?;
     remove_state();
     Ok(json!({"completed":true,"cleanupComplete":true,"databaseDataRetained":true}))
 }
@@ -308,6 +399,44 @@ async fn shutdown_reason(
     }
 }
 
+#[cfg(unix)]
+fn hangup_ignored() -> std::io::Result<bool> {
+    let mut action = std::mem::MaybeUninit::<libc::sigaction>::uninit();
+    // SAFETY: a null action queries without changing process state. On
+    // success sigaction has initialized the previous disposition.
+    unsafe {
+        if libc::sigaction(libc::SIGHUP, std::ptr::null(), action.as_mut_ptr()) != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        Ok(action.assume_init().sa_sigaction == libc::SIG_IGN)
+    }
+}
+
+#[cfg(unix)]
+fn preview_signal() -> std::io::Result<impl Future<Output = std::io::Result<()>>> {
+    use tokio::signal::unix::{SignalKind, signal};
+    // Register before launch. The dedicated handler must outlive the whole
+    // startup path, including a synchronous build on the calling thread.
+    let mut interrupt = signal(SignalKind::interrupt())?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    let hangup = (!hangup_ignored()?)
+        .then(|| signal(SignalKind::hangup()))
+        .transpose()?;
+    Ok(async move {
+        tokio::select! {
+            _ = interrupt.recv() => {},
+            _ = terminate.recv() => {},
+            _ = async move {
+                match hangup {
+                    Some(mut signal) => signal.recv().await,
+                    None => std::future::pending().await,
+                }
+            } => {},
+        }
+        Ok(())
+    })
+}
+
 pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runtime) -> Result<()> {
     if std::env::var_os("MIY_CODEX_PREVIEW_CONTROL").is_some() {
         ensure!(
@@ -345,6 +474,14 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
         )
         .with_recovery("miy", &["app", "dev-stop"])
     );
+    #[cfg(unix)]
+    let interrupted = preview_signal()?;
+    #[cfg(not(unix))]
+    let interrupted = tokio::signal::ctrl_c();
+    #[cfg(unix)]
+    if runtime == Runtime::Native {
+        verify_stopped(runtime).await?;
+    }
     remove_state();
     let run = Uuid::new_v4().to_string();
     app_cli::save(
@@ -354,7 +491,7 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     let (shutdown, rx) = tokio::sync::watch::channel(Shutdown::Running);
     let observed = rx.clone();
     let watcher = tokio::spawn(async move {
-        let reason = shutdown_reason(tokio::signal::ctrl_c(), async {
+        let reason = shutdown_reason(interrupted, async {
             loop {
                 if stop_requested(&run) {
                     break;
@@ -369,11 +506,7 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     let result = serve_preview(port, no_open, database, runtime, rx).await;
     watcher.abort();
     let reason = *observed.borrow();
-    let cleaned = if runtime == Runtime::Docker {
-        cleanup_docker().await
-    } else {
-        Ok(())
-    };
+    let cleaned = verify_stopped(runtime).await;
     // Preserve uncertain requests for recovery without creating duplicate work.
     let uncertain = reason == Shutdown::Running
         && result
@@ -385,7 +518,7 @@ pub async fn run(port: u16, no_open: bool, database: DatabaseMode, runtime: Runt
     } else {
         crate::development_client::stop_saved().await
     };
-    // Keep the runtime marker on failure so dev-stop can retry Docker cleanup.
+    // Keep the runtime marker so dev-stop can verify a failed cleanup again.
     if cleaned.is_ok() {
         remove_state();
     }
@@ -709,6 +842,9 @@ async fn serve_preview(
             }
         };
         if *shutdown.borrow() != Shutdown::Running {
+            if let Some(backend) = native.as_mut() {
+                backend.stop().await?;
+            }
             return Ok(());
         }
         let hosted_session =
@@ -2085,6 +2221,80 @@ pub(crate) mod tests {
         let (listener, reachable) = bind_backend(Some(gateway)).await.unwrap();
         assert!(!reachable && listener.local_addr().unwrap().ip().is_loopback());
         assert!(host_address(std::net::Ipv4Addr::LOCALHOST) && !host_address(gateway));
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn a_pre_ready_child_prevents_false_cleanup_after_launcher_exit() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("preview.json");
+        let marker = temp.path().join("preview-run.json");
+        std::fs::write(&marker, b"{}")?;
+        let mut command = tokio::process::Command::new("sleep");
+        command.arg("30").kill_on_drop(true);
+        crate::native_preview::inherit_run_lock(&mut command, &marker)?;
+        let mut child = command.spawn()?;
+        drop(command);
+        let error = verify_native_exit(&path).await.unwrap_err();
+        assert_eq!(
+            crate::cli_error::classify(&error).code,
+            "preview_cleanup_failed"
+        );
+        assert!(child.try_wait()?.is_none());
+        assert!(marker.exists() && !path.exists());
+        child.kill().await?;
+        verify_native_exit(&path).await
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn cleanup_waits_for_a_terminating_child_without_a_ready_marker() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let marker = temp.path().join("preview-run.json");
+        std::fs::write(&marker, b"{}")?;
+        let mut command = tokio::process::Command::new("sleep");
+        command.arg("30").kill_on_drop(true);
+        crate::native_preview::inherit_run_lock(&mut command, &marker)?;
+        let child = command.spawn()?;
+        drop(command);
+        let drop_child = tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(125)).await;
+            drop(child);
+        });
+        verify_native_exit(&temp.path().join("preview.json")).await?;
+        ensure!(
+            drop_child.is_finished(),
+            "reported_cleanup_while_child_alive"
+        );
+        drop_child.await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    #[cfg(unix)]
+    async fn stale_native_marker_never_owns_another_listener() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("preview.json");
+        verify_native_exit(&path).await?;
+        let other = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).await?;
+        let port = other.local_addr()?.port();
+        std::fs::write(
+            &path,
+            json!({"runtime":"native","backendPort":port}).to_string(),
+        )?;
+        let error = verify_native_exit(&path).await.unwrap_err();
+        assert_eq!(
+            crate::cli_error::classify(&error).code,
+            "preview_cleanup_failed"
+        );
+        assert!(path.exists());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(10), other.accept())
+                .await
+                .is_err()
+        );
+        drop(other);
+        verify_native_exit(&path).await
     }
 
     #[tokio::test]

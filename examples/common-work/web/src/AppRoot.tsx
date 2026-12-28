@@ -103,10 +103,19 @@ const absent = (error: unknown, ownedIfCreated = false) =>
   error.kind === "http" &&
   (error.status === 404 ||
     (ownedIfCreated && error.status === 403 && error.code === "acl_denied"));
-const failure = (error: unknown) =>
-  isDenied(error)
-    ? "현재 이 작업을 수행할 권한이 없습니다."
-    : "요청을 완료하지 못했습니다. 잠시 후 다시 조회해 주세요.";
+function failure(error: unknown) {
+  if (isDenied(error)) return "현재 이 작업을 수행할 권한이 없습니다.";
+  if (isApiError(error) && error.kind === "http") {
+    if (error.code === "acl_directory_unavailable")
+      return "직원과 그룹 정보를 확인할 수 없습니다. 다시 조회해도 문제가 계속되면 관리자에게 앱에서 포털에 연결할 수 있는지 확인해 달라고 요청하세요.";
+    if (
+      error.code === "app_database_unavailable" ||
+      error.code === "acl_database_unavailable"
+    )
+      return "업무 데이터를 조회할 수 없습니다. 문제가 계속되면 관리자에게 앱 데이터베이스 상태를 확인해 달라고 요청하세요.";
+  }
+  return "요청을 완료하지 못했습니다. 잠시 후 다시 조회해 주세요.";
+}
 
 function useControllers() {
   const requests = useRef(new Set<AbortController>());

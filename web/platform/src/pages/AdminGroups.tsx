@@ -10,10 +10,10 @@ import { fetchAdminUsers } from "./admin-users-directory";
 
 type Props = { csrf: string; report: (message: string) => void };
 type Member = { id: string; name: string; enabled: boolean };
-type MemberChoice = DirectoryOption & { primaryGroupId: string | null };
+type MemberChoice = DirectoryOption & { primaryGroupId: string | null; duplicate?: boolean };
 type AddFailures = { retry: MemberChoice[]; changed: MemberChoice[] };
 type Grant = { groupId: string; appId: string; environment: "dev" | "prod"; permission: "use" | "develop" };
-type Resource<T> = { path: string; data: T; error?: never } | { path: string; error: true; data?: never };
+type Resource<T> = { path: string; data: T; error?: never } | { path: string; error: "denied" | "failed"; data?: never };
 
 function userLabel(user: { id: string; name: string }) {
   return `${user.name} (${user.id})`;
@@ -37,8 +37,8 @@ function useResource<T>(path: string | null, revision: number) {
       (data) => {
         if (!controller.signal.aborted) setResource({ path, data });
       },
-      () => {
-        if (!controller.signal.aborted) setResource({ path, error: true });
+      (error) => {
+        if (!controller.signal.aborted) setResource({ path, error: isApiError(error) && error.status === 403 ? "denied" : "failed" });
       },
     );
     return () => controller.abort();
@@ -161,7 +161,7 @@ function GroupDirectory({ csrf, report, source }: Props & { source: Group["sourc
           </form>
         )}
         {!resource && <Loading />}
-        {resource?.error && <ReadError label={t("groups.loadFailed")} onRetry={retry} />}
+        {resource?.error && <ReadError label={t(resource.error === "denied" ? "paths.denied" : "groups.loadFailed")} onRetry={retry} />}
         {resource?.data && (groups.length === 0 ? (
           <EmptyState title={t(isOrg ? "groups.noOrganizations" : "groups.noGroups")} />
         ) : isOrg ? (
@@ -221,6 +221,7 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
           name: userLabel(user),
           description: user.primaryGroupName ?? undefined,
           primaryGroupId: user.primaryGroupId,
+          duplicate: page.items.some(other => other.id !== user.id && other.name === user.name),
         })),
         nextCursor: page.nextCursor,
       };
@@ -269,6 +270,7 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
       body: (
         <>
           <p>{t("groups.assignBody")}</p>
+          {additions.some(user => user.duplicate) && <p>{t("paths.duplicate")}</p>}
           <ul className="mt-2 list-inside list-disc">
             {additions.map((user) => <li key={user.id}>{user.name} · {user.description ?? t("users.unassigned")}</li>)}
           </ul>
@@ -350,9 +352,10 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
         <section aria-label={t("groups.membersOf", { name: group.name })}>
           {isOrg && <p className="ui-empty-inline access-hint">{t("groups.organizationHint")}</p>}
           {!members && <Loading />}
-          {members?.error && <ReadError label={t("groups.membersLoadFailed")} onRetry={retryMembers} />}
+          {members?.error && <ReadError label={t(members.error === "denied" ? "paths.denied" : "groups.membersLoadFailed")} onRetry={retryMembers} />}
           {members?.data && (
             <>
+              {group.active && <p className="ui-empty-inline access-hint">{t("paths.verifyId")}</p>}
               {group.active && (
                 <form className="access-toolbar" onSubmit={addMembers}>
                   <AdminDirectoryPicker
@@ -374,6 +377,7 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
                       remove: (name) => t("groups.undoSelection", { name }),
                     }}
                   />
+                  {picks.some(user => user.duplicate) && <Notice tone="warning">{t("paths.duplicate")}</Notice>}
                   <Button type="submit" variant="primary" disabled={busy || !picks.some((user) => !memberIds.has(user.id))}>
                     {t(isOrg ? "groups.setPrimary" : "common:actions.add")}
                   </Button>
@@ -401,7 +405,7 @@ function GroupDetails({ csrf, report, group, groups, revision, busy, mutate }: P
       </Panel>
       <Panel title={t("groups.appGrants")}>
         {!grants && <Loading />}
-        {grants?.error && <ReadError label={t("groups.grantsLoadFailed")} onRetry={retryGrants} />}
+        {grants?.error && <ReadError label={t(grants.error === "denied" ? "paths.denied" : "groups.grantsLoadFailed")} onRetry={retryGrants} />}
         {groupGrants && (groupGrants.length === 0 ? <EmptyState title={t("groups.noGrants")} /> : (
           <ul className="access-members">
             {groupGrants.map((grant) => (

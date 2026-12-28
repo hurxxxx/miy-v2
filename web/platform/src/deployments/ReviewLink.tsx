@@ -3,7 +3,7 @@ import { Copy, Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../ui";
 
-/** The URL is only a reference. The recipient still needs an admin session. */
+/** The URL is only a reference. Review access is checked for the recipient and app. */
 export function ReviewLink({ uuid, releaseId }: { uuid: string; releaseId: string }) {
   const { t } = useTranslation("deployments");
   const [result, setResult] = useState<"copied" | "manual">();

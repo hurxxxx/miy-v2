@@ -74,15 +74,36 @@ export function ProductionReadiness({ pair, revision }: { pair: Pair; revision: 
   </section>;
 }
 
-function PermissionName({ name }: { name: string }) {
+export function PermissionName({ name }: { name: string }) {
   const { t } = useTranslation("deployments");
   return <span title={name}>{Object.hasOwn(permissionLabels, name)
     ? t(`console:permissionApproval.labels.${permissionLabels[name]}`) : name}</span>;
 }
 
+export function DatabaseImpact({ installed, value }: {
+  installed: boolean; value: Review["plan"]["releaseImpact"]["pendingMigrations"];
+}) {
+  const { t } = useTranslation("deployments");
+  return <p>{!installed ? t("firstImpact") : value == null ? t("unverifiedImpact") :
+    value.count === 0 ? t("noMigrationImpact") : t("updateImpact")}</p>;
+}
+
+export function MigrationFiles({ value }: { value: Review["plan"]["releaseImpact"]["pendingMigrations"] }) {
+  const { t } = useTranslation("deployments");
+  if (!value?.count) return null;
+  return <details className="release-migrations" open={value.count <= 5}>
+    <summary>{t("migration.files", { total: value.count })}</summary>
+    <ol>{value.files.map(file => (
+      <li key={file.version}><code>{file.fileName || t("migration.version", { version: file.version })}</code></li>
+    ))}</ol>
+    {value.count > value.files.length && <p>{t("migration.truncated")}</p>}
+    <p>{t("migration.review")}</p>
+  </details>;
+}
+
 export function ReleaseImpact({ review }: { review: Review }) {
   const { t } = useTranslation("deployments");
-  const { sharedApi } = review.plan.releaseImpact;
+  const { sharedApi, pendingMigrations } = review.plan.releaseImpact;
   return <section className="release-panel release-impact">
     <h2>{t("impact")}</h2>
     <div>
@@ -90,6 +111,7 @@ export function ReleaseImpact({ review }: { review: Review }) {
       <div>
         <h3>{t("dataTitle")}</h3>
         <p>{t("schema." + review.schema)} {t("isolation")}</p>
+        <MigrationFiles value={pendingMigrations} />
       </div>
     </div>
     <div>

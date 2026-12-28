@@ -10,8 +10,12 @@ ARG MIY_CHECK_APP_API=0
 # Preserve integration tests, build.rs and assets used by include_bytes!/builds.
 COPY . .
 RUN cargo fetch --locked
-RUN --network=none cargo fmt --all --check && cargo test --locked --offline && cargo build --release --locked --offline \
-    && if [ "$MIY_CHECK_APP_API" = 1 ]; then target/release/miy-app --check-openapi; fi \
+# Keep compilation and execution distinct so a failed assertion has its own diagnostic.
+RUN --network=none cargo fmt --all --check
+RUN --network=none cargo test --locked --offline --no-run
+RUN --network=none cargo test --locked --offline
+RUN --network=none cargo build --release --locked --offline
+RUN --network=none if [ "$MIY_CHECK_APP_API" = 1 ]; then target/release/miy-app --check-openapi; fi \
     && cp target/release/miy-app /miy-app
 
 FROM mcr.microsoft.com/playwright:v1.64.1-noble@sha256:7852dc5a7d72f5fe458a597d690f6c42fbc8e9e26ddfa95f8e6ef552558d9bbf AS node-tools
@@ -25,9 +29,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch --frozen-lockfile --ignore-scripts --ignore-pnpmfile
 # Retain committed public/assets and other validated application build inputs.
 COPY . .
-RUN --network=none pnpm install --offline --frozen-lockfile \
-    && if [ "$MIY_CHECK_APP_API" = 1 ]; then node web/api-tools/generate.mjs --check; fi \
-    && pnpm typecheck && pnpm build
+RUN --network=none pnpm install --offline --frozen-lockfile
+RUN --network=none if [ "$MIY_CHECK_APP_API" = 1 ]; then node web/api-tools/generate.mjs --check; fi
+RUN --network=none pnpm typecheck
+RUN --network=none pnpm build
 
 FROM debian:bookworm-slim@sha256:7ff6ba31527b9e336162fa061746c366c4b2032f4d2cff2078bea43f78efe3f8 AS rust-web-v1
 ARG MIY_APP_ID

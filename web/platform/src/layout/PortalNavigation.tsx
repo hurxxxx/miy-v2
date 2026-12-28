@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
 import { consoleEntryPath, environmentOrigin, environmentPath, isAdminPath, libraryPath, surfaceUrl, type Environment } from "../lib/paths";
-import { signOut } from "../lib/sign-out";
 import { WorkspaceLauncher, type useWorkspaces } from "../pages/WorkspaceLauncher";
 
 function Disclosure({ label, name, button, children }: {
@@ -41,13 +40,19 @@ function Disclosure({ label, name, button, children }: {
       <button ref={trigger} type="button" className="portal-menu-button" aria-expanded={open} aria-label={label}
         title={label} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>{button}</button>
       {open && <div id={id} className="portal-menu-surface" onClick={event => {
-        if ((event.target as Element).closest("a,button")) setOpen(false);
+        const action = (event.target as Element).closest("a,button");
+        if (!action) return;
+        setOpen(false);
+        // Button commands can be cancelled without navigating. Their focused
+        // menu item is about to unmount, so leave a keyboard target behind.
+        if (action instanceof HTMLButtonElement) trigger.current?.focus({ preventScroll: true });
       }}>{children}</div>}
     </div>
   );
 }
 
-export function AccountMenu({ environment, compact, destinations }: {
+export function AccountMenu({ environment, compact, destinations, onSignOut, signingOut }: {
+  onSignOut: () => void; signingOut: boolean;
   environment: Environment; compact: boolean; destinations: ReturnType<typeof useWorkspaces>;
 }) {
   const { t } = useTranslation("portal");
@@ -80,7 +85,7 @@ export function AccountMenu({ environment, compact, destinations }: {
         <Settings aria-hidden />{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
       </NewTabLink>}
       <Link to="/cli/install"><SquareTerminal aria-hidden />{t("shell.cliInstall")}</Link>
-      <button type="button" onClick={() => void signOut(user.csrf)}><LogOut aria-hidden />{t("shell.signOut")}</button>
+      <button type="button" disabled={signingOut} onClick={onSignOut}><LogOut aria-hidden />{t("shell.signOut")}</button>
     </Disclosure>
   </>;
 }

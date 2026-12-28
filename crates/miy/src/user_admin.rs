@@ -26,7 +26,8 @@ pub struct Registration {
     pub id: String,
     /// Display name, 1-120 characters.
     pub name: String,
-    /// May request app registrations. No app permission is granted by this.
+    /// Developer role for console navigation. Active users can register personal
+    /// apps without it. It grants no access to other apps or production.
     #[serde(default)]
     pub can_develop: bool,
 }

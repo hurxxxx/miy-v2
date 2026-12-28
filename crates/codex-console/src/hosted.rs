@@ -540,8 +540,15 @@ mod tests {
     }
     #[tokio::test]
     async fn both_sites_prove_browser_possession_before_owner_only_streaming() -> Result<()> {
-        let dir = std::env::temp_dir().join(format!("miy-preview-{}", Uuid::new_v4()));
-        std::fs::create_dir(&dir)?;
+        use std::os::unix::fs::PermissionsExt;
+
+        // Keep previews/<lease>.sock below macOS's 104-byte sockaddr_un limit.
+        // The system TMPDIR alone can consume most of the available bytes.
+        let fixture = tempfile::Builder::new()
+            .prefix("miy-preview-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir_in("/tmp")?;
+        let dir = fixture.path().to_path_buf();
         let db = SqlitePoolOptions::new()
             .max_connections(1)
             .connect("sqlite::memory:")
@@ -753,7 +760,7 @@ mod tests {
             .execute(&s.db)
             .await?;
         assert!(check(&s, &browser_hash, id).await.is_err());
-        std::fs::remove_dir_all(dir)?;
+        fixture.close()?;
         Ok(())
     }
 }

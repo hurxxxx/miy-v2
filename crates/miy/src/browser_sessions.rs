@@ -32,13 +32,22 @@ pub async fn list(
 ) -> ApiResult<BrowserSessionPage> {
     crate::delegations::unrestricted(p)?;
     let current = current(state, p, headers);
+    // Surface the current login and any login holding app slots even for
+    // accounts with more sessions than fit on the first page.
     let rows = sqlx::query(&format!(
-        "{LIVE} ORDER BY last_seen_at DESC NULLS LAST, created_at DESC LIMIT 200"
+        "SELECT live.*, COALESCE(slots.n,0) AS active_frame_count
+         FROM ({LIVE}) live
+         LEFT JOIN (SELECT parent_hash, count(*) n FROM ({}) occupied GROUP BY parent_hash) slots
+           ON slots.parent_hash=live.id_hash
+         ORDER BY (live.id_hash=$2) DESC NULLS LAST, active_frame_count DESC,
+                  last_seen_at DESC NULLS LAST, created_at DESC LIMIT 200",
+        crate::app_frames::OCCUPIED_SLOTS
     ))
     .bind(&p.id)
+    .bind(current.as_deref())
     .fetch_all(&state.pool)
     .await?;
-    let mut items: Vec<BrowserSession> = rows
+    let items = rows
         .iter()
         .map(|row| BrowserSession {
             id: row.get("id"),
@@ -47,11 +56,10 @@ pub async fn list(
             expires_at: row.get("expires_at"),
             last_seen_at: row.get("last_seen_at"),
             user_agent: row.get("user_agent"),
+            active_frame_count: row.get("active_frame_count"),
             current: current.as_deref() == Some(row.get::<&str, _>("id_hash")),
         })
         .collect();
-    // This browser's own session first, as the previous implementation lists it.
-    items.sort_by_key(|item| !item.current);
     Ok(BrowserSessionPage { items })
 }
 

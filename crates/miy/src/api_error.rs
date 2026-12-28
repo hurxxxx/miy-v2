@@ -124,6 +124,29 @@ impl From<sqlx::Error> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let id = Uuid::new_v4().to_string();
-        (self.status,[("x-request-id",id.clone())],Json(json!({"error":{"code":self.code,"requestId":id,"message":"Check the requested contract, permissions and resource state."}}))).into_response()
+        let message = match self.code.as_str() {
+            "deploy_requires_prod" => {
+                "The deploy permission is for production. For development deployments, grant develop in dev."
+            }
+            "reauthentication_required" => {
+                "Sign in again in the console, then review and submit the change."
+            }
+            "cli_reauthentication_required" => {
+                "Start a new CLI login. Choose Sign in again on the approval page, then review and submit the change."
+            }
+            "cli_upgrade_required" => {
+                "Update the CLI and sign in with a device code before submitting the change."
+            }
+            "grant_user_not_found" => {
+                "No account matches this user ID. Check the user list before assigning access."
+            }
+            _ => "Check the requested contract, permissions and resource state.",
+        };
+        (
+            self.status,
+            [("x-request-id", id.clone())],
+            Json(json!({"error":{"code":self.code,"requestId":id,"message":message}})),
+        )
+            .into_response()
     }
 }

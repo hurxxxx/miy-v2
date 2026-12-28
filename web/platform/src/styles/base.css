@@ -20,6 +20,15 @@ button {
   font: inherit;
 }
 
+/* Forced colors remove box shadows. Keep the keyboard ring even on
+   controls whose normal focus style explicitly removes the outline. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+}
+
 /* Shell typography scope. */
 .shell,
 .boot,

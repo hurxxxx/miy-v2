@@ -306,6 +306,99 @@ test("an installation removed from the portal no longer displays its cached home
   await expect(page.getByRole("main").getByText("장부", { exact: true })).toBeVisible();
 });
 
+test("a rollout pauses an admitted editor, restores its draft and still honors revocation", async ({ page }) => {
+  const app = { ...planner, canOpen: true };
+  let apps: Installation[] = [app];
+  const { launches } = await open(page, { installations: () => apps });
+  await page.goto("/environments/prod/apps/planner");
+  const frame = page.locator("iframe.app-frame");
+  const field = page.frameLocator("iframe.app-frame").getByLabel("문서 제목");
+  await field.fill("저장하기 전의 제목");
+  apps = [{ ...app, runtimeStatus: "deploying", updateInProgress: true }];
+  await expect(frame).toHaveAttribute("inert", "");
+  await expect(page.getByText(/업데이트하는 동안/)).toBeVisible();
+  apps = [{ ...app, runtimeStatus: "recovery_required", updateInProgress: true }];
+  await page.waitForResponse(r => r.url().includes("/installations") && r.request().method() === "GET");
+  await expect(frame).toHaveAttribute("inert", "");
+  apps = [{ ...app, runtimeStatus: "recovery_required", desiredState: "stopped" }];
+  await expect(page.getByText(/앱 복구가 필요합니다/)).toBeVisible();
+  await expect(frame).not.toHaveAttribute("inert", "");
+  await expect(field).toHaveValue("저장하기 전의 제목");
+  apps = [app];
+  await expect(page.getByText(/앱 복구가 필요합니다/)).toHaveCount(0);
+  await expect(frame).not.toHaveAttribute("inert", "");
+  await expect(field).toHaveValue("저장하기 전의 제목");
+  expect(launches).toHaveLength(1);
+  apps = [{ ...app, runtimeStatus: "deploying", updateInProgress: true, inspectionOnly: true }];
+  await expect(frame).toHaveCount(0);
+});
+
+test("a panel draft survives recovery, but neither it nor the main editor survives revoked use", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 });
+  const app = { ...planner, canOpen: true };
+  let apps: Installation[] = [app];
+  const { launches } = await open(page, { installations: () => apps });
+  await page.goto("/environments/prod/apps/planner");
+  const main = page.frameLocator("iframe.app-frame:not(.app-frame-panel)").getByLabel("문서 제목");
+  await main.fill("원래 제목");
+  await page.getByRole("button", { name: "보조 패널" }).click();
+  await page.getByRole("list", { name: "보조 패널" }).getByRole("button", { name: "할 일 플래너", exact: true }).click();
+  const panel = page.frameLocator("iframe.app-frame-panel").getByLabel("문서 제목");
+  await panel.fill("패널에 쓰던 제목");
+  apps = [{ ...app, runtimeStatus: "deploying", updateInProgress: true }];
+  await expect(page.locator("iframe.app-frame[inert]")).toHaveCount(2);
+  apps = [{ ...app, runtimeStatus: "recovery_required", desiredState: "stopped" }];
+  await expect(page.getByText(/앱 복구가 필요합니다/)).toHaveCount(2);
+  await expect(main).toHaveValue("원래 제목");
+  await expect(panel).toHaveValue("패널에 쓰던 제목");
+  expect(launches).toHaveLength(2);
+  apps = [{ ...app, canOpen: false, runtimeStatus: "recovery_required" }];
+  await expect(page.locator("iframe.app-frame")).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("iframe.app-frame")).toHaveCount(0);
+  expect(launches).toHaveLength(2);
+});
+
+for (const scenario of ["successive releases", "an interrupted activation"] as const) {
+  test(`main and panel keep the admitted drafts through ${scenario} until access ends`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+    const app = { ...planner, canOpen: true };
+    let apps: Installation[] = [app];
+    const { launches } = await open(page, { installations: () => apps });
+    await page.goto("/environments/prod/apps/planner");
+    const main = page.frameLocator("iframe.app-frame:not(.app-frame-panel)").getByLabel("문서 제목");
+    await main.fill("이전 버전의 본문");
+    await page.getByRole("button", { name: "보조 패널" }).click();
+    await page.getByRole("list", { name: "보조 패널" }).getByRole("button", { name: "할 일 플래너", exact: true }).click();
+    const panel = page.frameLocator("iframe.app-frame-panel").getByLabel("문서 제목");
+    await panel.fill("이전 버전의 메모");
+    const frames = page.locator("iframe.app-frame");
+    if (scenario === "successive releases") {
+      const next = { ...app, releaseId: "50000000-0000-4000-8000-000000000073" };
+      apps = [next];
+      await expect(page.getByText("앱 상태가 변경되었습니다")).toBeVisible();
+      await expect(page.locator(".side-panel")).toContainText("작성 중인 내용을 확인");
+      apps = [{ ...next, runtimeStatus: "deploying", updateInProgress: true }];
+      await expect(page.locator("iframe.app-frame[inert]")).toHaveCount(2);
+      apps = [{ ...next, releaseId: "50000000-0000-4000-8000-000000000074" }];
+    } else {
+      apps = [{ ...app, runtimeStatus: "deploying" }];
+      await expect(page.getByText(/앱 복구가 필요합니다/)).toHaveCount(2);
+      apps = [{ ...app, runtimeStatus: "starting", updateInProgress: true }];
+      await expect(page.locator("iframe.app-frame[inert]")).toHaveCount(2);
+      apps = [{ ...app, runtimeStatus: "starting" }];
+      await expect(page.getByText(/앱 복구가 필요합니다/)).toHaveCount(2);
+    }
+    await expect(page.locator("iframe.app-frame[inert]")).toHaveCount(0);
+    await expect(main).toHaveValue("이전 버전의 본문");
+    await expect(panel).toHaveValue("이전 버전의 메모");
+    expect(launches).toHaveLength(2);
+    apps = [{ ...apps[0], runtimeStatus: "deploying", updateInProgress: true, canOpen: false }];
+    await expect(frames).toHaveCount(0);
+    expect(launches).toHaveLength(2);
+  });
+}
+
 test("opened apps reuse their frames over thirty round trips", async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1400, height: 900 });

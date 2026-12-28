@@ -40,7 +40,7 @@ pub async fn cancel(
     let (row, kind, action) = match build {
         Some(row) => (row, "build", AppAction::Manage(Action::Build)),
         None => {
-            let row = sqlx::query("SELECT app_id, status, step, error_code, expected_checked_at IS NULL AS fresh FROM runtime_jobs WHERE id=$1 AND actor=$2 AND ($3::uuid IS NULL OR delegation_id=$3) AND environment='dev' AND action='deploy' FOR UPDATE")
+            let row = sqlx::query("SELECT id, actor, app_id, environment, action, status, step, error_code, expected_checked_at IS NULL AS fresh FROM runtime_jobs WHERE id=$1 AND actor=$2 AND ($3::uuid IS NULL OR delegation_id=$3) AND environment='dev' AND action='deploy' FOR UPDATE")
                 .bind(id).bind(&p.id).bind(p.delegation_id).fetch_optional(&mut *tx).await?.ok_or_else(ApiError::not_found)?;
             (row, "deployment", AppAction::Request(Action::Deploy))
         }
@@ -65,7 +65,11 @@ pub async fn cancel(
             "UPDATE runtime_jobs SET status='failed',step='cancelled',error_code='job_cancelled',failure_class='never',retryable=false,updated_at=now() WHERE id=$1"
         };
         sqlx::query(statement).bind(id).execute(&mut *tx).await?;
-        audit::record(&mut tx, &p.id, "dev.job_cancelled", &format!("{kind}:{id}")).await?;
+        if kind == "build" {
+            audit::record(&mut tx, &p.id, "dev.job_cancelled", &format!("{kind}:{id}")).await?;
+        } else {
+            crate::runtime::audit_job(&mut tx, &row, "cancelled").await?;
+        }
     }
     tx.commit().await?;
     if kind == "build" {

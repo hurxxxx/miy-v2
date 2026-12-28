@@ -112,6 +112,48 @@ fn docker_command(control: &Path, args: &[String]) -> Command {
     command
 }
 
+/// BuildKit's final diagnostic names the failed recipe instruction. Application
+/// test output can contain arbitrary text. Never echo it or use it for admission.
+/// Unknown driver formats get a generic failure instead of a guessed stage.
+#[derive(Default)]
+struct BuildDiagnostic(Vec<u8>);
+impl BuildDiagnostic {
+    fn push(&mut self, bytes: &[u8]) {
+        const MAX: usize = 4096;
+        let tail = &bytes[bytes.len().saturating_sub(MAX)..];
+        let excess = (self.0.len() + tail.len()).saturating_sub(MAX);
+        self.0.drain(..excess);
+        self.0.extend_from_slice(tail);
+    }
+    fn code(&self) -> Option<&'static str> {
+        let line = std::str::from_utf8(
+            self.0
+                .rsplit(|c| *c == b'\n')
+                .find(|line| !line.is_empty())?,
+        )
+        .ok()?
+        .trim_end();
+        let error = line.strip_prefix("ERROR: ")?;
+        let (command, status) = error
+            .strip_prefix("failed to build: ")
+            .unwrap_or(error)
+            .strip_prefix("failed to solve: process \"/bin/sh -c ")?
+            .split_once("\" did not complete successfully: exit code: ")?;
+        if status.parse::<u8>().ok()? == 0 {
+            return None;
+        }
+        match command {
+            "cargo fmt --all --check" => Some("build_format_failed"),
+            "cargo test --locked --offline --no-run"
+            | "cargo build --release --locked --offline" => Some("build_compilation_failed"),
+            "cargo test --locked --offline" => Some("build_tests_failed"),
+            "pnpm typecheck" => Some("build_typecheck_failed"),
+            "pnpm build" => Some("build_web_failed"),
+            _ => None,
+        }
+    }
+}
+
 enum Output {
     Discard,
     Capture,
@@ -153,6 +195,7 @@ async fn docker(
             None => 0,
         };
         let mut logged = 0usize;
+        let mut diagnostic = BuildDiagnostic::default();
         while out_open || err_open {
             let (bytes, is_stdout) = tokio::select! {
                 result = stdout.read(&mut out_buf), if out_open => {
@@ -185,13 +228,18 @@ async fn docker(
                     Output::Log | Output::Discard => {}
                 }
             }
+            if !is_stdout && matches!(output, Output::Log) {
+                diagnostic.push(bytes);
+            }
             if matches!(output, Output::Log) && logged < LOG_LIMIT {
                 let text = String::from_utf8_lossy(bytes);
                 server_build::append_log(pool, id, &text).await?;
                 logged += text.len();
             }
         }
-        ensure!(child.wait().await?.success(), "build_command_failed");
+        if !child.wait().await?.success() {
+            anyhow::bail!(diagnostic.code().unwrap_or("build_command_failed"));
+        }
         group.0 = None;
         if let Some(file) = export.as_mut() {
             file.sync_all().await?;
@@ -381,16 +429,8 @@ fn storage_recovery_started(row: &PgRow) -> bool {
 }
 
 async fn check_build_storage(pool: &sqlx::PgPool, id: Uuid, control: &Path) -> Result<()> {
-    crate::docker_storage::preflight(async || {
-        let root = docker(
-            pool,
-            id,
-            control,
-            &args(&["info", "--format", "{{.DockerRootDir}}"]),
-            30,
-            Output::Capture,
-        )
-        .await?;
+    crate::docker_storage::preflight(async |probe: &[&str]| {
+        let root = docker(pool, id, control, &args(probe), 30, Output::Capture).await?;
         Ok(String::from_utf8(root)?.trim_end().to_owned())
     })
     .await
@@ -461,6 +501,18 @@ async fn prepare_build_storage(
     check().await
 }
 
+fn docker_config() -> Value {
+    // Keep the worker isolated from personal credentials and plugin settings.
+    #[cfg(target_os = "macos")]
+    {
+        let plugins = Path::new("/Applications/Docker.app/Contents/Resources/cli-plugins");
+        if plugins.join("docker-buildx").is_file() {
+            return json!({"cliPluginsExtraDirs": [plugins]});
+        }
+    }
+    json!({})
+}
+
 async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(String, String)> {
     let id: Uuid = row.get("id");
     let app: String = row.get("app_id");
@@ -475,7 +527,11 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
     let directory = work(id)?;
     let control = directory.join("control");
     tokio::fs::create_dir_all(control.join("docker")).await?;
-    tokio::fs::write(control.join("docker/config.json"), b"{}\n").await?;
+    tokio::fs::write(
+        control.join("docker/config.json"),
+        serde_json::to_vec(&docker_config())?,
+    )
+    .await?;
     if storage_retry {
         // Waiting polls check the grant and disk before extracting the source again.
         check_build_storage(pool, id, &control).await?;
@@ -597,7 +653,7 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
         ];
         docker(pool, id, &control, &command, BUILD_SECONDS, Output::Log)
             .await
-            .context("build_compilation_failed")?;
+            .context("build_failed")?;
         let value = tokio::fs::read_to_string(&iid).await?;
         let image = value.trim();
         ensure!(crate::runtime::image_id(image), "build_image_id_invalid");
@@ -730,6 +786,7 @@ fn failure_code(error: &anyhow::Error, recovering: bool) -> &'static str {
             "docker_storage_unknown" => return "docker_storage_unknown",
             "bundle_version_mismatch" => return "bundle_version_mismatch",
             "missing_bundle_lock"
+            | "bundle_invalid"
             | "bundle_lock_modified"
             | "invalid_bundle_file"
             | "protected_bundle_modified" => return "protected_bundle_modified",
@@ -747,6 +804,10 @@ fn failure_code(error: &anyhow::Error, recovering: bool) -> &'static str {
             "release_source_storage_failed" => return "release_source_storage_failed",
             "component_validation_failed" => return "component_validation_failed",
             "migration_history_validation_failed" => return "migration_history_validation_failed",
+            "build_format_failed" => return "build_format_failed",
+            "build_tests_failed" => return "build_tests_failed",
+            "build_typecheck_failed" => return "build_typecheck_failed",
+            "build_web_failed" => return "build_web_failed",
             "build_compilation_failed" => return "build_compilation_failed",
             "build_artifact_invalid" => return "build_artifact_invalid",
             "build_interrupted" => return "build_interrupted",
@@ -1101,13 +1162,75 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn build_diagnostics_only_name_recognized_final_engine_errors() {
+        let mut tail = BuildDiagnostic::default();
+        let error = |command: &str| {
+            format!(
+                "ERROR: failed to build: failed to solve: process \"/bin/sh -c {command}\" did not complete successfully: exit code: 101\r\n"
+            )
+        };
+        for (command, expected) in [
+            ("cargo test --locked --offline", Some("build_tests_failed")),
+            ("pnpm typecheck", Some("build_typecheck_failed")),
+            ("pnpm build", Some("build_web_failed")),
+            (
+                "cargo test --locked --offline --no-run",
+                Some("build_compilation_failed"),
+            ),
+            (
+                "cargo build --release --locked --offline",
+                Some("build_compilation_failed"),
+            ),
+            ("cargo fmt --all --check", Some("build_format_failed")),
+            ("other", None),
+        ] {
+            tail.push(&[b'x'; 9000]);
+            tail.push(b"\n");
+            for chunk in error(command).as_bytes().chunks(7) {
+                tail.push(chunk);
+            }
+            assert!(tail.0.len() <= 4096);
+            assert_eq!(tail.code(), expected);
+        }
+        tail.push(b"\n#12 5.00 ");
+        tail.push(error("cargo test --locked --offline").as_bytes());
+        assert_eq!(tail.code(), None);
+        tail.push(b"test result: FAILED\nERROR: build interrupted\n");
+        assert_eq!(tail.code(), None);
+        assert_eq!(
+            failure_code(
+                &anyhow::anyhow!("build_tests_failed").context("build_failed"),
+                false
+            ),
+            "build_tests_failed"
+        );
+    }
+
+    #[test]
     fn recipe_uses_offline_checks_and_no_shared_compiled_cache() {
         assert!(RECIPE.contains("cargo fetch --locked"));
-        assert!(RECIPE.contains(
-            "RUN --network=none cargo fmt --all --check && cargo test --locked --offline"
-        ));
+        let stages = [
+            "cargo fmt --all --check",
+            "cargo test --locked --offline --no-run",
+            "cargo test --locked --offline",
+            "cargo build --release --locked --offline",
+        ];
+        assert!(
+            RECIPE
+                .lines()
+                .collect::<Vec<_>>()
+                .windows(stages.len())
+                .any(|lines| {
+                    lines.iter().zip(stages).all(|(line, command)| {
+                        line.strip_prefix("RUN --network=none ") == Some(command)
+                    })
+                })
+        );
         assert!(RECIPE.contains("pnpm fetch --frozen-lockfile --ignore-scripts"));
         assert!(RECIPE.contains("RUN --network=none pnpm install --offline --frozen-lockfile"));
+        assert!(
+            RECIPE.contains("RUN --network=none pnpm typecheck\nRUN --network=none pnpm build\n")
+        );
         assert!(!RECIPE.contains("--mount"));
         // Both compilers receive the complete verified snapshot, including
         // integration tests/build.rs and frontend public assets. Narrow COPY
@@ -1225,6 +1348,14 @@ pub(crate) mod tests {
     }
     #[test]
     fn validation_diagnostics_are_specific_and_do_not_expose_source_text() {
+        let project = tempfile::tempdir().unwrap();
+        let invalid = json!({"bundleVersion":bundle::VERSION,"protectedFiles":{}});
+        std::fs::write(project.path().join("miy.bundle.json"), invalid.to_string()).unwrap();
+        let error = bundle::verify_for_build(project.path()).unwrap_err();
+        assert_eq!(
+            failure_code(&error.context("source_validation_failed"), false),
+            "protected_bundle_modified"
+        );
         assert_eq!(
             failure_code(
                 &anyhow::anyhow!("protected_bundle_modified: sdk/private.txt")

@@ -91,12 +91,14 @@ class Client:
         self.instance = instance
         self.origin = None
 
-    def call(self, app_id, command, *, directory=None, body=None, confirm=False, group="app"):
+    def call(self, app_id, command, *, directory=None, body=None, confirm=False, group="app", cursor=None):
         require(self.executable, "miy_cli_not_found")
         # source-pin reads the local manifest and has no remote instance target.
         target = ["--app", app_id] if command == ["source-pin"] else target_args(self, app_id)
         argv = [str(Path(self.executable).resolve()), "--context", self.context,
                 *target, "--no-input", "--output", "json"]
+        if cursor is not None:
+            argv.extend(["--cursor", cursor])
         if confirm:
             argv.append("--yes")
         result = subprocess.run(argv + [group, *command], cwd=directory, text=True, encoding="utf-8",
@@ -141,6 +143,36 @@ class Client:
         return reply["data"]
 
 
+def official_instances(client, app_ids):
+    """Resolve catalog IDs on this site once, before installing any selected product."""
+    remaining = set(app_ids)
+    instances = {}
+    cursor = None
+    seen = set()
+    while remaining:
+        page = client.call(None, ["list"], cursor=cursor)
+        require(isinstance(page, dict) and isinstance(page.get("apps"), list), "invalid_app_list")
+        for row in page["apps"]:
+            require(isinstance(row, dict) and isinstance(row.get("id"), str), "invalid_app_list")
+            app_id = row["id"]
+            if app_id not in remaining:
+                continue
+            # --app resolves a personal registration. A matching name or appKey
+            # cannot establish the identity of an official product.
+            require(row.get("distribution") in OFFICIAL and is_uuid(row.get("appInstanceId")),
+                    f"{app_id}: official_catalog_sync_required")
+            instances[app_id] = row["appInstanceId"]
+            remaining.remove(app_id)
+        cursor = page.get("nextCursor")
+        if cursor is None or not remaining:
+            break
+        require(isinstance(cursor, str) and cursor and cursor not in seen, "invalid_app_list_cursor")
+        seen.add(cursor)
+    if remaining:
+        raise Problem(f"{', '.join(sorted(remaining))}: official_catalog_sync_required")
+    return instances
+
+
 def status(client, product):
     app_id = product["appId"]
     detail = client.call(app_id, ["status"])
@@ -169,6 +201,8 @@ def display_command(argv):
 
 
 def target_args(client, app_id):
+    if app_id is None:
+        return []
     return ["--app-instance", client.instance] if client.instance else ["--app", app_id]
 
 
@@ -391,7 +425,11 @@ def main(args):
         for app_id, pin in pins.items():
             require(pin, f"{app_id}: requested_app_unreleased")
     client = Client(args.miy, args.context, instance) if args.command != "plan" else None
+    active = [key for key in ids if args.command == "promote" or pins[key]]
+    instances = official_instances(client, active) if client and not instance else {}
     for app_id in ids:
+        if client:
+            client.instance = instance or instances.get(app_id)
         app = catalog[app_id]
         try:
             if args.command == "promote":

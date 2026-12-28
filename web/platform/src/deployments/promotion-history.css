@@ -1,0 +1,38 @@
+.promotion-history {
+  overflow-wrap: anywhere;
+}
+
+.promotion-history-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.promotion-history ol {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promotion-history li {
+  border-top: 1px solid var(--ui-color-border);
+  padding-block: 14px;
+}
+
+.promotion-history p {
+  margin-block: 6px;
+}
+
+.promotion-history-controls button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.promotion-history small {
+  color: var(--ui-color-ink-muted);
+}
+
+.promotion-history-text {
+  white-space: pre-wrap;
+}

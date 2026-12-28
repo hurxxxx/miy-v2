@@ -26,12 +26,17 @@ test("HTTP IP runtime controls create a valid request without secure-context API
     if (path === "/api/v1/apps") return route.fulfill({ json: { apps: [], nextCursor: null } });
     return route.fulfill({ json: [] });
   });
+  const reviewQueries: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/v1/runtime/production-reviews") reviewQueries.push(request.method());
+  });
   await page.goto("/environments/dev");
   expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
   expect(await page.evaluate(() => typeof crypto.randomUUID)).toBe("undefined");
   await page.getByRole("button", { name: "중지", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("state_changed");
   expect(mutations).toHaveLength(1);
+  expect(reviewQueries).toEqual([]);
   expect(mutations[0]).toMatchObject({ action: "stop", environment: "dev", expectedState });
   expect(mutations[0]!.idempotencyKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

@@ -9,7 +9,7 @@ import {
   useId,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
+  type ComponentPropsWithRef,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
@@ -23,7 +23,7 @@ export function Button({
   className = "",
   type = "button",
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: "sm" | "md" }) {
+}: ComponentPropsWithRef<"button"> & { variant?: ButtonVariant; size?: "sm" | "md" }) {
   return <button {...props} type={type} className={`ui-button ui-button-${variant} ui-button-${size} ${className}`.trim()} />;
 }
 
@@ -156,7 +156,8 @@ type ConfirmOptions = {
   title: string;
   /** Element to focus after closing; defaults to the focused element at open. */
   returnFocus?: HTMLElement | null;
-  body: ReactNode;
+  /** An asynchronous review keeps confirmation unavailable until it has loaded. */
+  body: ReactNode | ((setReady: (ready: boolean) => void) => ReactNode);
   confirmLabel: string;
   tone?: "danger" | "primary";
 };
@@ -207,6 +208,7 @@ export function useConfirm() {
 function ConfirmDialog({ title, body, confirmLabel, tone = "primary", returnFocus, onClose }: ConfirmOptions & { onClose: (ok: boolean) => void }) {
   const { t } = useTranslation("portal");
   const ref = useRef<HTMLDialogElement>(null);
+  const [ready, setReady] = useState(false);
   const titleId = useId();
   const bodyId = useId();
   useEffect(() => {
@@ -245,13 +247,13 @@ function ConfirmDialog({ title, body, confirmLabel, tone = "primary", returnFocu
     >
       <h2 id={titleId}>{title}</h2>
       <div id={bodyId} className="shell-dialog-body">
-        {body}
+        {typeof body === "function" ? body(setReady) : body}
       </div>
       <div className="shell-dialog-actions">
         <Button data-autofocus onClick={() => onClose(false)}>
           {t("common:actions.cancel")}
         </Button>
-        <Button variant={tone === "danger" ? "danger" : "primary"} onClick={() => onClose(true)}>
+        <Button variant={tone === "danger" ? "danger" : "primary"} disabled={typeof body === "function" && !ready} onClick={() => onClose(true)}>
           {confirmLabel}
         </Button>
       </div>

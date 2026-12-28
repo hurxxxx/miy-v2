@@ -138,6 +138,9 @@ class Fixture:
         self.lifecycle_preflights = 0
         self.promote_preflights = 0
         self.deploy_installation = None
+        self.downgrade = False
+        self.retry_job = None
+        self.retry_posts = []
         self.lifecycle_jobs = []
         self.lifecycle_permission_restored = False
         self.lifecycle_generation = 1
@@ -161,12 +164,19 @@ class Fixture:
         require(entry["requestId"] == request_id, "Journal request identity differs")
         require(entry["context"] == "fixture" and entry["appId"] == APP, "Journal target differs")
         require(entry["userId"] == "fixture-user", "Journal actor differs")
-        require(entry["submitPath"] == f"/api/v1/apps/{APP}/runtime", "Checked submission path missing")
         require(entry["payload"]["idempotencyKey"] == request_id, "Checked submission key missing")
-        expected_image = IMAGE if entry["intent"]["action"] == "deploy" else None
-        require(entry["payload"]["imageId"] == expected_image, "Checked image differs")
         require("upload" not in entry, "Journal still records an image upload")
-        require(entry.get("serverBuild") == (self.receipt if expected_image else None), "Journal does not name the server build of its image")
+        if self.retry_job:
+            original = self.retry_job["id"]
+            require(entry["submitPath"] == f"/api/v1/runtime/jobs/{original}/retry" and entry["retryOf"] == original,
+                    "Retry journal does not name the failed job")
+            require(entry["intent"]["imageId"] == IMAGE and entry["payload"]["appId"] == APP
+                    and "imageId" not in entry["payload"], "Retry must inherit the original job's image")
+        else:
+            require(entry["submitPath"] == f"/api/v1/apps/{APP}/runtime", "Checked submission path missing")
+            expected_image = IMAGE if entry["intent"]["action"] == "deploy" else None
+            require(entry["payload"]["imageId"] == expected_image, "Checked image differs")
+            require(entry.get("serverBuild") == (self.receipt if expected_image else None), "Journal does not name the server build of its image")
         require(entry["payload"]["expectedState"]["target"] == {"appId": APP, "environment": "dev"}, "Expected target missing")
         require(entry["payloadHash"] == hashlib.sha256(canonical(entry["payload"])).hexdigest(), "Checked payload hash missing or different")
         head = self.config / "journal" / f"head-{entry['inputHash']}.json"
@@ -239,12 +249,12 @@ def fixture_server(config):
                     self.authenticated()
                     self.send_json(200, {"id": "fixture-user", "csrf": "fixture-csrf"})
                 return
-            known_job = next((job for job in [state.job, *state.lifecycle_jobs]
+            known_job = next((job for job in [state.job, state.retry_job, *state.lifecycle_jobs]
                               if job and path == f"/api/v1/runtime/jobs/{job['id']}"), None)
             if path != "/api/v1/capabilities":
                 self.authenticated()
             if path == "/api/v1/capabilities":
-                self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1, "runtimePlatform": "linux/amd64", "features": ["auth.device.v1", "auth.sessions.v1", "runtime.preflight.v2", "runtime.jobs.v1", "runtime.events.v1", "app.builds.v1", "app.instances.v1"]})
+                self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1, "runtimePlatform": "linux/amd64", "features": ["auth.device.v1", "auth.sessions.v1", "runtime.preflight.v2", "runtime.jobs.v1", "runtime.events.v1", "runtime.retry.v1", "app.builds.v1", "app.instances.v1"]})
             elif path == "/api/v1/app-keys/different-app/development-context":
                 self.send_json(200, {"target": {"appId": "different-app", "appKey": "different-app", "appInstanceId": state.other_instance_id}})
             elif path in (f"/api/v1/app-keys/{APP}/development-context",
@@ -317,8 +327,29 @@ def fixture_server(config):
                 if body["action"] in ["start", "stop"]:
                     state.lifecycle_preflights += 1
                     installation = {"installationId": state.installation_id, "releaseId": state.release_id, "generation": state.lifecycle_generation, "desiredState": "running", "runtimeStatus": "running", "dbStatus": "ready", "imageId": IMAGE}
-                self.send_json(200, {"input": body, "expectedState": {"target": body["target"], "installation": installation}, "checks": [{"name": "authorization", "status": "passed", "code": None, "reason": None}], "changes": [], "canSubmit": True, "fullyChecked": True, "desiredState": "stopped" if body["action"] == "stop" else "running", "requiresConfirmation": False, "preservesDatabase": True,
-                                     "releaseImpact": {"sharedApi": SHARED_API} if body["action"] == "deploy" else None})
+                expected = {"target": body["target"], "installation": installation}
+                impact = {"sharedApi": SHARED_API} if body["action"] == "deploy" else None
+                if state.downgrade and impact:
+                    expected["review"] = {"digest": "c" * 64, "promotionRequestId": None}
+                    impact["versionDowngrade"] = {"current": "0.10.0", "requested": "0.9.1"}
+                self.send_json(200, {"input": body, "expectedState": expected, "checks": [{"name": "authorization", "status": "passed", "code": None, "reason": None}], "changes": [], "canSubmit": True, "fullyChecked": True, "desiredState": "stopped" if body["action"] == "stop" else "running", "requiresConfirmation": state.downgrade, "preservesDatabase": True,
+                                     "releaseImpact": impact})
+            elif state.retry_job and self.path == f"/api/v1/runtime/jobs/{state.retry_job['id']}/retry":
+                self.authenticated()
+                entry = state.journal(body["idempotencyKey"])
+                require(entry["payload"] == body and entry["submissionStatus"] == "sending",
+                        "Retry POST preceded durable sending state")
+                require(body["confirmed"] and body["expectedState"]["review"]["digest"] == "c" * 64,
+                        "Retry lost the reviewed downgrade")
+                state.retry_posts.append(body)
+                state.request_id = body["idempotencyKey"]
+                if len(state.retry_posts) == 2:
+                    require(state.retry_posts[0] == body, "Retry changed the saved request")
+                    state.job = {**state.retry_job, "id": str(uuid.uuid4()), "requestId": state.request_id,
+                                 "status": "running", "step": "migration", "retryOf": state.retry_job["id"],
+                                 "errorCode": None, "failureClass": None, "retryable": False}
+                # First attempt never accepted. Second accepted, but acknowledgement lost.
+                self.lose_ack()
             elif self.path == f"/api/v1/apps/{APP}/runtime":
                 self.authenticated()
                 if body["action"] in ["start", "stop"]:
@@ -486,6 +517,24 @@ def check(cli):
             require(changed["error"]["code"] == "state_changed" and state.runtime_posts == 0
                     and not list((config / "journal").glob("*.json")), "A stale installation plan started work")
             ok("reviewed initial-install plan cannot reactivate a concurrently stopped app")
+            reviewed_installation = state.deploy_installation
+            state.downgrade = True
+            older = run(deploy + ["--dry-run"], cwd=project, command="app deploy")
+            require(older["data"]["requiresConfirmation"] and
+                    older["data"]["releaseImpact"]["versionDowngrade"]["requested"] == "0.9.1",
+                    "Dry-run omitted development version change")
+            denied = run(deploy + ["--yes"], cwd=project, command="app deploy", expected=6)
+            require(denied["error"]["code"] == "version_downgrade_review_required", "A blanket --yes accepted an older version")
+            review_stdin = deploy + ["--if-current", "-", "--no-input"]
+            ask = run(review_stdin, cwd=project, command="app deploy", expected=2, input_data=json.dumps(older).encode())
+            require(ask["error"]["code"] == "confirmation_required", "Review alone skipped confirmation")
+            older["data"]["releaseImpact"]["versionDowngrade"]["requested"] = "0.8.0"
+            changed = run(review_stdin + ["--yes"], cwd=project, expected=6, command="app deploy",
+                          input_data=json.dumps(older).encode())
+            require(changed["error"]["code"] == "state_changed" and state.runtime_posts == 0
+                    and not list((config / "journal").glob("*.json")), "An altered downgrade plan started work")
+            ok("a lower dev version needs both a matching reviewed dry-run and explicit consent before submission")
+            state.downgrade = False
             state.deploy_installation = None
             result = run(guarded, cwd=project, expected=8, command="app deploy")
             require(not state.failures, "Fixture contract checks failed: " + "; ".join(state.failures))
@@ -564,6 +613,37 @@ def check(cli):
             require(state.promote_preflights == 1 and sum(1 for method, path in state.requests if method == "POST") == posts + 1, "A refused promotion did more than read its plan")
             require(not state.failures, "Fixture contract checks failed: " + "; ".join(state.failures))
             ok("promotion of a release whose image the server did not build is refused from the plan and names app build")
+            state.retry_job = {**state.job, "id": str(uuid.uuid4()), "requestId": str(uuid.uuid4()),
+                               "status": "failed", "step": "prepare", "retryable": True,
+                               "failureClass": "after_preflight", "errorCode": "docker_unavailable"}
+            state.job = None
+            state.downgrade = True
+            state.deploy_installation = reviewed_installation
+            base = ["--context", "fixture", "--app", APP, "--no-input", "job"]
+            retry = base + ["retry", state.retry_job["id"], "--environment", "dev", "--no-wait"]
+            plan = run(retry + ["--dry-run"], cwd=project, command="job retry")
+            require(plan["data"]["retryOf"] == state.retry_job["id"] and plan["data"]["requiresConfirmation"],
+                    "Retry dry-run did not identify the failed job and downgrade")
+            denied = run(retry + ["--yes"], cwd=project, expected=6, command="job retry")
+            require(denied["error"]["code"] == "version_downgrade_review_required", "Retry lost review requirement")
+            pinned = retry + ["--if-current", "-", "--yes"]
+            swapped = {**plan["data"], "retryOf": str(uuid.uuid4())}
+            wrong = run(pinned, cwd=project, expected=6, command="job retry", input_data=json.dumps(swapped).encode())
+            require(wrong["error"]["code"] == "preflight_target_mismatch" and not state.retry_posts,
+                    "A different job's review authorized a retry")
+            lost = run(pinned, cwd=project, expected=8, command="job retry", input_data=json.dumps(plan).encode())
+            require(lost["error"]["code"] == "submission_result_unknown" and len(state.retry_posts) == 1,
+                    f"A lost retry submission was not recoverable ({lost['error']['code']}, {len(state.retry_posts)} sends, {len(state.failures)} fixture issues)")
+            resume_retry = base + ["resume", state.request_id, "--environment", "dev", "--no-wait"]
+            denied = run(resume_retry, cwd=project, expected=2, command="job resume")
+            require(denied["error"]["code"] == "confirmation_required" and len(state.retry_posts) == 1,
+                    "Unacknowledged downgrade was resubmitted without confirmation")
+            lost = run(resume_retry + ["--yes"], cwd=project, expected=8, command="job resume")
+            require(lost["error"]["code"] == "submission_result_unknown" and state.job, "Lost retry acknowledgement")
+            recovered = run(resume_retry, cwd=project, command="job resume")["data"]
+            require(recovered["id"] == state.job["id"] and recovered["retryOf"] == state.retry_job["id"]
+                    and len(state.retry_posts) == 2 and not state.failures, "Accepted retry was not recovered exactly once")
+            ok("a downgrade retry pins its failed job, reconfirms an unsent retry and recovers a lost acknowledgement")
             counts = {"deployment": {"dockerCalls": 0, "buildReceiptChecks": state.build_checks, "runtimePosts": state.runtime_posts}, "lifecycle": {"preflights": state.lifecycle_preflights, "runtimePosts": state.lifecycle_posts, "failedJobs": 2, "freshSuccessfulJobs": 2}}
 
         if os.name == "posix":

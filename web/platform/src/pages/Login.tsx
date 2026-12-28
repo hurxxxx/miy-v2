@@ -8,7 +8,7 @@ import { LoginRecovery } from "./LoginRecovery";
 import { useSurface } from "../data/session";
 import { Loading } from "../ui";
 
-export function Login({ checkSso }: { checkSso: boolean }) {
+export function Login({ checkSso, ended }: { checkSso: boolean; ended?: boolean }) {
   const { t } = useTranslation("portal");
   const options = useSurface();
   const welcome = useWelcomeMessage();
@@ -42,6 +42,7 @@ export function Login({ checkSso }: { checkSso: boolean }) {
       <div className="login-card">
         <LoginBrand />
         <h1>{t("login.title")}</h1>
+        {ended && <p role="alert">{t("login.ended")}</p>}
         {welcome && <p className="login-lead site-welcome">{welcome}</p>}
         {(!welcome || options?.developmentLogin) && <p className="login-lead">
           {t(options?.developmentLogin ? "login.devLead" : "login.lead")}
@@ -71,7 +72,7 @@ export function Login({ checkSso }: { checkSso: boolean }) {
             if (location.pathname !== "/" || !new URLSearchParams(location.searchStr).has("login"))
               saveLoginReturn(returnTo);
           }}
-          href={options?.oauthUrl || "/auth/login"}
+          href={ended ? "/auth/login?prompt=login" : options?.oauthUrl || "/auth/login"}
         >
           {t(options?.developmentLogin ? "login.oauth" : "login.signIn")}
         </a>

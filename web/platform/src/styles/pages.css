@@ -21,7 +21,7 @@
 }
 .page-header p {
   margin: var(--ui-space-1) 0 0;
-  color: var(--ui-color-ink-subtle);
+  color: var(--ui-color-ink-muted);
 }
 .page-section-title {
   margin: var(--shell-space-8) 0 var(--ui-space-3);

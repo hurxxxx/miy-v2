@@ -10,15 +10,20 @@ type Saved = Record<string, unknown>;
 const now = Date.now();
 const iso = (offsetMinutes: number) => new Date(now + offsetMinutes * 60000).toISOString();
 
-async function open(page: Page, path: string, options: { fail?: (body: Saved) => number | undefined } = {}) {
+async function open(page: Page, path: string, options: { fail?: (body: Saved) => number | undefined; occupied?: boolean } = {}) {
   const patches: Saved[] = [];
   const deletes: { path: string; csrf: string | null }[] = [];
   let preferences: Saved = { ...defaultPreferences };
   let name = "설정 사용자";
   let sessions = [
-    { id: "s-current", surface: "portal", createdAt: iso(-60), expiresAt: iso(420), lastSeenAt: iso(0), userAgent: "Firefox on Linux", current: true },
-    { id: "s-console", surface: "console", createdAt: iso(-30), expiresAt: iso(450), lastSeenAt: iso(-5), userAgent: "Chrome on Windows", current: false },
+    { id: "s-current", surface: "portal", createdAt: iso(-60), expiresAt: iso(420), lastSeenAt: iso(0), userAgent: "Firefox on Linux", current: true, activeFrameCount: options.occupied ? 7 : 0 },
+    { id: "s-console", surface: "console", createdAt: iso(-30), expiresAt: iso(450), lastSeenAt: iso(-5), userAgent: "Chrome on Windows", current: false, activeFrameCount: 0 },
   ];
+  if (options.occupied) {
+    sessions.push(...[1, 2, 3].map((n) => ({
+      ...sessions[1], id: `spare-${n}`, surface: "portal", userAgent: `Browser ${n}`, activeFrameCount: n,
+    })));
+  }
   await page.route("**/api/**", async (route: Route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -47,6 +52,22 @@ async function open(page: Page, path: string, options: { fail?: (body: Saved) =>
   return { patches, deletes };
 }
 const dark = (page: Page) => page.evaluate(() => document.documentElement.classList.contains("dark"));
+
+test("visible settings labels focus their fields and include the field guidance", async ({ page }) => {
+  await open(page, "/settings/profile");
+  for (const name of ["표시 이름", "직무"]) {
+    await page.getByText(name, { exact: true }).click();
+    await expect(page.getByRole("textbox", { name, exact: true })).toBeFocused();
+  }
+  await page.goto("/settings/appearance");
+  await expect(page.getByRole("group", { name: "테마" })).toHaveAccessibleDescription(/\S/);
+  for (const name of ["언어", "시간대", "날짜 형식"]) {
+    await page.getByText(name, { exact: true }).click();
+    const field = page.getByRole("combobox", { name, exact: true });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAccessibleDescription(/\S/);
+  }
+});
 
 test("appearance changes apply at once, are saved, and switch the portal to English", async ({ page }) => {
   const { patches } = await open(page, "/settings/appearance");
@@ -103,6 +124,28 @@ test("security lists own sessions with this one first and ends another with the 
   await expect(page.getByRole("button", { name: "비밀번호 변경" })).toBeVisible();
 });
 
+test("security identifies occupied sessions, reveals older logins and asks before ending active work", async ({ page }) => {
+  const { deletes } = await open(page, "/settings/security", { occupied: true });
+  await expect(page.getByText("사용 중인 앱과 패널 7개")).toBeVisible();
+  await expect(page.getByText(/다른 탭에서 작업을 저장한 뒤/)).toBeVisible();
+  await expect(page.getByText("Browser 3")).toHaveCount(0);
+  await expect(page.getByText(/전체 5개 중 4개 표시/)).toBeVisible();
+  await page.getByRole("button", { name: "세션 1개 더 보기" }).click();
+  await expect(page.getByText(/전체 5개 중 5개 표시/)).toBeVisible();
+  await expect(page.getByText("Browser 3")).toBeVisible();
+  const end = page.getByRole("button", { name: "종료", exact: true }).last();
+  await end.click();
+  const dialog = page.getByRole("dialog", { name: "다른 웹 세션을 종료할까요?" });
+  await expect(dialog).toContainText("앱과 패널 3개");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(deletes).toHaveLength(0);
+  await end.click();
+  await dialog.getByRole("button", { name: "종료", exact: true }).click();
+  await expect(page.getByText("Browser 3")).toHaveCount(0);
+  expect(deletes).toEqual([{ path: "/api/v1/me/sessions/spare-3", csrf: "settings-csrf" }]);
+});
+
 for (const [title, scope] of [
   ["이 화면만 종료", "local"], ["이 브라우저 전체 종료", "browser"], ["모든 기기와 위임 회수", "all"],
 ] as const) {
@@ -116,6 +159,10 @@ for (const [title, scope] of [
       sent.push(new URL(request.url()).searchParams.get("scope") ?? "browser");
       return route.fulfill({ json: { redirect: "/?login=signed-out" } });
     });
+    // The logout handler must clear the draft even if the redirect does
+    // not load the console and its session provider again.
+    await page.route("**/?login=signed-out", route => route.fulfill({ contentType: "text/html", body: "Signed out" }));
+    await page.evaluate(() => sessionStorage.setItem("miy.review.return", "fixture"));
     const button = page.getByRole("button", { name: title, exact: true });
     await button.click();
     if (scope === "all") {
@@ -128,7 +175,9 @@ for (const [title, scope] of [
       await dialog.getByRole("button", { name: title }).click();
     }
     await expect(page).toHaveURL(/\?login=signed-out$/);
+    await expect(page.getByText("Signed out", { exact: true })).toBeVisible();
     expect(sent).toEqual([scope]);
+    expect(await page.evaluate(() => sessionStorage.getItem("miy.review.return"))).toBeNull();
   });
 }
 

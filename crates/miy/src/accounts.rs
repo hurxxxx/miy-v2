@@ -866,7 +866,8 @@ pub struct NewLink {
     pub kind: String,
     /// Invitation: the invited person's display name, 1-120 characters.
     pub name: Option<String>,
-    /// Invitation: the new account may request app registrations.
+    /// Invitation: assign the developer role for console navigation. Active
+    /// users can register personal apps without this role.
     pub can_develop: Option<bool>,
     /// Password reset: the registered account's ID.
     pub user_id: Option<String>,

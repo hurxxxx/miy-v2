@@ -11,6 +11,8 @@ pub struct Manifest {
     pub contract_version: String,
     pub id: String,
     pub name: String,
+    /// Three decimal components without leading zeroes, e.g. 1.0.3.
+    #[schemars(regex(pattern = r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$"))]
     pub version: String,
     pub runtime: Runtime,
     pub ui: Ui,
@@ -124,6 +126,34 @@ pub fn safe_relative(s: &str) -> bool {
         && s.split('/')
             .all(|p| !p.is_empty() && !matches!(p, "." | ".."))
 }
+/// Manifest versions have three decimal components. Comparing each by the
+/// number of significant digits and then by text avoids integer truncation.
+pub fn version_key(version: &str) -> Option<[(usize, &str); 3]> {
+    let parts = stored_version_key(version)?;
+    version
+        .split('.')
+        .zip(parts)
+        .all(|(part, (_, digits))| part == digits)
+        .then_some(parts)
+}
+
+/// Existing installation records are immutable. Compare their numeric value
+/// even if they predate canonical manifest spelling, so upgrades remain possible.
+pub fn stored_version_key(version: &str) -> Option<[(usize, &str); 3]> {
+    let mut parts = version.split('.');
+    let mut next = || {
+        let part = parts.next()?;
+        if part.is_empty() || !part.bytes().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        let digits = part.trim_start_matches('0');
+        let digits = if digits.is_empty() { "0" } else { digits };
+        Some((digits.len(), digits))
+    };
+    let key = [next()?, next()?, next()?];
+    parts.next().is_none().then_some(key)
+}
+
 pub fn validate(m: &Manifest) -> Result<(), String> {
     if m.contract_version != VERSION
         || !matches!(
@@ -137,11 +167,7 @@ pub fn validate(m: &Manifest) -> Result<(), String> {
     if !valid_id(&m.id)
         || m.name.trim().is_empty()
         || m.name.len() > 120
-        || m.version.split('.').count() != 3
-        || !m
-            .version
-            .split('.')
-            .all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
+        || version_key(&m.version).is_none()
     {
         return Err("invalid_manifest".into());
     }
@@ -451,6 +477,24 @@ pub fn get_contract() -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn manifest_version_numbers_are_compared_without_integer_limits() {
+        use super::version_key;
+        assert!(version_key("0.10.0").unwrap() > version_key("0.9.100").unwrap());
+        assert!(
+            version_key("0.0.10000000000000000000000000").unwrap()
+                > version_key("0.0.900").unwrap()
+        );
+        assert!(version_key("0.0.0").is_some());
+        assert_eq!(super::stored_version_key("00.01.002"), version_key("0.1.2"));
+        assert!(super::stored_version_key("0.01.2").unwrap() < version_key("0.1.3").unwrap());
+        for invalid in [
+            "", "1..0", "0.1", "0.1.0.0", "1.2.3-rc", "1.+1.0", "00.1.2", "0.01.2", "0.1.02",
+        ] {
+            assert!(version_key(invalid).is_none());
+        }
+    }
+
     use super::*;
     #[test]
     fn mcp_contract_keeps_identity_and_selects_manuals_individually() {

@@ -2,11 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Link, Outlet, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { InstallationsProvider, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
+import { InstallationsProvider, editorInterruption, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
 import { LoginBrand, SiteMark, useBrowserTitle, useSiteName } from "../data/site-brand";
 import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, consoleEntryPath, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
-import { signOut } from "../lib/sign-out";
+import { ReviewReturn, ReviewTitle } from "../deployments/review-focus";
+import { ProductionNotices } from "../deployments/ProductionNotices";
+import { useBrowserSignOut } from "../lib/sign-out";
 import { LoadError } from "../components/LoadState";
 import { NewTabLink } from "../components/NewTabLink";
 import { CommandPalette, useCommandPaletteShortcut } from "../components/CommandPalette";
@@ -21,7 +23,7 @@ import { Signup } from "../pages/Signup";
 import { CliInstall } from "../pages/CliInstall";
 import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
-import { AppMark, Badge, Button, Loading, Panel } from "../ui";
+import { AppMark, Badge, Button, Loading, Notice, Panel } from "../ui";
 import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
 import { ShieldCheck, Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
 import { useAppDisplay } from "./useAppDisplay";
@@ -127,7 +129,7 @@ export function Shell() {
         </div>
       </main>
     );
-  if (state.status === "anonymous") return <Login checkSso={!!options?.checkSso && !options.developmentLogin && !checkedSso && !loginResult && window.top === window.self} />;
+  if (state.status === "anonymous") return <Login ended={state.ended} checkSso={!state.ended && !!options?.checkSso && !options.developmentLogin && !checkedSso && !loginResult && window.top === window.self} />;
   const preview = previewReturnPath(location.pathname);
   if (preview && options?.surface === "dev_portal") return <PreviewLogin key={preview + state.user.csrf} id={preview.split("/")[3]} csrf={state.user.csrf} />;
   const productionAdmin = options?.surface === "console" && (
@@ -243,6 +245,7 @@ function pageTitle(t: TFunction<"portal">, pathname: string, environment: Enviro
 }
 
 function SignedInLayout({ user, environment }: { user: User; environment: Environment }) {
+  const logout = useBrowserSignOut(user.csrf);
   const { t } = useTranslation("portal");
   const siteName = useSiteName();
   const options = useSurface();
@@ -311,7 +314,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   // follows the main frame only. Narrow screens open the app instead.
   const { updateUser } = useSession();
   const panels = useMemo<OpenPanel[]>(
-    () => (isConsole ? [] : apps.flatMap((app) => (app.panels ?? []).map((panel) => ({ app, panel })))),
+    () => (isConsole ? [] : apps.filter(runtimeAvailable).flatMap((app) => (app.panels ?? []).map((panel) => ({ app, panel })))),
     [apps, isConsole],
   );
   const [openPanel, setOpenPanel] = useState<OpenPanel | null>(null);
@@ -336,10 +339,12 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   };
   // Unavailable installations cannot stay open. A new release removing the
   // panel declaration must leave an already opened document and its draft intact.
+  const panelApp = openPanel && apps.find(app => app.id === openPanel.app.id);
+  const interruption = openPanel && panelApp ? editorInterruption(openPanel.app, panelApp) : undefined;
+  const keepPanel = !!panelApp && (runtimeAvailable(panelApp) || !!interruption);
   useEffect(() => {
-    if (openPanel && installations.items !== null && !apps.some((app) => app.id === openPanel.app.id))
-      setOpenPanel(null);
-  }, [installations.items, openPanel, apps]);
+    if (openPanel && installations.items !== null && !keepPanel) setOpenPanel(null);
+  }, [installations.items, openPanel, keepPanel]);
   const setPanelPin = async (id: string, pinned: boolean) => {
     setPanelSaving(true);
     setPanelPinFailed(false);
@@ -383,7 +388,15 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
     ? area ? t(`shell.environments.${area}`) : t(`console:navigation.sections.${adminSection(pathname).id}`)
     : pathname === "/" && options.workspaceLauncher && options.surface === "portal"
       ? t("workspaceLauncher.title") : pageTitle(t, pathname, environment, activeApp?.name, isConsole);
-  useBrowserTitle(options.surface, !isConsole && homeActive ? t("shell.home")
+  const reviewId = isConsole ? pathname.match(/^\/admin\/deployments\/([^/]+)\/?$/)?.[1] : undefined;
+  const reviewReturn = useRef<string | null>(null);
+  const [reviewLabel, setReviewLabel] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (reviewId) reviewReturn.current = reviewId;
+    else if (pathname !== (user.admin ? "/admin/deployments" : "/environments/prod")) reviewReturn.current = null;
+  }, [pathname, reviewId, user.admin]);
+  useBrowserTitle(options.surface, reviewId ? reviewLabel ?? t("deployments:review")
+    : !isConsole && homeActive ? t("shell.home")
     : !isConsole && libraryActive ? t("desktop.library") : heading);
   const display = useAppDisplay(user.id, environment,
     !isConsole && activeApp && (inspecting || (runtimeAvailable(activeApp) && activeApp.ui.contractVersion === UI_CONTRACT)) ? activeApp.id : undefined);
@@ -642,12 +655,14 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
                 onSetPin={(id, pinned) => void setPanelPin(id, pinned)}
               />
             )}
+            {isConsole && (user.admin || user.canManageConsole) &&
+              <ProductionNotices key={user.id} admin={user.admin} />}
             <NotificationBell
               csrf={user.csrf}
               enabled={!isConsole}
               environmentPath={(appId) => environmentPath(environment, apps.find(a => a.appId === appId) ?? appId)}
             />
-            {display.desktop ? <AccountMenu environment={environment} compact={!overview} destinations={destinations} /> : <>
+            {display.desktop ? <AccountMenu environment={environment} compact={!overview} destinations={destinations} onSignOut={logout.start} signingOut={logout.busy} /> : <>
             <Link
               to="/settings"
               className="account-name"
@@ -656,16 +671,21 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             >
               {user.name}
             </Link>
-            <Button size="sm" onClick={() => void signOut(user.csrf)}>
+            <Button size="sm" disabled={logout.busy} onClick={logout.start}>
               {t("shell.signOut")}
             </Button>
             </>}
           </div>
         </header>
         <main id="platform-main" tabIndex={-1}>
+          {logout.failed && <Notice role="alert" tone="warning" actions={
+            <Button size="sm" onClick={logout.dismiss}>{t("common:actions.close")}</Button>
+          }>{t("settings.signOutFailed")}</Notice>}
           <TabPaths.Provider value={paths}>
             {!isConsole && <Suspense fallback={null}><AppView switcher={switcher} onOpened={setOpened} environment={environment} paths={paths} onPanelOpened={setOpenedPromotion} /></Suspense>}
-            <Outlet />
+            <ReviewReturn.Provider value={reviewReturn}>
+              <ReviewTitle.Provider value={setReviewLabel}><Outlet /></ReviewTitle.Provider>
+            </ReviewReturn.Provider>
           </TabPaths.Provider>
         </main>
         {display.full && (
@@ -682,8 +702,10 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           onSearch={isConsole ? undefined : (query) => void navigate({ to: "/search", search: { q: query } as never })}
         />
       </div>
-      {openPanel && (
+      {openPanel && keepPanel && (
         <SidePanel
+          interruption={interruption}
+          releaseChanged={panelApp.releaseId !== openPanel.app.releaseId}
           completedPromotion={openedPromotion}
           key={panelKey(openPanel)}
           open={openPanel}

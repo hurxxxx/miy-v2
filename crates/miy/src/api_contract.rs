@@ -92,6 +92,9 @@ pub struct Installation {
     pub app_key: Option<String>,
     #[serde(default, rename = "ownerSubject")]
     pub owner_subject: Option<String>,
+    /// Display name for management readers only. The subject remains the identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner_name: Option<String>,
     pub id: Uuid,
     pub app_id: String,
     /// The platform display name.
@@ -114,6 +117,10 @@ pub struct Installation {
     pub source_commit: Option<String>,
     pub db_status: String,
     pub runtime_status: String,
+    /// The current runtime is temporarily unavailable during replacement.
+    /// Does not authorize opening a new frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update_in_progress: Option<bool>,
     pub desired_state: String,
     /// Control generation of the current runtime container.
     pub generation: i64,
@@ -128,6 +135,17 @@ pub struct Installation {
     /// Pending review for the app. Only present on the dev management view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub promotion_request: Option<PromotionReview>,
+    /// Latest rejection for this dev release, superseded by a new submission.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_rejection: Option<String>,
+    /// The most recent request was declined or withdrawn on this dev release.
+    /// A later submission or a change of release supersedes this summary.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closed_promotion_request: Option<ClosedPromotionRequest>,
+    /// Dev management console only. Present when the latest request is approved
+    /// for this release. Only the submitter receives migration diagnostics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub promotion_outcome: Option<PromotionOutcome>,
     /// The company switch stops use of this app (0.7.0 servers: runtime management list only).
     #[serde(default)]
     pub app_disabled: bool,
@@ -199,6 +217,15 @@ pub enum HealthStatus {
     Unknown,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PromotionOutcome {
+    pub status: String,
+    pub release_id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_failure: Option<MigrationFailure>,
+}
+
 /// Where the platform loads the app's UI module.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -219,6 +246,8 @@ pub struct LastOperation {
     pub status: String,
     pub step: String,
     pub error_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_failure: Option<MigrationFailure>,
     pub retryable: bool,
 }
 
@@ -226,6 +255,8 @@ pub struct LastOperation {
 #[serde(rename_all = "camelCase")]
 pub struct AcceptanceRecord {
     pub recorded_by: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
     pub note: String,
     pub checks: Vec<RecordedCheck>,
     /// The record has structured checks, not only a note (0.7.0 servers: default list only).
@@ -277,6 +308,25 @@ pub struct App {
 pub struct AppDetail {
     pub app: App,
     pub installations: Vec<Installation>,
+    /// Current management read scope, independent of whether an installation exists.
+    #[serde(
+        default,
+        rename = "manageableEnvironments",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub manageable_environments: Option<Vec<Environment>>,
+}
+
+/// Available only after PostgreSQL confirmed rollback of the migration batch.
+/// Never expose SQL, driver messages, constraint names or business rows.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MigrationFailure {
+    /// None for a deferred constraint violation detected at the batch boundary.
+    pub version: Option<i64>,
+    pub file_name: Option<String>,
+    pub sql_state: String,
+    pub rolled_back: bool,
 }
 
 /// A runtime job: the receipt of a runtime request and every job read.
@@ -292,6 +342,8 @@ pub struct RuntimeJob {
     pub status: String,
     pub step: String,
     pub error_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub migration_failure: Option<MigrationFailure>,
     pub failure_class: Option<String>,
     pub retryable: bool,
     pub retry_of: Option<Uuid>,
@@ -319,6 +371,24 @@ pub struct AuditEntry {
     pub actor_name: Option<String>,
     pub action: String,
     pub target: Option<String>,
+    /// Current display names, separate from the immutable target identifiers.
+    pub target_user_name: Option<String>,
+    pub target_app_name: Option<String>,
+    pub target_group_name: Option<String>,
+    pub previous_group_name: Option<String>,
+    /// App and environment resolved from a matching installation or runtime job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_app_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_environment: Option<Environment>,
+    /// Release versions selected by the immutable request or runtime job.
+    /// The action indicates whether the transition was requested or completed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_version: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version_downgrade: Option<bool>,
     pub request_id: String,
 }
 
@@ -326,7 +396,7 @@ pub struct AuditEntry {
 #[serde(rename_all = "camelCase")]
 pub struct AuditPage {
     pub entries: Vec<AuditEntry>,
-    /// Pass as `before` to read older entries.
+    /// Pass as `cursor` to read older entries.
     pub next_cursor: Option<i64>,
 }
 
@@ -366,6 +436,9 @@ pub enum AdminRuntimeIssue {
 pub struct AdminOverviewResponse {
     pub pending_registrations: i64,
     pub pending_approvals: i64,
+    /// Deployment requests in the administrator's review queue, separate from permissions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending_promotions: Option<i64>,
     pub runtime_issues: i64,
     pub approval_examples: Vec<AdminApprovalExample>,
     pub runtime_examples: Vec<AdminRuntimeExample>,
@@ -573,6 +646,8 @@ pub struct BrowserSession {
     /// Updated at most once a minute.
     pub last_seen_at: Option<DateTime<Utc>>,
     pub user_agent: Option<String>,
+    /// Unexpired apps and panels, including pending launches, held by this session.
+    pub active_frame_count: i64,
     /// The session this request was made with.
     pub current: bool,
 }
@@ -900,10 +975,27 @@ mod tests {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
+pub struct ClosedPromotionRequest {
+    pub id: Uuid,
+    pub release_id: Uuid,
+    pub decision: ClosedPromotionDecision,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ClosedPromotionDecision {
+    Rejected,
+    Withdrawn,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct PromotionReview {
     pub id: Uuid,
     pub release_id: Uuid,
     pub actor: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_name: Option<String>,
     pub submitted_at: DateTime<Utc>,
     pub summary: String,
 }

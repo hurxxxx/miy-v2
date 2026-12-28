@@ -33,9 +33,9 @@ pub struct OperationArgs {
 pub enum RemoteAppCommand {
     /// List apps visible to the authenticated user.
     List,
-    /// Show the selected app and visible installations.
+    /// Show the selected app and visible installations. Finds the enclosing app inside this checkout.
     Show,
-    /// Show server deployment state for --app, or the current project app.
+    /// Show deployment state for an explicit app or the enclosing project in this checkout.
     Status {
         #[arg(long,value_parser=["dev","prod"])]
         environment: Option<String>,
@@ -58,10 +58,11 @@ pub enum RemoteAppCommand {
         #[arg(long)]
         dry_run: bool,
         /// Submit a matching dry-run JSON result or its data object from @file or stdin (-). UTF-8 BOM accepted.
+        /// Required together with confirmation when deploying an older version to dev.
         #[arg(long, conflicts_with = "dry_run")]
         if_current: Option<String>,
     },
-    /// Promote the exact accepted release to the explicitly selected prod target, or return prod to a release that it already ran.
+    /// Promote an accepted release to prod or return to a previous production release. Downgrades require a reviewed --if-current plan and confirmation.
     Promote {
         #[arg(long)]
         release: Uuid,
@@ -136,6 +137,9 @@ pub enum JobCommand {
     /// Retry a typed transient failure after fresh preflight and target confirmation.
     Retry {
         id: Uuid,
+        /// Pin the reviewed retry plan. Required for a dev or prod version downgrade.
+        #[arg(long, conflicts_with = "dry_run")]
+        if_current: Option<String>,
         #[arg(long,value_parser=["dev","prod"])]
         environment: Option<String>,
         #[arg(long)]
@@ -158,7 +162,16 @@ pub enum UserCommand {
 #[derive(Subcommand)]
 pub enum GrantCommand {
     List,
+    /// Grant app access. Granting prod deploy on a registered app also opens every private app.
+    ///
+    /// Use develop for dev. Deploy is only available for prod.
+    /// Requires a console sign-in within 10 minutes for prod deploy. Deployment
+    /// applies to the selected app. Use extends to all development and production apps.
     Set(GrantArgs),
+    /// Revoke app access. Removing the last prod deploy grant can remove access to other apps.
+    ///
+    /// Requires a console sign-in within 10 minutes for prod deploy. Other roles,
+    /// app-specific permissions and the app's own business rules still apply.
     Revoke(GrantArgs),
 }
 #[derive(Args)]
@@ -337,6 +350,13 @@ pub async fn execute_grant(command: GrantCommand) -> Result<Outcome> {
             },
         }
     };
+    if enabled
+        && matches!(input.environment, Environment::Dev)
+        && matches!(input.permission, GrantPermission::Deploy)
+    {
+        return Err(CliError::new(Category::Usage, "deploy_requires_prod",
+            "Deploy is only available for prod. For development deployment, review the user's access and choose --environment dev --permission develop.").into());
+    }
     if input.app_id.is_some()
         && (cli_config::options().app.is_some() || cli_config::options().app_instance.is_some())
     {
@@ -388,6 +408,31 @@ fn installation_url(capabilities: &Value, item: &Value, instance: Option<Uuid>) 
         .ok_or_else(invalid)?;
     let origin = crate::cli_client::origin(origin).map_err(|_| invalid())?;
     Ok(format!("{origin}/a/{id}"))
+}
+
+// A successful empty read is not evidence that no deployment exists. Only
+// explain the caller's own management scope, never infer hidden installations.
+fn describe_empty_status(value: &mut Value, environment: Option<&str>) {
+    if !value["installations"].as_array().is_some_and(Vec::is_empty) {
+        return;
+    }
+    let access = environment
+        .zip(value["manageableEnvironments"].as_array())
+        .map(|(env, scopes)| scopes.iter().any(|scope| scope == env));
+    value["visibility"] = match access {
+        Some(false) => json!({
+            "code": "management_access_required",
+            "message": "No installation is visible. This credential lacks management read access for this environment. Deployment status is unknown."
+        }),
+        Some(true) => json!({
+            "code": "no_managed_installation",
+            "message": "This credential has management read access. No installation is listed in this environment."
+        }),
+        None => json!({
+            "code": "no_visible_installation",
+            "message": "No installation is visible to this credential. Check the environment and management permissions."
+        }),
+    };
 }
 
 pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
@@ -492,6 +537,7 @@ pub async fn execute_app(command: RemoteAppCommand) -> Result<Outcome> {
                     }
                 }
             }
+            describe_empty_status(&mut value, filter.as_deref());
             data(value)
         }
         RemoteAppCommand::Deploy {
@@ -727,6 +773,18 @@ fn explicit_target(
     Ok(())
 }
 
+/// Production can return to a stored release that predates canonical
+/// manifest spelling. Newly built targets for dev must be canonical.
+pub(crate) fn downgrade_versions(change: &Value, environment: Environment) -> Option<(&str, &str)> {
+    let current = change["current"].as_str()?;
+    let requested = change["requested"].as_str()?;
+    let target = match environment {
+        Environment::Dev => crate::contract::version_key(requested)?,
+        Environment::Prod => crate::contract::stored_version_key(requested)?,
+    };
+    (crate::contract::stored_version_key(current)? > target).then_some((current, requested))
+}
+
 async fn preflight(session: &Session, input: &PreflightInput) -> Result<PreflightResult> {
     let value = app_cli::api(
         session,
@@ -741,11 +799,22 @@ async fn preflight(session: &Session, input: &PreflightInput) -> Result<Prefligh
             "The server returned an invalid preflight contract.",
         )
     })?;
+    let downgrade = plan
+        .release_impact
+        .as_ref()
+        .and_then(|d| d.get("versionDowngrade"));
     if plan.input != *input
         || plan.expected_state.target != input.target
         || crate::runtime_contract::validate_state(&plan.expected_state).is_err()
         || plan.requires_confirmation
-            != input.action.requires_confirmation(input.target.environment)
+            != (input.action.requires_confirmation(input.target.environment) || downgrade.is_some())
+        || downgrade.is_some_and(|v| {
+            !matches!(
+                (input.action, input.target.environment),
+                (Operation::Deploy, Environment::Dev) | (Operation::Promote, Environment::Prod)
+            ) || plan.expected_state.review.is_none()
+                || downgrade_versions(v, input.target.environment).is_none()
+        })
         || !plan.preserves_database
     {
         return Err(CliError::new(
@@ -806,7 +875,15 @@ async fn mutate(
             ok: true,
             command,
             data,
-        }) if command == format!("app {}", action.as_str()) => Some(data),
+        }) if command
+            == if retry.is_some() {
+                "job retry".to_owned()
+            } else {
+                format!("app {}", action.as_str())
+            } =>
+        {
+            Some(data)
+        }
         Some(_) => {
             return Err(CliError::new(
                 Category::Usage,
@@ -818,7 +895,10 @@ async fn mutate(
         None => None,
     };
     if let Some(plan) = &reviewed
-        && (!plan.can_submit || plan.input != input || plan.expected_state.target != input.target)
+        && (!plan.can_submit
+            || plan.retry_of != retry
+            || plan.input != input
+            || plan.expected_state.target != input.target)
     {
         return Err(CliError::new(
             Category::Conflict,
@@ -889,10 +969,20 @@ async fn mutate(
             ));
         }
     }
-    let plan = preflight(&session, &input).await?;
-    if reviewed.is_some_and(|reviewed| {
+    let mut plan = preflight(&session, &input).await?;
+    plan.retry_of = retry;
+    let downgrade = plan
+        .release_impact
+        .as_ref()
+        .and_then(|d| d.get("versionDowngrade"));
+    if reviewed.as_ref().is_some_and(|reviewed| {
         reviewed.expected_state != plan.expected_state
             || reviewed.official_release != plan.official_release
+            || reviewed
+                .release_impact
+                .as_ref()
+                .and_then(|d| d.get("versionDowngrade"))
+                != downgrade
     }) {
         return Err(CliError::new(
             Category::Conflict,
@@ -920,17 +1010,45 @@ async fn mutate(
         .into());
     }
     if !plan.can_submit {
-        return Err(CliError::new(
-            Category::Environment,
-            "preflight_failed",
-            "The target does not satisfy runtime admission requirements.",
+        let message = crate::runtime_contract::primary_guidance(
+            plan.checks
+                .iter()
+                .filter(|c| c.status == crate::runtime_contract::CheckStatus::Failed)
+                .filter_map(|check| Some((check.name, check.code?))),
         )
-        .with_details(serde_json::to_value(plan)?)
-        .into());
+        .unwrap_or("The target does not satisfy runtime admission requirements.");
+        return Err(
+            CliError::new(Category::Environment, "preflight_failed", message)
+                .with_details(serde_json::to_value(plan)?)
+                .into(),
+        );
     }
+    if let Some(change) = downgrade
+        && reviewed.is_none()
+    {
+        return Err(CliError::new(Category::Conflict,"version_downgrade_review_required",
+            format!("{environment} is running {}. This would deploy the older version {}. Review the JSON --dry-run first. To proceed intentionally, pass --if-current @plan.json and confirm. The database is not rolled back.",
+                change["current"],change["requested"]))
+            .with_details(serde_json::to_value(&plan)?).into());
+    }
+    let repeat = if plan.expected_state.already_running(&plan.input) {
+        let notice = crate::cli_output::running_notice(environment);
+        if cli_config::options().yes || !plan.requires_confirmation {
+            eprintln!("warning: {notice}");
+        }
+        format!("{notice} ")
+    } else {
+        String::new()
+    };
     if plan.requires_confirmation {
+        let warning = downgrade.map_or_else(String::new, |v| {
+            format!(
+                "Downgrade {environment} from {} to {}? ",
+                v["current"], v["requested"]
+            )
+        });
         cli_config::confirm(&format!(
-            "{} app {} in {} on context {}? Planned changes: {}. The application database is preserved.",
+            "{repeat}{warning}{} app {} in {} on context {}? Planned changes: {}. The application database is preserved.",
             action,
             app,
             environment,
@@ -1226,6 +1344,7 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
         }
         JobCommand::Retry {
             id,
+            if_current,
             environment,
             no_wait,
             dry_run,
@@ -1318,7 +1437,7 @@ pub async fn execute_job(command: JobCommand, mode: OutputMode) -> Result<Outcom
                 Some(app),
                 Some(id),
                 None,
-                None,
+                if_current,
             )
             .await
         }
@@ -1419,6 +1538,10 @@ async fn resume(
             .intent
             .action
             .requires_confirmation(entry.intent.target.environment)
+            || entry
+                .payload
+                .as_ref()
+                .is_some_and(|p| p["confirmed"] == true)
         {
             explicit_target(
                 entry.intent.action,
@@ -1462,6 +1585,69 @@ fn observation_error(
     CliError::new(category, code, message)
         .with_details(json!({"jobId":id,"cursor":cursor,"remoteWorkCancelled":false}))
         .with_recovery("miy", &["job", "watch", &id.to_string()])
+        .into()
+}
+
+fn terminal_job_error(id: Uuid, cursor: Option<&str>, job: &Value) -> anyhow::Error {
+    let code = job["errorCode"]
+        .as_str()
+        .and_then(crate::cli_error::safe_code);
+    let mut details =
+        json!({"jobId":id,"cursor":cursor,"remoteWorkCancelled":false,"errorCode":code});
+    let failure = match code {
+        Some("job_cancelled") => CliError::new(
+            Category::Conflict,
+            "job_cancelled",
+            "The dev deployment was cancelled before the worker started.",
+        ),
+        Some("migration_history_mismatch") => CliError::new(
+            Category::RemoteFailure,
+            "remote_job_failed",
+            "Migration history does not match the target database. Keep applied files unchanged and build a forward release that includes the full history.",
+        ),
+        Some("migration_failed") => {
+            let mut message = "Migration failed. Check the installation status and the migration against existing data before submitting a corrected release.".to_owned();
+            if let Ok(mut info) = serde_json::from_value::<crate::api_contract::MigrationFailure>(
+                job["migrationFailure"].clone(),
+            ) && info.version.is_none_or(|n| n > 0)
+                && info.rolled_back
+                && info.sql_state.len() == 5
+                && info
+                    .sql_state
+                    .bytes()
+                    .all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+            {
+                info.file_name = info.file_name.filter(|s| {
+                    info.version.is_some() && crate::bundle::public_migration_name(s).is_some()
+                });
+                let at = match info.version {
+                    Some(n) => format!(
+                        "Migration {}",
+                        info.file_name.clone().unwrap_or_else(|| n.to_string())
+                    ),
+                    None => "Deferred constraint check".to_owned(),
+                };
+                message = format!(
+                    "{at} failed (SQLSTATE {}). The migration transaction rolled back. Check the active release and existing data. Do not edit applied migrations.",
+                    info.sql_state
+                );
+                if info.sql_state == "55P04" {
+                    message
+                        .push_str(" Add the new enum value in a separate release before using it.");
+                }
+                details["migrationFailure"] = json!(info);
+            }
+            CliError::new(Category::RemoteFailure, "remote_job_failed", message)
+        }
+        _ => CliError::new(
+            Category::RemoteFailure,
+            "remote_job_failed",
+            "The accepted remote job reached a terminal failure. Inspect job get before considering a typed retry.",
+        ),
+    };
+    failure
+        .with_details(details)
+        .with_recovery("miy", &["job", "get", &id.to_string()])
         .into()
 }
 
@@ -1566,23 +1752,8 @@ async fn watch(
         }
         if page["terminal"] == true {
             let job = get_job(session, id).await?;
-            if job["errorCode"] == "job_cancelled" {
-                return Err(observation_error(
-                    id,
-                    cursor.as_deref(),
-                    Category::Conflict,
-                    "job_cancelled",
-                    "The dev deployment was cancelled before the worker started.",
-                ));
-            }
-            if job["status"] == "failed" {
-                return Err(observation_error(
-                    id,
-                    cursor.as_deref(),
-                    Category::RemoteFailure,
-                    "remote_job_failed",
-                    "The accepted remote job reached a terminal failure; inspect job get before considering a typed retry.",
-                ));
+            if job["errorCode"] == "job_cancelled" || job["status"] == "failed" {
+                return Err(terminal_job_error(id, cursor.as_deref(), &job));
             }
             if job["status"] != "succeeded" {
                 return Err(observation_error(
@@ -1726,6 +1897,69 @@ async fn logs(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migration_receipts_only_render_confirmed_safe_diagnostics() {
+        let diagnostic =
+            json!({"version":7,"fileName":"0007_items.sql","sqlState":"23514","rolledBack":true});
+        let failure = |value: Value| {
+            let error = terminal_job_error(
+                Uuid::nil(),
+                None,
+                &json!({
+                    "errorCode":"migration_failed","migrationFailure":value,
+                    "message":"private row values","log":"internal query"
+                }),
+            );
+            crate::cli_error::classify(&error)
+        };
+        let confirmed = failure(diagnostic.clone());
+        assert_eq!(confirmed.details["migrationFailure"], diagnostic);
+        assert!(confirmed.message.contains("0007_items.sql"));
+        assert!(confirmed.message.contains("23514"));
+        assert_eq!(confirmed.recovery.unwrap().args[0], "job");
+        let mut enum_failure = diagnostic.clone();
+        enum_failure["sqlState"] = json!("55P04");
+        assert!(failure(enum_failure).message.contains("separate release"));
+        let mut changed = diagnostic.clone();
+        changed["fileName"] = json!("../private.sql");
+        let safe = failure(changed.clone());
+        let rendered = serde_json::to_string(&safe).unwrap();
+        assert!(!rendered.contains("private") && !rendered.contains("internal query"));
+        assert!(safe.details["migrationFailure"]["fileName"].is_null());
+        changed["version"] = Value::Null;
+        assert!(failure(changed).message.contains("Deferred constraint"));
+        for (field, value) in [
+            ("rolledBack", json!(false)),
+            ("version", json!(0)),
+            ("sqlState", json!("2351\n")),
+            ("sqlState", json!("bad")),
+        ] {
+            let mut unconfirmed = diagnostic.clone();
+            unconfirmed[field] = value;
+            let err = failure(unconfirmed);
+            assert!(!err.message.contains("rolled back"));
+            assert!(err.details.get("migrationFailure").is_none());
+        }
+    }
+
+    #[test]
+    fn empty_status_distinguishes_access_from_no_managed_deployment() {
+        let mut restricted = json!({"installations":[],"manageableEnvironments":["dev"]});
+        describe_empty_status(&mut restricted, Some("prod"));
+        assert_eq!(
+            restricted["visibility"]["code"],
+            "management_access_required"
+        );
+        describe_empty_status(&mut restricted, Some("dev"));
+        assert_eq!(restricted["visibility"]["code"], "no_managed_installation");
+        let mut unknown = json!({"installations":[]});
+        describe_empty_status(&mut unknown, Some("dev"));
+        assert_eq!(unknown["visibility"]["code"], "no_visible_installation");
+        let mut visible = json!({"installations":[{}]});
+        describe_empty_status(&mut visible, Some("prod"));
+        assert!(visible.get("visibility").is_none());
+    }
 
     #[test]
     fn runtime_controls_accept_reviewed_input_only_for_submission() {

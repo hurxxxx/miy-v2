@@ -52,7 +52,9 @@ class Addresses(unittest.TestCase):
 
     def test_bootstrap_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
+            # The bootstrapper stores resolved paths. macOS can expose the
+            # temporary directory through /var and resolve it under /private.
+            root = Path(directory).resolve()
             state, candidate, config = root / 'state', root / 'candidate', root / 'addresses.json'
             config.write_text(json.dumps(addresses('[2001:db8::10]')))
             command = [sys.executable, ROOT / 'scripts/bootstrap.py', '--profile', 'server',
@@ -72,14 +74,16 @@ class Addresses(unittest.TestCase):
             config.write_text(json.dumps(target))
             prepared = run(*command, '--output-dir', candidate, env=ENV)
             self.assertEqual(prepared.returncode, 0, prepared.stderr)
-            self.assertEqual(original, {path.name: path.read_bytes() for path in state.iterdir() if path.is_file()})
-            self.assertEqual(json.loads((candidate / 'credentials.json').read_text()),
-                             json.loads(original['credentials.json']))
+            # Never let a failed comparison include the private configuration in the diff.
+            current = {path.name: path.read_bytes() for path in state.iterdir() if path.is_file()}
+            self.assertTrue(original == current, 'Candidate generation changed the original state')
+            self.assertTrue(json.loads((candidate / 'credentials.json').read_text()) ==
+                            json.loads(original['credentials.json']), 'Candidate changed credentials')
             runtime = (candidate / 'runtime.env').read_text()
-            self.assertIn('MIY_DATABASE_CONTAINER=custom-postgres\n', runtime)
-            self.assertIn('MIY_ARTIFACTS=' + str(state / 'artifacts'), runtime)
-            self.assertNotIn('MIY_APP_FRAME_PORTS=', runtime)
-            self.assertNotIn(str(candidate), runtime)
+            self.assertTrue('MIY_DATABASE_CONTAINER=custom-postgres\n' in runtime, 'DB container setting was lost')
+            self.assertTrue('MIY_ARTIFACTS=' + str(state / 'artifacts') in runtime, 'Wrong artifacts path')
+            self.assertFalse('MIY_APP_FRAME_PORTS=' in runtime, 'Port pool remained in host mode')
+            self.assertFalse(str(candidate) in runtime, 'Temporary output path persisted')
             rendered = run(sys.executable, ROOT / 'scripts/render-server-config.py', '--state-dir', state,
                            '--settings-dir', candidate, env=ENV)
             self.assertEqual(rendered.returncode, 0, rendered.stderr)
@@ -109,6 +113,25 @@ class Addresses(unittest.TestCase):
                           '--state-dir', root / 'new', '--origin', 'https://[2001:db8::20]:8443', '--check', env=ENV)
             self.assertEqual(default.returncode, 0, default.stderr)
             self.assertEqual(json.loads(default.stdout)['appFrameOrigin'], 'https://[2001:db8::20]:{port}')
+
+    def test_loopback_portal_explains_app_connectivity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for host, local in [('localhost', True), ('127.0.0.1', True), ('[::1]', True),
+                                ('portal.localhost', True), ('portal.example', False), ('192.0.2.10', False)]:
+                with self.subTest(host=host):
+                    state = root / 'candidate'
+                    origin = f'https://{host}:8443'
+                    result = run(sys.executable, ROOT / 'scripts/bootstrap.py', '--profile', 'server',
+                                 '--state-dir', state, '--origin', origin, '--check', env=ENV)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout)['origin'], origin)
+                    self.assertEqual('Inside an app container' in result.stderr, local)
+                    self.assertFalse(state.exists())
+            configured = run(sys.executable, ROOT / 'scripts/bootstrap.py', '--profile', 'local',
+                             '--state-dir', root / 'local', env=ENV)
+            self.assertEqual(configured.returncode, 0, configured.stderr)
+            self.assertIn('Inside an app container', configured.stderr)
 
     def test_pool_history(self):
         installation = str(uuid.uuid4())

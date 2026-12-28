@@ -21,6 +21,7 @@ const EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
 /// The identity provider still holds a sign-in that was ended here. It opens
 /// nothing any more, but the person can sign in again right away.
 pub const SSO_ENDED: &str = "sso_session_ended";
+pub const SIGN_OUT_PENDING: &str = "sign_out_pending";
 fn valid(value: &str) -> bool {
     !value.trim().is_empty() && value.len() <= 512 && !value.chars().any(char::is_control)
 }
@@ -86,7 +87,10 @@ pub(crate) async fn check_sign_in(
     .fetch_one(db)
     .await?;
     if blocked {
-        return Err(ApiError::unauthorized());
+        return Err(ApiError {
+            status: StatusCode::UNAUTHORIZED,
+            code: SIGN_OUT_PENDING.into(),
+        });
     }
     if ended {
         return Err(ApiError {
@@ -344,6 +348,28 @@ pub async fn recent(s: &State, p: &Principal, h: &HeaderMap) -> ApiResult<()> {
         return Err(ApiError::forbidden_code("reauthentication_required"));
     }
     Ok(())
+}
+
+/// Call inside the grant transaction, after locking the administrator. A
+/// refresh, another device's login or the session creation time cannot extend
+/// the original console sign-in. Keep the session locked through commit.
+pub async fn recent_cli(tx: &mut sqlx::PgConnection, p: &Principal) -> ApiResult<()> {
+    let session = p.cli_session_id.ok_or_else(ApiError::forbidden)?;
+    let fresh: Option<bool> = sqlx::query_scalar(
+        "SELECT COALESCE(verified_at BETWEEN clock_timestamp()-interval '10 minutes'
+                                     AND clock_timestamp()+interval '30 seconds', false)
+         FROM cli_sessions WHERE id=$1 AND user_id=$2 AND delegation_id IS NULL
+         AND revoked_at IS NULL AND expires_at>clock_timestamp() FOR SHARE",
+    )
+    .bind(session)
+    .bind(&p.id)
+    .fetch_optional(tx)
+    .await?;
+    match fresh {
+        Some(true) => Ok(()),
+        Some(false) => Err(ApiError::forbidden_code("cli_reauthentication_required")),
+        None => Err(ApiError::forbidden()),
+    }
 }
 
 pub async fn emergency(pool: &PgPool, user: &str) -> ApiResult<()> {

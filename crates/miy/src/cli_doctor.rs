@@ -59,8 +59,7 @@ impl Check {
     }
 }
 
-/// Returns all findings, including failures. The entry point chooses the exit status
-/// from `ready`, preserving the report in `diagnostic_failed.details` on exit 7.
+/// Preserve the complete report in `diagnostic_failed.details` on exit 7.
 pub async fn inspect(args: DoctorArgs) -> Result<Value> {
     if !matches!(args.for_mode.as_str(), "operate" | "develop") {
         return Err(crate::cli_error::CliError::new(
@@ -93,10 +92,38 @@ pub async fn inspect(args: DoctorArgs) -> Result<Value> {
         }
     }
     let ready = ready(&checks);
-    Ok(json!({
+    let report = json!({
         "for":args.for_mode,"ready":ready,"cliVersion":env!("CARGO_PKG_VERSION"),
         "bundleVersion":crate::bundle::VERSION,"runtime":args.runtime,"checks":checks,
-    }))
+    });
+    if ready {
+        return Ok(report);
+    }
+    Err(crate::cli_error::CliError::new(
+        crate::cli_error::Category::Environment,
+        "diagnostic_failed",
+        summary(&checks),
+    )
+    .with_details(report)
+    .into())
+}
+
+// Only show static descriptions here. Probe output and the contents of
+// details are never interpolated in the terminal error.
+fn summary(checks: &[Check]) -> String {
+    let mut lines = vec!["Some required conditions are not ready.".to_owned()];
+    for check in checks
+        .iter()
+        .filter(|check| check.required && check.status != "pass")
+    {
+        lines.push(format!(
+            "  {} [{}]: {}",
+            check.id, check.code, check.message
+        ));
+    }
+    lines
+        .push("Run miy --output json doctor with the same options for the full report.".to_owned());
+    lines.join("\n")
 }
 
 fn ready(checks: &[Check]) -> bool {
@@ -695,6 +722,27 @@ fn assess_docker(value: &Value, server_platform: Option<&str>) -> Vec<Check> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_report_names_only_unmet_requirements_without_probe_data() {
+        let checks = [
+            Check::new("cargo", true, "installed", "Ready."),
+            Check::new("pnpm", false, "tool_missing", "Install pnpm.")
+                .details(json!({"path":"private directory"})),
+            Check::skipped("linker", "Install the toolchain first."),
+            Check {
+                required: false,
+                ..Check::new("optional", false, "warning", "Optional.")
+            },
+        ];
+        let message = summary(&checks);
+        assert!(message.contains("pnpm [tool_missing]: Install pnpm."));
+        assert!(message.contains("linker [prerequisite_unavailable]"));
+        assert!(message.contains("miy --output json doctor"));
+        for omitted in ["cargo", "optional", "private directory"] {
+            assert!(!message.contains(omitted));
+        }
+    }
 
     #[test]
     fn operator_readiness_does_not_require_development_tools() {

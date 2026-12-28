@@ -216,7 +216,10 @@ test("console environment lists uninstalled official apps and excludes removed t
   await expect(page.getByRole("link", { name: "공식 문서", exact: true })).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=dev");
   await expect(page.getByText("미설치", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /^조직 앱/ }).click();
-  await expect(page.getByText("설치 대기 중인 조직 앱", { exact: false })).toBeVisible();
+  const pendingApp = page.getByRole("link", { name: "설치 대기 중인 조직 앱" });
+  await expect(pendingApp).toBeVisible();
+  await expect(pendingApp).toHaveCSS("text-decoration-line", "underline");
+  await expect(pendingApp).toHaveAttribute("href", "/admin/apps/not-deployed/installations?environment=dev");
   await expect(page.getByText(removed.name, { exact: false })).toHaveCount(0);
   await page.getByRole("button", { name: /^공식 앱/ }).click();
 
@@ -229,6 +232,33 @@ test("console environment lists uninstalled official apps and excludes removed t
   await expect(page.getByRole("heading", { name: new RegExp(removed.name) })).toBeVisible();
   await page.getByRole("button", { name: /^공식 앱/ }).click();
   await expect(official.getByRole("link")).toHaveAttribute("href", "/admin/apps/official-docs/installations?environment=prod");
+});
+
+test("organization catalog settings link is distinct from the adjacent app name without color", async ({ page }) => {
+  await setup(page, "console");
+  const appInstanceId = "40000000-0000-4000-8000-000000000009";
+  const other = "40000000-0000-4000-8000-000000000010";
+  await page.route("**/api/v1/me", (route) =>
+    route.fulfill({ json: browserUser(route, { ...user, developerSettingsApps: [appInstanceId, other] }) }),
+  );
+  await page.route("**/api/v1/apps?*", (route) => route.fulfill({ json: {
+    apps: [
+      { id: "inventory", name: "재고 관리", appInstanceId, distribution: "organization" },
+      { id: "orders", name: "주문 관리", appInstanceId: other, distribution: "organization" },
+    ], nextCursor: null,
+  } }));
+  await page.route("**/api/v1/app-instances/" + appInstanceId + "/developer-settings", (route) => route.fulfill({ json: {
+    settings: { devVisibility: "private", iconKey: null }, icons: ["puzzle"], name: "재고 관리",
+  } }));
+  await page.goto("/environments/dev");
+  const catalog = page.getByRole("region", { name: "등록된 담당 앱" });
+  await expect(catalog.getByRole("link", { name: "주문 관리 앱 설정" })).toBeVisible();
+  const link = catalog.getByRole("link", { name: "재고 관리 앱 설정" });
+  await expect(link).toHaveAttribute("href", "/developer/apps/" + appInstanceId + "/settings");
+  await expect(link).toHaveCSS("text-decoration-line", "underline");
+  await link.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "재고 관리 설정", exact: true })).toBeVisible();
 });
 
 test("organization catalog remains visible when the installation list is unavailable", async ({ page }) => {
@@ -424,6 +454,7 @@ test("console lists and revokes both device and legacy CLI connections with the 
       id: "device-id",
       clientName: "회사 CLI",
       createdAt: "2026-11-06T00:00:00Z",
+      lastUsedAt: "2026-11-06T00:08:07Z",
       expiresAt,
       revokedAt: null,
     },
@@ -436,6 +467,7 @@ test("console lists and revokes both device and legacy CLI connections with the 
     const isLegacy = path.includes("legacy-sessions");
     if (route.request().method() === "DELETE") {
       requests.push({ path, csrf: route.request().headers()["x-miy-csrf"] });
+      if (requests.length === 1) return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
       if (isLegacy) legacy.splice(0);
       else device.splice(0);
       return route.fulfill({ json: { revoked: true } });
@@ -448,16 +480,42 @@ test("console lists and revokes both device and legacy CLI connections with the 
   await expect(
     page.getByRole("heading", { name: "내 CLI 연결", exact: true }),
   ).toBeVisible();
+  await expect(page.getByText(/miy auth status.*sessionId.*miy --context NAME auth status/)).toBeVisible();
+  const connection = page.locator(".registration-row").filter({ hasText: "회사 CLI" });
+  await expect(connection.locator("strong")).toContainText("회사 CLI · device-i");
+  await expect(connection).toContainText(/마지막 사용.*9:08:07/);
+  await expect(connection).not.toContainText("00:08:07Z");
+  await expect(connection.getByRole("button")).toHaveAccessibleDescription("회사 CLI · device-i");
   for (const title of ["CLI 로그인 세션", "기존 방식 CLI 연결"]) {
     const panel = page
       .locator(".ui-panel")
       .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
-    await panel.getByRole("button", { name: "연결 철회", exact: true }).click();
+    const revoke = panel.getByRole("button", { name: "연결 철회", exact: true });
+    const count = requests.length;
+    await revoke.click();
+    const dialog = page.getByRole("dialog", { name: "이 CLI 연결을 철회할까요?" });
+    await expect(dialog).toContainText(title === "CLI 로그인 세션" ? "device-id" : "legacy-id");
+    await expect(dialog).toContainText("다시 사용하려면 로그인해야 합니다.");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(revoke).toBeFocused();
+    expect(requests).toHaveLength(count);
+    await revoke.click();
+    await dialog.getByRole("button", { name: "연결 철회", exact: true }).dblclick();
+    if (title === "CLI 로그인 세션") {
+      await expect(panel.getByRole("status").filter({ hasText: "연결을 철회하지 못했습니다" })).toBeFocused();
+      await expect(revoke).toBeEnabled();
+      expect(requests).toHaveLength(1);
+      await revoke.click();
+      await dialog.getByRole("button", { name: "연결 철회", exact: true }).click();
+    }
+    await expect(panel.getByRole("status").filter({ hasText: "CLI 연결을 철회했습니다." })).toBeFocused();
     await expect(
       panel.getByText("표시할 연결이 없습니다.", { exact: true }),
     ).toBeVisible();
   }
   expect(requests).toEqual([
+    { path: "/api/v1/cli/sessions/device-id", csrf: "fixture-csrf" },
     { path: "/api/v1/cli/sessions/device-id", csrf: "fixture-csrf" },
     { path: "/api/v1/cli/legacy-sessions/legacy-id", csrf: "fixture-csrf" },
   ]);
@@ -645,6 +703,117 @@ test("a guest keeps the original page and can sign in after one silent check", a
   await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
   await expect(page.locator(".login-card")).toHaveCount(0);
   expect(checks).toBe(1);
+});
+
+test("my profile distinguishes active groups, a failed read and no assignments without saving edits", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setup(page, "portal");
+  let state = "assigned";
+  let changes = 0;
+  page.on("request", request => { if (request.method() === "PATCH") changes++; });
+  await page.route("**/api/v1/me/memberships", route => {
+    expect(route.request().method()).toBe("GET");
+    if (state === "failed") return route.fulfill({ status: 503, json: { error: { code: "unavailable" } } });
+    return route.fulfill({ json: state === "assigned"
+      ? { primary: "제품 개발실", manual: ["설계 검토자", "업무 앱 실습"] }
+      : { primary: null, manual: [] } });
+  });
+  await page.goto("/settings/profile");
+  const mine = page.getByRole("group", { name: "내 소속" });
+  await expect(mine).toContainText("제품 개발실");
+  await expect(mine).toContainText("설계 검토자");
+  await expect(mine).toContainText("업무 앱 실습");
+  const refresh = mine.getByRole("button", { name: "소속 새로고침" });
+  const name = page.getByRole("textbox", { name: "표시 이름" });
+  await name.fill("아직 저장하지 않은 이름");
+  state = "failed";
+  await refresh.click();
+  await expect(mine.getByRole("alert")).toContainText("소속을 확인하지 못했습니다");
+  await expect(mine).not.toContainText("제품 개발실");
+  await expect(mine).not.toContainText("없음");
+  state = "none";
+  await refresh.click();
+  await expect(mine.getByText("없음", { exact: true })).toHaveCount(2);
+  await expect(name).toHaveValue("아직 저장하지 않은 이름");
+  expect(changes).toBe(0);
+});
+
+test("development request history opens from the managed app and follows current access", async ({ page }) => {
+  await setup(page, "console");
+  const row = { ...app, appInstanceId: "40000000-0000-4000-8000-000000000011", environment: "dev" };
+  await page.route("**/api/v1/runtime/installations", route => route.fulfill({ json: [row] }));
+  let reads = 0;
+  let summaryOnly = false;
+  await page.route("**/app-instances/*/promotion-requests", route => {
+    reads++;
+    const pending = { id: "request", status: "pending", summary: "승인 검토 중", submittedAt: "2026-12-19T03:00:00Z" };
+    return route.fulfill({ json: { requests: summaryOnly ? [pending] : [
+      { ...pending, actor: "developer", releaseVersion: "1.0.0", releaseId: row.releaseId,
+        status: "rejected", reason: "수량이 비어 있는 경우를 확인해 주세요." },
+    ] } });
+  });
+  await page.goto("/environments/dev");
+  const button = page.getByRole("button", { name: /운영 신청 이력/ });
+  await expect(button).toBeVisible();
+  expect(reads).toBe(0);
+  await button.click();
+  const dialog = page.getByRole("dialog", { name: /운영 신청 이력/ });
+  await expect(dialog).toContainText("수량이 비어");
+  summaryOnly = true;
+  await dialog.getByRole("button", { name: "이력 새로고침" }).click();
+  await expect(dialog).toContainText("이력을 불러오지 못했습니다");
+  await expect(dialog).not.toContainText("수량이 비어");
+  await page.keyboard.press("Escape");
+  row.canManage = false;
+  await page.reload();
+  await expect(page.locator(".app-card").first()).toBeVisible();
+  await expect(button).toHaveCount(0);
+});
+
+test("a dev co-developer sees the latest promotion result without private diagnostics", async ({ page }) => {
+  await setup(page, "console");
+  const status = { releaseId: app.releaseId, status: "failed" };
+  const row: Record<string, unknown> = { ...app, environment: "dev", promotionOutcome: status };
+  const managed: Record<string, unknown>[] = [row, { ...app, id: "other-prod", appId: "other", version: "8.0.1" }];
+  await page.route("**/api/v1/runtime/installations", route => route.fulfill({ json: managed }));
+  await page.goto("/environments/dev");
+  const notice = page.locator(".managed-review-notice");
+  await expect(notice).toContainText("최근 신청 결과");
+  await expect(notice).toContainText("운영 배포 9.8.7 실패");
+  await expect(notice).toContainText("배포 관리자");
+  await expect(notice).not.toContainText("신청자에게");
+  await expect(notice).not.toContainText("8.0.1");
+  await expect(notice).not.toContainText("SQLSTATE");
+
+  row.promotionOutcome = { ...status, migrationFailure: {
+    version: 5, fileName: "0005_limit.sql", sqlState: "55P03", rolledBack: true,
+  } };
+  await page.reload();
+  await expect(notice).toContainText("0005_limit.sql");
+  await expect(notice).toContainText("55P03");
+  await expect(notice).toContainText("DB 잠금");
+  await expect(notice).toContainText("별도 배포");
+  await expect(notice).not.toContainText("운영에서 실행 중");
+
+  // A direct deployment can succeed after the reviewed job failed. Only
+  // the matching, readable prod installation supplies a running version.
+  managed.push({ ...app, id: "ledger-prod", canManage: false });
+  await page.reload();
+  await expect(notice).toContainText("최근 신청 결과");
+  await expect(notice).not.toContainText("운영에서 실행 중");
+  managed[2].canManage = true;
+  await page.reload();
+  await expect(notice).toContainText("운영 배포 9.8.7 실패");
+  await expect(notice).toContainText("운영에서 실행 중인 버전 9.8.7");
+  managed[2].runtimeStatus = "stopped";
+  await page.reload();
+  await expect(notice).toContainText("최근 신청 결과");
+  await expect(notice).not.toContainText("운영에서 실행 중");
+
+  row.promotionOutcome = { ...status, releaseId: "older-release" };
+  await page.reload();
+  await expect(page.locator(".app-card")).toBeVisible();
+  await expect(notice).toHaveCount(0);
 });
 
 test("developers can withdraw a queued dev job and see when the worker has already claimed it", async ({ page }) => {

@@ -8,6 +8,10 @@ Use the same router to serve requests and generate documentation. Pass `router()
 
 New apps can follow `GET /ping` in `src/api.rs` and `web/src/api.ts`. Existing apps can follow a registered operation and its generated types.
 
+The starter enables the `uuid` and `chrono` features of `utoipa`. For an older project using `Uuid` or `DateTime<Utc>` in a schema, add those features to its existing `utoipa` dependency and update the app's Cargo.lock. Verify the generated OpenAPI formats with `miy app check`.
+
+The browser SDK exposes a stable error code through `ApiError.code`. Map known codes to localized, actionable text in the app. For example, `duplicate_code` can prompt the user to choose a different asset code. Give unknown failures a neutral message and a request ID when available. The SDK does not forward arbitrary server error messages, which may contain private data.
+
 ## Adding endpoints
 
 Give each handler its own registration. Two GET handlers inside a single

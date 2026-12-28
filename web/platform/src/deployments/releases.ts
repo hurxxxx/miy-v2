@@ -1,5 +1,9 @@
 import { isApiError, request, type AppDetail, type Installation, type LastOperation } from "@miy/sdk";
 
+export function personLabel(id: string, name?: string | null) {
+  return name && name !== id ? `${name} (${id})` : id;
+}
+
 export const filters = ["all", "submitted", "ready", "untested", "busy", "attention", "current"] as const;
 export type Filter = (typeof filters)[number];
 export type ReleaseStatus = Exclude<Filter, "all" | "submitted">;
@@ -8,6 +12,12 @@ export const instancePath = (uuid: string) => "/api/v1/app-instances/" + encodeU
 const busy = (job?: LastOperation | null) => job?.status === "queued" || job?.status === "running";
 export const running = (row: Installation) =>
   row.desiredState === "running" && row.runtimeStatus === "running" && row.dbStatus === "ready";
+
+export function closedRequest(dev: Installation) {
+  const item = dev.closedPromotionRequest;
+  if (dev.environment === "dev" && dev.canManage && !dev.promotionRequest &&
+    item?.releaseId === dev.releaseId && (item.decision === "rejected" || item.decision === "withdrawn")) return item;
+}
 
 export function testable(dev: Installation) {
   return dev.environment === "dev" && dev.kind === "docker_app" && dev.distribution === "organization" &&
@@ -71,11 +81,12 @@ export function installationKey(row?: Installation) {
   return row && JSON.stringify([row.appInstanceId, row.appId, row.id, row.name, row.releaseId,
     row.imageId, row.sourceCommit, row.version, row.generation, row.runtimeStatus, row.dbStatus,
     row.desiredState, row.appDisabled, row.canManage, row.canPromote, row.health?.status,
-    row.environment === "dev" ? [row.acceptance, row.promotionRequest] : null, row.lastOperation?.id, row.lastOperation?.status]);
+    row.environment === "dev" ? [row.acceptance, row.promotionRequest, closedRequest(row), row.promotionRejection] : null, row.lastOperation?.id, row.lastOperation?.status]);
 }
 
 export function issue(error: unknown) {
   if (isApiError(error)) {
+    if (error.status === 403 && error.code === "reauthentication_required") return error.code;
     if (error.status === 403 || error.status === 401) return "forbidden";
     return error.code;
   }

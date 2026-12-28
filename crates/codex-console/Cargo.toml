@@ -22,3 +22,6 @@ url = "2"
 uuid = { version = "1", features = ["v4"] }
 
 tokio-util = { version = "0.7", features = ["io"] }
+
+[dev-dependencies]
+tempfile = "3"

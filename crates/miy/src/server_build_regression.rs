@@ -450,6 +450,94 @@ async fn catalog_promotion(
         "unexpected catalog preflight checks: {}",
         existing["checks"]
     );
+    // Reproduce a stale checkout even though both versions use the same schema.
+    // Both official release selection and a build by image need a fresh confirmation.
+    ensure!(existing["requiresConfirmation"] == false);
+    let newer = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO official_app_versions(app_id,version,source_commit,archive_sha256)
+        VALUES($1,'1.1.0',repeat('1',40),repeat('2',64))",
+    )
+    .bind(app)
+    .execute(pool)
+    .await?;
+    sqlx::query("INSERT INTO app_builds(id,app_id,actor,request_id,source_commit,archive_hash,
+        size_bytes,platform,status,image_id,version) VALUES(gen_random_uuid(),$1,$2,gen_random_uuid(),
+        repeat('1',40),repeat('2',64),100,'linux/arm64','succeeded','sha256:'||repeat('3',64),'1.1.0')")
+        .bind(app).bind(&developer.id).execute(pool).await?;
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit,official_version)
+        VALUES($1,$2,'1.1.0',repeat('2',64),'{}','sha256:'||repeat('3',64),repeat('1',40),'1.1.0')")
+        .bind(newer).bind(app).execute(pool).await?;
+    let select = |id: Uuid| {
+        sqlx::query("UPDATE installations SET release_id=$1 WHERE id=$2")
+            .bind(id)
+            .bind(installation)
+            .execute(pool)
+    };
+    select(newer).await?;
+    let submit = |plan: &Value, confirmed: bool| {
+        h.request(developer, Method::POST, &format!("/api/v1/apps/{app}/runtime"))
+            .json(&json!({"action":"deploy","environment":"dev",
+                "releaseId":plan["input"]["releaseId"], "imageId":plan["input"]["imageId"],
+                "idempotencyKey":"catalog-older","confirmed":confirmed,"expectedState":plan["expectedState"]}))
+    };
+    let older = response(redeploy_plan(developer, release).send().await?, 200).await?;
+    let by_image = response(
+        h.request(
+            developer,
+            Method::POST,
+            &format!("/api/v1/apps/{app}/runtime/preflight"),
+        )
+        .json(
+            &json!({"target":{"appId":app,"environment":"dev"},"action":"deploy","imageId":image}),
+        )
+        .send()
+        .await?,
+        200,
+    )
+    .await?;
+    ensure!(older["expectedState"]["review"] == by_image["expectedState"]["review"]);
+    for plan in [&older, &by_image] {
+        ensure!(plan["canSubmit"] == true && plan["requiresConfirmation"] == true);
+        ensure!(
+            plan["releaseImpact"]["versionDowngrade"]
+                == json!({"current":"1.1.0","requested":"1.0.0"})
+        );
+        ensure!(plan["expectedState"]["review"]["digest"].is_string());
+        error(
+            submit(plan, false).send().await?,
+            409,
+            "version_downgrade_confirmation_required",
+        )
+        .await?;
+    }
+    error(
+        h.request(
+            developer,
+            Method::POST,
+            &format!("/api/v1/apps/{app}/runtime"),
+        )
+        .json(
+            &json!({"action":"deploy","environment":"dev","imageId":image,
+            "idempotencyKey":"catalog-skip-expected","confirmed":true}),
+        )
+        .send()
+        .await?,
+        400,
+        "expected_state_required",
+    )
+    .await?;
+    let mut altered = older.clone();
+    altered["expectedState"]["review"] = Value::Null;
+    error(submit(&altered, true).send().await?, 409, "state_changed").await?;
+    select(release).await?;
+    error(submit(&older, true).send().await?, 409, "state_changed").await?;
+    passed(
+        "older development images and official releases require a current reviewed plan and explicit confirmation",
+    );
+    // Switching the installed release advanced its generation even after switching back.
+    let existing = response(redeploy_plan(developer, release).send().await?, 200).await?;
+    ensure!(existing["canSubmit"] == true && existing["requiresConfirmation"] == false);
     let missing = response(redeploy_plan(developer, Uuid::new_v4()).send().await?, 200).await?;
     ensure!(
         missing["canSubmit"] == false
@@ -457,7 +545,8 @@ async fn catalog_promotion(
                 .as_array()
                 .context("missing checks")?
                 .iter()
-                .any(|check| check["code"] == "official_release_required")
+                .any(|check| check["code"] == "official_release_required"
+                    && check["reason"] == crate::runtime_contract::OFFICIAL_RELEASE_GUIDANCE)
     );
     let queued = response(
         h.request(
@@ -499,6 +588,47 @@ async fn catalog_promotion(
             && retried["releaseId"] == json!(release)
             && retried["imageId"] == queued["imageId"]
             && retried["id"] != queued["id"]
+    );
+    // A failed retry may itself become a downgrade after another deployment.
+    let failed_retry: Uuid = serde_json::from_value(retried["id"].clone())?;
+    sqlx::query("UPDATE runtime_jobs SET status='failed',error_code='docker_unavailable',retryable=true WHERE id=$1")
+        .bind(failed_retry).execute(pool).await?;
+    select(newer).await?;
+    let lower = response(redeploy_plan(developer, release).send().await?, 200).await?;
+    let retry_lower = |plan: &Value, confirmed: bool| {
+        h.request(
+            developer,
+            Method::POST,
+            &format!("/api/v1/runtime/jobs/{failed_retry}/retry"),
+        )
+        .json(
+            &json!({"appId":app,"environment":"dev","idempotencyKey":"catalog-lower-retry",
+                "expectedState":plan["expectedState"],"confirmed":confirmed}),
+        )
+    };
+    error(
+        retry_lower(&retry_plan, true).send().await?,
+        409,
+        "state_changed",
+    )
+    .await?;
+    error(
+        retry_lower(&lower, false).send().await?,
+        409,
+        "version_downgrade_confirmation_required",
+    )
+    .await?;
+    let retried = response(retry_lower(&lower, true).send().await?, 200).await?;
+    select(release).await?;
+    let duplicate = response(retry_lower(&lower, true).send().await?, 200).await?;
+    ensure!(
+        retried["retryOf"] == json!(failed_retry)
+            && duplicate["id"] == retried["id"]
+            && retried["releaseId"] == json!(release)
+            && retried["imageId"] == queued["imageId"]
+    );
+    passed(
+        "a dev retry checks the current version and repeating a confirmed request recovers one job",
     );
     let target = json!({"appId":app,"environment":"prod"});
     let preflight = || {

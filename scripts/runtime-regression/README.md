@@ -22,6 +22,8 @@ On completion, keep the printed directory's `evidence/` logs, JSON results and b
 
 The execution marker and exclusive lock reject cleanup during an active run. Payload symlinks/special files, process references to this run and container bind mounts into its workspace prevent filesystem pruning. SIGKILL cannot run finalizers: inspect the printed run and remaining processes/resources, then run `MIY_AUDIT_ROOT=<exact run directory> AUDIT_REAL_DOCKER=<absolute docker binary> python3 scripts/runtime-regression/cleanup.py`. Do not delete by broad `/tmp` glob. Older directories without this ownership marker require separate manual inspection. Check `cleanup.log` and `cleanup.json` for refused cleanup rather than treating a test PASS as a cleanup PASS.
 
+On Linux the workspace guard uses `/proc`. On macOS it checks same-user processes with `/bin/ps` and open files under the workspace with `/usr/sbin/lsof`. Only matching process IDs are collected. No command lines, environment values or open-file lists are logged. If the inspection cannot see its own probes, cleanup stops and retains the workspace. Pass the exact resolved path printed by the runner for manual cleanup, including the `/private` prefix on macOS where applicable.
+
 Run failure-injection checks without Docker or a platform server:
 
 ```sh

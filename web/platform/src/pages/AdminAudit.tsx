@@ -4,21 +4,26 @@ import type { TFunction } from "i18next";
 import { formatDateTime } from "../platform/time/time-utils";
 import { request, type AuditEntry as Entry, type AuditPage as Page } from "@miy/sdk";
 import { LoadError } from "../components/LoadState";
+import { permissionLabels } from "../components/PermissionApproval";
 import { Button, Field, Loading, Panel } from "../ui";
 
-type Filter = { actor: string; action: string; from: string; to: string };
+type Filter = { actor: string; action: string; from: string; to: string; includeRequests: boolean };
 
-const noFilter: Filter = { actor: "", action: "", from: "", to: "" };
+const noFilter: Filter = { actor: "", action: "", from: "", to: "", includeRequests: false };
 const actionKinds = [
   { value: "", label: "all" },
   { value: "group", label: "group" },
   { value: "grant.", label: "grant" },
+  { value: "permission.", label: "permission" },
   { value: "user.", label: "user" },
   { value: "app.", label: "app" },
   { value: "inspection.", label: "inspection" },
   { value: "signup.", label: "signup" },
   { value: "account_link.", label: "account_link" },
   { value: "dev.", label: "dev" },
+  { value: "runtime.", label: "runtime" },
+  { value: "runtime_health.", label: "health" },
+  { value: "promotion.", label: "promotion" },
   { value: "database.", label: "database" },
   { value: "file.", label: "file" },
   { value: "launcher.", label: "launcher" },
@@ -37,6 +42,10 @@ const KNOWN_ACTIONS = new Set([
   "group.member_added",
   "group.member_removed",
   "user.primary_group_set",
+  "promotion.submitted",
+  "promotion.withdrawn",
+  "promotion.rejected",
+  "promotion.approved",
   "user.disabled",
   "user.enabled",
   "user.registered",
@@ -49,11 +58,22 @@ const KNOWN_ACTIONS = new Set([
   "group_grant.disabled",
   "grant.enabled",
   "grant.disabled",
+  "grant.enable_denied",
+  "grant.disable_denied",
+  "permission.approved",
+  "permission.declined",
+  "permission.revoked",
   "app.admission_set",
   "app.disabled",
   "app.enabled",
   "user.profile.rename",
   "user.sign_in_as",
+  "user.revoke_all",
+  "runtime_health.healthy",
+  "runtime_health.degraded",
+  "runtime_health.unhealthy",
+  "runtime_health.unknown",
+  "runtime_health.not_applicable",
   "user.password_reset",
   "user.password_reset_uncertain",
   "signup.approved",
@@ -63,6 +83,12 @@ const KNOWN_ACTIONS = new Set([
   "app.developer_settings",
   "app.deleted",
   "dev.job_cancelled",
+  "runtime.deploy.requested", "runtime.deploy.succeeded", "runtime.deploy.failed", "runtime.deploy.cancelled",
+  "runtime.promote.requested", "runtime.promote.succeeded", "runtime.promote.failed",
+  "runtime.start.requested", "runtime.start.succeeded", "runtime.start.failed",
+  "runtime.stop.requested", "runtime.stop.succeeded", "runtime.stop.failed",
+  "runtime.restart.requested", "runtime.restart.succeeded", "runtime.restart.failed",
+  "runtime.remove.requested", "runtime.remove.succeeded", "runtime.remove.failed",
   "database.archive.requested",
   "database.verify.requested",
   "database.restore.requested",
@@ -105,7 +131,7 @@ export function describeAuditAction(t: TFunction<"console">, action: string) {
 }
 
 function query(filter: Filter, cursor: number | null) {
-  const params = new URLSearchParams({ limit: "50" });
+  const params = new URLSearchParams({ limit: "50", includeRequests: String(filter.includeRequests) });
   if (filter.actor) params.set("actor", filter.actor);
   if (filter.action) params.set("action", filter.action);
   // Dates are local calendar days; the end day is included.
@@ -117,6 +143,59 @@ function query(filter: Filter, cursor: number | null) {
   }
   if (cursor !== null) params.set("cursor", String(cursor));
   return `/api/v1/audit?${params}`;
+}
+
+function personLabel(action: string, target: Entry["target"]) {
+  if (action === "signup.approved" || action === "signup.rejected") return "audit.signupName";
+  if (action === "account_link.created" || action === "account_link.revoked") {
+    if (target?.startsWith("invitation:")) return "audit.invitee";
+    if (target?.startsWith("password_reset:")) return "audit.resetAccount";
+  }
+  return "audit.person";
+}
+
+function AuditTarget({ entry }: { entry: Entry }) {
+  const { t } = useTranslation("console");
+  const { target, targetUserName, targetAppName, targetGroupName, previousGroupName, action } = entry;
+  const grant = /^(?:(?:user|group):[^:]+:app:[^:]+|user:[^:]+:app-unverified|app:[^:]+:user-unverified):(dev|prod):(use|develop|deploy)(?::|$)/.exec(target ?? "");
+  const permission = action.startsWith("permission.")
+    ? /:permission:((?:platform|frame|app):.+)$/.exec(target ?? "")?.[1] : undefined;
+  const unchangedGrant = (action === "grant.enabled" || action === "grant.disabled")
+    && /:from:(true|false):to:\1$/.test(target ?? "");
+  const grantDenial = (action === "grant.enable_denied" || action === "grant.disable_denied")
+    ? /:reason:(console_sign_in|cli_sign_in|cli_upgrade|deploy_requires_prod|forbidden)$/.exec(target ?? "")?.[1] : undefined;
+  const transfer = action === "user.primary_group_set" && /^user:[^:]+:from:([^:]+):to:([^:]+)$/.exec(target ?? "");
+  const rename = action === "user.renamed" || action === "user.profile.rename";
+  const current = action === "user.profile.rename"
+    ? target && entry.actor === target && entry.actorName
+    : targetUserName;
+  const labels = [
+    current && t(rename ? "audit.presentName" : personLabel(action, target), { name: current }),
+    rename && t("audit.renameScope"),
+    transfer
+      ? t("audit.transfer", {
+        from: transfer[1] === "none" ? t("audit.noGroup") : previousGroupName ?? t("audit.unknownGroup"),
+        to: transfer[2] === "none" ? t("audit.noGroup") : targetGroupName ?? t("audit.unknownGroup"),
+      })
+      : targetGroupName && t("audit.group", { name: targetGroupName }),
+    targetAppName && t("audit.app", { name: action.startsWith("runtime_health.") && entry.targetAppId
+      ? `${targetAppName} (${entry.targetAppId})` : targetAppName }),
+    entry.targetEnvironment && t(`audit.${entry.targetEnvironment}`),
+    entry.targetVersion && t("audit.version", { version: entry.previousVersion
+      ? `${entry.previousVersion} → ${entry.targetVersion}` : entry.targetVersion }),
+    entry.versionDowngrade === true && t("audit.downgrade"),
+    permission && (Object.hasOwn(permissionLabels, permission)
+      ? t("permissionApproval.labels." + permissionLabels[permission]) : permission),
+    grant && [t("audit." + grant[1]), t("audit." + grant[2])].join(" "),
+    grantDenial && target?.includes(":app-unverified:") && t("audit.unverifiedApp"),
+    grantDenial && target?.includes(":user-unverified:") && t("audit.unverifiedPerson"),
+    grantDenial && t("audit.grantDenial." + grantDenial),
+    unchangedGrant && t("audit.grantUnchanged"),
+  ].filter(Boolean);
+  return <>
+    {labels.length > 0 && <div className="audit-target">{labels.join(" · ")}</div>}
+    <code>{target ?? "—"}</code>
+  </>;
 }
 
 export function AuditLog({ report }: { report: (message: string) => void }) {
@@ -177,6 +256,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
       action: String(form.get("action") ?? ""),
       from: String(form.get("from") ?? ""),
       to: String(form.get("to") ?? ""),
+      includeRequests: form.has("includeRequests"),
     };
     if (current.from && current.to && current.from > current.to) {
       setInvalidRange(true);
@@ -194,7 +274,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
             <option value="">{t("audit.kinds.all")}</option>
             {(users || []).map((u) => (
               <option key={u.id} value={u.id}>
-                {u.name}
+                {u.name} · {u.id}
               </option>
             ))}
           </select>
@@ -214,6 +294,10 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
         <Field label={t("audit.to")}>
           <input type="date" name="to" />
         </Field>
+        <label className="audit-include">
+          <input type="checkbox" name="includeRequests" />
+          {t("audit.includeRequests")}
+        </label>
         <Button type="submit" variant="primary" disabled={busy}>
           {t("audit.search")}
         </Button>
@@ -222,6 +306,7 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
           void load(noFilter, null);
         }}>{t("lists.reset")}</Button>
       </form>
+      <p className="audit-names-hint">{t("audit.currentNames")}</p>
       {invalidRange && <p role="alert" className="audit-range-error">{t("audit.datesInvalid")}</p>}
       {entries === null ? (
         failed ? (
@@ -246,10 +331,12 @@ export function AuditLog({ report }: { report: (message: string) => void }) {
               {entries.map((e) => (
                 <tr key={e.id}>
                   <td>{formatDateTime(e.at, { dateStyle: "medium", timeStyle: "medium" })}</td>
-                  <td>{e.actorName ?? e.actor ?? t("audit.system")}</td>
+                  <td>{e.actorName ?? e.actor ?? t("audit.system")}
+                    {e.actorName && e.actor && e.actor !== e.actorName && <code className="audit-actor-id">{e.actor}</code>}
+                  </td>
                   <td><span title={t("audit.kindHint") + " · " + e.action}>{describeAuditAction(t, e.action)}</span></td>
                   <td>
-                    <code>{e.target ?? "—"}</code>
+                    <AuditTarget entry={e} />
                   </td>
                 </tr>
               ))}

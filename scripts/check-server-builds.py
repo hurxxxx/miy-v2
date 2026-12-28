@@ -24,16 +24,15 @@ def main():
     fixture.mkdir(parents=True)
     container = 'miy-build-api-test-' + secrets.token_hex(6)
     password, core_password = secrets.token_hex(24), secrets.token_hex(24)
-    (fixture / 'postgres.env').write_text('POSTGRES_PASSWORD=' + password + '\n')
     (fixture / 'fixture.json').write_text(json.dumps({'kind': 'server-build-api', 'container': container, 'database': 'miy_build_audit'}, indent=2))
     result = 1
     try:
         subprocess.run(['docker', 'run', '-d', '--name', container,
                         '--label', 'org.miy.server-build-test=' + container,
                         '--memory', '512m', '--pids-limit', '128',
-                        '-p', '127.0.0.1::5432', '--env-file', str(fixture / 'postgres.env'),
+                        '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD',
                         '--tmpfs', '/var/lib/postgresql:rw,size=768m', 'postgres:18.3'],
-                       check=True, stdout=subprocess.DEVNULL)
+                       env={**os.environ, 'POSTGRES_PASSWORD': password}, check=True, stdout=subprocess.DEVNULL)
         for _ in range(120):
             ready = subprocess.run(['docker', 'exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

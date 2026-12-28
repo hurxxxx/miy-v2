@@ -30,6 +30,9 @@ URL` followed by `context use NAME` for additional connections. Existing setting
 including intentionally empty configurations, are preserved; a different supplied
 address is reported with explicit add/use recovery arguments. `auth login` asks
 for a URL on a fresh interactive client; noninteractive login never guesses one.
+Use the business portal URL for the context, even when developing an app.
+On `wrong_login_surface`, check `miy context list` and select the business portal
+with `--context`. Keep any existing project binding until its target is verified.
 Use a complete `https://domain[:port]` or `http://IP:port` origin. HTTP requires an
 explicit internal-server HTTP configuration and carries unencrypted traffic.
 
@@ -44,7 +47,13 @@ local context; it does not revoke remote sessions or delete app data.
 URL, user code and login ID are public. Non-TTY, `--no-input` or `--no-wait` returns
 pending immediately. Interactive login may open the browser and wait; `--device-code`
 or `--no-open` suppresses automatic browser opening. `auth wait ID` polls the saved
-flow, respects slow-down and preserves it on Ctrl-C. The explicitly requested
+flow, respects slow-down and preserves a pending request on Ctrl-C. If Ctrl-C
+interrupts account verification after approval, the CLI attempts to close the
+new connection and leaves the previous login in place. Use the new login
+command for the original context. If a temporary request limit
+is reached, wait a minute and follow the returned recovery command. Only a
+pending, unexpired approval supports `auth wait`. An approval that has already
+been exchanged or an uncertain renewal requires a new login. The explicitly requested
 `auth login --account developer` shortcut only works on an enabled HTTP loopback
 development server; it approves the same device flow and waits even without a TTY.
 
@@ -56,8 +65,46 @@ login rather than replaying the old refresh token. `auth sessions list` lists th
 user's sessions; `auth sessions revoke ID` explicitly revokes one. `auth logout`
 revokes remotely before local removal; `--local-only` explicitly skips revocation.
 A local deletion failure and uncertain remote revocation are reported separately.
+After saving a replacement login for the same server and user, the CLI closes
+the old connection from that credential store. Named contexts for that server
+and user share the replacement. A different account or a separately stored
+connection stays signed in. When `accountChanged` is true, tell the user about
+`previousAccountNotice`. The previous user can review CLI connections in their
+own portal settings. If `previousSession.status` is `unconfirmed`, keep
+the new connection. Run `miy --context CONTEXT auth sessions list` to check
+the old one. If interrupted during login, check `auth status` and the session
+list before starting another login. Compare full session IDs before revoking
+any connection. If the CLI reports `rate_limited`, wait a minute before retrying.
 Core `users.enabled` is checked by the server; upstream identity-provider disable
 propagation is not implied by that check.
+
+**Working directory.** With no explicit project or app selector, `app status`
+and `app show` can find the nearest app root from a subdirectory of the same
+checkout. Run other project commands at the app root or use `--project PATH`.
+
+**Personal deployment grants.** For dev deployment grant `develop`.
+Only prod can receive `deploy`. An old dev deploy grant can still be revoked.
+The CLI rejects a new dev deploy grant locally, so no request reaches the
+audit log. The server records refusals for this combination sent via the API.
+An administrator can check the recipient and app names in `miy grant list`.
+A successful request returns the resulting direct assignment in `enabled`.
+Both `changed` and `updated` are false if it already matched the request.
+`access.direct` lists remaining personal grants for that app and environment.
+Check `canUse`, `canManage` and role-based portal use (`canUseAllActiveApps`)
+in `access`. These describe permissions at that moment, even if the app is offline.
+Check `appDisabled`, `installed` and `runtimeStatus` separately before opening it.
+Use the current device login to change grants. Retired login credentials cannot
+authorize these changes.
+
+Granting prod deploy on a registered app allows
+deployment of that app and use of all dev and prod apps, including private apps.
+Removing the last such grant may remove that access. App business rules still
+apply. Check the user, app and scope before granting or revoking. An administrator
+must sign in to the console through the identity provider within 10 minutes of
+either change. On `cli_reauthentication_required`, verify the server, run
+`miy --context CONTEXT auth login` for that same context and choose **Sign in again**
+before entering the code. Review the change before submitting it again. Renewing
+a CLI session or approving a new one with an old login cannot extend this window.
 
 ## Scoped user delegation
 
@@ -335,6 +382,20 @@ this app's succeeded server build (`server_build_required`). Runtime request loo
 recovers a lost acknowledgement. Only explicit `job resume` may resubmit an
 unacknowledged request after lookup, using its original key and payload.
 
+Compare the installed dev version with the requested version before deployment.
+Keep plans outside the app repository. If `releaseImpact.versionDowngrade` is
+present, show the user its `current` and `requested` versions and explain that
+the database and its migration history stay in place. Stop for explicit approval.
+Pass the reviewed JSON dry-run to `--if-current @/path/to/plan.json` and confirm.
+`--yes` alone is insufficient. For a retry, use a fresh `job retry JOB_UUID --dry-run`
+plan for that job. Direct HTTP MCP requires the exact input and expectedState
+from `preview_dev_deployment` and `confirmed=true` only for an approved downgrade.
+Older servers may omit this check. Stop if the version would decrease without it.
+On a conflicting image or official release identity, compare the deployed commit
+in `miy app status --environment dev` with your checkout. Incorporate current edits
+before increasing the version, committing and building again. Use three decimal
+components without leading zeroes, e.g. `0.1.2`.
+
 Watch cursors reconnect to events. Ctrl-C/timeout stops local observation, not the
 remote job. Inspect terminal failure before `job retry JOB_UUID`; only the server's
 typed transient classes permit it. Retry performs fresh preflight and preserves
@@ -350,7 +411,9 @@ Record actual testing with `app accept --note 'observed checks' --report FILE`, 
 Evidence is user attestation for an exact healthy dev release and database schema, not an automated
 business-quality verdict. Unchecked scopes must remain `not_run` with a reason.
 
-For a production review request, provide structured acceptance evidence, then submit `miy app request-promotion --input @review.json` with `requestId`, `releaseId` and `summary`. The MCP equivalent is `request_production_review`. Reuse the same request ID on retry. Return the stored ID and `miy app promotion-status` result. Stop there. An authorized reviewer checks the currently accepted release, permission, schema and dependency changes before approving production. A stale review must be refreshed.
+For an official app, select the site’s `appInstanceId` from `miy app list` using `--app-instance`. A bare `--app` key resolves your personal registration. Use `--release` for a catalog release that belongs to that official product.
+
+For a production review request, provide structured acceptance evidence, then submit `miy app request-promotion --input @review.json` with `requestId`, `releaseId` and `summary`. The MCP equivalent is `request_production_review`. Reuse the same request ID on retry. Return the stored ID and `miy app promotion-status` result. The CLI shows up to 25 recent requests with dev management read access. For earlier decisions, open the app’s request history in the console test environment. A release can be ready for review without a pending request. Check the latest decision for this version. A rejection or withdrawal does not authorize a direct deployment. Console deployment updates show the number of reviews you can act on and the latest status of your direct submissions for up to ten apps. Stop there. A reviewer with direct production deploy permission can find the pending summary under the console production environment or with `miy app promotion-status`. Without development management read access, this includes the counts of passed and untested checks only, excluding private notes, names and history. An authorized reviewer checks the currently accepted release, permission, schema and dependency changes before approving production. A stale review must be refreshed.
 
 ```sh
 miy --context work --app-instance INSTANCE_UUID app promote --environment prod --release RELEASE_UUID --dry-run
@@ -367,7 +430,7 @@ job can always be observed without approving another mutation. Resubmission of a
 unacknowledged prod/remove request requires the explicit target and confirmation
 again, while keeping the original expected state. State changes are rejected.
 
-For `app deploy|promote|start|stop|restart|remove`, retain the JSON output of the
+For `app deploy|promote|start|stop|restart|remove` and `job retry`, retain the JSON output of the
 same operation's `--dry-run`. Review the target, changes, and deferred checks. With
 authorization, repeat the command replacing `--dry-run` with `--if-current @plan.json`
 or `--if-current -` (stdin). Supply the original envelope or data object. If the

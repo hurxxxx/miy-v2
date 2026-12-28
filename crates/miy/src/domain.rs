@@ -270,7 +270,13 @@ pub async fn managed_installations(state: &State, p: &Principal) -> ApiResult<Va
     installation_list(state, p, true).await
 }
 async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiResult<Value> {
-    let rows: Vec<Value> = sqlx::query_scalar(&format!("SELECT {INSTALLATION_ROW} FROM installations t JOIN releases r ON r.id=t.release_id JOIN apps a ON a.id=t.app_id ORDER BY a.name,t.environment"))
+    let console_viewer = (managed
+        && p.browser_purpose == Some(BrowserPurpose::Console)
+        && p.delegation_id.is_none())
+    .then_some(&p.id);
+    let outcome = crate::promotion::latest_outcome();
+    let rows: Vec<Value> = sqlx::query_scalar(&format!("SELECT {INSTALLATION_ROW} || jsonb_build_object('promotionOutcome',{outcome}) FROM installations t JOIN releases r ON r.id=t.release_id JOIN apps a ON a.id=t.app_id ORDER BY a.name,t.environment"))
+        .bind(console_viewer)
         .fetch_all(&state.pool)
         .await?;
     let facts = policy::Facts::load(&state.pool, p, None).await?;
@@ -292,10 +298,24 @@ async fn installation_list(state: &State, p: &Principal, managed: bool) -> ApiRe
 /// One installation for [`installation_view`]; every installation list selects it
 /// over `installations t JOIN releases r JOIN apps a`. The display values are set
 /// from the policy afterwards.
-pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'devVisibility',CASE WHEN t.environment='dev' AND a.owner_subject IS NOT NULL THEN CASE WHEN EXISTS(SELECT FROM app_admission adm WHERE adm.app_id=t.app_id AND adm.environment='dev' AND adm.mode='all') THEN 'shared' ELSE 'private' END END,'id',t.id,'appId',t.app_id,'name',a.name,'iconKey',CASE WHEN t.environment='dev' THEN a.dev_icon_key ELSE t.promoted_icon_key END,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
+pub(crate) const INSTALLATION_ROW: &str = "jsonb_build_object('appInstanceId',a.app_instance_id,'appKey',a.app_key,'ownerSubject',a.owner_subject,'ownerName',(SELECT u.name FROM users u WHERE u.id=a.owner_subject),'devVisibility',CASE WHEN t.environment='dev' AND a.owner_subject IS NOT NULL THEN CASE WHEN EXISTS(SELECT FROM app_admission adm WHERE adm.app_id=t.app_id AND adm.environment='dev' AND adm.mode='all') THEN 'shared' ELSE 'private' END END,'id',t.id,'appId',t.app_id,'name',a.name,'iconKey',CASE WHEN t.environment='dev' THEN a.dev_icon_key ELSE t.promoted_icon_key END,'manifestName',r.manifest->>'name','version',r.version,'environment',t.environment,'releaseId',t.release_id,'distribution',
     COALESCE((SELECT CASE WHEN o.default_install THEN 'default_official' ELSE 'optional_official' END
                 FROM official_apps o WHERE o.app_id=t.app_id AND o.app_id=r.app_id AND r.official_version=r.version), 'organization'),
-    'kind',CASE WHEN r.image_id IS NULL THEN 'validation_fixture' ELSE 'docker_app' END,'imageId',r.image_id,'sourceCommit',r.source_commit,'dbStatus',t.db_status,'runtimeStatus',t.runtime_status,'desiredState',t.desired_state,'generation',t.control_generation,'health',jsonb_build_object('status',t.health_status,'consecutiveFailures',t.health_failures,'checkedAt',t.health_checked_at,'errorCode',t.health_error),'ui',jsonb_build_object('entry','/artifacts/'||r.artifact_hash||'/ui/'||(r.manifest->'ui'->>'moduleEntry'),'export',r.manifest->'ui'->>'moduleExport','contractVersion',r.manifest->'ui'->>'contractVersion'),'lastOperation',(SELECT jsonb_build_object('id',j.id,'releaseId',j.release_id,'action',j.action,'status',j.status,'step',j.step,'errorCode',j.error_code,'retryable',j.retryable) FROM runtime_jobs j WHERE j.app_id=t.app_id AND j.environment=t.environment ORDER BY j.created_at DESC,j.id DESC LIMIT 1),'promotionRequest',CASE WHEN t.environment='dev' THEN (SELECT jsonb_build_object('id',pr.id,'releaseId',pr.release_id,'actor',pr.actor,'submittedAt',pr.submitted_at,'summary',pr.summary) FROM promotion_requests pr WHERE pr.app_id=t.app_id AND pr.decision IS NULL) END,'acceptance',(SELECT jsonb_build_object('recordedBy',c.actor,'note',c.note,'checks',c.checks,'structured',jsonb_array_length(c.checks)>0,'checkedAt',c.checked_at) FROM release_checks c WHERE c.release_id=r.id),'appDisabled',EXISTS(SELECT 1 FROM app_controls c WHERE c.app_id=t.app_id AND c.disabled),'canOpen',false,'canManage',false,'canPromote',false,'panels',CASE WHEN jsonb_typeof(r.manifest->'panels')='array' THEN r.manifest->'panels' ELSE '[]'::jsonb END)";
+    'kind',CASE WHEN r.image_id IS NULL THEN 'validation_fixture' ELSE 'docker_app' END,'imageId',r.image_id,'sourceCommit',r.source_commit,'dbStatus',t.db_status,'runtimeStatus',t.runtime_status,'desiredState',t.desired_state,
+    'updateInProgress',CASE WHEN t.runtime_status IN ('deploying','starting','recovery_required') AND EXISTS(
+        SELECT FROM runtime_jobs active WHERE active.installation_id=t.id
+          AND active.action IN ('deploy','promote','restart')
+          AND (active.status='running' OR (active.status='queued' AND active.expected_checked_at IS NOT NULL
+               AND active.step IN ('stopping_previous','preparing_database','creating_container','starting_container','health_check','restart')))
+    ) THEN true END,'generation',t.control_generation,'health',jsonb_build_object('status',t.health_status,'consecutiveFailures',t.health_failures,'checkedAt',t.health_checked_at,'errorCode',t.health_error),'ui',jsonb_build_object('entry','/artifacts/'||r.artifact_hash||'/ui/'||(r.manifest->'ui'->>'moduleEntry'),'export',r.manifest->'ui'->>'moduleExport','contractVersion',r.manifest->'ui'->>'contractVersion'),'lastOperation',(SELECT jsonb_build_object('id',j.id,'releaseId',j.release_id,'action',j.action,'status',j.status,'step',j.step,'errorCode',j.error_code,'migrationFailure',j.migration_failure,'retryable',j.retryable) FROM runtime_jobs j WHERE j.app_id=t.app_id AND j.environment=t.environment ORDER BY j.created_at DESC,j.id DESC LIMIT 1),'promotionRequest',CASE WHEN t.environment='dev' THEN (SELECT jsonb_build_object('id',pr.id,'releaseId',pr.release_id,'actor',pr.actor,'actorName',(SELECT u.name FROM users u WHERE u.id=pr.actor),'submittedAt',pr.submitted_at,'summary',pr.summary) FROM promotion_requests pr WHERE pr.app_id=t.app_id AND pr.decision IS NULL) END,
+    'acceptance',(SELECT jsonb_build_object('recordedBy',c.actor,'recordedByName',(SELECT u.name FROM users u WHERE u.id=c.actor),'note',c.note,'checks',c.checks,'structured',jsonb_array_length(c.checks)>0,'checkedAt',c.checked_at) FROM release_checks c WHERE c.release_id=r.id),'appDisabled',EXISTS(SELECT 1 FROM app_controls c WHERE c.app_id=t.app_id AND c.disabled),'canOpen',false,'canManage',false,'canPromote',false,'panels',CASE WHEN jsonb_typeof(r.manifest->'panels')='array' THEN r.manifest->'panels' ELSE '[]'::jsonb END)
+    || COALESCE((SELECT CASE WHEN pr.release_id=t.release_id AND pr.decision IN ('withdrawn','rejected')
+         THEN jsonb_build_object(
+            'closedPromotionRequest',jsonb_build_object('id',pr.id,'releaseId',pr.release_id,'decision',pr.decision),
+            'promotionRejection',CASE WHEN pr.decision='rejected' THEN pr.reason END)
+         END
+       FROM promotion_requests pr WHERE t.environment='dev' AND pr.app_id=t.app_id
+       ORDER BY pr.submitted_at DESC, pr.id DESC LIMIT 1), '{}'::jsonb)";
 /// The installation in `row` ([`INSTALLATION_ROW`]) with the decisions `facts` give:
 /// the display values, and operational details only with management read. Preserve
 /// the published field names/types for the SDK and older CLI clients.
@@ -317,9 +337,21 @@ pub(crate) fn installation_view(
     }
     item.can_manage = flags.can_manage;
     item.can_promote = flags.can_promote;
-    if !flags.can_manage {
+    // A promoted release still points at the developer's original evidence.
+    // Reading prod operations alone does not grant access to dev notes or names.
+    if !flags.can_manage || !facts.flags(&item.app_id, "dev").can_manage {
+        item.owner_name = None;
         item.acceptance = None;
+    }
+    // Application history belongs to the dev installation. A prod review
+    // is a separate, deliberately smaller projection of a pending request.
+    if !flags.can_manage || item.environment.as_str() != "dev" {
         item.promotion_request = None;
+        item.promotion_rejection = None;
+        item.closed_promotion_request = None;
+        item.promotion_outcome = None;
+    }
+    if !flags.can_manage {
         item.last_operation = None;
         item.image_id = None;
         item.source_commit = None;
@@ -452,17 +484,84 @@ pub struct Grant {
     pub permission: String,
     pub enabled: bool,
 }
-pub async fn grant(state: &State, p: &Principal, v: Grant) -> ApiResult<Value> {
+pub async fn grant(
+    state: &State,
+    p: &Principal,
+    headers: &axum::http::HeaderMap,
+    v: Grant,
+) -> ApiResult<Value> {
+    let result = change_grant(state, p, headers, &v).await;
+    if let Err(error) = &result
+        && (error.status == axum::http::StatusCode::FORBIDDEN
+            || error.code == "deploy_requires_prod")
+    {
+        // Only the refusal is recorded outside the failed transaction. A
+        // successful assignment and its audit still commit together below.
+        crate::audit::rejected_grant(state, &p.id, &v, &error.code).await;
+    }
+    result
+}
+
+async fn change_grant(
+    state: &State,
+    p: &Principal,
+    headers: &axum::http::HeaderMap,
+    v: &Grant,
+) -> ApiResult<Value> {
+    match p.browser_purpose {
+        Some(BrowserPurpose::Console) if p.verified_browser() => {
+            // All direct console access changes require a recent sign-in.
+            crate::session_control::recent(state, p, headers).await?;
+        }
+        // Local development accounts can manage ordinary fixture permissions.
+        // They cannot authorize production deployment access below.
+        Some(BrowserPurpose::Console)
+            if p.development
+                && state.auth.development_login
+                && p.csrf.is_some()
+                && p.browser_source.is_none()
+                && p.preview_login.is_none()
+                && p.cli_session_id.is_none()
+                && p.delegation_id.is_none() => {}
+        None if p.cli_session_id.is_some()
+            && p.browser_source.is_none()
+            && p.preview_login.is_none() => {}
+        // The retired CLI flow has no verifiable console sign-in. A device
+        // session is required even if the old credential is still readable.
+        None if p.cli_session_id.is_none()
+            && p.browser_source.is_none()
+            && !p.development
+            && p.csrf.is_none()
+            && p.preview_login.is_none()
+            && p.delegation_id.is_none() =>
+        {
+            return Err(ApiError::forbidden_code("cli_upgrade_required"));
+        }
+        _ => return Err(ApiError::forbidden()),
+    }
     admin(state, p).await?;
     if !["dev", "prod"].contains(&v.environment.as_str())
         || !["use", "develop", "deploy"].contains(&v.permission.as_str())
     {
         return Err(ApiError::bad("invalid_grant"));
     }
+    // A development deployment is authorized by develop. Old dev/deploy
+    // rows must stay revocable, even when the application was never claimed.
+    if v.enabled && v.environment == "dev" && v.permission == "deploy" {
+        return Err(ApiError::bad("deploy_requires_prod"));
+    }
+    if v.enabled && !contract::valid_id(&v.app_id) {
+        return Err(ApiError::bad("invalid_app_id"));
+    }
     let mut tx = crate::policy::Write::begin(&state.pool).await?;
     // Preassigned grants can exist before the app. Serialize them with the
     // catalog's first claim so an import never inherits an earlier grant.
     crate::official_catalog::lock_app(&mut tx, &v.app_id).await?;
+    let user_name: String = sqlx::query_scalar("SELECT name FROM users WHERE id=$1 FOR KEY SHARE")
+        .bind(&v.user_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::bad("grant_user_not_found"))?;
     let changed = if v.enabled {
         sqlx::query("INSERT INTO grants VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING")
             .bind(&v.user_id)
@@ -478,6 +577,14 @@ pub async fn grant(state: &State, p: &Principal, v: Grant) -> ApiResult<Value> {
     let mut tx = tx
         .decide_platform(p, crate::policy::PlatformAction::Administer)
         .await?;
+    if v.environment == "prod" && v.permission == "deploy" {
+        match p.browser_purpose {
+            // Direct console sessions passed the check above.
+            Some(BrowserPurpose::Console) if p.verified_browser() => (),
+            None => crate::session_control::recent_cli(&mut tx, p).await?,
+            _ => return Err(ApiError::forbidden()),
+        }
+    }
     let before = if v.enabled {
         changed == 0
     } else {
@@ -497,8 +604,15 @@ pub async fn grant(state: &State, p: &Principal, v: Grant) -> ApiResult<Value> {
         v.enabled,
     );
     crate::audit::record(&mut tx, &p.id, action, &target).await?;
+    // Return the resulting portal rights from the authorized transaction.
+    // There is no follow-up request that could fail after a successful commit.
+    let (app_name, access) = crate::policy::account_access::grant_summary(&mut tx, v).await?;
     tx.commit().await?;
-    Ok(json!({"updated":true}))
+    Ok(json!({
+        "updated":changed!=0,"changed":changed!=0,"enabled":v.enabled,
+        "userId":v.user_id,"userName":user_name,"appId":v.app_id,"appName":app_name,
+        "environment":v.environment,"permission":v.permission,"access":access
+    }))
 }
 /// Audit target of a personal grant change; registration approval uses it too.
 pub(crate) fn grant_audit_target(
@@ -529,7 +643,7 @@ pub fn catalog() -> Value {
         {"id":"development_session_close","method":"DELETE","path":"/api/v1/dev-sessions/{id}","permission":"own CLI session + develop","description":"CLI app dev-stop closes its development tunnel; persistent development database and data are preserved"},
         {"id":"runtime_preflight","method":"POST","path":"/api/v1/apps/{app}/runtime/preflight","permission":"develop in dev or deploy in prod","description":"Read exact runtime and database/schema revision before an operation; does not mutate resources","input":schemars::schema_for!(crate::runtime_contract::PreflightInput)},
         {"id":"runtime_job_events","method":"GET","path":"/api/v1/runtime/jobs/{id}/events","permission":"authorized job reader","description":"Read ordered cursor-based persistent job events; use CLI job watch"},
-        {"id":"runtime_job_retry","method":"POST","path":"/api/v1/runtime/jobs/{id}/retry","permission":"develop in dev or deploy in prod","description":"Explicit retry of a retryable failed job after fresh preflight; use CLI job retry"},
+        {"id":"runtime_job_retry","method":"POST","path":"/api/v1/runtime/jobs/{id}/retry","permission":"develop in dev or deploy in prod","description":"Explicit retry of a retryable failed job after fresh preflight. Use CLI job retry. A dev version downgrade requires the reviewed plan and explicit confirmation"},
         {"id":"runtime_logs","method":"POST","path":"/api/v1/apps/{app}/logs","permission":"develop in dev or deploy in prod","description":"Request bounded application log collection; use CLI app logs"},
         {"id":"cli_sessions","method":"GET","path":"/api/v1/cli/sessions","permission":"authenticated owner","description":"List your CLI sessions; credentials are never returned"},
         {"id":"cli_session_revoke","method":"DELETE","path":"/api/v1/cli/sessions/{id}","permission":"authenticated owner","description":"Revoke a CLI session and its development database connections"},
@@ -541,7 +655,7 @@ pub fn catalog() -> Value {
         {"id":"accept_release","method":"POST","path":"/api/v1/apps/{app}/test-acceptance","permission":"develop in dev","description":"Record actual test acceptance for the currently healthy dev release; required for production promotion","input":schemars::schema_for!(crate::runtime::ReleaseCheck)},
         {"id":"shared_directory","method":"GET","path":"/api/v1/installations/{id}/platform/directory","permission":"source use and current release approval for platform:directory:read","description":"Bounded active user/group directory. kind=users|groups|memberships, literal name q or exact user login/email (up to 254 characters), limit 1..100, cursor, comma-separated ids (max100). Memberships always belong to the authenticated original user and reject q; no caller-supplied userId or hierarchy inheritance.","input":schemars::schema_for!(crate::directory::DirectoryQuery)},
         {"id":"request_production_review","method":"POST","path":"/api/v1/apps/{app}/promotion-requests","permission":"develop in dev and the required submission action","description":"Submit an accepted dev release for review using one requestId, releaseId and summary. Does not deploy to prod.","input":schemars::schema_for!(crate::acceptance_contract::PromotionSubmission)},
-        {"id":"get_production_requests","method":"GET","path":"/api/v1/apps/{app}/promotion-requests","permission":"authorized app developer or reviewer","description":"Review submissions, decisions, execution status and next actions."},
+        {"id":"get_production_requests","method":"GET","path":"/api/v1/apps/{app}/promotion-requests","permission":"authorized app developer or reviewer","description":"Dev managers can read 25 requests per page and pass nextBefore as before for older submissions. Direct production reviewers without dev management receive only the pending review summary for this app."},
         {"id":"resolve_production_request","method":"POST","path":"/api/v1/apps/{app}/promotion-requests/{id}/resolve","permission":"requester for withdrawal, authorized reviewer for rejection","description":"Withdraw a request or reject it with a reason. Approval uses the checked promotion path."},
         {"id":"preview_context","method":"GET","path":"/api/v1/preview/apps/{app}/browser/context","permission":"CLI developer or dev_session delegation on app/dev","description":"Local preview startup identity. Available before first dev deployment. Directory and other data calls check their own release permissions.","output":schemars::schema_for!(crate::api_contract::PreviewContext)},
         {"id":"preview_directory","method":"GET","path":"/api/v1/preview/apps/{app}/platform/directory","permission":"scoped preview browser grant, dev app use and current dev installation directory approval","description":"Same bounded directory query and safe DTO as installed apps; directory subject follows the dev portal browser session","input":schemars::schema_for!(crate::directory::DirectoryQuery)},
@@ -553,7 +667,7 @@ pub fn catalog() -> Value {
         {"id":"create_app","method":"POST","path":"/api/v1/apps","permission":"admin","description":"Register an application","input":schemars::schema_for!(NewApp)},
         {"id":"create_release","method":"POST","path":"/api/v1/apps/{app}/releases","permission":"develop on app/dev","description":"Register a hash-verified immutable validation artifact","input":schemars::schema_for!(NewRelease)},
         {"id":"create_installation","method":"POST","path":"/api/v1/installations","permission":"develop on app/environment","description":"Create an app/environment installation; runtime remains not_deployed","input":schemars::schema_for!(NewInstallation)},
-        {"id":"set_grant","method":"PUT","path":"/api/v1/grants","permission":"admin","description":"Grant or revoke app/environment permissions","input":schemars::schema_for!(Grant)},
+        {"id":"set_grant","method":"PUT","path":"/api/v1/grants","permission":"admin","description":"Grant or revoke app/environment permissions. Use develop for dev deployment. New deploy grants require prod. Both changed and updated are false if the direct grant already matched. A personal prod deploy change requires a console sign-in within 10 minutes, including the sign-in used to approve a CLI session. A prod deploy grant on a registered app allows deployment of that app and use of all dev and prod apps, including private apps. Business permissions are separate.","input":schemars::schema_for!(Grant)},
         {"id":"get_contract","method":"GET","path":"/api/v1/contracts","permission":"authenticated","description":"App/UI contract and standalone JSON Schema"},
         {"id":"catalog","method":"GET","path":"/api/v1/catalog","permission":"authenticated","description":"All implemented public V0-V1 JSON APIs"},
         {"id":"openapi","method":"GET","path":"/api/v1/openapi.json","permission":"authenticated","description":"OpenAPI specification for the implemented V0-V1 API scope"},
@@ -563,8 +677,10 @@ pub fn catalog() -> Value {
         {"id":"validate_manifest","method":"POST","path":"/api/v1/contracts/validate","permission":"authenticated","description":"Validate manifest against pinned contract","input":schemars::schema_for!(Manifest)},
         {"id":"prepare_database","method":"POST","path":"/api/v1/database/prepare","permission":"develop on installation","description":"Prepare one installation DB and apply a registered release's migrations","input":schemars::schema_for!(Prepare)},
         {"id":"get_job","method":"GET","path":"/api/v1/jobs/{id}","permission":"management read on installation","description":"Read persistent database job state; app use alone cannot read operating records"},
-        {"id":"runtime_request","method":"POST","path":"/api/v1/apps/{app}/runtime","permission":"dev/develop or prod/deploy; administrator implicit","description":"For dev use miy app build, miy app deploy --environment dev --dry-run, then miy app deploy --environment dev and miy app status --environment dev. HTTP MCP offers preview_dev_deployment, deploy_dev_build and get_dev_deployment. Deploy this app's succeeded server build or reuse its registered official releaseId in dev. Promote a dev-accepted release unchanged to prod (otherwise 409 server_build_required), or return prod to a release that it already ran on its present database schema; start/stop/restart/remove without restarting the platform. Remove preserves database.","input":schemars::schema_for!(crate::runtime::RuntimeRequest)},
+        {"id":"runtime_request","method":"POST","path":"/api/v1/apps/{app}/runtime","permission":"dev/develop or prod/deploy; administrator implicit","description":"For dev use miy app build, miy app deploy --environment dev --dry-run, then miy app deploy --environment dev and miy app status --environment dev. HTTP MCP offers preview_dev_deployment, deploy_dev_build and get_dev_deployment. If releaseImpact.alreadyRunning is true, skip redundant redeployment unless interruption is intended. When releaseImpact.versionDowngrade is present, show current and requested versions and obtain explicit consent before submitting confirmed=true with the exact reviewed expectedState. The database is preserved. Deploy this app's succeeded server build or reuse its registered official releaseId in dev. Promote a dev-accepted release unchanged to prod (otherwise 409 server_build_required), or return prod to a release that it already ran on its present database schema; start/stop/restart/remove without restarting the platform. Remove preserves database.","input":schemars::schema_for!(crate::runtime::RuntimeRequest)},
         {"id":"runtime_job","method":"GET","path":"/api/v1/runtime/jobs/{id}","permission":"management read on app/environment","description":"Read deployment or lifecycle job state, including company-disabled apps; app use alone is insufficient"},
+        {"id":"production_notices","method":"GET","path":"/api/v1/runtime/production-notices","permission":"direct console, current review or development access","description":"Count of reviews awaiting the caller and the caller's latest direct production request per readable development app, ten most recently updated apps. No notes, reviewer details or rejection text."},
+        {"id":"production_review_inbox","method":"GET","path":"/api/v1/runtime/production-reviews","permission":"direct console session with per-app production promotion authority","description":"Pending requests for authorized production reviewers with the current production state of each requested platform permission. Excludes developer notes and user identities."},
         {"id":"runtime_installations","method":"GET","path":"/api/v1/runtime/installations","permission":"per-app management read with miy.dev","description":"Installations this developer, deployer or administrator may manage, including company-disabled apps. canOpen is portal admission; console credentials cannot run app UI/API."},
         {"id":"app_api_get","method":"GET","path":"/api/v1/installations/{id}/api/{path}","permission":"use or develop on installation","description":"Forward app-relative API path with verified signed identity. App enforces record ownership."},
         {"id":"app_api_post","method":"POST","path":"/api/v1/installations/{id}/api/{path}","permission":"use or develop on installation","description":"Write with current x-miy-release. Production requires the signed interactive frame. CLI tokens can write dev only."},
@@ -612,6 +728,7 @@ pub fn catalog() -> Value {
         json!({"id":"update_launcher_category","method":"PATCH","path":"/api/v1/launcher/categories/{id}","permission":"admin","description":"Rename, re-icon or move a launcher category","input":schemars::schema_for!(crate::launcher::CategoryUpdate)}),
         json!({"id":"delete_launcher_category","method":"DELETE","path":"/api/v1/launcher/categories/{id}","permission":"admin","description":"Delete a launcher category; its apps stay in the launcher uncategorized"}),
         json!({"id":"set_launcher_layout","method":"PUT","path":"/api/v1/launcher/categories/layout","permission":"admin","description":"Replace the whole arrangement: categories in order and each app in at most one","input":schemars::schema_for!(crate::launcher::Layout)}),
+        json!({"id":"my_memberships","method":"GET","path":"/api/v1/me/memberships","permission":"direct browser session, own active memberships only","description":"Names of the signed-in user's active primary department and manually assigned groups. For display only."}),
         json!({"id":"browser_sessions","method":"GET","path":"/api/v1/me/sessions","permission":"undelegated user (own sessions only)","description":"Live browser sessions of the signed-in person on the portals and console; current marks this request's session"}),
         json!({"id":"revoke_browser_session","method":"DELETE","path":"/api/v1/me/sessions/{id}","permission":"undelegated user (own sessions only)","description":"End one of one's own browser sessions and the app frames launched from it; the current session ends by signing out"}),
         json!({"id":"update_preferences","method":"PATCH","path":"/api/v1/me/preferences","permission":"undelegated, enabled user (own record only)","description":"Change one's own display name, job title, display settings and launcher pins; omitted fields stay","input":schemars::schema_for!(crate::preferences::Update)}),
@@ -697,7 +814,7 @@ mod tests {
             "health":{"status":"degraded","checkedAt":null,"consecutiveFailures":1,"errorCode":"internal-error"},
             "ui":{"entry":"/artifacts/hash/ui/mf-manifest.json","export":"./AppRoot","contractVersion":"miy.ui/v1alpha1"},
             "lastOperation":{"id":Uuid::nil(),"action":"deploy","status":"succeeded","step":"completed","errorCode":null,"retryable":false},
-            "acceptance":{"recordedBy":"operator","note":"internal-note","checks":[],"structured":false,"checkedAt":"2026-11-03T00:00:00Z"},
+            "acceptance":{"recordedBy":"operator","recordedByName":"Reviewer","note":"internal-note","checks":[],"structured":false,"checkedAt":"2026-11-03T00:00:00Z"},
             "appDisabled":false,"canOpen":false,"canManage":false,"canPromote":false,
             "panels":[{"id":"todos","title":"할 일","path":"/widgets/todos"}],
         });
@@ -717,7 +834,12 @@ mod tests {
         // The prod portal never opens this dev installation; the dev portal does.
         assert!(!installation_view(row.clone(), &facts).unwrap().can_open);
         facts.browser_purpose = Some(BrowserPurpose::DevPortal);
-        let portal = installation_view(row.clone(), &facts).unwrap();
+        let mut named = row.clone();
+        named["ownerName"] = json!("Owner");
+        named["promotionOutcome"] = json!({"releaseId":Uuid::nil(),"status":"failed"});
+        let portal = installation_view(named.clone(), &facts).unwrap();
+        assert!(portal.owner_name.is_none());
+        assert!(portal.promotion_outcome.is_none());
         assert!(portal.can_open);
         assert_eq!(
             portal.distribution,
@@ -736,7 +858,17 @@ mod tests {
             row.as_object().unwrap().keys().collect::<Vec<_>>()
         );
         facts.browser_purpose = Some(BrowserPurpose::Console);
-        let managed = installation_view(row.clone(), &facts).unwrap();
+        let managed = installation_view(named.clone(), &facts).unwrap();
+        assert_eq!(managed.owner_name.as_deref(), Some("Owner"));
+        assert_eq!(
+            managed
+                .acceptance
+                .as_ref()
+                .unwrap()
+                .recorded_by_name
+                .as_deref(),
+            Some("Reviewer")
+        );
         assert!(managed.can_manage && managed.can_promote);
         assert_eq!(managed.image_id.as_deref(), Some("internal-image"));
         assert!(managed.last_operation.is_some() && managed.acceptance.is_some());
@@ -749,6 +881,45 @@ mod tests {
                 ..Default::default()
             },
         );
+        let mut prod = named;
+        prod["environment"] = json!("prod");
+        prod["promotionRejection"] = json!("private reason");
+        prod["promotionRequest"] = json!({
+            "id":Uuid::nil(),"releaseId":Uuid::nil(),"actor":"dev","actorName":"Developer",
+            "submittedAt":"2026-11-03T00:00:00Z","summary":"private summary"
+        });
+        // A prod-only deployer may review the artifact but cannot read the
+        // developer's notes or display names by looking up that same artifact.
+        facts.grants.insert(
+            ("app".into(), "prod".into()),
+            policy::Grants {
+                deploy: true,
+                ..Default::default()
+            },
+        );
+        let prod_only = installation_view(prod.clone(), &facts).unwrap();
+        assert!(prod_only.can_manage && prod_only.can_promote);
+        assert!(prod_only.acceptance.is_none() && prod_only.owner_name.is_none());
+        assert_eq!(prod_only.image_id.as_deref(), Some("internal-image"));
+        assert!(prod_only.last_operation.is_some());
+        facts
+            .grants
+            .get_mut(&("app".into(), "dev".into()))
+            .unwrap()
+            .develop = true;
+        let dual = installation_view(prod, &facts).unwrap();
+        assert!(dual.acceptance.is_some() && dual.owner_name.is_some());
+        for view in [prod_only, dual] {
+            assert!(view.promotion_request.is_none());
+            assert!(view.promotion_rejection.is_none());
+            assert!(view.promotion_outcome.is_none());
+        }
+        facts
+            .grants
+            .get_mut(&("app".into(), "dev".into()))
+            .unwrap()
+            .develop = false;
+        facts.grants.remove(&("app".into(), "prod".into()));
         let use_only_cli = installation_view(row, &facts).unwrap();
         assert!(use_only_cli.can_open && !use_only_cli.can_manage);
         assert!(use_only_cli.last_operation.is_none() && use_only_cli.source_commit.is_none());

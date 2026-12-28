@@ -93,6 +93,9 @@ struct DevDeployment {
     /// The input and expectedState returned by preview_dev_deployment.
     input: PreflightInput,
     expected_state: ExpectedState,
+    /// Set true only after the user explicitly authorizes the reviewed version downgrade.
+    #[serde(default)]
+    confirmed: bool,
     /// Use one UUID per deployment and reuse it on retry.
     idempotency_key: Uuid,
 }
@@ -247,7 +250,7 @@ impl Mcp {
         }
     }
     #[tool(
-        description = "Review dev deployment of this app's successful server build, including the checked target state. Build clean committed source with miy app build first.",
+        description = "Review dev deployment of this app's successful server build, including the checked target state. Build clean committed source with miy app build first. If releaseImpact.alreadyRunning is true, skip deployment unless the user intends to stop and replace the running app with the same build.",
         annotations(read_only_hint = true)
     )]
     async fn preview_dev_deployment(
@@ -271,7 +274,7 @@ impl Mcp {
         )
     }
     #[tool(
-        description = "Submit the reviewed successful server build to dev after the user requests deployment. Pass input and expectedState from preview_dev_deployment and reuse the idempotencyKey on retry. Follow get_dev_deployment until succeeded."
+        description = "Submit the reviewed successful server build to dev after the user requests deployment. Pass input and expectedState from preview_dev_deployment and reuse the idempotencyKey on retry. If releaseImpact.versionDowngrade is present, stop and show both versions. Set confirmed=true only with explicit user approval to downgrade without reverting the database. Follow get_dev_deployment until succeeded."
     )]
     async fn deploy_dev_build(
         &self,
@@ -293,7 +296,7 @@ impl Mcp {
             release_id: None,
             idempotency_key: v.idempotency_key.to_string(),
             expected_state: Some(v.expected_state),
-            confirmed: false,
+            confirmed: v.confirmed,
             retry_of: None,
         };
         result(

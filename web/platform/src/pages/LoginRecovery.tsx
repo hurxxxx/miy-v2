@@ -10,6 +10,7 @@ export function LoginRecovery() {
   const reason = new URLSearchParams(window.location.search).get("login");
   const messages: Record<string, string> = {
     expired: t("loginRecovery.expired"),
+    "signing-out": t("loginRecovery.signingOut"),
     forbidden: t("loginRecovery.forbidden"),
     unavailable: t("loginRecovery.unavailable"),
   };
@@ -18,7 +19,7 @@ export function LoginRecovery() {
   ) : null;
 }
 
-type User = { name: string; csrf: string };
+type User = { name: string; csrf: string; admin: boolean; development?: boolean };
 type DeviceRequest = {
   clientName?: string;
   status: "pending" | "approved" | "denied" | "consumed" | "expired";
@@ -33,7 +34,7 @@ function Name({ value }: { value?: string }) {
 
 export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
   const { t } = useTranslation("portal");
-  const { portalOrigin, consoleOrigin } = useSurface();
+  const { portalOrigin, consoleOrigin, developmentLogin } = useSurface();
   const location = useLocation();
   const id = location.pathname.split("/").at(-1);
   const [code, setCode] = useState("");
@@ -125,6 +126,8 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
           }
         }
         setError(t("cliDeviceApproval.alreadyDecided"));
+      } else if (failure instanceof Error && failure.message === "invalid_user_code") {
+        setError(t("cliDeviceApproval.invalidCode"));
       } else {
         setError(t("cliDeviceApproval.approveFailed"));
       }
@@ -184,6 +187,20 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
                 {t("cliDeviceApproval.timer", { minutes: Math.floor(seconds / 60), seconds: seconds % 60 })}
               </strong>
             </p>
+            {user?.admin && ((user.development ?? developmentLogin) ? (
+              <p>{t("cliDeviceApproval.developmentAccess")}</p>
+            ) : (
+              <div>
+                <p>{t("cliDeviceApproval.deployAccess")}</p>
+                <Button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => window.dispatchEvent(new Event("miy:reauthenticate"))}
+                >
+                  {t("cliDeviceApproval.signInAgain")}
+                </Button>
+              </div>
+            ))}
             <label>
               {t("cliDeviceApproval.code")}{" "}
               <input

@@ -86,27 +86,39 @@ async fn run_database_attachment_retains_published_connections() -> Result<()> {
     ])
     .await?;
     let switched_gateway = gateway(database).await?;
-    ensure!(
-        switched_gateway != original_gateway,
-        "negative_control_did_not_change_gateway"
-    );
+    let changed = switched_gateway != original_gateway;
     let legacy_query = tokio::time::timeout(
         std::time::Duration::from_secs(5),
         sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()").fetch_one(&mut legacy),
     )
     .await;
     let lost = !matches!(legacy_query, Ok(Ok(pid)) if pid == original_pid);
-    ensure!(lost, "negative_control_did_not_reproduce_connection_loss");
     drop(legacy);
     docker(&["network", "disconnect", control, database]).await?;
     ensure!(
         gateway(database).await? == original_gateway,
         "fixture_primary_gateway_not_restored"
     );
-    println!(
-        "PASS database-network: default-priority attachment reproduces the published-port connection loss"
-    );
+    // Docker Desktop can keep forwarding the port even after the gateway
+    // changes. Preserve the strict control, but still exercise the real path.
+    if changed && lost {
+        println!(
+            "PASS database-network: default-priority attachment reproduces the published-port connection loss"
+        );
+    } else {
+        println!(
+            "FAIL database-network: negative control gateway changed={changed}, connection lost={lost}"
+        );
+    }
 
+    // Keep this observation even if the current attachment fails before
+    // results.json can be written.
+    std::fs::write(
+        root.join("negative-control.json"),
+        serde_json::to_vec_pretty(&json!({
+            "gatewayChanged": changed, "connectionLost": lost,
+        }))?,
+    )?;
     let mut held = connect_after_fixture_change(&connection).await?;
     let pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
         .fetch_one(&mut held)
@@ -154,10 +166,12 @@ async fn run_database_attachment_retains_published_connections() -> Result<()> {
     std::fs::write(
         root.join("results.json"),
         serde_json::to_vec_pretty(&json!({
-            "negativeControlConnectionLost":lost,"initialGateway":original_gateway,"unsafeGateway":switched_gateway,
+            "negativeControlGatewayChanged":changed, "negativeControlConnectionLost":lost,"initialGateway":original_gateway,"unsafeGateway":switched_gateway,
             "safeBackendPid":pid,"sameBackendPid":pid==after_pid,"advisoryUnlockSucceeded":unlocked,
             "attachmentPriority":-1,"observations":3
         }))?,
     )?;
+    ensure!(changed, "negative_control_did_not_change_gateway");
+    ensure!(lost, "negative_control_did_not_reproduce_connection_loss");
     Ok(())
 }

@@ -1,7 +1,8 @@
 //! Real PostgreSQL + HTTP tests called only by the isolated audit fixture.
 //! Synthetic device/credential values never appear in returned evidence or errors.
-//! Browser authorization uses the local development-cookie path; this is not an
-//! OIDC-provider integration test. No runtime jobs or containers are created.
+//! Browser HTTP tests use local development sessions. One direct approval
+//! handler fixture also seeds an already verified console session. Neither
+//! contacts an identity provider. No runtime jobs or containers are created.
 use crate::{State, auth, contract::hash};
 use anyhow::{Context, Result, ensure};
 use chrono::{DateTime, Utc};
@@ -254,6 +255,84 @@ impl Harness<'_> {
     }
 }
 
+// Use the real approval handler and the same session lookup as the browser.
+// The fixture controls the original IdP timestamp, never the CLI timestamp.
+async fn verified_approval(
+    h: &Harness<'_>,
+    browser: &Browser,
+    device: &Device,
+) -> Result<DateTime<Utc>> {
+    use auth::{BrowserPurpose, BrowserSource, Principal};
+    use axum::{
+        Extension, Json,
+        extract::{Path, State},
+        http::{HeaderMap, header::COOKIE},
+    };
+
+    let session = auth::random();
+    let csrf = auth::random();
+    let signed_in: DateTime<Utc> = sqlx::query_scalar(
+        "INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,verified_at)
+         VALUES($1,$2,$3,$4,$5,now()+interval '1 hour','console',clock_timestamp()-interval '11 minutes')
+         RETURNING verified_at",
+    )
+    .bind(hash(&session))
+    .bind(&browser.user)
+    .bind(auth::encrypt(&auth::random())?)
+    .bind(auth::encrypt(&auth::random())?)
+    .bind(&csrf)
+    .fetch_one(&h.state.pool)
+    .await?;
+    let mut headers = HeaderMap::new();
+    let key = h.state.auth.cookie_name(BrowserPurpose::Console, "session");
+    headers.insert(COOKIE, format!("{key}={session}").parse()?);
+    let mut principal = Principal {
+        id: browser.user.clone(),
+        browser_source: Some(BrowserSource::Direct),
+        browser_purpose: Some(BrowserPurpose::Portal),
+        preview_login: None,
+        cli_session_id: None,
+        delegation_id: None,
+        scopes: vec![],
+        csrf: Some(csrf),
+        development: false,
+    };
+    let submit = |p| -> Result<_> {
+        let request = serde_json::from_value(json!({"decision":"approve","userCode":device.code}))?;
+        Ok(crate::auth_sessions::approve(
+            State(h.state.clone()),
+            Extension(p),
+            Path(device.id),
+            headers.clone(),
+            Json(request),
+        ))
+    };
+    ensure!(
+        matches!(submit(principal.clone())?.await, Err(e) if e.status.as_u16() == 403),
+        "portal session was accepted for console approval"
+    );
+    principal.browser_purpose = Some(BrowserPurpose::Console);
+    ensure!(
+        matches!(submit(principal)?.await, Ok(v) if v.status().is_success()),
+        "verified console approval failed"
+    );
+    let copied: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT verified_at FROM cli_device_authorizations WHERE id=$1 AND status='approved'",
+    )
+    .bind(device.id)
+    .fetch_one(&h.state.pool)
+    .await?;
+    ensure!(
+        copied == Some(signed_in),
+        "approval lost the original console sign-in"
+    );
+    sqlx::query("DELETE FROM sessions WHERE id_hash=$1")
+        .bind(hash(&session))
+        .execute(&h.state.pool)
+        .await?;
+    Ok(signed_in)
+}
+
 async fn approval_and_rotation(h: &Harness<'_>, passed: &mut Vec<String>) -> Result<()> {
     let browser = h.user().await?;
     error(
@@ -384,9 +463,28 @@ async fn approval_and_rotation(h: &Harness<'_>, passed: &mut Vec<String>) -> Res
             == "pending",
         "invalid approval mutated the request"
     );
-    h.approve(&browser, &device, "approve").await?;
+    // The local development login cannot attest an OIDC authentication.
+    let local = h.device().await?;
+    h.approve(&browser, &local, "approve").await?;
+    let unverified: bool = sqlx::query_scalar(
+        "SELECT verified_at IS NULL FROM cli_device_authorizations WHERE id=$1 AND status='approved'",
+    ).bind(local.id).fetch_one(&h.state.pool).await?;
+    ensure!(
+        unverified,
+        "development approval attested a console sign-in"
+    );
+    let signed_in = verified_approval(h, &browser, &device).await?;
     h.ready_to_poll(&device).await?;
     let original = h.exchange(&device).await?;
+    let session_verification = "SELECT verified_at FROM cli_sessions WHERE id=$1";
+    ensure!(
+        sqlx::query_scalar::<_, DateTime<Utc>>(session_verification)
+            .bind(original.session)
+            .fetch_one(&h.state.pool)
+            .await?
+            == signed_in,
+        "device exchange lost the original verification time"
+    );
     error(
         h.request(Method::GET, &metadata_path)
             .bearer_auth(&original.access)
@@ -405,7 +503,45 @@ async fn approval_and_rotation(h: &Harness<'_>, passed: &mut Vec<String>) -> Res
         "not_found",
     )
     .await?;
+    sqlx::query("UPDATE cli_sessions SET last_used_at=now()-interval '9 minutes' WHERE id=$1")
+        .bind(original.session)
+        .execute(&h.state.pool)
+        .await?;
+    let activity = || async {
+        sqlx::query_as::<_, (DateTime<Utc>, bool)>(
+            "SELECT last_used_at, last_used_at>=now()-interval '1 minute'
+             AND verified_at=$2 AND expires_at=$3 FROM cli_sessions WHERE id=$1",
+        )
+        .bind(original.session)
+        .bind(signed_in)
+        .bind(original.expires)
+        .fetch_one(&h.state.pool)
+        .await
+    };
+    // Reporting a last-used time must not queue authentication behind an
+    // unrelated writer holding the session row.
+    let mut writer = h.state.pool.begin().await?;
+    sqlx::query("SELECT id FROM cli_sessions WHERE id=$1 FOR UPDATE")
+        .bind(original.session)
+        .execute(&mut *writer)
+        .await?;
+    tokio::time::timeout(std::time::Duration::from_secs(5), h.active(&original)).await??;
+    ensure!(
+        !activity().await?.1,
+        "activity stamp ignored a concurrent lock"
+    );
+    writer.rollback().await?;
     h.active(&original).await?;
+    let first = activity().await?;
+    ensure!(
+        first.1,
+        "successful command lost activity or changed sign-in or expiry"
+    );
+    h.active(&original).await?;
+    ensure!(
+        activity().await? == first,
+        "CLI activity writes are not rate limited"
+    );
     error(h.poll(&device).await?, 400, "invalid_grant").await?;
     ensure!(
         sqlx::query_scalar::<_, i64>("SELECT count(*) FROM cli_sessions WHERE client_id=$1")
@@ -448,6 +584,14 @@ async fn approval_and_rotation(h: &Harness<'_>, passed: &mut Vec<String>) -> Res
         "credential lifetime exceeds contract"
     );
     let refreshed = tokens(private_response(h.refresh(&original.refresh).await?, 200).await?)?;
+    ensure!(
+        sqlx::query_scalar::<_, DateTime<Utc>>(session_verification)
+            .bind(refreshed.session)
+            .fetch_one(&h.state.pool)
+            .await?
+            == signed_in,
+        "rotation extended or lost the original verification time"
+    );
     ensure!(
         refreshed.session == original.session
             && refreshed.user == original.user

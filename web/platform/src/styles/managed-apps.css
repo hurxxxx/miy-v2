@@ -1,3 +1,7 @@
+.managed-organization-list a {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 .managed-apps-section {
   margin-bottom: var(--ui-space-6);
 }
@@ -205,6 +209,12 @@
   font-size: 0.8125rem;
 }
 
+.managed-review-notice {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  color: var(--portal-ink);
+}
 .managed-release {
   display: flex;
   flex-wrap: wrap;

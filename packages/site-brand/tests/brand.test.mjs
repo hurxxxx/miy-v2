@@ -1,6 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseBrand, palette, shortLabel, loginMessage } from "../src/brand.js";
+import { parseBrand, palette, shortLabel, loginMessage, loadBrand } from "../src/brand.js";
+
+test("a transient missing brand is retried once without credentials and under the same deadline", async t => {
+  let attempt = 0;
+  const reads = t.mock.method(globalThis, "fetch", async () =>
+    ++attempt === 1 ? new Response("", { status: 404 }) : Response.json({ name: "Updated" }));
+  assert.deepEqual(await loadBrand(new AbortController().signal), { name: "Updated" });
+  assert.equal(reads.mock.callCount(), 2);
+  for (const { arguments: [url, options] } of reads.mock.calls) {
+    assert.equal(url, "/site-brand.json");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.signal, reads.mock.calls[0].arguments[1].signal);
+  }
+});
+
+test("a missing file falls back after two reads, other failures and cancellation do not retry", async t => {
+  let status = 404;
+  const reads = t.mock.method(globalThis, "fetch", async () => new Response("", { status }));
+  assert.equal(await loadBrand(new AbortController().signal), null);
+  assert.equal(reads.mock.callCount(), 2);
+  status = 503;
+  await assert.rejects(loadBrand(new AbortController().signal), /unavailable/);
+  assert.equal(reads.mock.callCount(), 3);
+  status = 404;
+  const refresh = new AbortController();
+  const pending = loadBrand(refresh.signal);
+  refresh.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(reads.mock.callCount(), 4);
+});
 
 function luminance(hex) {
   const channels = hex.slice(1).match(/../g).map(n => parseInt(n, 16) / 255);

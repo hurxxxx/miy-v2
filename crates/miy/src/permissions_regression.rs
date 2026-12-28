@@ -3111,6 +3111,50 @@ async fn groups(h: &mut Harness<'_>, suffix: &str, passed: &mut Vec<String>) -> 
         let request = harness.request(token, Method::GET, &format!("/api/v1/audit?{query}"));
         async move { response(request.send().await?, 200).await }
     };
+    let changes = audit("includeRequests=false&limit=8".into()).await?;
+    let rows = changes["entries"]
+        .as_array()
+        .context("audit domain entries")?;
+    ensure!(
+        !rows.is_empty()
+            && rows.iter().all(|e| e["action"]
+                .as_str()
+                .is_some_and(|action| !action.contains(':'))),
+        "audit domain view included HTTP rows"
+    );
+    let members = audit(format!(
+        "actor={}&action=group.member_added&includeRequests=false",
+        operator.id
+    ))
+    .await?;
+    ensure!(
+        members["entries"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|e| e["targetUserName"].is_string()
+                && e["targetGroupName"].is_string()
+                && e["target"]
+                    .as_str()
+                    .is_some_and(|t| t.starts_with("group:") && t.contains(":user:")))),
+        "membership audit lost target names or original identifiers"
+    );
+    let group_access = audit(format!(
+        "actor={}&action=group_grant.&includeRequests=false",
+        operator.id
+    ))
+    .await?;
+    ensure!(
+        group_access["entries"].as_array().is_some_and(|rows| rows
+            .iter()
+            .any(|e| e["targetAppName"].is_string() && e["targetGroupName"].is_string())),
+        "group permission audit missing app or group name"
+    );
+    let requests = audit("action=POST:&limit=1".into()).await?;
+    ensure!(
+        requests["entries"]
+            .as_array()
+            .is_some_and(|rows| rows.len() == 1),
+        "raw audit should still include requests by default"
+    );
     let first = audit(format!("actor={}&action=group.&limit=2", operator.id)).await?;
     let cursor = first["nextCursor"]
         .as_i64()
@@ -3604,7 +3648,9 @@ async fn policy_matrix(h: &mut Harness<'_>, suffix: &str, passed: &mut Vec<Strin
             .as_array()
             .context("delegated grants page")?
             .iter()
-            .all(|row| row["userId"] == json!(admin.id)),
+            .all(|row| row["userId"] == json!(admin.id)
+                && row.get("userName").is_none()
+                && row.get("appName").is_none()),
         "a delegated administrator listed other users' grants"
     );
     let full = response(
@@ -3619,8 +3665,10 @@ async fn policy_matrix(h: &mut Harness<'_>, suffix: &str, passed: &mut Vec<Strin
             .as_array()
             .context("grants page")?
             .iter()
-            .any(|row| row["userId"] == json!(developer.id)),
-        "an administrator could not list other users' grants"
+            .any(|row| row["userId"] == json!(developer.id)
+                && row["userName"].is_string()
+                && row["appName"].is_string()),
+        "an administrator could not identify other users' grants"
     );
     passed.push("a delegated administrator lists only its own grants; administrator authority stays with undelegated credentials".into());
     Ok(())
@@ -4120,12 +4168,259 @@ async fn grant_and_primary_audit(
     team: &str,
 ) -> Result<()> {
     let user = h.actor(false).await?;
-    for (before, after) in [(false, true), (true, true), (true, false)] {
-        h.json(
-            &operator.token, Method::PUT, "/api/v1/grants",
-            json!({"userId":user.id,"appId":app,"environment":"prod","permission":"deploy","enabled":after}),
+    let snapshot = || async {
+        sqlx::query_as::<_, (bool, i64)>(
+            "SELECT EXISTS(SELECT FROM grants WHERE user_id=$1 AND app_id=$2
+                 AND environment='prod' AND permission='deploy'),
+              (SELECT count(*) FROM audit WHERE actor=$3 AND action IN ('grant.enabled','grant.disabled'))",
+        )
+        .bind(&user.id)
+        .bind(app)
+        .bind(&operator.id)
+        .fetch_one(&h.state.pool)
+        .await
+    };
+    // Already-issued legacy sessions can read until expiry. They carry no
+    // device approval time and cannot authorize any personal grant change.
+    let old_session = auth::random();
+    sqlx::query("INSERT INTO cli_tokens(token_hash,user_id) VALUES($1,$2)")
+        .bind(hash(&old_session))
+        .bind(&operator.id)
+        .execute(&h.state.pool)
+        .await?;
+    for enabled in [true, false] {
+        let refused = h.json(&old_session, Method::PUT, "/api/v1/grants",
+            json!({"userId":user.id,"appId":app,"environment":"dev","permission":"use","enabled":enabled}),403).await?;
+        ensure!(
+            refused["error"]["code"] == "cli_upgrade_required",
+            "missing device sign-in guidance for retired credentials"
+        );
+    }
+    sqlx::query("DELETE FROM cli_tokens WHERE token_hash=$1")
+        .bind(hash(&old_session))
+        .execute(&h.state.pool)
+        .await?;
+    let invalid_dev = json!({"userId":user.id,"appId":app,"environment":"dev","permission":"deploy","enabled":true});
+    let initial = snapshot().await?;
+    let invalid = h
+        .json(
+            &operator.token,
+            Method::PUT,
+            "/api/v1/grants",
+            invalid_dev.clone(),
+            400,
+        )
+        .await?;
+    ensure!(
+        invalid["error"]["code"] == "deploy_requires_prod"
+            && invalid["error"]["message"]
+                .as_str()
+                .is_some_and(|m| m.contains("develop in dev"))
+            && snapshot().await? == initial,
+        "new dev deploy must be rejected before writing or recording success"
+    );
+    let denials: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit WHERE actor=$1 AND action='grant.enable_denied' AND target=$2",
+    )
+    .bind(&operator.id)
+    .bind(format!(
+        "user:{}:app:{app}:dev:deploy:reason:deploy_requires_prod",
+        user.id
+    ))
+    .fetch_one(&h.state.pool)
+    .await?;
+    ensure!(
+        denials == 1,
+        "invalid dev deployment grant lacks a distinct refusal record"
+    );
+    let unknown = h.json(&operator.token, Method::PUT, "/api/v1/grants",
+        json!({"userId":Uuid::new_v4(),"appId":app,"environment":"dev","permission":"use","enabled":true}),400).await?;
+    ensure!(
+        unknown["error"]["code"] == "grant_user_not_found" && snapshot().await? == initial,
+        "a missing account did not return an actionable error"
+    );
+    // Legacy dev/deploy rows used to be accepted through the API.
+    sqlx::query("INSERT INTO grants VALUES($1,$2,'dev','deploy')")
+        .bind(&user.id)
+        .bind(app)
+        .execute(&h.state.pool)
+        .await?;
+    let mut revoke = invalid_dev;
+    revoke["enabled"] = json!(false);
+    let revoked = h
+        .json(
+            &operator.token,
+            Method::PUT,
+            "/api/v1/grants",
+            revoke.clone(),
             200,
-        ).await?;
+        )
+        .await?;
+    let again = h
+        .json(&operator.token, Method::PUT, "/api/v1/grants", revoke, 200)
+        .await?;
+    ensure!(
+        revoked["changed"] == true
+            && revoked["access"]["direct"] == json!([])
+            && again["changed"] == false,
+        "legacy dev deploy revocation was not idempotent"
+    );
+    // A stale approval still permits ordinary app membership administration.
+    sqlx::query(
+        "UPDATE cli_sessions SET verified_at=clock_timestamp()-interval '11 minutes' WHERE id=$1",
+    )
+    .bind(operator.session)
+    .execute(&h.state.pool)
+    .await?;
+    for (environment, permission) in [("prod", "use"), ("dev", "develop")] {
+        for enabled in [true, false] {
+            h.json(&operator.token, Method::PUT, "/api/v1/grants",
+                json!({"userId":user.id,"appId":app,"environment":environment,"permission":permission,"enabled":enabled}), 200).await?;
+        }
+    }
+    // Simulate a browser already authenticated by the boundary. It is the
+    // original direct session time, not the current cookie lifetime, that matters.
+    let session = auth::random();
+    let csrf = auth::random();
+    let console = auth::BrowserPurpose::Console;
+    let mut headers = HeaderMap::new();
+    let key = h.state.auth.cookie_name(console, "session");
+    headers.insert("cookie", format!("{key}={session}").parse()?);
+    sqlx::query("INSERT INTO sessions(id_hash,user_id,access_token,refresh_token,csrf,expires_at,browser_purpose,verified_at)
+        VALUES($1,$2,$3,$4,$5,now()+interval '1 hour','console',now()-interval '11 minutes')")
+        .bind(hash(&session)).bind(&operator.id).bind(auth::encrypt(&auth::random())?)
+        .bind(auth::encrypt(&auth::random())?).bind(&csrf).execute(&h.state.pool).await?;
+    let direct = auth::Principal {
+        browser_source: Some(auth::BrowserSource::Direct),
+        browser_purpose: Some(console),
+        csrf: Some(csrf),
+        id: operator.id.clone(),
+        scopes: vec![],
+        preview_login: None,
+        cli_session_id: None,
+        delegation_id: None,
+        development: false,
+    };
+    let unchanged = snapshot().await?;
+    for (purpose, source) in [
+        (
+            auth::BrowserPurpose::Portal,
+            Some(auth::BrowserSource::Direct),
+        ),
+        (
+            auth::BrowserPurpose::DevPortal,
+            Some(auth::BrowserSource::Direct),
+        ),
+        (console, None),
+        (console, Some(auth::BrowserSource::Frame(Uuid::new_v4()))),
+        (console, Some(auth::BrowserSource::Direct)),
+    ] {
+        let principal = auth::Principal {
+            browser_purpose: Some(purpose),
+            browser_source: source,
+            ..direct.clone()
+        };
+        let ordinary = crate::domain::Grant {
+            user_id: user.id.clone(),
+            app_id: app.to_owned(),
+            environment: "dev".into(),
+            permission: "use".into(),
+            enabled: true,
+        };
+        let expected = if purpose == console && principal.verified_browser() {
+            "reauthentication_required"
+        } else {
+            "forbidden"
+        };
+        ensure!(
+            matches!(crate::domain::grant(h.state,&principal,&headers,ordinary).await, Err(e) if e.code==expected)
+                && snapshot().await? == unchanged,
+            "a portal, indirect or stale console changed app access"
+        );
+    }
+    let latest_denial = |actor: String| async move {
+        sqlx::query_as::<_, (String, String)>(
+            "SELECT action,target FROM audit WHERE actor=$1
+             AND action IN ('grant.enable_denied','grant.disable_denied') ORDER BY id DESC LIMIT 1",
+        )
+        .bind(actor)
+        .fetch_one(&h.state.pool)
+        .await
+    };
+    for (before, after) in [(false, true), (true, true), (true, false)] {
+        let body = json!({"userId":user.id,"appId":app,"environment":"prod","permission":"deploy","enabled":after});
+        let baseline = snapshot().await?;
+        ensure!(
+            baseline.0 == before,
+            "unexpected personal grant before mutation"
+        );
+        let action = if after {
+            "grant.enable_denied"
+        } else {
+            "grant.disable_denied"
+        };
+        let denial = |reason: &str| {
+            (
+                action.to_string(),
+                format!("user:{}:app:{app}:prod:deploy:reason:{reason}", user.id),
+            )
+        };
+        let rejected = crate::domain::grant(
+            h.state,
+            &direct,
+            &headers,
+            serde_json::from_value(body.clone())?,
+        )
+        .await;
+        ensure!(
+            matches!(rejected,Err(e) if e.code=="reauthentication_required")
+                && snapshot().await? == baseline
+                && latest_denial(operator.id.clone()).await? == denial("console_sign_in"),
+            "stale console grant changed state or lost the refusal reason"
+        );
+        // The bearer remains valid in all cases. A missing, stale or implausibly
+        // future sign-in must prevent changes and successful domain audit alike.
+        for age in [None, Some(601_i32), Some(-60)] {
+            sqlx::query("UPDATE cli_sessions SET verified_at=clock_timestamp()-$2::int*interval '1 second' WHERE id=$1")
+                .bind(operator.session).bind(age).execute(&h.state.pool).await?;
+            let rejected = h
+                .json(
+                    &operator.token,
+                    Method::PUT,
+                    "/api/v1/grants",
+                    body.clone(),
+                    403,
+                )
+                .await?;
+            ensure!(
+                rejected["error"]["code"] == "cli_reauthentication_required"
+                    && snapshot().await? == baseline
+                    && latest_denial(operator.id.clone()).await? == denial("cli_sign_in"),
+                "unverified deploy grant did not roll back with the expected recovery code"
+            );
+        }
+        sqlx::query("UPDATE cli_sessions SET verified_at=clock_timestamp()-interval '9 minutes' WHERE id=$1")
+            .bind(operator.session).execute(&h.state.pool).await?;
+        let result = h
+            .json(&operator.token, Method::PUT, "/api/v1/grants", body, 200)
+            .await?;
+        ensure!(
+            result["updated"] == (before != after)
+                && result["changed"] == (before != after)
+                && result["enabled"] == after
+                && result["userId"] == user.id
+                && result["appId"] == app
+                && result["userName"].is_string()
+                && result["appName"].is_string()
+                && result["access"]["deploymentManager"] == after
+                && result["access"]["canUseAllActiveApps"] == after
+                && result["access"]["canManage"] == after
+                && result["access"]["installed"] == true
+                && result["access"]["runtimeStatus"].is_string()
+                && result["access"]["appDisabled"].is_boolean()
+                && result["access"]["direct"] == if after { json!(["deploy"]) } else { json!([]) },
+            "grant response lost its recipient, effect or scope"
+        );
         let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM grants WHERE user_id=$1 AND app_id=$2 AND environment='prod' AND permission='deploy')")
             .bind(&user.id).bind(app).fetch_one(&h.state.pool).await?;
         ensure!(exists == after, "personal grant state did not commit");
@@ -4149,6 +4444,38 @@ async fn grant_and_primary_audit(
         ensure!(
             recorded,
             "personal grant audit lost its user/app/environment/permission or before/after state"
+        );
+    }
+    sqlx::query("DELETE FROM sessions WHERE id_hash=$1")
+        .bind(hash(&session))
+        .execute(&h.state.pool)
+        .await?;
+    h.json(&user.token, Method::PUT, "/api/v1/grants",
+           json!({"userId":"untrusted-input","appId":app,"environment":"prod","permission":"deploy","enabled":true}),403).await?;
+    ensure!(
+        latest_denial(user.id.clone()).await?
+            == (
+                "grant.enable_denied".to_string(),
+                format!("app:{app}:user-unverified:prod:deploy:reason:forbidden")
+            ),
+        "grant refusal retained unverified request data"
+    );
+    for (who, expected) in [
+        (
+            &user.id[..],
+            format!("user:{}:app-unverified:prod:deploy", user.id),
+        ),
+        ("unverified-input", "target:unverified".into()),
+    ] {
+        h.json(&user.token, Method::PUT, "/api/v1/grants",
+           json!({"userId":who,"appId":"unregistered-input","environment":"prod","permission":"deploy","enabled":false}),403).await?;
+        ensure!(
+            latest_denial(user.id.clone()).await?
+                == (
+                    "grant.disable_denied".to_string(),
+                    format!("{expected}:reason:forbidden")
+                ),
+            "denial retained an unverified ID or lost the known recipient"
         );
     }
     let mut before = "none";

@@ -2,6 +2,8 @@
 """Prepare a site's public identity from a small, local, version-independent folder."""
 import argparse
 import base64
+from contextlib import ExitStack
+import http.client
 import json
 import math
 import os
@@ -11,6 +13,8 @@ import shutil
 import struct
 import sys
 import tempfile
+import time
+from urllib.parse import urlsplit
 import xml.etree.ElementTree as ET
 import zlib
 
@@ -249,7 +253,7 @@ def prepare(folder):
     return contents
 
 
-def atomic_write(target, data):
+def atomic_write(target, data, *, verify_origins=()):
     external_path(target)
     require(not target.is_symlink(), "output must not be a symbolic link")
     require(not target.parent.is_symlink(), "output folder must not be a symbolic link")
@@ -261,18 +265,116 @@ def atomic_write(target, data):
         if publish:
             target.parent.chmod(0o755)
     if target.is_file() and target.stat().st_size == len(data) and target.read_bytes() == data:
+        verify_published(verify_origins, data)
         return
-    stream = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
-    temp = Path(stream.name)
-    try:
+    shared = publish and sys.platform == "darwin"
+    swap = shared and target.is_file()
+    with ExitStack() as cleanup:
+        if swap:
+            # Keep both inodes linked until the shared mount sees the new one.
+            # Staging outside public leaves the proxy only one path to serve.
+            directory = cleanup.enter_context(tempfile.TemporaryDirectory(dir=target.parent.parent))
+            temp = Path(directory) / "exchange"
+            stream = temp.open("xb")
+        else:
+            stream = tempfile.NamedTemporaryFile(dir=target.parent, delete=False)
+            temp = Path(stream.name)
+            cleanup.callback(temp.unlink, missing_ok=True)
         with stream:
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
         temp.chmod(0o644 if publish else 0o600)
-        os.replace(temp, target)
+        if swap:
+            try:
+                exchange_mac_files(temp, target)
+            except OSError as exc:
+                raise ValueError(
+                    "atomic exchange unavailable, previous public file kept. "
+                    "Check write access and use a volume supporting macOS file exchange (such as APFS)."
+                ) from exc
+        else:
+            os.replace(temp, target)
+        if shared:
+            # Let Docker Desktop propagate its directory change. For a checked
+            # publication, keep the old file through the actual proxy responses.
+            time.sleep(0.15)
+        verify_published(verify_origins, data)
+
+
+def exchange_mac_files(staged, current):
+    """Atomically exchange two regular files, including their directory entries."""
+    import ctypes
+    rename = getattr(ctypes.CDLL(None, use_errno=True), "renamex_np", None)
+    if rename is None:
+        raise OSError("renamex_np unavailable")
+    rename.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+    rename.restype = ctypes.c_int
+    rename_swap = 0x00000002  # RENAME_SWAP from the macOS SDK's stdio.h
+    if rename(os.fsencode(staged), os.fsencode(current), rename_swap) != 0:
+        number = ctypes.get_errno()
+        raise OSError(number, os.strerror(number))
+
+
+def proxy_origin(value):
+    """Parse an explicit HTTP(S) origin before making a publication change."""
+    try:
+        parts = urlsplit(value)
+        port = parts.port
+        valid = (parts.scheme in {"http", "https"} and parts.hostname and port != 0
+                 and parts.username is None and parts.path in {"", "/"}
+                 and not any(c in value for c in "?#\\") and not parts.netloc.endswith(":")
+                 and not any(ord(c) <= 32 or ord(c) == 127 for c in value))
+        if valid:
+            return parts
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("expected an HTTP(S) origin without credentials, path or query")
+
+
+class StalePublication(ValueError):
+    """The proxy can still be observing the previous directory entry."""
+
+
+def verify_published(origins, expected, *, attempts=3):
+    failures = []
+    for origin in origins:
+        try:
+            for attempt in range(attempts):
+                try:
+                    verify_proxy(origin, expected)
+                    break
+                except StalePublication:
+                    if attempt + 1 == attempts:
+                        raise
+                    print(f"Public file not visible yet on {origin.netloc}. Checking again.", file=sys.stderr)
+                    time.sleep(0.1 * (attempt + 1))
+        except ValueError as exc:
+            failures.append(str(exc))
+    if failures:
+        raise ValueError("public file is current, proxy verification failed: " + ", ".join(failures))
+
+
+def verify_proxy(origin, expected):
+    # Send no local credentials. Never follow a redirect to a different service.
+    client = http.client.HTTPSConnection if origin.scheme == "https" else http.client.HTTPConnection
+    connection = client(origin.hostname, origin.port, timeout=5)
+    try:
+        connection.request("GET", "/site-brand.json", headers={"Accept-Encoding": "identity"})
+        response = connection.getresponse()
+        if response.status == 404:
+            raise StalePublication(f"branding check on {origin.netloc} returned HTTP 404")
+        require(response.status == 200, f"branding check on {origin.netloc} returned HTTP {response.status}")
+        require(response.headers.get_content_type() == "application/json",
+                f"unexpected branding content type on {origin.netloc}")
+        directives = response.getheader("Cache-Control", "").lower().split(",")
+        require(any(d.strip() == "no-store" for d in directives), f"missing no-store on {origin.netloc}")
+        if response.read(MAX_BYTES + 1) != expected:
+            raise StalePublication(f"branding mismatch on {origin.netloc}")
+    except (OSError, http.client.HTTPException) as exc:
+        raise ValueError(f"branding request failed on {origin.netloc} ({type(exc).__name__})") from exc
     finally:
-        temp.unlink(missing_ok=True)
+        connection.close()
 
 
 def init(folder, name, example):
@@ -321,6 +423,9 @@ def main():
         if action == "init":
             command.add_argument("--name", help="initial display name")
             command.add_argument("--example", action="store_true", help="copy the example with SVG logos")
+        if action in ("check", "build"):
+            command.add_argument("--verify-origin", type=proxy_origin, action="append", default=[],
+                                 help="verify public JSON over HTTP(S), repeat for each portal and console")
         if action == "check":
             command.add_argument("--built", action="store_true", help="also compare the current public JSON")
         if action in ("build", "preview"):
@@ -336,15 +441,18 @@ def main():
         return
     data = prepare(folder)
     if args.action == "check":
-        if args.built:
+        if args.built or args.verify_origin:
             require(current_build(folder, data), "public file is missing or stale")
+        verify_published(args.verify_origin, data, attempts=1)
         print(f"PASS {folder / 'brand.json'} ({len(data)} public bytes)")
         return
     build = args.action == "build"
+    if build and args.output and args.verify_origin:
+        parser.error("--verify-origin requires publishing to the default public file")
     target = args.output or (public_path(folder) if build else folder / "preview.html")
     require(target.resolve() != (folder / "brand.json").resolve(), "output would overwrite brand.json")
     require(target.suffix == (".json" if build else ".html"), "wrong output extension")
-    atomic_write(target, data if build else preview(data))
+    atomic_write(target, data if build else preview(data), verify_origins=args.verify_origin if build else ())
     print("Wrote", target)
 
 

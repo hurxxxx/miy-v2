@@ -88,7 +88,7 @@ impl std::fmt::Display for Notice {
         } else {
             write!(
                 f,
-                "Installed miy CLI {} is newer than the portal's published CLI {} ({}).",
+                "Installed miy CLI {} is newer than the portal's published CLI {} ({}). Before replacing it, check whether your administrator approved this version for this server. Verify the version and the SHA-256 of the same file.",
                 self.installed_version, self.published_version, self.install_url
             )
         }

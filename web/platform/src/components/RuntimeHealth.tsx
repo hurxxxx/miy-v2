@@ -1,6 +1,18 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Installation } from "@miy/sdk";
+import type { Installation, LastOperation } from "@miy/sdk";
+
+export function MigrationDiagnostic({ failure }: { failure: LastOperation["migrationFailure"] }) {
+  const { t } = useTranslation("deployments");
+  if (!failure?.rolledBack || !/^[0-9A-Z]{5}$/.test(failure.sqlState)) return null;
+  const where = failure.version == null ? t("migration.deferred") :
+    failure.fileName || t("migration.version", { version: failure.version });
+  return <>
+    <p><code>{where}</code> · SQLSTATE <code>{failure.sqlState}</code></p>
+    <p>{t("migration." + failure.sqlState, { defaultValue: t("migration.other") })}</p>
+    <p>{t("migration.rolledBack")}</p>
+  </>;
+}
 
 export function RuntimeHealth({ app }: { app: Installation }) {
   const { t, i18n } = useTranslation("portal");
@@ -34,9 +46,12 @@ export function RuntimeHealth({ app }: { app: Installation }) {
           service: stale ? t("runtimeHealth.delayed") : labels[status],
         })}
       </p>
-      {recoveryRequired && <p>{t("runtimeHealth.stopped")}</p>}
+      {recoveryRequired && <p>{t(app.environment === "dev" ? "runtimeHealth.stoppedDev" : "runtimeHealth.stopped")}</p>}
       {last?.status === "failed" && last.releaseId && ["deploy", "promote"].includes(last.action) && (
-        <p>{t("runtimeHealth.deployFailed")} <code>{last.releaseId}</code></p>
+        <>
+          <p>{t(app.environment === "dev" ? "runtimeHealth.devDeployFailed" : "runtimeHealth.deployFailed")} <code>{last.releaseId}</code></p>
+          <MigrationDiagnostic failure={last.migrationFailure} />
+        </>
       )}
       {status === "unhealthy" && <p>{t("runtimeHealth.unhealthyNotice")}</p>}
       {health?.checkedAt && <p>{t("runtimeHealth.lastCheck", { time: new Date(health.checkedAt).toLocaleString(i18n.language) })}</p>}

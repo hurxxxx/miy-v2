@@ -26,7 +26,11 @@ Windows x64 PowerShell:
 
 Unix는 `~/.local/bin`과 사용자 셸 PATH를 설정한다. 새 터미널에서 `miy auth login`을 실행하거나 설치기가 출력하는 절대 경로로 바로 로그인한다. 경로 변경은 `curl … | bash -s -- --prefix /absolute/path`, 셸 파일을 수정하지 않으려면 `--no-modify-path`를 사용한다. Windows는 사용자 설치 폴더·PATH를 설정하고 현재 PowerShell에서도 명령을 사용할 수 있게 한다. 기존 연결·인증 정보는 보존하며 다른 서버를 사용 중이었다면 `miy context list`로 확인하고 새 연결을 명시적으로 추가·선택한다.
 
-오프라인 패키지 또는 소스 설치는 아래 방식도 지원한다. 이 오프라인 Unix 설치기는 셸 설정을 수정하지 않는다.
+이 소스의 Unix 온라인 설치기는 대상 폴더의 기존 CLI가 게시 버전보다 최신이면 교체 전에 중단한다. 두 버전을 따로 쓰려면 `--prefix`로 다른 설치 경로를 지정하고 `--no-modify-path`를 함께 사용한다. 게시 버전으로 되돌리기로 결정했을 때만 설치 명령 마지막을 `| bash -s -- --allow-downgrade`로 바꾼다. 기존 파일이 링크이거나 버전을 확인할 수 없으면 파일의 출처와 경로를 확인하고 별도 이름으로 보관한 뒤 다시 설치하거나 다른 경로를 쓴다. 기존 경로가 남아 있다면 `command -v miy`로 확인한다. 이 검사가 없는 이전 포털과 오프라인 설치기에서는 먼저 설치할 파일의 버전과 기존 `miy --version`을 직접 비교한다.
+
+오프라인 패키지 또는 소스 설치는 아래 방식도 지원한다. 오프라인 Unix 설치기는 지정한 파일을 설치하고 셸 설정을 수정하지 않는다. 새 설치기가 출력한 `export PATH` 명령을 현재 Bash 또는 Zsh에서 실행한다. 새 창에서도 쓰려면 사용하는 셸의 시작 파일에 같은 줄을 한 번 추가한다. 설치 경로에는 `PATH` 구분자인 콜론과 제어 문자를 쓰지 않는다. 한글이나 공백이 포함된 경로는 출력된 따옴표까지 복사한다. 온라인 설치기가 예전 설정 줄을 유지했다고 알리면 해당 줄의 한글이 깨져 있는지 확인하고, 필요할 때 표시된 한 줄로 교체한다.
+
+Mac에서 새 zsh 창이 `miy`를 찾지 못하면 설치기가 표시한 절대 경로로 버전을 확인한다. 기본 경로라면 `"$HOME/.local/bin/miy" --version`을 실행한다. 한글이 들어간 일부 경로를 `ZDOTDIR`로 지정하면 zsh가 `.zshrc`를 읽지 못하는 사례가 있다. `ZDOTDIR`와 `HOME`이 같은 디렉터리이고 그곳의 `.zshrc`에 설치기의 `export PATH` 줄이 있다면 `env -u ZDOTDIR /bin/zsh -lic 'miy --version'`으로 한 번만 비교할 수 있다. 별도 설정 디렉터리를 쓰는 경우에는 기존 설정을 유지하고 현재 창에서 설치기가 출력한 `export PATH`를 실행한다.
 
 ```sh
 bash scripts/install-cli.sh --from /path/to/miy --server https://PLATFORM
@@ -125,6 +129,10 @@ miy doctor --for operate
 
 선택 순서는 `--context`, `MIY_CONTEXT`, 프로젝트 binding, 활성 context다. 잘못된 명시적 context를 다른 서버로 대체하지 않는다. `--project PATH`는 작업 프로젝트를 지정한다. 운영 명령은 로컬 소스 없이 `--app APP_ID`로 실행할 수 있다. `doctor --for operate`는 인증·연결·서버 기능을 검사하며 개발 도구 설치를 요구하지 않는다.
 
+설치 후보에서 현재 터미널이 이미 새 실행 파일을 가리키면 셸 설정 파일을 그대로 둔다. 새 터미널에서 `command -v miy`와 `miy --version`을 확인한다. 경로가 다르면 출력된 전체 경로를 사용한다. 경로 저장을 원하면 포털 설치 명령 끝에 `| bash -s -- --persist-path`를 사용하고 설치 때의 `--prefix`를 유지한다. `--no-modify-path`와 같이 쓰지 않는다. 기존 설정이 나중에 다른 경로를 선택할 수 있으면 기존 내용 뒤에 경로를 한 번 추가한다. 파일 설치기는 시작 파일을 편집하지 않는다.
+
+macOS zsh에서 별도로 지정한 `ZDOTDIR`에 일부 한글 등이 있으면 새 셸이 `.zshrc`를 읽지 못할 수 있다. 경고가 나오면 현재 창에서 안내한 `export` 또는 전체 경로를 사용한다. 일회용 셸은 사용자 시작 파일을 생략한다. 시작 파일 확인 명령은 시스템 기본 경로로 시작한다. 둘 다 다음 터미널의 설정을 바꾸지 않는다. 계속 문제가 생기면 관리자가 셸 시작 전의 `ZDOTDIR` 설정을 확인하거나 이미 경로에 있는 사용자 소유 폴더를 선택한다.
+
 설치기는 `miy --output json context init --url URL`을 사용한다. 이 명령은 네트워크 접속 없이 명시된 URL을 검증하고 사용자 설정이 없는 경우에만 연결을 생성한다. `--url`을 생략하면 대화형 터미널에서 주소를 받으며 비대화형 실행은 등록 필요 오류를 반환한다. `--context`, `MIY_CONTEXT`, 프로젝트 binding은 초기화 대상에 영향을 주지 않는다. 기존 파일이 잘못된 형식이면 덮어쓰지 않고 실패한다. 연결 초기화가 실패하면 설치기는 비정상 종료와 함께 실행 파일은 이미 설치되었음을 구분해 알린다. 사설 CA가 필요한 수동 초기화에는 `context init --url URL --ca-file PATH`를 사용할 수 있다.
 
 CLI 0.29.0부터 `miy auth login --agent codex` 또는 `miy auth login --agent claude-code`로 사용할 도구 이름을 선택할 수 있다. `pi`, `hermes`, `opencode`, `kilo`, `cline`도 지원한다. 이름은 승인할 때와 [관리자 튜토리얼](PORTAL-MATERIALS.md)에 표시한다. 직접 입력한 값이므로 도구의 접속 여부나 권한을 판단하는 데 사용하지 않는다. 일반 `miy auth login`과 기존 개인 CLI 인증도 실습을 진행할 수 있다. 이 PC의 로그인 상태는 `miy auth status`로 확인한다.
@@ -145,6 +153,20 @@ miy --yes context remove work
 ```
 
 로그아웃은 원격 철회 확인과 로컬 삭제 결과를 구분한다. `context remove`는 로컬 연결만 제거하고 원격 세션이나 앱 데이터를 삭제하지 않는다. 원격 철회가 필요하면 context 제거 전에 logout 또는 sessions revoke를 실행한다.
+
+다른 계정으로 전환하면 CLI 0.36.0 후보는 `accountChanged`와 `previousAccountNotice`로 알려 준다. 이전 계정의 연결은 남을 수 있다. 공유 단말에서 계정을 바꾸기 전에 이전 계정에서 로그아웃한다. 같은 연결로 같은 계정을 다시 승인하면 이전 연결의 원격 철회 결과를 확인한다. 별도 연결에서 승인한 세션까지 종료되지는 않는다.
+
+### 관리자 CLI 세션 관리
+
+관리 콘솔은 사람별 운영 배포 권한을 주거나 거둘 때와 설치별 요청 권한을 바꿀 때 최근 10분 안에 인증했는지 확인한다. 코어 schema 59 후보에서 개인 CLI에 추가한 10분 검사는 사람별 운영 배포 권한의 부여·회수에 적용한다. 서버는 현재 관리자 권한도 다시 확인한다.
+
+`cli_reauthentication_required`가 나오면 변경은 저장되지 않았다. `miy context list`로 업무 포털을 확인하고 같은 연결에서 `miy auth login`을 실행한다. 기기 승인 화면에서 **다시 로그인**으로 관리자 본인 인증을 마치고 새 요청을 승인한다. 계정·앱·환경·받는 사람을 다시 확인한 뒤 필요한 변경만 제출한다. 승인 버튼을 누른 시각이나 CLI가 갱신된 시각으로 기한을 계산하지 않는다. 기준 시각이 없는 예전 세션도 이 변경에는 새 로그인이 필요하다.
+
+관리 작업은 관리자 본인이 통제하는 계정과 단말에서 수행한다. 대상 서버와 계정을 확인한 뒤 작업을 마치면 `miy auth logout`으로 원격 철회 결과까지 확인한다. 다른 기기의 세션은 `miy auth sessions list --limit 20`에서 확인한다. 응답의 `nextCursor`가 있으면 같은 명령에 `--cursor NEXT_CURSOR`를 붙여 다음 목록을 확인한다. `miy --yes auth sessions revoke SESSION_UUID`로 대상 세션만 철회한다. `--local-only`로 로그아웃하거나 로컬 연결만 지우면 원격 세션이 남을 수 있다.
+
+### CLI와 브라우저 인증 경로
+
+`wrong_login_surface`가 나오면 `miy context list`에서 dev 포털을 선택했는지 확인하고 업무 포털로 연결을 바꾼 뒤 새로 승인한다. 설치별 주소를 추측하지 않는다.
 
 CLI context·API의 대표 주소는 prod 포털이며 device의 브라우저 승인만 콘솔 세션으로 처리한다. 게시 CLI가 받는 상대 `verificationPath`는 서버가 설정된 콘솔의 승인 페이지로 고정 리디렉션한다. 임의 목적지나 토큰을 URL에 넣지 않는다. device 시작·poll·refresh는 비브라우저 경로로 제공한다. 0.5 이전 CLI의 legacy 로그인은 종료했으므로(410 `cli_upgrade_required`) 업그레이드 후 `miy auth login`을 다시 실행한다. `miy-web` OIDC client에는 prod/dev/console 세 출처의 정확한 callback/logout URI를 등록한다. 개발 단계의 후속 변경에 구 형식 호환을 요구하지 않는다. 게시 버전과 후보 출처는 [CLI 릴리스](CLI-RELEASE.md)를 따른다.
 
@@ -177,6 +199,8 @@ miy --app my-app grant set --user USER_ID --permission use --environment dev
 ```
 
 miy.works의 CLI 0.27 이상은 첫 등록에서 개인용·공용을 묻는다. 자동화는 `miy app register --dev-visibility private` 또는 `miy app register --dev-visibility shared`를 사용한다. 등록자가 dev에 배포하면 공용 앱은 로그인한 사내 사용자의 dev 목록에 표시된다.
+
+로그인 후 **내 설정**에서 본인의 현재 주 소속과 활성 수동 그룹을 확인한다. 조회에 실패하면 다시 불러온다. 이름이나 이메일 초안은 그대로 남는다. 소속과 그룹 변경은 관리자에게 요청한다.
 
 사람은 Core에 등록된 뒤에만 로그인할 수 있다. 관리자가 콘솔 **사용자·조직 → 사용자 → 가입 신청·초대**에서 초대 링크를 만들어 전달하면 받은 사람이 직접 계정을 만들고 그 순간 등록된다. 비밀번호를 잊으면 **계정 목록 → 해당 사용자 관리 → 비밀번호 재설정 링크**를 선택한다([계정 발급](ACCOUNTS.md)). 계정 링크가 설정되지 않은 서버에서는 운영자가 [SETUP §8의 내부 Keycloak API 절차](SETUP.md#8-기동-확인과-첫-로그인)로 계정을 만들고 관리자가 **로그인 서버 계정 직접 등록**에 그 UUID와 표시 이름을 입력한다. 공개 `/identity`는 로그인 경로만 허용하며 Keycloak master 관리 화면은 열지 않는다. 계정 목록에서 한 명의 **관리**를 열어 관리자 지정, 개발자 역할, 사용 중지를 바꾼다. 등록만으로는 앱 권한이 생기지 않는다. API는 `POST /api/v1/users`, `PATCH /api/v1/users/{id}`, `GET·POST /api/v1/account-links`이며 CLI 명령은 `user list`만 있다.
 
@@ -213,6 +237,8 @@ CLINE_MCP_SETTINGS_PATH="$PWD/.miy-tools/cline-mcp.json" cline
 이 절은 Core·CLI **0.13.0**, core schema 25부터 적용한다. 카탈로그에 등록한 제품과 실제 배포한 릴리스는 따로 확인한다. `miy app list`와 `app status`의 `app.distribution`은 제품 분류이고, 설치 행의 `distribution`은 서버가 검증한 해당 릴리스의 분류다. 값은 `default_official`(기본 제공), `optional_official`(공식 업무), `organization`(조직 제작)이다. `kind`는 실행 형식이다. 조회는 기존 사용자·환경 권한을 따른다.
 
 관리자는 콘솔 **테스트 영역 또는 운영 영역 → 공식 앱 → 앱 이름 → 설치 및 릴리스**에서 환경별 설치 버전과 사이트 카탈로그의 최신 버전을 비교한다. 공급자가 게시한 커밋·아카이브 해시·버전이 일치하는 서버 빌드를 준비하면 담당자가 **테스트 환경에 설치**하거나 **업데이트**할 수 있다. 게시 전과 빌드 준비 전에는 각각 해당 상태가 표시된다. 검증 결과를 기록한 테스트 릴리스는 운영 탭에서 대상과 버전을 확인한 뒤 승격한다. 중지·제거된 설치의 상태는 유지한다.
+
+후보 설치 도구(`scripts/official-apps.py`)는 선택한 공식 제품의 ID를 현재 컨텍스트의 `miy app list`에서 찾아 UUID로 설치·업데이트·승격한다. 모든 대상의 UUID를 확인한 다음 첫 작업을 시작한다. 목록에 보이지 않으면 사이트의 카탈로그 동기화와 현재 계정의 관리 범위를 확인한다. 같은 키의 개인 앱은 공식 제품으로 선택하지 않는다.
 
 아래 CLI 도구를 사용할 때는 UUID를 지원하는 CLI에서 `--app board --app-instance <이 사이트 게시판 UUID>`처럼 대상 공식 앱을 명시할 수 있다. UUID는 `miy --output json app list`의 공식 제품 `appInstanceId`다. 공급자는 게시할 커밋에서 `miy --output json app source-pin`으로 소스와 SDK 호환성을 검증한다. 사이트 카탈로그를 동기화한 뒤 그 커밋에서 사이트와 인스턴스를 명시해 `miy app build`를 실행하면 콘솔에서 설치할 빌드가 준비된다.
 
@@ -313,6 +339,8 @@ Docker runtime의 서버 DB 연결에는 컨테이너에서 접근 가능한 서
 
 이전 CLI가 폴더만으로 만든 로컬 볼륨과 원격 첨부는 자동으로 이전하거나 삭제하지 않는다. 보존이 필요하면 전환 전에 이전 CLI에서 데이터를 내보낸다. `local-db` 설정이 든 `.miy` 디렉터리는 Git과 앱 빌드 대상에서 제외하고 원래 사용자만 읽도록 한다. 동명의 기존 볼륨에서 설정을 잃어버렸을 때 새 자격증명을 덮어쓰지 않는다.
 
+현재 소스의 Unix 네이티브 미리보기는 Ctrl-C와 종료 요청을 받으면 실행 중인 앱을 정리한다. 터미널 종료 신호를 무시한 채 시작한 경우에는 그 설정을 유지한다. 실행기가 강제로 종료되면 앱이 남아 있을 수 있다. `preview_cleanup_failed`가 나오면 프로젝트 폴더에서 `lsof .miy/preview-run.json`과 오류가 안내한 백엔드 포트로 소유 프로세스를 확인한다. PID는 재사용될 수 있다. 실행 파일과 작업 폴더가 자신의 앱인지 확인한 뒤 해당 프로세스만 정상 종료하고 `miy app dev-stop`을 다시 실행한다. 잠금 파일이나 실행 표식을 임의로 지우지 않는다. 이 동작은 게시 CLI와 구분한다.
+
 CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표시를 확인한 컨테이너와 빈 전용 네트워크를 정리한다. 로컬 PostgreSQL은 정상 종료를 기다린 후 컨테이너를 제거한다. 로컬 볼륨과 서버 데이터는 유지한다. 종료 도중에는 DB 컨테이너를 강제로 지우지 않는다. `preview_cleanup_failed`이면 Docker 연결과 해당 프로젝트 네트워크에 다른 컨테이너가 있는지 확인한 뒤 같은 폴더에서 `miy app dev-stop`을 다시 실행한다. `preview_network_unavailable`이면 Docker의 사용 가능한 주소 풀을 확인한다. 서버 dev DB를 사용하는 앱은 `miy app dev --runtime native --database server`로 개발할 수도 있다. `helper_cli_version_mismatch`는 게시된 서버 DB 터널 이미지가 클라이언트와 호환되지 않는 경우다. 같은 포털에서 제공하는 CLI를 사용하거나 native로 실행한다.
 
 로컬 preview는 앱 하나의 `AppRoot`와 AppRuntime을 같은 loopback 문서에서 실행하며 원격 자격증명을 앱 코드에 전달하지 않는다. 원격 dev/prod의 설치별 출처 iframe 브리지를 재현하는 검사가 아니다. preview의 UI·API 성공과 원격 프레임의 DOM·자격증명·메시지 경계 인수를 구분한다.
@@ -323,11 +351,21 @@ CLI 0.28.1에서 Docker 미리보기를 종료하면 현재 폴더의 소유 표
 
 빌드는 깨끗한 Git HEAD의 허용된 업무·SDK·migration·잠금 파일만 올린다. 인증 설정·`.git`·`.miy`·`.miy-tools`·빌드 산출물·`.env`·개인 키 파일을 제외하고 심볼릭 링크와 하위 저장소를 거부한다. 커밋했지만 이 범위 밖이라 보내지 않는 파일은 CLI가 올리기 전에 stderr로 이름을 알린다. 임의 업무 파일에 하드코딩한 비밀을 모두 찾는 기능은 아니다. 서버는 소스 크기·SHA-256·개발 권한·SDK/컴포넌트 원본·적용 SQL 이력을 검사한다. 빌드 자체는 개발 DB를 변경하지 않는다. 커밋 ID는 CLI가 제공한 출처이며 서명된 증명이 아니고, 실제 전송 바이트는 SHA-256으로 식별한다.
 
+소스 후보에서 `build_tests_failed`는 Rust 테스트 실행(문서 테스트 컴파일 포함), `build_compilation_failed`는 Rust 컴파일, `build_format_failed`는 Rust 형식 검사, `build_typecheck_failed`는 웹 타입 검사, `build_web_failed`는 웹 빌드 단계에서 발생한 실패다. 빌드 엔진이 단계를 알려주지 않거나 그 외 단계에서 실패하면 `build_failed`가 될 수 있다. `miy job logs BUILD_ID`로 원인을 확인한다.
+
 빌드 영수증은 서버·사용자·앱·커밋·소스 해시·불변 이미지에 묶인다. 연결이 끊기면 `job resume REQUEST_OR_JOB_UUID --environment dev`로 원래 작업을 조회한다. 같은 소스·커밋·플랫폼의 진행/성공 작업은 재사용한다. 실패한 빌드의 resume은 원래 실패를 반환하며, 원인을 해결하고 커밋한 뒤 `app build`를 명시적으로 다시 실행해야 새 시도를 요청한다.
 
 Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환하고 runtime job을 생성하지 않는다. 실제 실행은 context/origin/user/app, 요청 키, payload, expected-state와 서버 빌드 영수증을 먼저 journal에 기록한다. 이미지의 `/miy`(manifest·build.json·migrations·ui)는 디렉터리와 일반 파일만 허용하며 10,000개·파일당 64MiB·합계 256MiB를 넘거나 링크·장치·파이프가 있으면 `invalid_image_contract`로 거부한다. 배포의 migration은 기본 잠금 대기 30초로 시작하고 서버의 전체 한도(기본 10분, `MIY_MIGRATION_TIMEOUT_SECONDS`)를 넘으면 중단·롤백되어 `migration_failed`가 된다. runtime 요청의 접수 여부 조회부터 재제출까지가 복구 대상이다.
 
-이미 배포한 앱의 소스를 바꾸면 다음 빌드 전에 `manifest.json`의 `version`을 올린다. 사전 점검에서 `canSubmit: true`여도 `fullyChecked: false`라면 워커에 남은 검사가 있다. 같은 버전으로 다른 이미지를 배포하면 `immutable_release_conflict`로 중단한다. `miy job get JOB_ID`로 원인을 확인하고 버전 변경을 커밋한 뒤 다시 빌드한다. `miy app status --environment dev`에서 실제 적용된 릴리스와 이미지를 확인한다.
+이미 배포한 앱의 소스를 바꾸면 먼저 `miy app status --environment dev`의 배포 커밋과 작업본을 대조한다. 빠진 변경을 반영한 뒤 다음 빌드 전에 `manifest.json`의 `version`을 올린다. 숫자 세 부분을 점으로 구분하고 불필요한 앞자리 0은 쓰지 않는다. 예를 들어 소스 후보는 `0.1.2`를 허용하고 `0.01.2`를 거부한다. 사전 점검에서 `canSubmit: true`여도 `fullyChecked: false`라면 워커에 남은 검사가 있다. 같은 버전으로 이미지나 공식 릴리스 구분이 다른 대상을 배포하면 `immutable_release_conflict`로 중단한다. 소스 후보는 접수 전에 이 충돌을 검사하고 워커도 실제 이미지를 다시 확인한다. 작업이 생긴 경우 `miy job get JOB_ID`로 원인을 확인한다. 성공한 빌드에 올바른 버전 기록이 없으면 `build_version_missing`이다. 올바른 새 버전을 커밋하고 다시 빌드한다. `miy app status --environment dev`에서 실제 적용된 릴리스와 이미지를 확인한다.
+
+0.36.0 소스 후보의 배포 계획에서 `releaseImpact.alreadyRunning`이 `true`이면 같은 빌드가 dev에서 실행 중이다. 다시 배포하면 앱이 잠시 중지되고 교체된다. 의도한 재배포일 때만 실행한다. 제출할 수 없는 경우 `checks`에서 실패한 항목의 코드와 설명을 확인한다.
+
+**dev에 이전 버전을 다시 배포할 때**는 현재 설치 버전과 대상 버전을 먼저 확인한다. 서버와 CLI가 모두 0.36.0 소스 후보의 하향 검사를 지원하는 경우 아래 절차를 쓴다. 이미 게시한 서버에는 이 검사가 없을 수 있어 새 CLI만으로 보호되지 않는다.
+
+1. `miy --output json app deploy --environment dev --dry-run`의 출력을 앱 저장소 밖에 저장한다. `data.releaseImpact.versionDowngrade`의 `current`와 `requested`를 대조한다. `canSubmit`이 거짓이거나 하향인데 버전 경고가 없다면 중단한다.
+2. 앱 코드만 이전 버전으로 돌아가며 DB의 데이터와 적용한 마이그레이션은 되돌아가지 않는다. 스키마가 맞지 않으면 배포가 거부될 수 있다. 의도한 하향인지 확인한 뒤에만 `miy app deploy --environment dev --if-current @/path/to/plan.json`으로 같은 계획을 지정하고 승인한다. `--yes`만으로는 하향할 수 없다.
+3. `job retry`는 해당 작업의 새 `--dry-run` 계획을 사용한다. 응답이 끊기면 `miy job resume REQUEST_OR_JOB_UUID --environment dev`로 원래 작업을 먼저 조회한다. HTTP MCP는 `preview_dev_deployment`가 반환한 `input`과 `expectedState`를 유지하고 사용자가 하향을 명시적으로 승인한 경우에만 `deploy_dev_build`에 `confirmed=true`를 전달한다.
 
 현행 runtime 명령은 `runtime.preflight.v2`를 요구한다. 이 계약은 실행 앱 상태에 더해 독립적인 DB 식별자와 스키마 변경 이력을 비교한다. 이전 CLI나 서버 조합은 capability 오류로 업그레이드를 안내하며, 알 수 없는 상태를 무시하고 배포하지 않는다.
 
@@ -446,17 +484,37 @@ miy job retry FAILED_JOB_UUID
 
 개인 CLI의 프로젝트 MCP `miy://guides/workflow`에 이 지침이 있다. [CLI 업데이트](#cli-업데이트와-mcp-갱신) 후 기존 프로젝트에서 안내하는 `miy app setup` 또는 `miy app upgrade`를 따른다. 조회 기능을 위해 앱에 별도의 DB 계정을 만들 필요가 없다.
 
+## 실행 중인 DB 백업과 보관본 확인
+
+- **업무 중 백업**은 서버 운영 담당자가 설치별 온라인 백업 절차로 만든다. [서버 운영 안내](SERVER-OPERATIONS.md)의 무중단 백업 항목에서 대상과 보관 정책을 확인한다. 복구점에 코어·로그인·앱 DB, 역할, 파일과 실행에 필요한 상태가 포함되는지 확인한다. 한 DB의 일관된 스냅샷이 여러 DB와 파일을 한 시점으로 고정하지는 않는다.
+- **복구 연습**은 별도 환경에서 진행한다. 덤프와 백업 목록의 일치, 코어 schema와 표별 행 수, 앱 변경 이력과 업무 행·첨부, 계정과 권한, 실제 실행과 조회를 확인한다. 서버가 남기는 자동 검사 범위와 직접 연습한 범위를 나눠 기록한다.
+- **콘솔의 보관·복원 검증**은 [앱 DB 수명주기](SERVER-OPERATIONS.md#miyworks-앱-데이터베이스-보관과-삭제)에 속한다. `database_in_use`이면 현재 연결이 있는 상태다. 복원 검증 시각은 해당 보관본에만 적용된다. 온라인 백업의 성공 여부와 시각은 서버의 백업 결과로 확인한다.
+
 ## 인수 기록, prod 승격과 수명주기
 
 ### 개발자가 운영 검토를 신청하기
 
 CLI 0.31.0 이상에서 현재 dev 릴리스의 실제 인수 결과를 남긴다. 성공한 구조화된 검사가 있어야 한다. `review.json`에 `requestId`(새 UUID), `releaseId`(현재 dev 릴리스 UUID), `summary`(변경과 검증 범위)를 작성한다. `miy app request-promotion --input @review.json`으로 제출하고 `miy app promotion-status`로 확인한다. 철회는 `miy app withdraw-promotion --id UUID`를 사용한다. 개발 MCP에서도 `request_production_review`와 `get_production_requests`를 사용할 수 있다.
 
+콘솔 상단 **배포 소식**의 대기 숫자를 누르면 검토할 수 있는 신청으로 이동하는 링크가 나온다. 대기 숫자는 현재 처리할 건수다. 본인이 직접 신청한 앱은 앱별 최신 신청의 상태를 최근 변경 순으로 10개까지 표시한다. 창을 열거나 새로고침하면 다시 조회하며, 콘솔 탭을 보는 동안 30초마다 갱신한다. 개발 관리 읽기 권한이 있으면 소식이나 테스트 영역의 **운영 신청 이력**에서 버전·반려 사유와 철회·재신청을 25건씩 거슬러 올라가 확인할 수 있다. 포털의 앱 알림함과는 별개다.
+
+코어 schema 59 후보에서는 콘솔의 테스트 영역에서 현재 릴리스의 검토 대기·반려 사유를 확인할 수 있다. 본인이 신청한 승격 결과도 같은 곳에 표시된다. 관리자는 콘솔 개요의 **운영 배포 신청**에서 검토 목록을 연다. 운영 배포를 맡은 일반 사용자는 콘솔의 운영 환경에서 담당 앱의 대기 신청을 검토한다. 업무 앱의 알림함과 별개다. 최근 로그인이 필요해 다시 로그인하면 반려 사유는 같은 탭·계정·신청에서 10분 이내에 한 번 복원한다. 다른 계정이 콘솔에 로그인하거나 세션 종료가 확인되면 같은 탭에 임시로 보관한 사유를 지운다. 10분 경과 여부는 콘솔에 돌아올 때 검사한다. 공용 기기에서는 재인증 화면을 그대로 두지 않고 사용을 마친 탭을 닫는다. 브라우저의 세션 저장소가 차단됐으면 복원할 수 없다. 제출은 직접 다시 해야 한다.
+
+관리자의 **운영 배포** 목록에서 **검토 가능**은 검토할 수 있는 개발판을 뜻한다. **배포 신청**으로 걸러야 현재 대기 중인 신청만 보인다. 현재 개발판의 마지막 신청이 반려되거나 철회되면 목록과 상세에 결과가 표시된다. 신청 없이 직접 배포할 수 있는 관리자는 마지막 결과와 반려 사유를 확인하고 담당자와 배포 여부를 결정한다. 이미 운영에 반영한 버전에는 마지막 신청 결과가 이력으로만 표시된다. **신청 없이 운영 배포 확인**을 눌러도 최종 확인 전까지 배포되지 않는다.
+
+관리자나 배포 담당자가 수정 사항을 작성하는 중에 신청이 철회되거나 교체되면 같은 화면에서 자신이 쓴 글을 복사할 수 있다. 이전 개발판의 링크가 만료돼도 작성 중이던 글은 따로 표시한다. 다음 신청이나 다른 버전에 자동으로 옮기지 않는다. 새 수정 요청을 열 때 이전 글을 지울지 묻는다. 취소하면 글은 그대로 남는다. 신청 없이 직접 배포하려는 관리자는 먼저 글을 지워야 한다. 배포 확인 창이 열린 동안 신청이 철회되면 창은 닫히고 초점은 철회 안내로 이동한다.
+
+전송 중인 글은 미전송으로 표시하지 않는다. 전송 중 새 신청이 접수되면 이전 응답을 기다린 뒤 새 신청을 검토할 수 있다. 반려를 전송한 뒤 개발판이 바뀌면 같은 앱에서 새 버전 검토로 이동해도 이전 개발판의 결과를 구분해 표시한다. 전송을 거절당한 뒤 신청이 종료되면 미전송 글로 남고, 응답이 끊겨 결과를 알 수 없으면 별도로 표시한다. 같은 요청을 다시 보내기 전에 신청 이력이나 담당자를 통해 결과를 확인한다.
+
+수정 사항을 쓰는 중이거나 복사할 글이 남아 있을 때 다른 화면으로 이동하거나 로그아웃하면 먼저 확인한다. 새로고침이나 탭 닫기는 브라우저의 이탈 경고를 쓴다. 사용자의 직접 입력이 없거나 브라우저가 대화상자를 제한하면 경고가 생략될 수 있다. 이동을 확정하면 글은 사라진다. 다시 로그인할 때는 현재 신청의 글을 같은 탭에 임시로 보관한 경우에만 경고를 생략한다.
+
 담당자는 운영 검토 대기 목록에서 신청 요약, 인수 근거, DB와 공유 API의 변경, 권한을 확인하고 반려 사유를 기록하거나 승격한다. 검토한 개발판이나 승인 상태가 바뀌면 새로 검토한다. 신청만으로 운영 배포가 실행되지는 않는다.
 
 ### 관리 콘솔에서 업무 앱을 운영에 배포하기
 
 이 절은 조직에서 만든 일반 업무 앱에 적용한다. 공식 앱은 **앱·권한 → 설치 및 릴리스**에서 테스트 또는 운영 환경을 선택해 관리한다.
+
+일반 배포 담당자는 신청 상세와 확인창의 **현재 운영 권한**에서 이번 버전이 요청한 플랫폼 권한별 상태를 확인한다. **새 요청**은 현재 운영 버전에 없는 권한이고, **검토 필요**는 이미 요청됐지만 결정하지 않은 권한이다. **미승인**은 허용하지 않았거나 회수한 상태다. 필요한 기능에 **승인됨**이 표시되지 않으면 운영 배포 후 관리자에게 해당 앱의 권한 승인을 요청한다. 같은 신청을 검토하는 중에 운영 릴리스나 권한이 달라지면 열린 확인창이 닫힐 수 있다. 최신 정보를 다시 확인하고 새로고침이 필요하면 화면에서 직접 실행한다. 설치 권한을 승인할 수 있는 사람과 운영 배포 담당자는 다를 수 있다.
 
 1. 개발 권한이 있는 사용자가 콘솔 **테스트 영역 → 내가 관리하는 앱**에서 해당 앱의 개발 버전을 열고 실제 업무 흐름과 권한을 확인한다. **검증 기록하기**에서 요약, 검사 항목, 사용자 역할, 결과와 근거를 적는다. 한 건 이상 통과해야 하며 미실행 항목에는 이유가 필요하다. CLI로 같은 릴리스의 인수 기록을 이미 제출했다면 그대로 사용할 수 있다.
 2. 개발자는 **검토 링크 복사**로 앱 고유 ID와 릴리스 ID가 담긴 주소를 관리자에게 전달할 수 있다. 링크를 받은 사람은 관리자 계정으로 로그인해야 한다. 새 개발 릴리스가 올라오면 이전 링크는 검토를 중단하고 새 버전 선택을 안내한다. 검증을 기록해도 자동으로 배포되거나 별도 결재 요청이나 알림이 생성되지 않는다.
@@ -473,14 +531,23 @@ CLI 0.31.0 이상에서 현재 dev 릴리스의 실제 인수 결과를 남긴�
 miy app accept --note '실제로 수행한 검사' --report acceptance.json
 # 또는 strict {releaseId,note,checks}:
 miy app accept --input @acceptance-input.json
-miy --context work --app my-app app promote --environment prod --release RELEASE_UUID --dry-run
-miy --context work --app my-app --yes app promote --environment prod --release RELEASE_UUID
+miy --context work --app my-app --output json app promote --environment prod --release RELEASE_UUID --dry-run > ../prod-plan.json
+# 계획을 읽고 대상과 영향, canSubmit을 확인한 뒤 실행한다.
+miy --context work --app my-app --yes app promote --environment prod --release RELEASE_UUID --if-current @../prod-plan.json
 miy --context work --app my-app --yes app restart --environment prod
 miy --context work --app my-app --yes app remove --environment dev
 miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment prod
 ```
 
+0.36.0 소스 후보에서 운영 배포 계획의 `releaseImpact.alreadyRunning`이 `true`이면 같은 릴리스가 이미 실행 중이다. `canSubmit`은 제출 허용 여부다. 다시 배포하면 버전이 그대로인 채 앱이 중지되고 교체되므로 의도한 재배포일 때만 실행한다. `ranInProduction`은 과거에 실행된 적이 있는지도 포함한다.
+
+운영 앱의 버전을 낮추는 경우 0.36.0 소스 후보의 서버와 CLI는 `releaseImpact.versionDowngrade`에 현재 버전과 대상 버전을 표시한다. 이때는 운영에 썼던 릴리스도 검토한 계획 파일과 명시적인 확인이 모두 필요하다. 재시도 시에는 `job retry ... --dry-run`으로 얻은 새 JSON 계획을 사용한다. 이전 서버에서는 버전을 직접 대조한다. 앱 코드를 바꿔도 운영 DB와 파일은 그대로 남는다. 계획 파일은 저장소 밖의 개인 폴더에 보관한다.
+
 다른 앱이나 개인 업무 에이전트에 API를 제공하는 앱은 `--dry-run` 결과의 `releaseImpact.sharedApi`에서 추가·변경·삭제되는 API와 승인된 앱 수를 확인한 뒤 실행한다([두 앱 연결하기](BUSINESS-DATA.md#두-앱-연결하기)).
+
+개발 관리 화면의 **최근 신청 결과**는 현재 개발 릴리스의 최신 신청에 연결된 작업의 결과다. 같은 버전을 관리자가 따로 배포해도 기존 신청 이력은 바뀌지 않는다. 해당 앱의 운영 관리 읽기 권한도 있고 실행 중인 운영 버전이 확인되면 별도로 표시한다. 개발 관리 읽기 권한이 있는 동료는 신청 결과를 볼 수 있고, 운영 DB 변경 실패의 파일과 오류 코드는 직접 신청자가 확인한다.
+
+배포 전에 `releaseImpact.pendingMigrations`가 있으면 대상 DB에 남은 변경 수와 앞 50개 파일의 번호를 확인한다. 표시 가능한 이름만 나온다. 항목이 없으면 미적용 파일 수를 확인하지 못한 경우도 있다. 이 정보는 SQL이 기존 데이터에 맞는다는 보장이 아니다. 검증한 커밋과 이력을 대조한다. 승격이 실패하면 본인의 `miy app promotion-status`에서 해당 신청의 `migrationFailure`를 확인한다. 운영 작업을 볼 권한이 있으면 `miy job get JOB_ID`로 작업 결과를 대조한다. `rolledBack`과 앱의 실행 상태는 각각 확인한다([DB 변경 원칙](DEVELOPMENT.md#미적용-sql과-배포-실패)).
 
 #### 운영을 이전 릴리스로 되돌리기
 

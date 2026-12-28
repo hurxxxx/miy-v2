@@ -160,6 +160,64 @@ class OfficialApps(unittest.TestCase):
                 tool.main(invocation)
             mock_cli.assert_not_called()
 
+    def test_resolve_official_products_by_id_across_pages(self):
+        client = tool.Client(sys.executable, "fixture")
+        product = dict(self.client.product, appInstanceId=IID)
+        # The signed-in person's own checkout can share the official appKey.
+        organization = dict(id="personal-app", appKey=APP, appInstanceId=RID, distribution="organization")
+        other = dict(id="other", appInstanceId=PREVIOUS, distribution="optional_official")
+        pages = [{"apps": [organization, other], "nextCursor": "next"}, {"apps": [product], "nextCursor": None}]
+        replies = [subprocess.CompletedProcess([], 0, json.dumps({
+            "schemaVersion": 1, "ok": True, "data": data,
+            "meta": {"context": "fixture", "origin": "https://fixture.invalid"}}), "") for data in pages]
+        with patch.object(tool.subprocess, "run", side_effect=replies) as run:
+            self.assertEqual({APP: IID, "other": PREVIOUS}, tool.official_instances(client, [APP, "other"]))
+            first, second = [call.args[0] for call in run.call_args_list]
+            self.assertNotIn("--app", first)
+            self.assertNotIn("--app-instance", first)
+            self.assertNotIn("--cursor", first)
+            self.assertEqual("next", second[second.index("--cursor") + 1])
+
+    def test_install_pins_each_product_and_reports_all_missing_products_before_changes(self):
+        catalog = self.args.source / "catalog.json"
+        ids = [APP, "other"]
+        catalog.write_text(json.dumps({"schemaVersion": 1, "apps": [
+            dict(appId=key, name=key, defaultInstall=True, releases=[NEXT]) for key in ids
+        ]}))
+        args = SimpleNamespace(command="install", catalog=catalog, miy=sys.executable,
+                               app=None, source=None, version=None, context="fixture")
+        apps = [dict(self.client.product, id=key, appInstanceId=uid, disabled=True)
+                for key, uid in zip(ids, [IID, PREVIOUS])]
+
+        def reply(data):
+            return subprocess.CompletedProcess([], 0, json.dumps({
+                "schemaVersion": 1, "ok": True, "data": data,
+                "meta": {"context": "fixture", "origin": "https://fixture.invalid"}}), "")
+
+        with patch.object(tool.subprocess, "run", return_value=reply({"apps": []})) as run:
+            with self.assertRaisesRegex(tool.Problem, "other, planner: official_catalog_sync_required"):
+                tool.main(args)
+            self.assertEqual(1, run.call_count)
+        replies = [reply({"apps": apps[::-1]}), *[reply({"app": app, "installations": []}) for app in apps]]
+        with patch.object(tool.subprocess, "run", side_effect=replies) as run, patch("builtins.print"):
+            tool.main(args)
+        self.assertEqual(3, run.call_count)
+        for call, app in zip(run.call_args_list[1:], apps):
+            argv = call.args[0]
+            self.assertEqual(["app", "status"], argv[-2:])
+            self.assertEqual(app["appInstanceId"], argv[argv.index("--app-instance") + 1])
+            self.assertNotIn("--app", argv)
+
+    def test_catalog_discovery_requires_site_match_and_a_finished_list(self):
+        invalid = dict(self.client.product, distribution="organization", appInstanceId=IID)
+        for page in [{"apps": []}, {"apps": [invalid]}, {"apps": [self.client.product]}]:
+            with self.subTest(page=page), patch.object(self.client, "call", return_value=page):
+                with self.assertRaisesRegex(tool.Problem, "official_catalog_sync_required"):
+                    tool.official_instances(self.client, [APP])
+        with patch.object(self.client, "call", return_value={"apps": [], "nextCursor": "same"}):
+            with self.assertRaisesRegex(tool.Problem, "invalid_app_list_cursor"):
+                tool.official_instances(self.client, [APP])
+
     def test_uuid_targets_the_selected_official_product(self):
         self.client.instance = IID
         self.client.product["appInstanceId"] = PREVIOUS
@@ -257,7 +315,9 @@ class OfficialApps(unittest.TestCase):
         catalog.write_text(json.dumps({"schemaVersion": 1, "apps": [product]}))
         row = dict(installation(), runtimeStatus="failed", desiredState="stopped", lastOperation={
             "id": JOB, "action": "deploy", "status": "failed", "retryable": False})
-        responses = {"status": {"app": self.client.product, "installations": [row]},
+        self.client.product["appInstanceId"] = IID
+        responses = {"list": {"apps": [self.client.product]},
+                     "status": {"app": self.client.product, "installations": [row]},
                      "get": {"id": JOB, "requestId": REQUEST, "appId": APP, "environment": "dev"}}
         (root / "responses.json").write_text(json.dumps(responses))
         stub = root / "fixture-miy"
@@ -268,6 +328,9 @@ root = Path(__file__).parent
 argv = sys.argv[1:]
 group = "job" if "job" in argv else "app"
 action = argv[argv.index(group) + 1]
+if action != "list":
+    expected = json.loads((root / "responses.json").read_text())["status"]["app"]["appInstanceId"]
+    assert argv[argv.index("--app-instance") + 1] == expected
 with (root / "calls.txt").open("a") as log:
     print(group, action, file=log)
 data = json.loads((root / "responses.json").read_text())[action]
@@ -284,7 +347,7 @@ print(json.dumps({"schemaVersion": 1, "ok": True, "data": data, "meta": {"contex
         self.assertFalse(result.stdout)
         self.assertIn("installation_failed", result.stderr)
         self.assertEqual(REQUEST, json.loads(result.stderr.split("installation_failed ", 1)[1])["requestId"])
-        self.assertEqual(["app status", "job get"], (root / "calls.txt").read_text().splitlines())
+        self.assertEqual(["app list", "app status", "job get"], (root / "calls.txt").read_text().splitlines())
 
     def test_partial_pending_and_failed_prod_states(self):
         for runtime, desired, db, expected in (

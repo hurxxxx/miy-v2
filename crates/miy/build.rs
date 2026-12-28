@@ -64,6 +64,16 @@ fn visit(root: &Path, path: &Path, entries: &mut Vec<String>) {
     }
 }
 fn main() {
+    // On macOS, stripping debug maps after linking leaves the Mach-O UUID
+    // dependent on the build path. Exclude them at link time for the
+    // distribution CLI. Preserve debug builds, the UUID and native signing.
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var("PROFILE").as_deref() == Ok("release")
+        && env::var("DEBUG").as_deref() == Ok("false")
+        && env::var_os("CARGO_FEATURE_SERVER").is_none()
+    {
+        println!("cargo:rustc-link-arg-bin=miy=-Wl,-S");
+    }
     let manifest_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let root = Path::new(&manifest_dir)
         .join("../../templates/rust-react")

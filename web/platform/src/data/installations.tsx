@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { request, type AppDistribution, type Installation } from "@miy/sdk";
-import { useSurface } from "./session";
+import { UI_CONTRACT, isApiError, request, type AppDistribution, type Installation } from "@miy/sdk";
+import { useSession, useSurface, useUser } from "./session";
 
 /** Portal translation keys of the distribution labels, in display order. */
 export const distributionLabelKeys = {
@@ -33,6 +33,8 @@ const InstallationsContext = createContext<InstallationsContextValue | null>(nul
 
 // Latest request wins: an older response never replaces a newer one.
 function useServerList<T>(path: string) {
+  const { csrf } = useUser();
+  const { verifySession } = useSession();
   const [state, setState] = useState<InstallationsState<T>>({ status: "loading", items: null });
   const sequence = useRef(0);
   const mounted = useRef(true);
@@ -51,13 +53,14 @@ function useServerList<T>(path: string) {
       setState({ status: "ready", items, updatedAt: Date.now() });
     } catch (error) {
       if (!mounted.current || id !== sequence.current) return;
+      if (isApiError(error) && error.status === 401) verifySession(csrf);
       setState((previous) => ({
         ...previous,
         status: "error",
         error: error instanceof Error ? error.message : "network_error",
       }));
     }
-  }, [path]);
+  }, [path, csrf, verifySession]);
   return useMemo(() => ({ ...state, refresh }), [state, refresh]);
 }
 
@@ -108,7 +111,17 @@ export function useManagedInstallations(intervalMs = 3000) {
 
 export function runtimeAvailable(app: Installation) {
   // Inspection is a separate destination. It cannot satisfy an app launch.
-  return !app.inspectionOnly && (app.kind !== "docker_app" || app.runtimeStatus === "running");
+  return app.canOpen !== false && !app.inspectionOnly && (app.kind !== "docker_app" || app.runtimeStatus === "running");
+}
+
+// An admitted editor can predate several releases of the same installation.
+// A missing worker may mean an interrupted activation. Keep its form available
+// to copy without granting a new launch or access to the new release.
+export function editorInterruption(open: Installation, current: Installation) {
+  if (current.id !== open.id || current.appId !== open.appId || current.environment !== open.environment ||
+      current.canOpen !== true || current.inspectionOnly || current.ui.contractVersion !== UI_CONTRACT || current.appDisabled) return;
+  if (["deploying", "starting", "recovery_required"].includes(current.runtimeStatus))
+    return current.updateInProgress ? "updating" : "recoveryDraft";
 }
 
 export function installationsIn(items: Installation[] | null, environment: string) {

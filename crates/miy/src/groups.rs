@@ -116,6 +116,26 @@ async fn source(tx: &mut sqlx::PgConnection, id: Uuid) -> ApiResult<String> {
         .ok_or_else(ApiError::not_found)
 }
 
+/// Presentation only. A profile shows its own active assignments and no
+/// directory, member identifiers, other people, grants or inherited groups.
+pub async fn mine(state: &State, p: &Principal) -> ApiResult<Value> {
+    if !p.verified_browser() {
+        return Err(ApiError::forbidden());
+    }
+    sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+            'primary',(SELECT g.name FROM groups g WHERE g.id=u.primary_group_id AND g.source='hr' AND g.active),
+            'manual',coalesce((SELECT jsonb_agg(g.name ORDER BY lower(g.name),g.id)
+                FROM group_members m JOIN groups g ON g.id=m.group_id
+                WHERE m.user_id=u.id AND g.source='local' AND g.active),'[]'::jsonb))
+         FROM users u WHERE u.id=$1 AND u.enabled",
+    )
+    .bind(&p.id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or_else(ApiError::forbidden)
+}
+
 pub async fn list(state: &State, p: &Principal) -> ApiResult<Value> {
     domain::admin(state, p).await?;
     let rows: Vec<Value> = sqlx::query_scalar(
@@ -465,6 +485,7 @@ pub async fn set_control(
 /// API catalog entries for MCP and CLI discovery.
 pub fn catalog() -> Vec<Value> {
     vec![
+        json!({"id":"account_app_access","method":"GET","path":"/api/v1/users/{id}/app-access","permission":"administrator, no delegation","description":"Review current personal portal app use for one employee. Shows direct, group, primary organization, app-wide and role sources, including inactive groups. Supply appId and environment together to limit the read to one target. This read-only snapshot does not grant access or predict app health or in-app data permissions.","input":schemars::schema_for!(crate::policy::account_access::Scope)}),
         json!({"id":"list_groups","method":"GET","path":"/api/v1/groups","permission":"admin","description":"List HR and local groups with member counts; the core database is the group source of truth"}),
         json!({"id":"create_group","method":"POST","path":"/api/v1/groups","permission":"admin","description":"Create an HR group (members by exact primary group, optional HR parent) or a local group (manual members); hierarchy never grants permissions","input":schemars::schema_for!(NewGroup)}),
         json!({"id":"update_group","method":"PATCH","path":"/api/v1/groups/{id}","permission":"admin","description":"Rename or deactivate a group; deactivated groups grant nothing","input":schemars::schema_for!(GroupChange)}),

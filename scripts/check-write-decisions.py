@@ -28,6 +28,7 @@ REASONS = {
     "identity": "signs a user in or issues a session; identity, not an app decision",
     "own": "reduces the caller's own credential or lease; the owner condition is in the statement",
     "snapshot": "read-only snapshot transaction",
+    "app-migration": "worker runs SQLx migrations on the assigned app database, never the Core database",
     "worker": "worker bookkeeping without a request principal",
     "host-catalog": "local catalog-sync command with operator database access and publisher catalog input",
     "write-type": "the policy::Write type itself",
@@ -61,10 +62,13 @@ TRANSACTIONS = {
     ("development.rs", "close"): "own",
     ("app_frames.rs", "close"): "own",
     ("job_api.rs", "events"): "snapshot",
+    ("policy/account_access.rs", "read"): "snapshot",
     ("inspection/data.rs", "begin"): "snapshot",
     ("official_catalog.rs", "sync"): "host-catalog",
     ("server_build.rs", "logs"): "snapshot",
     ("server_build.rs", "append_log"): "worker",
+    ("runtime.rs", "finish_job"): "worker",
+    ("runtime.rs", "record_failed_prepare"): "worker",  # reconcile DB status after a failed job
     ("runtime/activation.rs", "activate"): "worker",
     ("runtime/activation.rs", "finish_failed_deployment"): "worker",
     ("runtime_health.rs", "record"): "worker",
@@ -75,7 +79,8 @@ TRANSACTIONS = {
     ("storage.rs", "relocate"): "worker",
     ("storage.rs", "verify"): "worker",
     ("server_build_worker.rs", "tick"): "worker",
-    ("worker.rs", "verify_development_migrations"): "worker",
+    ("worker.rs", "verify_migrations"): "snapshot",
+    ("worker.rs", "prepare_resource"): "app-migration",
     ("policy.rs", "begin"): "write-type",
 }
 WRITERS = {
@@ -85,6 +90,7 @@ WRITERS = {
     ("preview_auth.rs", "exchange"): "identity",
     ("auth.rs", "session_by_hash"): "identity",
     ("auth_sessions.rs", "approve"): "identity",
+    ("auth_sessions.rs", "principal"): "identity",  # only authenticated last-used time, never grant or extend access
     ("auth_sessions.rs", "revoke_session"): "own",
     ("cli_auth.rs", "revoke_legacy"): "own",
     ("delegations.rs", "revoke"): "own",

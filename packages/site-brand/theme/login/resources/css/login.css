@@ -27,6 +27,9 @@
 }
 .login-site-name { display: flex; align-items: center; gap: 10px; justify-content: center; }
 .login-site-name img { max-height: 56px; max-width: min(75vw, 300px); object-fit: contain; }
+/* The parent theme sets the text color again on header descendants. */
+:root[data-site-login] #kc-header-wrapper .login-site-name bdi,
+:root[data-site-login] #kc-header-wrapper p { color: var(--site-text); }
 :root[data-site-login] #kc-header-wrapper p {
   margin-top: 12px;
   font-size: 15px;

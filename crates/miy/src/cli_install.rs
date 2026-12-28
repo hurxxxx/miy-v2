@@ -35,6 +35,7 @@ fn powershell_quote(value: &str) -> String {
 
 // A console-only CLI can ship with the server while personal installations
 // continue to use the separately published, checksum-verified release.
+const PUBLIC_CLI_0351: &str = "0.35.1";
 const PUBLIC_CLI_0281: &str = "0.28.1";
 const PUBLIC_CLI_028: &str = "0.28.0";
 const PREVIOUS_PUBLIC_CLI: &str = "0.25.0";
@@ -42,6 +43,7 @@ const PREVIOUS_PUBLIC_CLI: &str = "0.25.0";
 fn supported_version(version: &str) -> ApiResult<&'static str> {
     match version {
         crate::cli_guidance::VERSION => Ok(crate::cli_guidance::VERSION),
+        PUBLIC_CLI_0351 => Ok(PUBLIC_CLI_0351),
         PUBLIC_CLI_0281 => Ok(PUBLIC_CLI_0281),
         PUBLIC_CLI_028 => Ok(PUBLIC_CLI_028),
         PREVIOUS_PUBLIC_CLI => Ok(PREVIOUS_PUBLIC_CLI),
@@ -386,7 +388,11 @@ async fn release_notes(State(origin): State<String>) -> ApiResult<Json<Value>> {
 pub(crate) fn public_update_guide(origin: &str) -> ApiResult<Value> {
     let version = guide(origin)?.cli_version;
     let mut update = crate::cli_guidance::update_guide();
-    if version == PREVIOUS_PUBLIC_CLI {
+    if version == PUBLIC_CLI_0351 {
+        update["cliVersion"] = json!(version);
+        update["bundleVersion"] = json!("0.24.0");
+        update["guidanceVersion"] = json!("1.12.0");
+    } else if version == PREVIOUS_PUBLIC_CLI {
         update["cliVersion"] = json!(version);
         update["bundleVersion"] = json!("0.17.1");
         update["guidanceVersion"] = json!("1.2.1");
@@ -475,6 +481,11 @@ mod tests {
         assert_eq!(
             notes_for_version(PREVIOUS_PUBLIC_CLI)["releases"][0]["cliVersion"],
             PREVIOUS_PUBLIC_CLI
+        );
+        assert_eq!(supported_version(PUBLIC_CLI_0351).unwrap(), PUBLIC_CLI_0351);
+        assert_eq!(
+            notes_for_version(PUBLIC_CLI_0351)["releases"][0]["cliVersion"],
+            PUBLIC_CLI_0351
         );
         assert_eq!(supported_version(PUBLIC_CLI_0281).unwrap(), PUBLIC_CLI_0281);
         assert_eq!(

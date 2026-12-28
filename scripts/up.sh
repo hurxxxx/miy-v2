@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.cargo/bin:$PATH"
 # --profile server requires an explicit origin on its first configuration.
-bootstrap_args=("$@")
+# Keep option arrays nonempty under nounset on the macOS system Bash.
+bootstrap_args=(scripts/bootstrap.py "$@")
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --state-dir) export MIY_STATE_DIR="${2:?--state-dir requires a path}"; shift 2 ;;
@@ -15,8 +16,11 @@ done
 # resolved state path before passing it to builds and service wrappers.
 MIY_STATE_DIR="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "${MIY_STATE_DIR:-$PWD/.local}")"
 export MIY_STATE_DIR
-python3 scripts/bootstrap.py "${bootstrap_args[@]}"
-readarray -t settings < <(python3 - "$MIY_STATE_DIR/server.json" <<'CONFIG'
+python3 "${bootstrap_args[@]}"
+settings=()
+while IFS= read -r setting; do
+  settings+=("$setting")
+done < <(python3 - "$MIY_STATE_DIR/server.json" <<'CONFIG'
 import json,sys
 v=json.load(open(sys.argv[1]))
 for key in ['origin','caFile','identityAdminUrl','proxyMode','developmentOrigin','developmentLogin','consoleOrigin','devPortalOrigin']:
@@ -51,23 +55,23 @@ pnpm build
 # (MIY_FRAME_RUNTIME_DIR). Without it an opened app shows only a notice.
 pnpm --filter @miy/frame-runtime exec vite build --mode production --outDir "$MIY_STATE_DIR/frame-runtime" --emptyOutDir
 python3 scripts/services.py start
-curl_options=()
+curl_options=(-fsS)
 if [ -n "$ca" ]; then curl_options+=(--cacert "$ca"); fi
 if [ "$proxy_mode" = local ]; then
   docker build -f ops/browser.Dockerfile -t miy-v2-validation-browser:1.64.1 .
   if ! docker inspect miy-v2-validation-browser >/dev/null 2>&1; then
-    browser_options=()
+    browser_options=(--add-host=host.docker.internal:host-gateway)
     if [ -n "$ca" ]; then browser_options+=(-v "$ca:/miy-ca.crt:ro"); fi
-    docker run -d --name miy-v2-validation-browser -p 127.0.0.1:19222:9222 --add-host=host.docker.internal:host-gateway "${browser_options[@]}" miy-v2-validation-browser:1.64.1
+    docker run -d --name miy-v2-validation-browser -p 127.0.0.1:19222:9222 "${browser_options[@]}" miy-v2-validation-browser:1.64.1
   else
     docker start miy-v2-validation-browser >/dev/null
   fi
 fi
 ready=false
 for attempt in {1..60}; do
-  if curl "${curl_options[@]}" -fsS "$origin/api/health" >/dev/null 2>&1 && \
-      curl "${curl_options[@]}" -fsS "$console_origin/api/health" >/dev/null 2>&1 && \
-      curl "${curl_options[@]}" -fsS "$dev_portal_origin/api/health" >/dev/null 2>&1; then
+  if curl "${curl_options[@]}" "$origin/api/health" >/dev/null 2>&1 && \
+      curl "${curl_options[@]}" "$console_origin/api/health" >/dev/null 2>&1 && \
+      curl "${curl_options[@]}" "$dev_portal_origin/api/health" >/dev/null 2>&1; then
     if [ "$proxy_mode" != local ] || curl -fsS http://127.0.0.1:19222/json/version >/dev/null 2>&1; then ready=true;break;fi
   fi
   sleep 1

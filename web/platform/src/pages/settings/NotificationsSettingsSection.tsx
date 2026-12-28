@@ -93,7 +93,7 @@ export function NotificationsSettingsSection({
           </ContextNote>
         ) : null}
         {mutes !== null && rows.length === 0 ? (
-          <p className="app-text-body py-4 text-app-ink/55">{t('portal:notifications.noApps')}</p>
+          <p className="app-text-body py-4 text-app-ink-muted">{t('portal:notifications.noApps')}</p>
         ) : null}
         {mutes !== null &&
           rows.map((row) => {
@@ -103,7 +103,7 @@ export function NotificationsSettingsSection({
                 <div className="flex items-center justify-between">
                   <div>
                     <div className="app-text-body font-medium text-app-ink">{row.name}</div>
-                    <div className="app-text-caption mt-0.5 text-app-ink/55">
+                    <div className="app-text-caption mt-0.5 text-app-ink-muted">
                       {t('portal:notifications.appDescription')}
                     </div>
                   </div>
@@ -116,7 +116,7 @@ export function NotificationsSettingsSection({
                       onChange={(event) => void toggle(row.appId, '*', event.target.checked)}
                       type="checkbox"
                     />
-                    <span className="app-text-caption text-app-ink/55">{t('portal:notifications.receive')}</span>
+                    <span className="app-text-caption text-app-ink-muted">{t('portal:notifications.receive')}</span>
                   </label>
                 </div>
                 {all && row.kinds.length > 0 ? (
@@ -131,7 +131,7 @@ export function NotificationsSettingsSection({
                           onChange={(event) => void toggle(row.appId, kind, event.target.checked)}
                           type="checkbox"
                         />
-                        <span className="app-text-caption text-app-ink/55">{kind}</span>
+                        <span className="app-text-caption text-app-ink-muted">{kind}</span>
                       </label>
                     ))}
                   </div>

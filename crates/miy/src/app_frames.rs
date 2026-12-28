@@ -36,6 +36,16 @@ pub const PROTOCOL: &str = "miy.frame/v1";
 const CODE_SECONDS: i32 = 60;
 /// Live frame sessions per person (docs/APP-FRAMES.md "보조 프레임").
 const MAX_LIVE_FRAMES: i64 = 10;
+
+// Keep the personal security page and admission on the same definition.
+// A launch reserves a slot until a frame exists, even while being redeemed.
+pub(crate) const OCCUPIED_SLOTS: &str =
+    "SELECT COALESCE(parent_session_hash, parent_development_hash) AS parent_hash
+       FROM app_frame_sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()
+     UNION ALL
+     SELECT COALESCE(c.parent_session_hash, c.parent_development_hash)
+       FROM app_frame_codes c WHERE c.user_id=$1 AND c.purpose='launch' AND c.expires_at>clock_timestamp()
+       AND NOT EXISTS(SELECT 1 FROM app_frame_sessions f WHERE f.id=c.frame_id)";
 const TOKEN_MINUTES: i32 = 10;
 const LAUNCH_BODY: usize = 16 * 1024;
 
@@ -395,16 +405,33 @@ pub async fn launch_code(
     // creating its session are separate transactions: count it until the
     // session exists, the caller cancels it, or its one-minute lifetime ends.
     lock_frame_slots(&mut tx, &p.id).await?;
-    let occupied: i64 = sqlx::query_scalar(
-        "SELECT (SELECT count(*) FROM app_frame_sessions WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>clock_timestamp()) +
-                (SELECT count(*) FROM app_frame_codes c WHERE c.user_id=$1 AND c.purpose='launch' AND c.expires_at>clock_timestamp()
-                 AND NOT EXISTS(SELECT 1 FROM app_frame_sessions f WHERE f.id=c.frame_id))",
-    )
-    .bind(&p.id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let occupied: i64 =
+        sqlx::query_scalar(&format!("SELECT count(*) FROM ({OCCUPIED_SLOTS}) slots"))
+            .bind(&p.id)
+            .fetch_one(&mut *tx)
+            .await?;
     if occupied >= MAX_LIVE_FRAMES {
-        return Err(ApiError::conflict("frame_limit_reached"));
+        // Force-quitting a browser skips pagehide. Reclaim one slot only
+        // under pressure, once its ten-minute token has expired and there
+        // is no pending renewal. Sleeping browsers can still renew when
+        // no replacement is needed. A rejected launch rolls this back.
+        let reclaimed = sqlx::query(
+            "UPDATE app_frame_sessions SET revoked_at=clock_timestamp()
+             WHERE id=(
+                 SELECT f.id FROM app_frame_sessions f
+                 WHERE f.user_id=$1 AND f.revoked_at IS NULL AND f.expires_at>clock_timestamp()
+                   AND f.token_expires_at<=clock_timestamp()
+                   AND NOT EXISTS(SELECT FROM app_frame_codes c WHERE c.frame_session_id=f.id
+                       AND c.purpose='renew' AND c.used_at IS NULL AND c.expires_at>clock_timestamp())
+                 ORDER BY f.token_expires_at,f.id LIMIT 1 FOR UPDATE OF f SKIP LOCKED
+             ) AND user_id=$1 AND token_expires_at<=clock_timestamp() AND revoked_at IS NULL",
+        )
+        .bind(&p.id)
+        .execute(&mut *tx)
+        .await?;
+        if occupied > MAX_LIVE_FRAMES || reclaimed.rows_affected() != 1 {
+            return Err(ApiError::conflict("frame_limit_reached"));
+        }
     }
     let frame_origin = ensure_origin(&mut tx, &s.auth.frames, input.installation_id).await?;
     let code = crate::auth::random();
@@ -521,6 +548,7 @@ pub async fn renew_code(
         s.auth.development_login,
     )
     .await?;
+    lock_frame_slots(&mut tx, &p.id).await?;
     let frame = sqlx::query(
         "SELECT f.installation_id,f.release_id,f.environment,i.app_id,i.release_id AS current_release FROM app_frame_sessions f JOIN installations i ON i.id=f.installation_id WHERE f.id=$1 AND f.user_id=$2 AND f.browser_purpose=$3 AND f.parent_session_hash IS NOT DISTINCT FROM $4 AND f.parent_development_hash IS NOT DISTINCT FROM $5 AND f.revoked_at IS NULL AND f.expires_at>clock_timestamp() FOR SHARE OF f",
     )
@@ -1799,7 +1827,7 @@ async fn renew(
     let input: RenewInput =
         serde_json::from_slice(&body).map_err(|_| ApiError::bad("invalid_renew_request"))?;
     let row = sqlx::query(
-        "UPDATE app_frame_codes SET used_at=clock_timestamp() WHERE code_hash=$1 AND purpose='renew' AND used_at IS NULL AND expires_at>clock_timestamp() RETURNING frame_session_id,installation_id,release_id",
+        "SELECT frame_session_id,installation_id,release_id FROM app_frame_codes WHERE code_hash=$1 AND purpose='renew' AND used_at IS NULL AND expires_at>clock_timestamp()",
     )
     .bind(hash(&input.code))
     .fetch_optional(&s.pool)
@@ -1841,6 +1869,23 @@ async fn renew(
         .bind(&p.id)
         .execute(&mut *tx)
         .await?;
+    // Issuance, admission under slot pressure and exchange serialize on the
+    // same user. No launch can see a consumed code with an expired old token.
+    lock_frame_slots(&mut tx, &p.id).await?;
+    let claimed = sqlx::query(
+        "UPDATE app_frame_codes SET used_at=clock_timestamp()
+         WHERE code_hash=$1 AND purpose='renew' AND frame_session_id=$2 AND user_id=$3
+           AND installation_id=$4 AND release_id=$5 AND used_at IS NULL AND expires_at>clock_timestamp()"
+    )
+    .bind(hash(&input.code))
+    .bind(id)
+    .bind(&p.id)
+    .bind(site.installation_id)
+    .bind(release)
+    .execute(&mut *tx).await?;
+    if claimed.rows_affected() != 1 {
+        return Err(ApiError::unauthorized());
+    }
     let token_expires_at: DateTime<Utc> = sqlx::query_scalar(&format!(
         "UPDATE app_frame_sessions f SET token_hash=$2,token_expires_at=LEAST(clock_timestamp()+make_interval(mins=>$3),expires_at) \
          WHERE f.id=$4 AND f.revoked_at IS NULL AND f.expires_at>clock_timestamp() AND {PARENT_LIVE} RETURNING token_expires_at"

@@ -179,6 +179,7 @@ function InventoryView({ view, data, stale, csrf, onRefresh, onSubmitted }: {
         </dl>
         {selected.job?.error && <Notice tone="danger">{label(selected.job.error)}</Notice>}
         {!jobs && <>
+          {dbView && <p>{t("databases.onlineBackup")}</p>}
           <p>{t("databases.reviewHint")}</p>
           {dbView && <div className="db-actions">{(["archive", "verify", "restore"] as const).map(op =>
             <Button size="sm" key={op} disabled={stale} onClick={event => preview(op, event.currentTarget)}>{label(op)}</Button>)}</div>}

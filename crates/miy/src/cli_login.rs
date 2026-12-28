@@ -344,7 +344,7 @@ fn unexpired(credential: &Credential) -> Result<()> {
 fn reauthentication_required() -> anyhow::Error {
     auth_error(
         "reauthentication_required",
-        "The saved session cannot be safely renewed; sign in again.",
+        "The saved session cannot be safely renewed. Sign in again. If access remains unavailable, ask your administrator to check your account status.",
     )
     .into()
 }
@@ -472,19 +472,44 @@ pub async fn refreshed(saved: &Session) -> Result<Session> {
         json!({"grantType":"refresh_token","refreshToken":credential.refresh_token}),
     )
     .await;
-    let mut renewed = match reply.and_then(|reply| credential_from_reply(reply,&context.origin)) {
-        Ok(renewed) if renewed.user_id == user && renewed.session_id == credential.session_id => renewed,
-        _ => return Err(auth_error("refresh_result_unavailable", "The renewal result is unavailable or invalid; sign in again without retrying the old refresh token.").with_details(json!({"sessionId":credential.session_id,"reauthenticationRequired":true})).into()),
+    let renewal_failed = |code, message, error: Option<&anyhow::Error>| {
+        let limited = error.is_some_and(is_rate_limited);
+        let mut details =
+            json!({"sessionId":credential.session_id,"reauthenticationRequired":true});
+        let message = if limited {
+            details["httpStatus"] = json!(429);
+            "Too many authentication requests. Wait a minute, then sign in again. Do not retry the old refresh token."
+        } else {
+            message
+        };
+        auth_error(code, message)
+            .with_details(details)
+            .with_recovery("miy", &["--context", name, "auth", "login"])
     };
-    if verify_identity(&context, &renewed).await.is_err() {
-        return Err(auth_error(
+    let mut renewed = match reply.and_then(|reply| credential_from_reply(reply, &context.origin)) {
+        Ok(renewed) if renewed.user_id == user && renewed.session_id == credential.session_id => renewed,
+        other => return Err(renewal_failed(
+            "refresh_result_unavailable",
+            "The renewal result is unavailable or invalid. Sign in again without retrying the old refresh token. If access remains unavailable, ask your administrator to check your account status.",
+            other.as_ref().err(),
+        ).into()),
+    };
+    if let Err(error) = verify_identity(&context, &renewed).await {
+        return Err(renewal_failed(
             "refreshed_identity_invalid",
             "The renewed credential could not be verified; sign in again.",
+            Some(&error),
         )
         .into());
     }
     renewed.reauth_required = false;
-    persist(&root,&context,&renewed).map_err(|_| CliError::new(Category::Environment,"refreshed_credential_not_saved","The renewed credential could not be stored. Repair credential storage and sign in again.").with_recovery("miy",&["auth","login"]))?;
+    persist(&root, &context, &renewed).map_err(|_| {
+        CliError::new(
+            Category::Environment,
+            "refreshed_credential_not_saved",
+            "The renewed credential could not be stored. Repair credential storage and sign in again.",
+        ).with_recovery("miy", &["--context", name, "auth", "login"])
+    })?;
     Ok(as_session(name, &context, &renewed))
 }
 
@@ -513,6 +538,12 @@ async fn response(mut response: reqwest::Response) -> Result<Value> {
     value.ok_or_else(|| invalid_response().into())
 }
 
+fn is_rate_limited(error: &anyhow::Error) -> bool {
+    error
+        .downcast_ref::<CliError>()
+        .is_some_and(|error| error.code == "rate_limited")
+}
+
 fn auth_http_error(status: reqwest::StatusCode, body: Option<&Value>) -> CliError {
     let (category, default) = match status.as_u16() {
         400 | 422 => (Category::Usage, "invalid_auth_request"),
@@ -526,6 +557,7 @@ fn auth_http_error(status: reqwest::StatusCode, body: Option<&Value>) -> CliErro
     // A server may reflect submitted credentials into error codes or request IDs.
     // Authentication accepts only known codes and never forwards arbitrary strings.
     let code = match body.and_then(|body| body["error"]["code"].as_str()) {
+        _ if status == reqwest::StatusCode::TOO_MANY_REQUESTS => "rate_limited",
         Some("access_denied") => "access_denied",
         Some("expired_token") => "expired_token",
         Some("invalid_grant") => "invalid_grant",
@@ -534,8 +566,19 @@ fn auth_http_error(status: reqwest::StatusCode, body: Option<&Value>) -> CliErro
         Some("user_disabled") => "user_disabled",
         _ => default,
     };
-    CliError::new(category,code,"The authentication service rejected the request; check the login state, access and server availability.")
-        .with_details(json!({"httpStatus":status.as_u16()}))
+    let message = match (status.as_u16(), code) {
+        (429, _) => "Too many authentication requests. Wait a minute before retrying.",
+        (403, "user_disabled") => {
+            "This account is disabled. Ask your administrator to check your account status before signing in again."
+        }
+        (401, _) => {
+            "The session is unavailable. Sign in again. If access remains unavailable, ask your administrator to check your account status."
+        }
+        _ => {
+            "The authentication service rejected the request. Check the login state, access and server availability."
+        }
+    };
+    CliError::new(category, code, message).with_details(json!({"httpStatus":status.as_u16()}))
 }
 
 async fn public_post(context: &cli_config::Context, path: &str, value: Value) -> Result<Value> {
@@ -614,6 +657,10 @@ fn public_delegation(value: &Value) -> Value {
 
 fn credential_from_reply(value: Value, origin: &str) -> Result<Credential> {
     let reply: TokenReply = serde_json::from_value(value).map_err(|_| invalid_response())?;
+    credential_from_token(reply, origin)
+}
+
+fn credential_from_token(reply: TokenReply, origin: &str) -> Result<Credential> {
     let TokenReply::Approved {
         session_id,
         user_id,
@@ -753,6 +800,18 @@ async fn login(
     {
         return Err(CliError::new(Category::Environment,"unsupported_capability","The server does not advertise the required device and refresh-session authentication contracts.").into());
     }
+    // The dev portal also advertises capabilities, but it cannot start a
+    // device login. Explain the address before creating a login request.
+    if capability["browserOrigins"]["dev"] == context.origin
+        && capability["browserOrigins"]["prod"] != context.origin
+    {
+        return Err(CliError::new(
+            Category::Environment,
+            "wrong_login_surface",
+            "This is the development portal. For CLI login, use the business portal URL. Check miy context list. If needed, add it with miy context add NAME --url PORTAL_URL, then run miy --context NAME auth login. The current configuration was left unchanged.",
+        ).with_details(json!({"surface":"dev_portal"}))
+         .with_recovery("miy", &["context", "list"]).into());
+    }
     if let Some(account) = account.as_deref() {
         validate_development(&context.origin, account)?;
     }
@@ -818,6 +877,21 @@ async fn login(
         let _ = crate::platform::open_browser(&url);
     }
     wait(flow.id).await
+}
+
+/// All failures after an approval was exchanged require a fresh device flow.
+/// Keep the intended server even when the CLI default context is different.
+fn after_exchange(flow: &Flow, removed: bool, mut failure: CliError) -> CliError {
+    failure.retryable = false;
+    failure.details["loginFlowRemoved"] = json!(removed);
+    failure.details["phase"] = json!("after_device_exchange");
+    failure.with_recovery("miy", &["--context", &flow.context, "auth", "login"])
+}
+
+fn invalid_approval(flow: &Flow, removed: bool) -> CliError {
+    let mut failure = invalid_response();
+    failure.message = "The approval response was invalid. Start a new login and check your connections for an incomplete sign-in.".into();
+    after_exchange(flow, removed, failure)
 }
 
 async fn wait(id: Uuid) -> Result<Value> {
@@ -899,7 +973,24 @@ async fn wait(id: Uuid) -> Result<Value> {
         let reply = match reply {
             Ok(reply) => reply,
             Err(error) => {
-                let classified = crate::cli_error::classify(&error);
+                let mut classified = crate::cli_error::classify(&error);
+                if classified.code == "rate_limited" {
+                    classified.message = "Too many authentication requests. Wait a minute, then use auth wait if the login has not expired. Otherwise start a new login.".into();
+                    classified.details["loginId"] = json!(flow.id);
+                    classified.details["expiresAt"] = json!(flow.expires_at);
+                    return Err(classified
+                        .with_recovery(
+                            "miy",
+                            &[
+                                "--context",
+                                &flow.context,
+                                "auth",
+                                "wait",
+                                &flow.id.to_string(),
+                            ],
+                        )
+                        .into());
+                }
                 if matches!(
                     classified.code.as_str(),
                     "access_denied" | "expired_token" | "invalid_grant"
@@ -915,8 +1006,14 @@ async fn wait(id: Uuid) -> Result<Value> {
                 return Err(error);
             }
         };
-        let parsed: TokenReply =
-            serde_json::from_value(reply.clone()).map_err(|_| invalid_response())?;
+        let approved = reply["status"] == "approved";
+        let parsed: TokenReply = serde_json::from_value(reply).map_err(|_| {
+            if approved {
+                invalid_approval(&flow, clean_flow(&root, &flow))
+            } else {
+                invalid_response()
+            }
+        })?;
         match parsed {
             TokenReply::Pending { interval } | TokenReply::SlowDown { interval } => {
                 if !(1..=60).contains(&interval) {
@@ -927,29 +1024,52 @@ async fn wait(id: Uuid) -> Result<Value> {
                 save_flow(&root, &flow)?;
             }
             TokenReply::Approved { .. } => {
-                let credential = credential_from_reply(reply, &flow.origin)?;
-                verify_identity(&context, &credential).await?;
-                let _credential_lock =
-                    lock(&root, &credential_key(&context, &credential.user_id)).await?;
-                let current = cli_config::named(&flow.context)?;
-                if current.origin != flow.origin {
-                    return Err(auth_error(
-                        "login_context_changed",
-                        "The context server changed during login; start a new login.",
-                    )
-                    .into());
-                }
+                // The server consumed this approval. Even a later identity or
+                // storage error cannot be retried with the same device code.
+                let cleanup = clean_flow(&root, &flow);
+                let credential = credential_from_token(parsed, &flow.origin)
+                    .map_err(|_| invalid_approval(&flow, cleanup))?;
                 let key = credential_key(&context, &credential.user_id);
-                let previous = match vault_get(&root, &key) {
-                    Ok(previous) => previous,
+                let prepare = async {
+                    verify_identity(&context, &credential).await?;
+                    let guard = lock(&root, &key).await?;
+                    let current = cli_config::named(&flow.context)?;
+                    if current.origin != flow.origin {
+                        return Err(auth_error(
+                            "login_context_changed",
+                            "The context server changed during login; start a new login.",
+                        )
+                        .into());
+                    }
+                    let previous = vault_get(&root, &key)?;
+                    Ok::<_, anyhow::Error>((guard, previous))
+                };
+                // Ctrl-C while checking the account can still leave the old
+                // login untouched. Once the local commit starts, finish it.
+                let prepared = tokio::select! {
+                    _ = &mut interrupt => Err(CliError::new(
+                        Category::Interrupted,
+                        "login_verification_interrupted",
+                        "Stopped after approval. Start a new login to connect.",
+                    ).into()),
+                    result = prepare => result,
+                };
+                let (_credential_lock, previous) = match prepared {
+                    Ok(prepared) => prepared,
                     Err(error) => {
-                        // Device exchange already issued a session. A failure reading
-                        // the previous credential must not leave it silently active.
+                        // The device exchange issued a session even if we could
+                        // not verify its identity or prepare local storage.
                         let revoked = revoke_issued(&context, &credential).await;
                         let mut safe = crate::cli_error::classify(&error);
-                        safe.details["phase"] = json!("after_device_exchange");
+                        if safe.category == Category::Network {
+                            safe.message = if safe.code == "rate_limited" {
+                                "Too many authentication requests. Wait a minute, then start a new login. This approval has already been used."
+                            } else {
+                                "Could not verify the account after approval. Check the connection and start a new login."
+                            }.into();
+                        }
                         safe.details["remoteSessionRevoked"] = json!(revoked);
-                        return Err(safe.into());
+                        return Err(after_exchange(&flow, cleanup, safe).into());
                     }
                 };
                 if let Err(error) = persist(&root, &context, &credential) {
@@ -957,24 +1077,48 @@ async fn wait(id: Uuid) -> Result<Value> {
                     let mut details = crate::cli_error::classify(&error).details;
                     details["credentialStored"] = json!(false);
                     details["remoteSessionRevoked"] = json!(revoked);
-                    return Err(CliError::new(Category::Environment,"login_credential_not_saved","The issued session could not be saved. Repair credential storage and start a new login.")
-                        .with_details(details).into());
+                    let failure = CliError::new(
+                        Category::Environment,
+                        "login_credential_not_saved",
+                        "The issued session could not be saved. Repair credential storage and start a new login.",
+                    ).with_details(details);
+                    return Err(after_exchange(&flow, cleanup, failure).into());
                 }
-                if cli_config::set_user(&flow.context, Some(credential.user_id.clone())).is_err() {
+                let Ok(switched) =
+                    cli_config::set_user(&flow.context, Some(credential.user_id.clone()))
+                else {
                     let restored = match previous {
                         Some(previous) => vault_set(&root, &key, &previous).is_ok(),
                         None => vault_remove(&root, &key).is_ok(),
                     };
                     let revoked = revoke_issued(&context, &credential).await;
-                    return Err(CliError::new(Category::Environment,"login_context_update_failed","The context could not be updated. Local rollback and remote revocation were attempted; repair the context and start a new login.")
-                        .with_details(json!({"contextUpdated":false,"previousCredentialRestored":restored,"remoteSessionRevoked":revoked}))
-                        .with_recovery("miy",&["auth","login"]).into());
+                    let failure = CliError::new(
+                        Category::Environment,
+                        "login_context_update_failed",
+                        "The context could not be updated. Local rollback and remote revocation were attempted; repair the context and start a new login.",
+                    ).with_details(json!({
+                        "contextUpdated":false,
+                        "previousCredentialRestored":restored,
+                        "remoteSessionRevoked":revoked
+                    }));
+                    return Err(after_exchange(&flow, cleanup, failure).into());
+                };
+                let mut result = json!({"status":"authenticated","context":flow.context,"userId":credential.user_id,
+                    "sessionId":credential.session_id,"expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at,"loginFlowRemoved":cleanup});
+                if switched {
+                    result["accountChanged"] = json!(true);
+                    result["previousAccountNotice"] = json!(
+                        "You switched accounts. This does not sign out the previous account. The previous user can review and close CLI connections in their portal settings."
+                    );
                 }
-                let cleanup = clean_flow(&root, &flow);
-                return Ok(
-                    json!({"status":"authenticated","context":flow.context,"userId":credential.user_id,
-                    "sessionId":credential.session_id,"expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at,"loginFlowRemoved":cleanup}),
-                );
+                // The replacement is now durable. Never revoke the previous
+                // session on a failed save or while rollback may still need it.
+                if let Some(previous) = previous {
+                    result["previousSession"] =
+                        retire_replaced_session(&context, &flow.context, &credential, &previous)
+                            .await;
+                }
+                return Ok(result);
             }
         }
     }
@@ -1140,6 +1284,48 @@ async fn logout(local_only: bool) -> Result<Value> {
     )
 }
 
+async fn revoke_session(context: &cli_config::Context, token: &str, id: Uuid) -> Result<Value> {
+    let value = authenticated(
+        context,
+        token,
+        &format!("/api/v1/cli/sessions/{id}"),
+        reqwest::Method::DELETE,
+    )
+    .await?;
+    if value["id"].as_str() != Some(&id.to_string()) || value["revoked"] != true {
+        return Err(invalid_response().into());
+    }
+    Ok(json!({"id":id,"revoked":true}))
+}
+
+/// Only the origin and user whose credential was overwritten share this
+/// storage slot. Ask the server as that user to close exactly the old ID.
+async fn retire_replaced_session(
+    context: &cli_config::Context,
+    name: &str,
+    current: &Credential,
+    previous: &str,
+) -> Value {
+    if let Ok(old) = serde_json::from_str::<Credential>(previous)
+        && validate_credential(&old, &context.origin, &current.user_id).is_ok()
+    {
+        if old.session_id == current.session_id {
+            return json!({"status":"unchanged"});
+        }
+        if revoke_session(context, &current.access_token, old.session_id)
+            .await
+            .is_ok()
+        {
+            return json!({"status":"revoked"});
+        }
+    }
+    json!({
+        "status":"unconfirmed",
+        "message":"Signed in. The previous CLI session may still be active. Review your connections and revoke it if needed.",
+        "recovery":{"executable":"miy","args":["--context",name,"auth","sessions","list"]}
+    })
+}
+
 async fn revoke_issued(context: &cli_config::Context, credential: &Credential) -> bool {
     public_post(
         context,
@@ -1222,17 +1408,7 @@ pub async fn execute(command: AuthCommand) -> Result<Value> {
                 }
                 SessionCommand::Revoke { id } => {
                     cli_config::confirm(&format!("Revoke CLI session {id}?"))?;
-                    let value = authenticated(
-                        &context,
-                        token,
-                        &format!("/api/v1/cli/sessions/{id}"),
-                        reqwest::Method::DELETE,
-                    )
-                    .await?;
-                    if value["id"].as_str() != Some(&id.to_string()) || value["revoked"] != true {
-                        return Err(invalid_response().into());
-                    }
-                    Ok(json!({"id":id,"revoked":true}))
+                    revoke_session(&context, token, id).await
                 }
             }
         }
@@ -1563,6 +1739,19 @@ mod tests {
     }
 
     #[test]
+    fn login_rate_limit_explains_when_and_how_to_resume() {
+        let failure = auth_http_error(reqwest::StatusCode::TOO_MANY_REQUESTS, None);
+        assert_eq!(failure.code, "rate_limited");
+        assert!(failure.retryable && failure.message.contains("Wait a minute"));
+        assert!(!failure.message.contains("auth wait"));
+        let failure = auth_http_error(
+            reqwest::StatusCode::TOO_MANY_REQUESTS,
+            Some(&json!({"error":{"code":"invalid_grant"}})),
+        );
+        assert!(is_rate_limited(&failure.into()));
+    }
+
+    #[test]
     fn authentication_errors_do_not_reflect_credentials_or_request_ids() {
         let secret = format!("miy_refresh_{}", "a".repeat(40));
         let failure = auth_http_error(
@@ -1577,6 +1766,7 @@ mod tests {
             Some(&json!({"error":{"code":"user_disabled"}})),
         );
         assert_eq!(failure.code, "user_disabled");
+        assert!(failure.message.contains("administrator"));
     }
 
     #[tokio::test]

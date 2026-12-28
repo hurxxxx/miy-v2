@@ -157,7 +157,8 @@ try {
   const signedIn = await me(guest.context, origins.portal);
   requireThat(signedIn.body?.id === accountId && signedIn.body.name === person.name && signedIn.body.admin === false
     && signedIn.body.browserPurpose === "portal", "portal_identity_mismatch");
-  await guest.page.getByRole("heading", { name: "운영 앱" }).waitFor();
+  stage = "portal_home";
+  await guest.page.getByRole("heading", { name: "업무 홈", exact: true }).waitFor();
   const installations = await guest.context.request.get(origins.portal + "/api/v1/installations");
   requireThat(installations.status() === 200 && (await installations.json()).length === 0, "new_person_received_an_app");
   passed("new person signs in to the portal directly and sees no app until one is granted");
@@ -211,10 +212,16 @@ try {
   passed("only the new password signs in and the reset link works once");
 
   stage = "own_password_change";
-  // The header link opens the sign-in server's own form; the platform never sees the password.
-  requireThat(await returned.locator("a.account-password").getAttribute("href") === origins.portal + "/auth/password",
-    "password_change_not_offered");
-  await returned.locator("a.account-password").click();
+  // Follow the security settings button and verify that the request goes through the portal.
+  await returned.goto(origins.portal + "/settings/security");
+  const passwordRequest = returned.waitForRequest(req => req.url() === origins.portal + "/auth/password" && req.isNavigationRequest());
+  await Promise.all([
+    passwordRequest,
+    returned.getByRole("button", { name: "비밀번호 변경", exact: true }).click(),
+  ]);
+  stage = "identity_password_form";
+  await returned.locator("input[name='password-new']").waitFor();
+  requireThat(new URL(returned.url()).origin === origins.console, "wrong_password_form_origin");
   await returned.locator("input[name='password-new']").fill(thirdPassword);
   await returned.locator("input[name='password-confirm']").fill(thirdPassword);
   await returned.locator("input[name='password-confirm']").press("Enter");

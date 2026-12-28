@@ -115,6 +115,19 @@ assert.equal(currentGuidance.setupRequired, false);
 assert.equal(currentGuidance.upgradeRequired,false);
 assert.equal(currentGuidance.nextCommand,null);
 assert.equal(currentGuidance.mcpConfigurationValid,true);
+for (const [name, sql] of [
+  ['0001_duplicate.sql', 'SELECT 1;'],
+  ['0002_transaction.sql', 'BEGIN; SELECT 1; COMMIT;'],
+  ['0002_commit.sql', 'SELECT 1; /* release */ COMMIT; SELECT 2;'],
+]) {
+  const file = join(fresh, 'migrations', name);
+  writeFileSync(file, sql, { flag: 'wx' });
+  try {
+    const error = fails(['app','check','--harness-only'], fresh, CLI_EXIT.environment);
+    assert.equal(error.code, 'migration_contract_invalid');
+  } finally { rmSync(file); }
+}
+ok('the quick check rejects duplicate migration versions and transaction control before a build');
 const ordinaryMigration = join(fresh,'migrations/0002_inventory.sql');
 try {
   assert.equal(existsSync(join(fresh,'src/business.json')), false);

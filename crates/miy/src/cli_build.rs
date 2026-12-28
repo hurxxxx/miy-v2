@@ -864,6 +864,43 @@ fn finish_or_pending(session: &Session, entry: Option<&Entry>, job: Value) -> Re
             .with_details(json!({"jobId":job["id"]}))
             .into());
         }
+        let failed_stage = match code {
+            "build_typecheck_failed" => Some(
+                "Server-side web type checking failed. Inspect the build logs and run pnpm typecheck locally. Fix and commit the change before rebuilding.",
+            ),
+            "build_web_failed" => Some(
+                "The server could not build the web app. Inspect the build logs and run pnpm build locally. Fix and commit the change before rebuilding.",
+            ),
+            "build_failed" => Some(
+                "The server build failed. Inspect the build logs to identify the failed step before starting another build.",
+            ),
+            "build_tests_failed" => Some(
+                "The server-side Rust test step failed, which can include compiling documentation tests. Inspect the failing test in the build logs and run cargo test --locked locally. Fix and commit the change before running miy app build again.",
+            ),
+            "build_format_failed" => Some(
+                "Server-side Rust formatting check failed. Run cargo fmt --all, review the diff and commit the correction before rebuilding.",
+            ),
+            "build_compilation_failed" => Some(
+                "Server-side Rust compilation failed. Inspect the compiler diagnostics in the build logs. Fix and commit the change before rebuilding.",
+            ),
+            _ => None,
+        };
+        if let Some(message) = failed_stage {
+            let id = job_id(&job)?.to_string();
+            return Err(CliError::new(Category::RemoteFailure, code, message)
+                .with_details(json!({"jobId":job["id"],"requestId":entry.map(|e| e.request_id)}))
+                .with_recovery(
+                    "miy",
+                    &[
+                        "--context",
+                        session.context.as_deref().context("context_required")?,
+                        "job",
+                        "logs",
+                        &id,
+                    ],
+                )
+                .into());
+        }
         if code == "docker_storage_low" {
             let id = job_id(&job)?.to_string();
             return Err(CliError::new(Category::RemoteFailure, code,

@@ -37,7 +37,7 @@ export function AdminOverview() {
   if (approvals.cursor) query.set("approvalCursor", approvals.cursor);
   if (runtime.cursor) query.set("runtimeCursor", runtime.cursor);
   const overview = useAdminAppRead<AdminOverviewResponse>(`/api/v1/admin/overview${query.size ? `?${query}` : ""}`, 60_000);
-  const audit = useAdminAppRead<AuditPage>("/api/v1/audit?limit=5", 60_000);
+  const audit = useAdminAppRead<AuditPage>("/api/v1/audit?limit=5&includeRequests=false", 60_000);
   const [refreshing, setRefreshing] = useState(false);
   const summary = overview.data;
   const number = new Intl.NumberFormat(i18n.language);
@@ -91,6 +91,13 @@ export function AdminOverview() {
           <span>{t("overview.queueRelease")}<strong>{number.format(summary.pendingApprovals)}</strong></span>
           <ChevronRight aria-hidden size={16} />
         </button>
+        {summary.pendingPromotions != null && <Link to="/admin/deployments" search={{ view: "submitted" }}>
+          <span className={summary.pendingPromotions ? "metric-mark pending" : "metric-mark"}>
+            <Rocket aria-hidden size={20} />
+          </span>
+          <span>{t("overview.queuePromotions")}<strong>{number.format(summary.pendingPromotions)}</strong></span>
+          <ChevronRight aria-hidden size={16} />
+        </Link>}
         <Link to="/admin/apps" hash="registration-requests">
           <span className="metric-mark"><PackagePlus aria-hidden size={20} /></span>
           <span>{t("overview.queueRegister")}<strong>{number.format(summary.pendingRegistrations)}</strong></span>

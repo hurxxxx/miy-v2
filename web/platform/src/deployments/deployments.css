@@ -1,3 +1,22 @@
+.assigned-reviews {
+  display: grid;
+  gap: 10px;
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.assigned-reviews h2 { font-size: 16px; margin: 0; }
+.assigned-reviews a {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--ui-color-border);
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-color-surface);
+  color: var(--ui-color-info-text);
+}
+.assigned-reviews a span { text-decoration: underline; text-underline-offset: .2em; }
 .release-list,
 .release-detail {
   --release-outline: 1px solid var(--ui-color-border);
@@ -135,6 +154,10 @@
 
 .release-table-wrap {
   overflow: hidden;
+}
+
+.release-cell-title {
+  display: none;
 }
 
 .release-table {
@@ -328,6 +351,14 @@
   margin-bottom: 3px;
 }
 
+.release-migrations {
+  margin-top: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.release-migrations ol { margin: 6px 0; padding: 0; }
+.release-migrations summary { cursor: pointer; font-weight: 600; }
+
 .release-evidence,
 .release-checks,
 .release-impact ul {
@@ -336,7 +367,8 @@
 }
 
 .release-evidence li,
-.release-impact > div {
+/* Only icon-and-text rows use two columns. The review summary stacks text. */
+.release-impact > div:not(.release-confirm) {
   display: grid;
   align-items: start;
   grid-template-columns: auto minmax(0,1fr);
@@ -484,9 +516,47 @@
   .release-panel { padding: 16px; }
 }
 
+@container (max-width: 800px) {
+  .release-table,
+  .release-table tbody {
+    display: block;
+  }
+  .release-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .release-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 16px;
+  }
+  .release-table tbody tr:first-child { border-top: 0; }
+  .release-table tbody th,
+  .release-table tbody td,
+  .release-table td:nth-child(3) {
+    width: auto;
+    padding: 0;
+  }
+  .release-cell-title {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--release-muted);
+    margin-bottom: 2px;
+  }
+  .release-row-link {
+    width: 100%;
+    min-height: 36px;
+    justify-content: space-between;
+    white-space: normal;
+  }
+}
+
 @container (max-width: 680px) {
-  .release-table-wrap { overflow: auto; }
-  .release-table { min-width: 650px; }
   .release-columns { grid-template-columns: minmax(0,1fr); }
   .release-action { position: static; }
 }

@@ -41,7 +41,47 @@ static OPTIONS: OnceLock<Options> = OnceLock::new();
 pub fn options() -> &'static Options {
     OPTIONS.get_or_init(Options::default)
 }
-pub fn initialize(options: Options) -> Result<()> {
+/// Only read-only project status may discover an enclosing app. Never inherit
+/// another checkout's context through a nested repository, partial manifest
+/// or local binding. Explicit paths and remote app selectors stay authoritative.
+fn status_root(start: &Path, command: &str, options: &Options) -> Option<PathBuf> {
+    if !matches!(command, "app status" | "app show")
+        || options.project.is_some()
+        || options.app.is_some()
+        || options.app_instance.is_some()
+    {
+        return None;
+    }
+    for dir in start.ancestors() {
+        // A broken symlink is still a boundary, even if exists() is false.
+        match (
+            dir.join("manifest.json").symlink_metadata(),
+            dir.join("miy.bundle.json").symlink_metadata(),
+        ) {
+            (Ok(manifest), Ok(bundle)) if manifest.is_file() && bundle.is_file() => {
+                return (dir != start).then(|| dir.to_path_buf());
+            }
+            (Err(a), Err(b))
+                if a.kind() == std::io::ErrorKind::NotFound
+                    && b.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return None,
+        }
+        for marker in [".git", ".miy", ".miy-tools"] {
+            match dir.join(marker).symlink_metadata() {
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => (),
+                _ => return None,
+            }
+        }
+    }
+    None
+}
+
+pub fn initialize(mut options: Options, command: &str) -> Result<()> {
+    if options.project.is_none() && matches!(command, "app status" | "app show") {
+        options.project = std::env::current_dir()
+            .ok()
+            .and_then(|dir| status_root(&dir, command, &options));
+    }
     if let Some(path) = &options.project {
         std::env::set_current_dir(path).map_err(|_| {
             CliError::new(
@@ -264,7 +304,7 @@ pub fn selected() -> Result<(String, Context)> {
         CliError::new(
             Category::Environment,
             "context_required",
-            "Select the portal before remote operations. For a new installation run miy context init --url PORTAL_URL and verify with miy context show.",
+            "Select the portal before remote operations. For a new installation run miy context init --url PORTAL_URL, verify with miy context show, then run miy auth login.",
         )
         .with_recovery("miy", &["context", "init"])
     })?;
@@ -272,8 +312,8 @@ pub fn selected() -> Result<(String, Context)> {
         CliError::new(
             Category::NotFound,
             "context_not_found",
-            "The selected context does not exist.",
-        )
+            "The selected context does not exist. Check miy context list. If missing, run miy context add CONTEXT --url PORTAL_URL with the intended name and verified portal, then miy --context CONTEXT auth login. Check project bindings before retrying.",
+        ).with_recovery("miy", &["context","list"])
     })?;
     Ok((name, context))
 }
@@ -300,21 +340,21 @@ pub fn named(name: &str) -> Result<Context> {
         .into()
     })
 }
-pub fn set_user(name: &str, user: Option<String>) -> Result<()> {
+/// Return whether this commit switched between two signed-in accounts.
+pub fn set_user(name: &str, user: Option<String>) -> Result<bool> {
     let _lock = lock()?;
     let mut config = load()?;
-    config
-        .contexts
-        .get_mut(name)
-        .ok_or_else(|| {
-            CliError::new(
-                Category::NotFound,
-                "context_not_found",
-                "The context was removed.",
-            )
-        })?
-        .user_id = user;
-    save(&config)
+    let context = config.contexts.get_mut(name).ok_or_else(|| {
+        CliError::new(
+            Category::NotFound,
+            "context_not_found",
+            "The context was removed.",
+        )
+    })?;
+    let switched = matches!((&context.user_id, &user), (Some(old), Some(new)) if old != new);
+    context.user_id = user;
+    save(&config)?;
+    Ok(switched)
 }
 pub fn credential_key(context: &Context, user: &str) -> String {
     crate::contract::hash(format!("session\0{}\0{user}", context.origin))
@@ -695,6 +735,77 @@ pub fn confirm(message: &str) -> Result<()> {
 #[cfg(test)]
 mod pagination_tests {
     use super::*;
+    #[test]
+    fn only_implicit_status_discovers_the_nearest_complete_project_within_the_checkout() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let inner = root.join("web/src");
+        std::fs::create_dir_all(&inner).unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        std::fs::write(root.join("manifest.json"), "{}").unwrap();
+        let defaults = Options::default();
+        assert!(status_root(&inner, "app status", &defaults).is_none());
+        std::fs::write(root.join("miy.bundle.json"), "{}").unwrap();
+        for cmd in ["app status", "app show"] {
+            assert_eq!(status_root(&inner, cmd, &defaults).as_deref(), Some(root));
+        }
+        for cmd in [
+            "app init",
+            "app deploy",
+            "grant set",
+            "auth login",
+            "app check",
+            "app setup",
+        ] {
+            assert!(status_root(&inner, cmd, &defaults).is_none());
+        }
+        for explicit in [
+            Options {
+                app: Some("example".into()),
+                ..Options::default()
+            },
+            Options {
+                project: Some(inner.clone()),
+                ..Options::default()
+            },
+            Options {
+                app_instance: Some(uuid::Uuid::new_v4()),
+                ..Options::default()
+            },
+        ] {
+            assert!(status_root(&inner, "app status", &explicit).is_none());
+        }
+        for marker in [
+            ".git",
+            ".miy",
+            ".miy-tools",
+            "manifest.json",
+            "miy.bundle.json",
+        ] {
+            let path = root.join("web").join(marker);
+            std::fs::write(&path, "").unwrap();
+            assert!(status_root(&inner, "app status", &defaults).is_none());
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn broken_project_links_stop_status_discovery() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        for name in ["manifest.json", "miy.bundle.json"] {
+            std::fs::write(root.join(name), "{}").unwrap();
+            let nested = root.join(format!("nested-{name}"));
+            std::fs::create_dir(&nested).unwrap();
+            std::os::unix::fs::symlink("missing", nested.join(name)).unwrap();
+        }
+        for name in ["manifest.json", "miy.bundle.json"] {
+            let nested = root.join(format!("nested-{name}"));
+            assert!(status_root(&nested, "app status", &Options::default()).is_none());
+        }
+    }
+
     #[test]
     fn preservation_reports_missing_setup_and_exact_server_selection_without_defaults() {
         let mut config = Config::default();

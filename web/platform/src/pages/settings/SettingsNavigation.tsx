@@ -46,7 +46,7 @@ export function SettingsNavigation({
             'app-text-control flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left transition-colors',
             activeSection === item.id
               ? 'bg-app-surface-hover font-medium text-app-ink'
-              : 'text-app-ink/55 hover:bg-app-surface-hover/50 hover:text-app-ink',
+              : 'text-app-ink-muted hover:bg-app-surface-hover/50 hover:text-app-ink',
           )}
         >
           <item.icon size={15} />

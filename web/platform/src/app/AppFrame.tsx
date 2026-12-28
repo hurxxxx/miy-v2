@@ -11,6 +11,8 @@ import {
   type ParentMessage,
 } from "@miy/frame-protocol";
 import { useDisplaySettings } from "../data/settings";
+import { useSession } from "../data/session";
+import { useFrameDeparture } from "../lib/navigation-guards";
 import { COMMAND_PALETTE_EVENT } from "../components/CommandPalette";
 import { i18n } from "../platform/i18n";
 import { Button, Loading, Notice, Panel } from "../ui";
@@ -39,6 +41,7 @@ export const appNavigation = { active: false };
 export interface FrameInput {
   state: InputState;
   message?: string;
+  nativeUnload?: true;
 }
 
 const SANDBOX =
@@ -57,6 +60,19 @@ export function leaveMessage(input: FrameInput): string | undefined {
  * portal launches the frame with a one-time code in a form POST, keeps routing,
  * and answers the frame's screen messages; it never forwards API calls.
  */
+function LeavingFrame({ name }: { name: string }) {
+  const { t } = useTranslation("portal");
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDelayed(true), 5000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return <Panel title={name}>
+    <p role="status">{t("appFrame.leaving")}</p>
+    {delayed && <Button onClick={() => window.location.reload()}>{t("appView.reload")}</Button>}
+  </Panel>;
+}
+
 export function AppFrame({
   app,
   basePath,
@@ -65,12 +81,14 @@ export function AppFrame({
   onReleaseChanged,
   panel,
   active = true,
+  paused = false,
   tabLocation,
   onSlot,
   onInput,
 }: {
   app: Installation;
   active?: boolean;
+  paused?: boolean;
   tabLocation?: FrameLocation;
   onSlot?: (result: "opened" | "full" | "failed") => void;
   onInput?: (state: FrameInput) => void;
@@ -86,6 +104,7 @@ export function AppFrame({
   const location = useLocation();
   const frame = useRef<HTMLIFrameElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  const leaving = useFrameDeparture();
   const [run, setRun] = useState(0);
   const [launch, setLaunch] = useState<AppFrameLaunch>();
   const [failure, setFailure] = useState<string>();
@@ -107,6 +126,7 @@ export function AppFrame({
   current.current = relative;
   // Messages go only to a frame that announced itself (not its initial about:blank).
   const ready = useRef(false);
+  const { verifySession } = useSession();
 
   // A new launch for each run: new frame, new code, state unknown until reported.
   useEffect(() => {
@@ -250,7 +270,7 @@ export function AppFrame({
           break;
         }
         case "guard.state":
-          input.current = { state: message.payload.state, message: message.payload.message };
+          input.current = message.payload;
           handlers.current.onInput?.(input.current);
           break;
         case "token.renew":
@@ -261,6 +281,7 @@ export function AppFrame({
             headers: { "x-miy-csrf": csrf },
           })
             .then(async (response) => {
+              if (active && response.status === 401) verifySession(csrf);
               const value = await response.json().catch(() => null);
               if (!response.ok)
                 reply({ type: "token.failed", payload: { reason: renewalFailure(response.status, value?.error?.code) } });
@@ -301,8 +322,9 @@ export function AppFrame({
       window.removeEventListener("message", onMessage);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [launch, basePath, csrf, router]);
+  }, [launch, basePath, csrf, router, verifySession]);
 
+  if (leaving) return <LeavingFrame name={app.name} />;
   return (
     <>
       {retryingFeatures && (
@@ -341,6 +363,7 @@ export function AppFrame({
         name={name}
         title={panel?.title ?? app.name}
         className={panel ? "app-frame app-frame-panel" : "app-frame"}
+        inert={paused}
         sandbox={SANDBOX}
         referrerPolicy="no-referrer"
         allow={frameAllow(launch)}

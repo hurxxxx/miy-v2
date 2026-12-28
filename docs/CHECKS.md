@@ -16,6 +16,10 @@
 
 [관리자 콘솔](RUNNING.md#관리자-콘솔에서-작업-찾기)을 바꾸면 웹 검사에 포함된 [탐색·검색·승인·DB](../tests/admin-workspace.spec.ts), [계정·그룹·권한](../tests/admin-access.spec.ts), [운영 승격](../tests/production-releases.spec.ts), [런처](../tests/launcher.spec.ts)와 [출처 경계](../tests/surface-boundaries.spec.ts)를 확인한다. 실제 콘솔의 읽기 확인과 모의 응답으로 수행한 변경 검사를 구분해 기록한다. 운영 배포 화면 확인에는 실제 승격 요청이 필요하지 않다.
 
+본인 소속·운영 신청 이력·배포 소식을 바꾸면 `python3 scripts/check-development-database.py --console-workflows`로 임시 DB에서 활성 소속, 대기·철회·반려, 같은 시각의 신청과 페이지 경계, 소식 집계를 확인한다. 전체 DB 검사와 범위를 구분한다.
+
+[운영 심사 목록](../crates/miy/src/promotion.rs)의 응답을 바꾸면 `python3 scripts/check-development-database.py`로 [검토자 통합 시험](../crates/miy/src/development_regression.rs)을 실행한다. 격리한 PostgreSQL에서 CLI와 콘솔이 같은 허용 필드만 반환하는지, 운영 설치 전후의 권한 상태가 개발 승인과 구분되는지, 검토 권한 회수 뒤 조회와 반려가 거부되는지 확인한다. 이 시험은 기본 `cargo test`에서 제외된다.
+
 검사는 필요한 환경에 따라 네 층으로 나뉜다. 위층일수록 가볍고 안전하다.
 
 | 층 | 명령 | 필요한 것 | 안전 범위 |
@@ -35,7 +39,7 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 
 브라우저 기능 변경 시 `tests/runtime-health.spec.ts`는 Playwright의 전체 Chromium과 가상 장치로 교차 출처 앱의 실제 미디어 API·권한 회수를 검사한다. `chromium_headless_shell`만 설치한 환경에서는 `pnpm exec playwright install chromium`을 먼저 실행한다. `scripts/test-inspection.py`는 같은 릴리스의 개발·운영 양쪽에서 자동 허용과 별도 차단, 서버 권한 분리를 검사한다.
 
-격리 Docker 회귀는 `python3 scripts/runtime-regression/run.py`로 실행하고, 서버 빌드·개발 DB·앱 ACL·대표 업무 앱은 `check-server-builds.py`, `check-development-database.py`, `test-sdk-acl.py`, `check-common-work.py`로 따로 검사한다. 회귀의 현재 기대값은 runtime 54·operations 5·CLI 7·auth 10·accounts 12·permissions 28·delegation 10·boundary 20·migration 3·frames 19, 총 168개 관찰이다. frames에는 콘솔 지정, 당사자 본인의 앱 프레임 수락, 활성 책임자가 있을 때의 복구 거부, 재시도와 별도 앱 입장 권한 검사가 포함된다. CLI에는 다른 프로세스가 로그인 갱신 중일 때 동시 명령이 재로그인을 요구하지 않고 그 결과를 기다려 쓰는지, runtime에는 재생성된 DB 컨테이너를 다른 런타임 작업이 대기하는 동안 실행 중인 앱의 설치 네트워크에 재연결하는지가 포함된다. accounts는 계정 링크의 발급 권한·1회 사용·취소/만료/시도 소진·발급자 권한 재확인·등록 실패 시 로그인 계정 삭제·재설정 결과 유실·세션 종료 재시도·취소 가능 링크 목록을 실제 PostgreSQL과 HTTP로 검사하며 로그인 서버 관리 호출은 기록용 대역이다. 런타임에는 실패한 승격의 기존 릴리스 복원, 다음 버전이 dev에 있는 동안 운영을 이전 릴리스로 되돌리기, DB 변경 후 명시적 복구, 활성화와 상태 기록의 원자성, 재개 시 공식 앱의 회사 중지 재확인이 포함된다. 권한 스냅샷 변경 중 실제 HTTP 목록·worker 재확인과 위임 발급·사용자 비활성화의 HTTP 경합도 포함한다. 프레임 인증 뒤 본문 수집 중 릴리스가 바뀌는 handler 검사와 발급된 후속 호출의 원 프레임 결합 검사도 포함하며, 브라우저가 GET 본문을 보낸다는 전제는 쓰지 않는다. CLI 응답 타입을 바꿀 때는 정적 검사 외에 실제 클라이언트 빌드로 출력·복구 검사까지 실행한다.
+격리 Docker 회귀는 `python3 scripts/runtime-regression/run.py`로 실행하고, 서버 빌드·개발 DB·앱 ACL·대표 업무 앱은 `check-server-builds.py`, `check-development-database.py`, `test-sdk-acl.py`, `check-common-work.py`로 따로 검사한다. 회귀의 현재 기대값은 runtime 55·operations 5·CLI 7·auth 10·accounts 12·permissions 28·delegation 10·boundary 20·migration 3·frames 19, 총 169개 관찰이다. 같은 버전의 다른 이미지는 작업을 대기열에 넣기 전 거부하는지 별도로 확인한다. frames에는 콘솔 지정, 당사자 본인의 앱 프레임 수락, 활성 책임자가 있을 때의 복구 거부, 재시도와 별도 앱 입장 권한 검사가 포함된다. CLI에는 다른 프로세스가 로그인 갱신 중일 때 동시 명령이 재로그인을 요구하지 않고 그 결과를 기다려 쓰는지, runtime에는 재생성된 DB 컨테이너를 다른 런타임 작업이 대기하는 동안 실행 중인 앱의 설치 네트워크에 재연결하는지가 포함된다. accounts는 계정 링크의 발급 권한·1회 사용·취소/만료/시도 소진·발급자 권한 재확인·등록 실패 시 로그인 계정 삭제·재설정 결과 유실·세션 종료 재시도·취소 가능 링크 목록을 실제 PostgreSQL과 HTTP로 검사하며 로그인 서버 관리 호출은 기록용 대역이다. 런타임에는 실패한 승격의 기존 릴리스 복원, 다음 버전이 dev에 있는 동안 운영을 이전 릴리스로 되돌리기, DB 변경 후 명시적 복구, 활성화와 상태 기록의 원자성, 재개 시 공식 앱의 회사 중지 재확인이 포함된다. 권한 스냅샷 변경 중 실제 HTTP 목록·worker 재확인과 위임 발급·사용자 비활성화의 HTTP 경합도 포함한다. 프레임 인증 뒤 본문 수집 중 릴리스가 바뀌는 handler 검사와 발급된 후속 호출의 원 프레임 결합 검사도 포함하며, 브라우저가 GET 본문을 보낸다는 전제는 쓰지 않는다. CLI 응답 타입을 바꿀 때는 정적 검사 외에 실제 클라이언트 빌드로 출력·복구 검사까지 실행한다.
 
 `scripts/test-core-ops.py`는 백업 정리·연결 예산과 유지 관리하는 배포 도구(`scripts/core-rollout.py`, `scripts/ui-rollout.py`)의 실패 경계를 모든 외부 명령을 대체한 모의 시험으로 검사한다. 부분 서비스 장애 중 rollback 유휴 검사, 서로 다른 release의 같은 UI 대상 잠금, 무시된 public/환경 입력·심볼릭 링크와 빌드 중 입력 변경 거부, `core-rollout.py`의 CLI 게시 동시 반영(실제 패키지 검사기를 통과하는 5개 CLI·2개 helper·설치기 fixture, 불완전한 자료·체크섬 거부, 후보 복사·검증 뒤 변경 거부, 기존 게시 도구와 공유하는 잠금 및 실패 시 해제, index 교체 중 실패·시작 후 실패의 복원), `ui-rollout.py --target frame-runtime`의 첫 설치·rollback 뒤 새 빌드, 중단 뒤 index 없이 남은 자산의 보존·충돌 검사도 포함한다. `scripts/test-app-frame-settings.py`는 앱 프레임 설정 도구(`scripts/app-frame-settings.py`)의 설정 패치·복원, 백업/복구 기록 실패와 부분 적용·부분 복원 뒤 재시도, Nginx 차이 검사를 실제 렌더러 출력까지 포함해 검사한다. 프록시 검사에는 upstream 장애 시 앱 자산 능력값이 access/error log에 남지 않는지도 포함한다. `test-frame-diagnostics.mjs`는 브라우저 오류 메시지를 증거로 기록하기 전에 자산 능력값·자격증명을 가리는지 검사한다.
 
@@ -57,7 +61,7 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 
 `MIY_RUNTIME_MAX_FILE=1 python3 scripts/runtime-regression/run.py`는 기본 격리 회귀에 저장소 최대 크기의 HTTP 업로드를 추가한다. 2GiB를 8MiB 조각 256개로 보내고 커밋된 위치, 최종 SHA-256, 파일 회수를 확인한다. 검사 중 파일 바이트가 격리 작업본에 약 2GiB 쌓인다.
 
-`test-online-cli-install.py`는 임시 홈·HTTP 서버에서 실제 패키지 설치 스크립트를 호출해 다운로드·해시 거부·기존 파일 보존·서버 등록 인자·PATH 중복 방지와 OS 선택을 검사한다. CLI 실행 파일은 fixture이며 실제 공개 패키지 설치와 Windows/macOS 실기 인수를 대신하지 않는다. Core Rust 검사는 원본 Host 대신 설정한 도메인/IPv4/IPv6·포트 사용과 템플릿 렌더링·미게시 503을, 웹 검사는 명령 복사·미게시 상태·직접 다운로드의 접힌 구성을 확인한다.
+`test-online-cli-install.py`는 임시 홈·HTTP 서버에서 실제 패키지 설치 스크립트를 호출해 다운로드·해시 거부·기존 파일 보존·서버 등록 인자·PATH 중복 방지와 OS 선택을 검사한다. macOS에서는 임시 PATH, 여러 버전의 우선순위, 별도의 한글 `ZDOTDIR`, 시작 파일에서 다른 설정을 불러오는 경우도 검사한다. CLI 실행 파일은 fixture이며 실제 공개 패키지 설치와 Windows/macOS 실기 인수를 대신하지 않는다. Core Rust 검사는 원본 Host 대신 설정한 도메인/IPv4/IPv6·포트 사용과 템플릿 렌더링·미게시 503을, 웹 검사는 명령 복사·미게시 상태·직접 다운로드의 접힌 구성을 확인한다.
 
 ## 변경 영역별 최소 검사
 
@@ -106,6 +110,8 @@ CLI 0.5 계획·과거 검증표의 실행 이력은 [보관 결과](archive/res
 | 독립 AI 앱 개발 | 도구별 새 폴더·앱 ID·대화에서 v1 개발, 자신의 대화로 v2 변경, 실제 호출·개입·소스/build/job/release/image와 데이터 보존을 별도 평가. 기존 대화를 다른 도구/반복의 새 세션으로 재집계하지 않음 |
 
 사용자 Windows 실행은 [WINDOWS-ACCEPTANCE](WINDOWS-ACCEPTANCE.md)로 인계하며, 새 후보를 만들었다는 이유로 남은 `NOT_RUN`을 지우지 않는다. OS·독립 AI 반복·별도 서버 등 정식 공개에 필요한 전체 조건은 [CLI-RELEASE의 공개 게이트](CLI-RELEASE.md#공개-릴리스-게이트)를 따른다. 독립 AI의 앱 개발 평가는 플랫폼 Hermes 실행 기능이나 전체 V7 인수의 완료 증거가 아니다. 새 서버는 프레임 런타임 설치를 포함한 전체 경로로 인수해야 하며 `up.sh`·플랫폼 빌드 성공만으로 완료 처리하지 않는다([실행 안내](RUNNING.md#현행-서버-구성-https-도메인과-사내-http-ip)).
+
+[기업용 기능 재검증](releases/enterprise-e2e-2026-12-28-remediation.md)에는 Codex와 Claude Code의 독립 실행 및 신규 설치 다섯 곳의 CLI·포털 흐름, 검증 명령과 시험별 한계가 있다. 패키지, 코어 및 시험 환경이 달라진 경우 같은 버전 문자열만으로 이전 결과를 적용하지 않는다.
 
 ## 현재 설치에서 공통 플랫폼 검사
 

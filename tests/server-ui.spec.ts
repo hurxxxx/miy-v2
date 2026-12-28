@@ -141,6 +141,31 @@ test("admin grant form sends the session CSRF and shows the server's answer", as
   // A pre-registration grant is inactive until the app exists.
   expect(response.status()).toBe(200);
   await expect(page.locator("p[role=status]")).toHaveText("권한을 변경했습니다.");
+
+  // Only simulate the failed directory. Grant lookup, confirmation, the
+  // mutation and the subsequent read use the real console and database.
+  await page.route("**/api/v1/users/directory*", route =>
+    route.fulfill({ status: 503, json: { error: { code: "unavailable" } } }));
+  await page.reload();
+  await page.getByRole("button", { name: "등록 신청 보기" }).click();
+  await page.getByText("앱 등록 전 개인 권한", { exact: true }).click();
+  const granted = response.request().postDataJSON();
+  await page.getByLabel("앱 ID").fill(granted.appId);
+  await page.getByLabel("계정 ID", { exact: true }).fill(granted.userId);
+  await page.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
+  await page.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
+  const revoke = page.getByRole("button", { name: "회수", exact: true });
+  await revoke.click();
+  const confirm = page.getByRole("dialog", { name: "운영 배포 권한을 회수할까요?" });
+  await expect(confirm).toContainText(granted.userId);
+  const [removed] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),
+    confirm.getByRole("button", { name: "권한 회수" }).click(),
+  ]);
+  expect(removed.status()).toBe(200);
+  expect(removed.request().postDataJSON()).toEqual({ ...granted, enabled: false });
+  await revoke.click();
+  await expect(page.getByText(/일치하는 개인 권한을 찾지 못했습니다/)).toBeVisible();
 });
 
 test("a regular user gets only what the server allows", async ({ page }) => {

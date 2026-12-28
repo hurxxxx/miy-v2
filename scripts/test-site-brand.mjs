@@ -5,6 +5,31 @@ import { readFile, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
+function luminance(color) {
+  const rgb = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color);
+  assert(rgb, "Login text and its background must be opaque");
+  const [r, g, b] = rgb.slice(1).map(value => {
+    const channel = Number(value) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+async function checkLoginContrast(locator) {
+  const colors = await locator.evaluate(element => {
+    for (let node = element; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.backgroundImage !== "none" || style.opacity !== "1") break;
+      if (style.backgroundColor !== "rgba(0, 0, 0, 0)") {
+        return [getComputedStyle(element).color, style.backgroundColor];
+      }
+    }
+    throw new Error("Cannot determine the login text background");
+  });
+  const [low, high] = colors.map(luminance).sort((a, b) => a - b);
+  assert((high + 0.05) / (low + 0.05) >= 4.5, "Low contrast on login text");
+}
+
 const root = process.argv[2];
 const settings = JSON.parse(await readFile(root + "/server.json", "utf8"));
 const origins = [settings.origin, settings.devPortalOrigin, settings.consoleOrigin];
@@ -58,6 +83,8 @@ try {
     await page.goto(settings.consoleOrigin + "/auth/login");
     await page.locator("#kc-header-wrapper").filter({ hasText: message }).waitFor();
     assert((await page.title()).startsWith(brand.name));
+    stage = "identity message contrast " + locale;
+    await checkLoginContrast(page.locator("#kc-header-wrapper p"));
     stage = "identity logo " + locale;
     const selector = locale === "ko-KR" ? ".site-day" : ".site-night";
     await page.locator("#kc-header-wrapper img" + selector).waitFor();
@@ -143,6 +170,18 @@ try {
     stage = "file-only change and restore";
     await writeFile(source, content);
     execFileSync("python3", ["scripts/site_brand.py", "build", "--dir", settings.siteBrandDir]);
+    if (name !== brand.name) {
+      for (const colorScheme of ["light", "dark"]) {
+        stage = "login name without a logo " + colorScheme;
+        const page = await browser.newPage({ colorScheme });
+        await page.goto(settings.consoleOrigin + "/auth/login");
+        const heading = page.locator("#kc-header-wrapper .login-site-name bdi").filter({ hasText: name });
+        await heading.waitFor();
+        await checkLoginContrast(heading);
+        await page.close();
+      }
+    }
+    stage = "public name " + (name === brand.name ? "restore" : "replacement");
     for (const page of pages) {
       await page.reload();
       await page.waitForFunction(expected => document.title.startsWith(expected + " "), name);

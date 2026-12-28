@@ -197,6 +197,7 @@ export interface BrowserSession {
   expiresAt: string;
   lastSeenAt: string | null;
   userAgent: string | null;
+  activeFrameCount: number;
   current: boolean;
 }
 

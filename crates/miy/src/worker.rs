@@ -441,21 +441,37 @@ pub(crate) async fn verify_development_migrations(
     app: &str,
     migrations: &std::path::Path,
 ) -> Result<()> {
+    verify_migrations(pool, app, "dev", migrations, None).await
+}
+
+/// Check the live history before interrupting a working installation. Require
+/// the pinned fingerprint on replacements, including an explicit recovery.
+pub(crate) async fn verify_migrations(
+    pool: &sqlx::PgPool,
+    app: &str,
+    env: &str,
+    migrations: &std::path::Path,
+    pinned: Option<&str>,
+) -> Result<()> {
     crate::bundle::migrations(migrations)?;
     let desired = sqlx::migrate::Migrator::new(migrations).await?;
-    let Some(row) = sqlx::query("SELECT * FROM db_resources WHERE app_id=$1 AND environment='dev'")
+    let unavailable = || anyhow::anyhow!("build_database_history_unavailable");
+    let Some(row) = sqlx::query("SELECT * FROM db_resources WHERE app_id=$1 AND environment=$2")
         .bind(app)
+        .bind(env)
         .fetch_optional(pool)
         .await?
     else {
+        if pinned.is_some() {
+            return Err(unavailable());
+        }
         return Ok(());
     };
     let resource = resource(row);
-    let unavailable = || anyhow::anyhow!("build_database_history_unavailable");
     let mut conn = match app_owner_connection(&resource).await {
         Ok(conn) => conn,
         // Roles and database are created before the first migration is recorded.
-        Err(_) if !database_exists(&resource.database).await? => return Ok(()),
+        Err(_) if pinned.is_none() && !database_exists(&resource.database).await? => return Ok(()),
         Err(_) => return Err(unavailable()),
     };
     let read = async {
@@ -501,6 +517,8 @@ pub(crate) async fn verify_development_migrations(
         }
     };
     let applied = read.await.map_err(|_| unavailable())?;
+    let mut history = Vec::with_capacity(applied.len());
+    let mut candidates = desired.iter();
     for row in applied {
         let (version, checksum, success) = (
             row.try_get::<i64, _>("version"),
@@ -508,13 +526,18 @@ pub(crate) async fn verify_development_migrations(
             row.try_get::<bool, _>("success"),
         );
         let (Ok(version), Ok(checksum), Ok(true)) = (version, checksum, success) else {
-            anyhow::bail!("migration_history_mismatch");
+            anyhow::bail!(RuntimeFailure::new(FailureCode::MigrationHistoryMismatch));
         };
         anyhow::ensure!(
-            desired
-                .iter()
-                .any(|m| m.version == version && m.checksum.as_ref() == checksum.as_slice()),
-            "migration_history_mismatch"
+            candidates.next().is_some_and(|m| m.version == version && m.checksum.as_ref() == checksum.as_slice()),
+            RuntimeFailure::new(FailureCode::MigrationHistoryMismatch)
+        );
+        history.push((version, hex::encode(checksum)));
+    }
+    if let Some(fingerprint) = pinned {
+        anyhow::ensure!(
+            contract::hash(serde_json::to_vec(&history)?) == fingerprint,
+            RuntimeFailure::new(FailureCode::MigrationHistoryMismatch)
         );
     }
     Ok(())
@@ -652,7 +675,7 @@ pub(crate) async fn prepare_resource(
     migrations: &std::path::Path,
     job: Option<Uuid>,
 ) -> Result<()> {
-    crate::bundle::migrations(migrations)?;
+    let files = crate::bundle::migrations(migrations)?;
     let db = &resource.database;
     let owner = &resource.owner;
     let migration = &resource.migration;
@@ -772,10 +795,56 @@ pub(crate) async fn prepare_resource(
         sqlx::query("SELECT set_config('miy.environment',$1,false),set_config('miy.installation_id',$2,false)")
             .bind(&resource.environment).bind(resource.installation_id.unwrap_or(resource.id).to_string())
             .execute(&mut conn).await?;
+        // Keep literal parsing consistent with bundle::validate_sql.
+        conn.execute("SET standard_conforming_strings=on").await?;
         conn.execute("SET lock_timeout='30s'").await?;
         let migrator = sqlx::migrate::Migrator::new(migrations).await?;
-        let applied = migrator.run(&mut conn).await;
+        // A release may contain several pending files. SQLx's per-file
+        // transactions become savepoints. Commit the batch only after the
+        // last file, including its history row, has succeeded.
+        let mut batch = conn.begin().await?;
+        // A plain ROLLBACK can succeed with a warning even if the transaction
+        // has already ended. Require the original savepoint on either path.
+        batch.execute("SAVEPOINT miy_migration_batch").await?;
+        let mut applied = migrator.run(&mut *batch).await;
+        // Surface deferred constraints while rollback can still be explicitly
+        // acknowledged. A dropped COMMIT reply never proves a rollback.
+        let checking_constraints = applied.is_ok();
+        if checking_constraints {
+            applied = batch.execute("SET CONSTRAINTS ALL IMMEDIATE").await
+                .map(|_| ()).map_err(sqlx::migrate::MigrateError::Execute);
+        }
+        if applied.is_ok() {
+            batch.execute("RELEASE SAVEPOINT miy_migration_batch").await?;
+            batch.commit().await?;
+        } else {
+            batch.execute("ROLLBACK TO SAVEPOINT miy_migration_batch").await?;
+            batch.rollback().await?;
+        }
         record_schema(pool, resource, &mut conn, applied.is_ok()).await?;
+        // Only an acknowledged rollback followed by a successful history
+        // read is evidence. Do not infer it from a timeout or transport error.
+        let diagnostic = match &applied {
+            Err(sqlx::migrate::MigrateError::ExecuteMigration(sqlx::Error::Database(db), version)) => Some((db, Some(*version))),
+            Err(sqlx::migrate::MigrateError::Execute(sqlx::Error::Database(db))) if checking_constraints => Some((db, None)),
+            _ => None,
+        };
+        if let Some((db, version)) = diagnostic
+            && let Some(code) = db.code()
+            && code.len() == 5
+            && code.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_uppercase())
+        {
+            let mut failure = RuntimeFailure::new(FailureCode::MigrationFailed);
+            failure.migration_failure = Some(crate::api_contract::MigrationFailure {
+                version,
+                file_name: version.and_then(|number| files.keys().find(|s| s.split_once('_').and_then(|(n, _)| n.parse::<i64>().ok()) == Some(number)))
+                    .and_then(|name| crate::bundle::public_migration_name(name))
+                    .map(str::to_owned),
+                sql_state: code.into_owned(),
+                rolled_back: true,
+            });
+            anyhow::bail!(failure);
+        }
         anyhow::Ok(applied)
     })
     .await;

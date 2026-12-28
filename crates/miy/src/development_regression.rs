@@ -47,6 +47,515 @@ async fn new_for(
     .0)
 }
 
+// Exercise the production projection with a newer withdrawal, a mismatched
+// job and a peer who may observe dev but did not submit the request.
+async fn promotion_visibility(pool: &sqlx::PgPool) -> Result<()> {
+    let release = Uuid::new_v4();
+    let sql = format!(
+        "WITH promotion_requests(id,app_id,actor,release_id,submitted_at,decision,job_id) AS (
+            VALUES (1,'app','author',$2::uuid,1,'approved',7)
+            UNION ALL SELECT 2,'app','peer',$2,2,'withdrawn',NULL::integer WHERE $3
+         ), runtime_jobs(id,app_id,environment,action,release_id,status,error_code,migration_failure) AS (
+            SELECT 7,'app','prod','promote',$4::uuid,'failed','migration_failed',$5::jsonb
+         )
+         SELECT {} FROM (SELECT 'app' AS app_id,$6::text AS environment,$7::uuid AS release_id) t",
+        crate::promotion::latest_outcome()
+    );
+    let diagnostic =
+        json!({"version":5,"fileName":"0005_limit.sql","sqlState":"23514","rolledBack":true});
+    let mut failure = diagnostic.clone();
+    failure["unrelated"] = json!("omitted");
+    let summary = json!({"releaseId":release,"status":"failed"});
+    let mut detailed = summary.clone();
+    detailed["migrationFailure"] = diagnostic;
+    let other = Uuid::new_v4();
+    for (viewer, withdrawn, job, env, current, expected) in [
+        (Some("peer"), false, release, "dev", release, Some(summary)),
+        (
+            Some("author"),
+            false,
+            release,
+            "dev",
+            release,
+            Some(detailed),
+        ),
+        (None, false, release, "dev", release, None),
+        (Some("author"), true, release, "dev", release, None),
+        (Some("peer"), false, other, "dev", release, None),
+        (Some("author"), false, release, "dev", other, None),
+        (Some("peer"), false, release, "prod", release, None),
+    ] {
+        let result: Option<Value> = sqlx::query_scalar(&sql)
+            .bind(viewer)
+            .bind(release)
+            .bind(withdrawn)
+            .bind(job)
+            .bind(&failure)
+            .bind(env)
+            .bind(current)
+            .fetch_one(pool)
+            .await?;
+        assert_eq!(result, expected);
+    }
+    passed("approved promotion status for dev readers, diagnostics only for the submitter");
+    Ok(())
+}
+
+async fn account_paths(s: &State, reviewer: &Principal) -> Result<()> {
+    use crate::policy::account_access::{Scope, read};
+    let pool = &s.pool;
+    sqlx::query("INSERT INTO users(id,name,admin,enabled) VALUES ('inspector','Inspector',true,true),('former','Former',true,false)").execute(pool).await?;
+    let inspector = Principal {
+        id: "inspector".into(),
+        ..reviewer.clone()
+    };
+    let scope = |app: &str, env: &str| -> Scope {
+        serde_json::from_value(json!({"appId":app,"environment":env})).unwrap()
+    };
+    let app = "review-selected";
+    for principal in [
+        reviewer.clone(),
+        Principal {
+            delegation_id: Some(Uuid::new_v4()),
+            ..inspector.clone()
+        },
+        Principal {
+            browser_purpose: Some(auth::BrowserPurpose::Portal),
+            ..inspector.clone()
+        },
+    ] {
+        anyhow::ensure!(
+            read(s, &principal, "former", Scope::default())
+                .await
+                .is_err()
+        );
+    }
+    let incomplete: Scope = serde_json::from_value(json!({"appId":app}))?;
+    anyhow::ensure!(read(s, &inspector, "reviewer", incomplete).await.is_err());
+    for (subject, target, env, use_allowed, manage, installed) in [
+        ("reviewer", app, "prod", true, true, false),
+        ("reviewer", "review-other", "dev", true, false, true),
+        ("developer", app, "prod", false, false, false),
+        ("former", app, "dev", false, false, true),
+        ("inspector", app, "dev", true, true, true),
+    ] {
+        let view = api(read(s, &inspector, subject, scope(target, env)).await)?;
+        let entries = view["entries"].as_array().context("missing access")?;
+        anyhow::ensure!(
+            entries.len() == 1
+                && entries[0]["appId"] == target
+                && entries[0]["environment"] == env
+                && entries[0]["canUse"] == use_allowed
+                && entries[0]["canManage"] == manage
+                && entries[0]["installed"] == installed,
+            "access snapshot diverged for {subject}/{target}/{env}"
+        );
+    }
+    sqlx::query("INSERT INTO app_controls(app_id,disabled) VALUES($1,true)")
+        .bind(app)
+        .execute(pool)
+        .await?;
+    for subject in ["inspector", "reviewer"] {
+        let view = api(read(s, &inspector, subject, scope(app, "prod")).await)?;
+        let item = &view["entries"][0];
+        anyhow::ensure!(
+            item["appDisabled"] == true && item["canUse"] == false && item["canManage"] == true
+        );
+    }
+    sqlx::query("DELETE FROM app_controls WHERE app_id=$1")
+        .bind(app)
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO app_admission(app_id,environment,mode) VALUES($1,'dev','all')")
+        .bind(app)
+        .execute(pool)
+        .await?;
+    sqlx::query(
+        "UPDATE installations SET runtime_status='removed' WHERE app_id=$1 AND environment='dev'",
+    )
+    .bind(app)
+    .execute(pool)
+    .await?;
+    for subject in ["developer", "former"] {
+        let view = api(read(s, &inspector, subject, scope(app, "dev")).await)?;
+        let item = &view["entries"][0];
+        anyhow::ensure!(
+            item["everyone"] == true
+                && item["canUse"] == (subject == "developer")
+                && item["installed"] == false
+                && item["canManage"] == false
+        );
+    }
+    sqlx::query(
+        "UPDATE installations SET runtime_status=DEFAULT WHERE app_id=$1 AND environment='dev'",
+    )
+    .bind(app)
+    .execute(pool)
+    .await?;
+    sqlx::query("DELETE FROM app_admission WHERE app_id=$1")
+        .bind(app)
+        .execute(pool)
+        .await?;
+    passed("administrator access paths separate portal use, management and installation");
+    Ok(())
+}
+
+async fn production_reviewer(s: &State) -> Result<()> {
+    use crate::promotion::{inbox, list, resolve};
+    use auth::{BrowserPurpose, BrowserSource};
+    let pool = &s.pool;
+    let app = "review-selected";
+    let requested = json!([
+        "database",
+        "platform:directory:read",
+        "platform:files:read",
+        "platform:files:write",
+        "platform:notifications:write"
+    ]);
+    let release = Uuid::new_v4();
+    let id = Uuid::new_v4();
+    let mut cli = principal(Uuid::new_v4());
+    cli.id = "reviewer".into();
+    sqlx::query("INSERT INTO users(id,name) VALUES('reviewer','Reviewer')")
+        .execute(pool)
+        .await?;
+    sqlx::query("INSERT INTO cli_sessions(id,user_id,client_id,client_name) VALUES($1,'reviewer',$2,'review fixture')")
+        .bind(cli.cli_session_id).bind(Uuid::new_v4()).execute(pool).await?;
+    for (name, candidate, request) in [
+        (app, release, id),
+        ("review-other", Uuid::new_v4(), Uuid::new_v4()),
+    ] {
+        let install = Uuid::new_v4();
+        sqlx::query("INSERT INTO apps(id,name) VALUES($1,$1)")
+            .bind(name)
+            .execute(pool)
+            .await?;
+        sqlx::query(
+            "INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit)
+            VALUES($1,$2,'1.0.0',repeat('a',64),$3,'sha256:'||repeat('b',64),repeat('c',40))",
+        )
+        .bind(candidate)
+        .bind(name)
+        .bind(json!({"requestedPermissions": requested}))
+        .execute(pool)
+        .await?;
+        sqlx::query(
+            "INSERT INTO installations(id,app_id,environment,release_id) VALUES($1,$2,'dev',$3)",
+        )
+        .bind(install)
+        .bind(name)
+        .bind(candidate)
+        .execute(pool)
+        .await?;
+        sqlx::query(
+            "INSERT INTO release_checks(release_id,installation_id,actor,note,checks)
+            VALUES($1,$2,'developer','private notes',$3)",
+        )
+        .bind(candidate)
+        .bind(install)
+        .bind(json!([{"result":"passed","evidence":"private"},{"result":"not_run"}]))
+        .execute(pool)
+        .await?;
+        sqlx::query("INSERT INTO promotion_requests(id,app_id,release_id,actor,request_id,summary,evidence_hash)
+            VALUES($1,$2,$3,'developer',$4,'For reviewer',repeat('a',64))")
+            .bind(request).bind(name).bind(candidate).bind(Uuid::new_v4()).execute(pool).await?;
+    }
+    let grant = || {
+        sqlx::query("INSERT INTO grants VALUES('reviewer','review-selected','prod','deploy')")
+            .execute(pool)
+    };
+    grant().await?;
+    let console = Principal {
+        browser_source: Some(BrowserSource::Direct),
+        browser_purpose: Some(BrowserPurpose::Console),
+        cli_session_id: None,
+        csrf: Some(String::new()),
+        ..cli.clone()
+    };
+    account_paths(s, &console).await?;
+    let read = |p| inbox(S(s.clone()), Extension(p));
+    // An approval in development must never count as production consent.
+    let approval = sqlx::query(
+        "INSERT INTO installation_permissions(installation_id,release_id,revision,permissions,approved_by)
+         SELECT id,release_id,1,$3,'inspector' FROM installations
+         WHERE app_id=$1 AND environment='dev' AND release_id=$2",
+    )
+    .bind(app)
+    .bind(release)
+    .bind(json!(["platform:directory:read", "platform:notifications:write"]))
+    .execute(pool)
+    .await?;
+    anyhow::ensure!(
+        approval.rows_affected() == 1,
+        "missing dev approval fixture"
+    );
+    let pending = api(list(s, &cli, app).await)?;
+    anyhow::ensure!(api(read(console.clone()).await)?.0 == pending);
+    let rows = pending["requests"].as_array().context("missing review")?;
+    anyhow::ensure!(
+        rows.len() == 1
+            && rows[0]["id"] == json!(id)
+            && rows[0]["releaseId"] == json!(release)
+            && rows[0]["summary"] == "For reviewer"
+            && rows[0]["passed"] == 1
+            && rows[0]["notRun"] == 1
+            && rows[0]["requestedPermissions"] == requested
+            && rows[0]["productionReleaseId"].is_null()
+            && rows[0]["productionPlatformPermissions"]
+                == json!({
+                    "platform:directory:read": "new",
+                    "platform:files:read": "new",
+                    "platform:files:write": "new",
+                    "platform:notifications:write": "new"
+                })
+    );
+    let fields = [
+        "id",
+        "appId",
+        "appInstanceId",
+        "name",
+        "releaseId",
+        "version",
+        "sourceCommit",
+        "imageId",
+        "submittedAt",
+        "summary",
+        "status",
+        "requestedPermissions",
+        "productionReleaseId",
+        "productionPlatformPermissions",
+        "passed",
+        "notRun",
+    ];
+    let obj = rows[0].as_object().unwrap();
+    anyhow::ensure!(fields.len() == obj.len() && fields.iter().all(|k| obj.contains_key(*k)));
+    // The same pending request must describe the current production release.
+    // Exclude production-only permissions and retain the exact public fields.
+    let current = Uuid::new_v4();
+    let prod = Uuid::new_v4();
+    sqlx::query(
+        "INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit)
+         VALUES($1,$2,'0.9.0',repeat('1',64),$3,'sha256:'||repeat('2',64),repeat('3',40))",
+    )
+    .bind(current)
+    .bind(app)
+    .bind(json!({"requestedPermissions": [
+        "database", "platform:directory:read", "platform:files:read",
+        "platform:files:write", "platform:stewards:claim"
+    ]}))
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO installations(id,app_id,environment,release_id) VALUES($1,$2,'prod',$3)",
+    )
+    .bind(prod)
+    .bind(app)
+    .bind(current)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO installation_permissions(
+             installation_id,release_id,revision,permissions,reviewed_permissions,approved_by)
+         VALUES($1,$2,1,$3,$4,'inspector')",
+    )
+    .bind(prod)
+    .bind(current)
+    .bind(json!(["platform:files:read"]))
+    .bind(json!(["platform:directory:read", "platform:files:read"]))
+    .execute(pool)
+    .await?;
+    let mut expected = pending;
+    expected["requests"][0]["productionReleaseId"] = json!(current);
+    expected["requests"][0]["productionPlatformPermissions"] = json!({
+        "platform:directory:read": "excluded",
+        "platform:files:read": "approved",
+        "platform:files:write": "pending",
+        "platform:notifications:write": "new"
+    });
+    anyhow::ensure!(api(list(s, &cli, app).await)? == expected);
+    anyhow::ensure!(api(read(console.clone()).await)?.0 == expected);
+    passed(
+        "CLI and console project only requested platform permissions for the current production release",
+    );
+    anyhow::ensure!(list(s, &cli, "review-other").await.is_err());
+    for principal in [
+        Principal {
+            delegation_id: Some(Uuid::new_v4()),
+            ..cli.clone()
+        },
+        Principal {
+            browser_purpose: Some(BrowserPurpose::DevPortal),
+            ..console.clone()
+        },
+        Principal {
+            browser_purpose: Some(BrowserPurpose::Portal),
+            ..console.clone()
+        },
+        Principal {
+            browser_source: Some(BrowserSource::Frame(Uuid::new_v4())),
+            ..console.clone()
+        },
+    ] {
+        anyhow::ensure!(list(s, &principal, app).await.is_err());
+        anyhow::ensure!(read(principal).await.is_err());
+    }
+    sqlx::query("DELETE FROM grants WHERE user_id='reviewer' AND app_id='review-selected'")
+        .execute(pool)
+        .await?;
+    anyhow::ensure!(api(read(console.clone()).await)?.0 == json!({"requests":[]}));
+    anyhow::ensure!(list(s, &cli, app).await.is_err());
+    let reject = || {
+        resolve(
+            S(s.clone()),
+            Extension(cli.clone()),
+            axum::extract::Path((app.into(), id)),
+            Default::default(),
+            Json(
+                serde_json::from_value(json!({"decision":"rejected","reason":"Review again"}))
+                    .unwrap(),
+            ),
+        )
+    };
+    anyhow::ensure!(reject().await.is_err());
+    grant().await?;
+    for _ in 0..2 {
+        anyhow::ensure!(api(reject().await)?.0 == json!({"id":id,"status":"rejected"}));
+    }
+    let events: i64 = sqlx::query_scalar("SELECT count(*) FROM audit WHERE actor='reviewer' AND action='promotion.rejected' AND target=$1")
+        .bind(format!("app:{app}:promotion:{id}")).fetch_one(pool).await?;
+    anyhow::ensure!(
+        events == 1,
+        "a refused or repeated rejection must not duplicate the audit event"
+    );
+    let inspector = Principal {
+        id: "inspector".into(),
+        ..console.clone()
+    };
+    audit_versions(s, &inspector, release).await?;
+    anyhow::ensure!(api(read(console).await)?.0 == json!({"requests":[]}));
+    anyhow::ensure!(api(list(s, &cli, app).await)? == json!({"requests":[]}));
+    passed("direct production review is scoped, revocable, pending only and omits private details");
+    Ok(())
+}
+
+// Use real audit pagination and release records. A malformed or cross-app
+// historical target must not hide adjacent rows or acquire another app's version.
+async fn audit_versions(s: &State, inspector: &Principal, release: Uuid) -> Result<()> {
+    let previous = Uuid::new_v4();
+    let job = Uuid::new_v4();
+    let mut tx = s.pool.begin().await?;
+    sqlx::query("INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit)
+        VALUES ($1,'review-selected','1.10.0',repeat('d',64),'{}','sha256:'||repeat('e',64),repeat('f',40))")
+        .bind(previous).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,release_id,idempotency_key,input_hash,status,expected_state)
+        VALUES ($1,'review-selected','prod','reviewer','promote',$2,'audit-reviewed','reviewed','succeeded',$3)")
+        .bind(job).bind(release).bind(json!({"installation":{"releaseId":previous}}))
+        .execute(&mut *tx).await?;
+    let dev = Uuid::new_v4();
+    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,release_id,idempotency_key,input_hash,status,expected_state)
+        VALUES ($1,'review-selected','dev','reviewer','deploy',$2,'audit-dev','reviewed','succeeded',$3)")
+        .bind(dev).bind(previous).bind(json!({"installation":{"releaseId":release}}))
+        .execute(&mut *tx).await?;
+    let install: Uuid = sqlx::query_scalar(
+        "SELECT id FROM installations WHERE app_id='review-selected' AND environment='dev'",
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    for key in [
+        install.to_string(),
+        "invalid".to_string(),
+        Uuid::new_v4().to_string(),
+    ] {
+        api(crate::audit::record(&mut tx, "reviewer", "runtime_health.healthy", &key).await)?;
+    }
+    for (env, key) in [("dev", dev), ("prod", dev), ("dev", job), ("prod", job)] {
+        api(crate::audit::record(
+            &mut tx,
+            "reviewer",
+            "runtime.deploy.requested",
+            &format!("app:review-selected:environment:{env}:job:{key}"),
+        )
+        .await)?;
+    }
+    let action = "runtime.promote.succeeded";
+    for (app, key) in [
+        ("review-selected", job.to_string()),
+        ("review-selected", "invalid".to_string()),
+        ("review-selected", Uuid::new_v4().to_string()),
+        ("review-other", job.to_string()),
+    ] {
+        api(crate::audit::record(
+            &mut tx,
+            "reviewer",
+            action,
+            &format!("app:{app}:environment:prod:job:{key}"),
+        )
+        .await)?;
+    }
+    tx.commit().await?;
+    let query = |action: &str| -> crate::audit::AuditQuery {
+        serde_json::from_value(json!({"actor":"reviewer","action":action,"includeRequests":false}))
+            .unwrap()
+    };
+    let history = api(crate::audit::list(s, inspector, query(action)).await)?;
+    let rows = history["entries"].as_array().unwrap();
+    anyhow::ensure!(
+        rows.len() == 4
+            && rows[3]["previousVersion"] == "1.10.0"
+            && rows[3]["targetVersion"] == "1.0.0"
+            && rows[3]["versionDowngrade"] == true
+    );
+    for entry in &rows[..3] {
+        anyhow::ensure!(
+            entry.get("previousVersion").is_none()
+                && entry.get("targetVersion").is_none()
+                && entry.get("versionDowngrade").is_none()
+        );
+    }
+    let health = api(crate::audit::list(s, inspector, query("runtime_health.")).await)?;
+    let checks = health["entries"].as_array().unwrap();
+    anyhow::ensure!(
+        checks.len() == 3
+            && checks[2]["targetAppName"] == "review-selected"
+            && checks[2]["targetAppId"] == "review-selected"
+            && checks[2]["targetEnvironment"] == "dev"
+            && checks[2]["target"] == install.to_string()
+            && checks
+                .iter()
+                .all(|item| item.get("targetVersion").is_none())
+            && checks[..2]
+                .iter()
+                .all(|item| item.get("targetAppId").is_none()
+                    && item.get("targetEnvironment").is_none())
+    );
+    let deploy = api(crate::audit::list(s, inspector, query("runtime.deploy.")).await)?;
+    let jobs = deploy["entries"].as_array().unwrap();
+    anyhow::ensure!(
+        jobs.len() == 4
+            && jobs[3]["targetVersion"] == "1.10.0"
+            && jobs[3]["previousVersion"] == "1.0.0"
+            && jobs[3]["versionDowngrade"] == false
+            && jobs[3]["targetEnvironment"] == "dev"
+            && jobs[..3]
+                .iter()
+                .all(|item| item.get("targetVersion").is_none()
+                    && item.get("targetEnvironment").is_none())
+    );
+    let request = api(crate::audit::list(s, inspector, query("promotion.rejected")).await)?;
+    let event = &request["entries"][0];
+    anyhow::ensure!(
+        event["targetVersion"] == "1.0.0"
+            && event.get("previousVersion").is_none()
+            && event.get("versionDowngrade").is_none()
+            && !event.to_string().contains("Review again")
+            && !event.to_string().contains("private notes")
+    );
+    passed(
+        "audit binds versions to the original approval and job without disclosing private review text",
+    );
+    Ok(())
+}
+
 async fn official_schema(s: &State, parent: Uuid) -> Result<()> {
     const APP: &str = "catalog-schema-test";
     const FIRST: &str = "CREATE TABLE app.records(id integer PRIMARY KEY);";
@@ -129,6 +638,122 @@ async fn stop(state: &State, parent: Uuid, id: Uuid) -> Result<()> {
     reconcile(&state.pool).await?;
     Ok(())
 }
+// Use a disposable copy. Only failed, unapplied files may be replaced between attempts.
+async fn check_batch_constraints(
+    pool: &sqlx::PgPool,
+    prod: &worker::DatabaseResource,
+    migrations: &Path,
+    db: &mut sqlx::PgConnection,
+) -> Result<()> {
+    let files = tempfile::tempdir()?;
+    let dir = files.path();
+    for file in std::fs::read_dir(migrations)? {
+        let file = file?;
+        if file.file_type()?.is_file() {
+            std::fs::copy(file.path(), dir.join(file.file_name()))?;
+        }
+    }
+    // Preparation must reject transaction control before touching the resource
+    // or running any valid SQL that precedes it.
+    let controlled = dir.join("0101_control.sql");
+    std::fs::write(
+        &controlled,
+        "CREATE TABLE app.not_applied(id int); COMMIT; SELECT 2;",
+    )?;
+    let error = worker::prepare_resource(pool, prod, dir, None)
+        .await
+        .unwrap_err();
+    anyhow::ensure!(
+        error
+            .chain()
+            .any(|e| e.to_string().contains("explicit_migration_transaction"))
+    );
+    let clean: bool = sqlx::query_scalar("SELECT to_regclass('app.not_applied') IS NULL")
+        .fetch_one(&mut *db)
+        .await?;
+    let ready: bool = sqlx::query_scalar("SELECT status='ready' FROM db_resources WHERE id=$1")
+        .bind(prod.id)
+        .fetch_one(pool)
+        .await?;
+    anyhow::ensure!(clean && ready);
+    std::fs::remove_file(controlled)?;
+    passed("transaction control rejected before live resource preparation");
+
+    std::fs::write(
+        dir.join("0101_state.sql"),
+        r"SELECT '창고\' AS suffix;
+          SELECT E'part' -- newline joins the second fragment
+                 'it\'s valid; COMMIT;' AS label;
+          SELECT 1 AS 금액$원$;
+          DO $본문$ BEGIN PERFORM 1; END $본문$;
+          CREATE TYPE app.qa_state AS ENUM ('old')",
+    )?;
+    worker::prepare_resource(pool, prod, dir, None).await?;
+    std::fs::write(
+        dir.join("0102_extend.sql"),
+        "ALTER TYPE app.qa_state ADD VALUE 'new'",
+    )?;
+    let use_value = dir.join("0103_use.sql");
+    std::fs::write(&use_value, "SELECT 'new'::app.qa_state")?;
+    let error = worker::prepare_resource(pool, prod, dir, None)
+        .await
+        .unwrap_err();
+    let failure = crate::runtime::classify_database_prepare_failure(error)
+        .migration_failure
+        .context("missing enum failure diagnostic")?;
+    anyhow::ensure!(
+        failure.sql_state == "55P04"
+            && failure.rolled_back
+            && failure.version == Some(103)
+            && failure.file_name.as_deref() == Some("0103_use.sql")
+    );
+    let intact: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT FROM pg_enum WHERE enumtypid='app.qa_state'::regtype AND enumlabel='new')
+         AND NOT EXISTS (SELECT FROM app._sqlx_migrations WHERE version >= 102)",
+    ).fetch_one(&mut *db).await?;
+    anyhow::ensure!(intact);
+    std::fs::remove_file(&use_value)?;
+    worker::prepare_resource(pool, prod, dir, None).await?;
+    std::fs::write(&use_value, "SELECT 'new'::app.qa_state")?;
+    worker::prepare_resource(pool, prod, dir, None).await?;
+    passed("an enum addition rolls back on early use and works in two releases");
+
+    std::fs::write(
+        dir.join("0104_defer.sql"),
+        "CREATE TABLE app.defer_probe (id int PRIMARY KEY, parent int REFERENCES app.defer_probe(id) DEFERRABLE INITIALLY DEFERRED)",
+    )?;
+    let insert = dir.join("0105_insert.sql");
+    std::fs::write(&insert, "INSERT INTO app.defer_probe VALUES (1,999)")?;
+    let error = worker::prepare_resource(pool, prod, dir, None)
+        .await
+        .unwrap_err();
+    let failure = crate::runtime::classify_database_prepare_failure(error)
+        .migration_failure
+        .context("missing deferred constraint diagnostic")?;
+    anyhow::ensure!(
+        failure.sql_state == "23503"
+            && failure.rolled_back
+            && failure.version.is_none()
+            && failure.file_name.is_none()
+    );
+    let intact: bool = sqlx::query_scalar(
+        "SELECT to_regclass('app.defer_probe') IS NULL
+         AND NOT EXISTS (SELECT FROM app._sqlx_migrations WHERE version >= 104)",
+    )
+    .fetch_one(&mut *db)
+    .await?;
+    anyhow::ensure!(intact);
+    std::fs::write(&insert, "INSERT INTO app.defer_probe VALUES (1,1)")?;
+    worker::prepare_resource(pool, prod, dir, None).await?;
+    let complete: bool = sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM app._sqlx_migrations WHERE version BETWEEN 101 AND 105 AND success) = 5
+            AND EXISTS (SELECT FROM app.defer_probe WHERE id=parent)",
+    ).fetch_one(&mut *db).await?;
+    anyhow::ensure!(complete);
+    passed("deferred constraints roll back all pending files without blaming a single file");
+    Ok(())
+}
+
 async fn app_admin(database: &str) -> Result<sqlx::PgConnection> {
     let mut url = url::Url::parse(&std::env::var("PROVISION_DATABASE_URL")?)?;
     url.set_path(database);
@@ -478,6 +1103,218 @@ async fn tunnel_connection(port: u16, secret: &Value) -> Result<sqlx::PgConnecti
 }
 
 #[tokio::test]
+#[ignore = "run scripts/check-development-database.py --console-workflows with owned PostgreSQL"]
+async fn console_workflows() -> Result<()> {
+    use crate::promotion::{HistoryPage, history, list};
+    use auth::{BrowserPurpose, BrowserSource};
+    anyhow::ensure!(
+        std::env::var_os("MIY_DEVELOPMENT_AUDIT").is_some(),
+        "isolated_fixture_required"
+    );
+    let pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(3)
+        .connect(&std::env::var("DATABASE_URL")?)
+        .await?;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/core");
+    sqlx::migrate::Migrator::new(root.as_path())
+        .await?
+        .run(&pool)
+        .await?;
+    let (auth, identity_task) = fixture_auth().await?;
+    let s = State {
+        pool: pool.clone(),
+        auth,
+        artifacts: std::env::var("MIY_ARTIFACTS")?.into(),
+    };
+    let person = |name: &str| Principal {
+        id: name.into(),
+        browser_source: Some(BrowserSource::Direct),
+        browser_purpose: Some(BrowserPurpose::Console),
+        cli_session_id: None,
+        csrf: Some(String::new()),
+        ..principal(Uuid::new_v4())
+    };
+    let admin = person("supervisor");
+    let dev = person("author");
+    let reviewer = person("approver");
+    let app = "desk-test";
+    // All 25 resolved requests have the same submission time. Only their
+    // secondary key determines the page boundary, even after a new submission.
+    sqlx::raw_sql(
+        "INSERT INTO users(id,name,admin) VALUES ('supervisor','Review',true),
+            ('author','Developer',false),('approver','Reviewer',false);
+         INSERT INTO apps(id,name) VALUES('desk-test','Desk');
+         INSERT INTO grants VALUES ('author','desk-test','dev','develop'),
+            ('approver','desk-test','prod','deploy');
+         INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit)
+            VALUES(gen_random_uuid(),'desk-test','1.2.0',repeat('a',64),
+            '{\"name\":\"Desk\",\"ui\":{\"moduleEntry\":\"index.js\",\"moduleExport\":\"./AppRoot\",
+              \"contractVersion\":\"miy.ui/v1alpha1\"},\"requestedPermissions\":[]}'::jsonb,'sha256:'||repeat('b',64),repeat('c',40));
+         INSERT INTO installations(id,app_id,environment,release_id)
+            SELECT gen_random_uuid(),app_id,'dev',id FROM releases WHERE app_id='desk-test';
+         INSERT INTO promotion_requests(app_id,release_id,actor,request_id,summary,evidence_hash,
+            submitted_at,decision,resolved_by,resolved_at,reason)
+            SELECT r.app_id,r.id,'author',gen_random_uuid(),'Review '||n,repeat('d',64),
+                now()-interval '1 day','rejected','supervisor',now(),'Add evidence'
+            FROM releases r CROSS JOIN generate_series(1,25) n WHERE r.app_id='desk-test';",
+    )
+    .execute(&pool)
+    .await?;
+    let installations = || crate::domain::managed_installations(&s, &admin);
+    let old = api(list(&s, &dev, app).await)?;
+    let previous = old["requests"].as_array().unwrap();
+    anyhow::ensure!(previous.len() == 25 && old.get("nextBefore").is_none());
+    let rejected = api(installations().await)?;
+    anyhow::ensure!(
+        rejected[0]["closedPromotionRequest"]["id"] == previous[0]["id"]
+            && rejected[0]["closedPromotionRequest"]["releaseId"] == rejected[0]["releaseId"]
+            && rejected[0]["closedPromotionRequest"]["decision"] == "rejected"
+            && rejected[0]["promotionRejection"] == "Add evidence"
+    );
+    let create = || {
+        sqlx::query(
+            "INSERT INTO promotion_requests(app_id,release_id,actor,request_id,summary,evidence_hash)
+             SELECT app_id,id,'author',gen_random_uuid(),'New review',repeat('d',64)
+             FROM releases WHERE app_id='desk-test'",
+        )
+        .execute(&pool)
+    };
+    create().await?;
+    let pending_installations = api(installations().await)?;
+    anyhow::ensure!(
+        pending_installations[0]
+            .get("closedPromotionRequest")
+            .is_none()
+            && pending_installations[0].get("promotionRejection").is_none()
+            && pending_installations[0]["promotionRequest"]["id"].is_string()
+    );
+    let now = api(list(&s, &dev, app).await)?;
+    let rows = now["requests"].as_array().unwrap();
+    anyhow::ensure!(
+        rows.len() == 25
+            && rows[0]["releaseVersion"] == "1.2.0"
+            && rows[0]["followsRejection"] == true
+            && rows[0].get("actorEnabled").is_none()
+            && rows[1..] == previous[..24]
+            && now["nextBefore"] == rows[24]["id"]
+    );
+    let cursor = serde_json::from_value(now["nextBefore"].clone())?;
+    let older = |user| {
+        history(
+            S(s.clone()),
+            Extension(user),
+            axum::extract::Path(app.to_owned()),
+            axum::extract::Query(HistoryPage {
+                before: Some(cursor),
+            }),
+        )
+    };
+    let notices = |who| crate::promotion::notices(S(s.clone()), Extension(who));
+    let incoming = api(notices(reviewer.clone()).await)?.0;
+    anyhow::ensure!(incoming == json!({"pending":1,"submissions":[]}));
+    let sent = api(notices(dev.clone()).await)?.0;
+    let own = sent["submissions"].as_array().unwrap();
+    anyhow::ensure!(
+        sent["pending"] == 0
+            && own.len() == 1
+            && own[0]["status"] == "pending"
+            && own[0]["releaseVersion"] == "1.2.0"
+            && own[0].as_object().unwrap().len() == 5
+    );
+    let pending = api(older(reviewer.clone()).await)?.0;
+    let items = pending["requests"].as_array().unwrap();
+    anyhow::ensure!(
+        items.len() == 1
+            && items[0]["status"] == "pending"
+            && items[0].get("actor").is_none()
+            && items[0].get("actorEnabled").is_none()
+            && items[0].get("followsRejection").is_none()
+            && pending.get("nextBefore").is_none()
+    );
+    let current = api(list(&s, &admin, app).await)?;
+    anyhow::ensure!(current["requests"][0]["actorEnabled"] == true);
+    sqlx::query("UPDATE users SET enabled=false WHERE id='author'")
+        .execute(&pool)
+        .await?;
+    let updated = api(list(&s, &admin, app).await)?;
+    anyhow::ensure!(updated["requests"][0]["actorEnabled"] == false);
+    sqlx::raw_sql(
+        "UPDATE users SET enabled=true WHERE id='author';
+         UPDATE promotion_requests SET decision='withdrawn',resolved_by='author',resolved_at=now()
+            WHERE app_id='desk-test' AND decision IS NULL;",
+    )
+    .execute(&pool)
+    .await?;
+    let after_withdrawal = api(installations().await)?;
+    anyhow::ensure!(
+        after_withdrawal[0]["closedPromotionRequest"]["id"] == rows[0]["id"]
+            && after_withdrawal[0]["closedPromotionRequest"]["decision"] == "withdrawn"
+            && after_withdrawal[0].get("promotionRejection").is_none()
+            && after_withdrawal[0].get("promotionRequest").is_none()
+    );
+    let withdrawn = api(notices(dev.clone()).await)?.0;
+    anyhow::ensure!(withdrawn["submissions"][0]["status"] == "withdrawn");
+    anyhow::ensure!(api(notices(reviewer).await)?.0 == json!({"pending":0,"submissions":[]}));
+    create().await?;
+    let last = api(older(dev.clone()).await)?.0;
+    anyhow::ensure!(last == json!({"requests":[previous[24]]}));
+    let newest = api(list(&s, &admin, app).await)?;
+    anyhow::ensure!(
+        newest["requests"][0]["followsRejection"] == false
+            && newest["requests"][1]["status"] == "withdrawn"
+            && newest["requests"][1].get("actorEnabled").is_none()
+    );
+    passed(
+        "console pages retain their boundary across equal timestamps, withdrawal and resubmission",
+    );
+
+    sqlx::raw_sql(
+        "UPDATE promotion_requests SET decision='rejected',resolved_by='supervisor',
+             resolved_at=now(),reason='Earlier release'
+             WHERE app_id='desk-test' AND decision IS NULL;
+         INSERT INTO releases(id,app_id,version,artifact_hash,manifest,image_id,source_commit)
+             SELECT gen_random_uuid(),app_id,'1.3.0',repeat('e',64),manifest,
+                'sha256:'||repeat('f',64),repeat('a',40)
+             FROM releases WHERE app_id='desk-test' AND version='1.2.0';
+         UPDATE installations SET release_id=(
+             SELECT id FROM releases WHERE app_id='desk-test' AND version='1.3.0'
+         ) WHERE app_id='desk-test' AND environment='dev';",
+    )
+    .execute(&pool)
+    .await?;
+    let replacement = api(installations().await)?;
+    anyhow::ensure!(
+        replacement[0]["version"] == "1.3.0"
+            && replacement[0].get("closedPromotionRequest").is_none()
+            && replacement[0].get("promotionRejection").is_none()
+    );
+    passed("a new development release does not inherit the previous review decision");
+
+    let groups = || crate::groups::mine(&s, &dev);
+    anyhow::ensure!(api(groups().await)? == json!({"primary":null,"manual":[]}));
+    sqlx::raw_sql(
+        "INSERT INTO groups(id,name,source,active) VALUES
+            (gen_random_uuid(),'Design','hr',true),(gen_random_uuid(),'Beta','local',true),
+            (gen_random_uuid(),'Archived','local',false),(gen_random_uuid(),'Alpha','local',true),
+            (gen_random_uuid(),'Other','local',true);
+         UPDATE users SET primary_group_id=(SELECT id FROM groups WHERE name='Design') WHERE id='author';
+         INSERT INTO group_members(group_id,user_id)
+            SELECT id,'author' FROM groups WHERE name IN ('Beta','Archived','Alpha');
+         UPDATE groups SET active=false WHERE name='Archived';",
+    )
+    .execute(&pool)
+    .await?;
+    anyhow::ensure!(api(groups().await)? == json!({"primary":"Design","manual":["Alpha","Beta"]}));
+    sqlx::query("UPDATE groups SET active=false WHERE name IN ('Design','Alpha')")
+        .execute(&pool)
+        .await?;
+    anyhow::ensure!(api(groups().await)? == json!({"primary":null,"manual":["Beta"]}));
+    passed("profile shows current direct active assignments and distinguishes an empty result");
+    identity_task.abort();
+    Ok(())
+}
+
+#[tokio::test]
 #[ignore = "run scripts/check-development-database.py; requires an owned disposable PostgreSQL"]
 async fn shared_development_database() -> Result<()> {
     anyhow::ensure!(
@@ -575,7 +1412,25 @@ async fn shared_development_database() -> Result<()> {
     let mut invalid = request("invalid", &[FIRST]);
     invalid.migrations[0].name = "../escape.sql".into();
     anyhow::ensure!(validate_request("shared-dev-test", &invalid).is_err());
-    passed("development permission and migration paths are enforced");
+    let unsafe_batch = request(
+        "explicit-transaction",
+        &[FIRST, "SELECT 1; COMMIT; SELECT 2;"],
+    );
+    let rejected = create(
+        S(s.clone()),
+        Extension(principal(parent)),
+        axum::extract::Path("shared-dev-test".into()),
+        Json(unsafe_batch),
+    )
+    .await
+    .unwrap_err();
+    anyhow::ensure!(
+        rejected.status == axum::http::StatusCode::BAD_REQUEST
+            && rejected.code == "invalid_migration_sql"
+    );
+    passed("development permission, migration paths and transaction boundaries are enforced");
+    promotion_visibility(&s.pool).await?;
+    production_reviewer(&s).await?;
     official_schema(&s, parent).await?;
     let first = new(&s, parent, "initial", &[FIRST]).await?;
     let id = Uuid::parse_str(first["id"].as_str().unwrap())?;
@@ -895,6 +1750,7 @@ async fn shared_development_database() -> Result<()> {
     passed(
         "dev deployment reuses local records; query DSN provisioning stays in the separate production DB",
     );
+    check_batch_constraints(&pool, &prod, &prod_migrations, &mut prod_db).await?;
     let health_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let health_port = i32::from(health_listener.local_addr()?.port());
     let health = axum::Router::new().route(
@@ -934,17 +1790,37 @@ async fn shared_development_database() -> Result<()> {
     );
     health_task.abort();
     passed("acceptance is bound to the exact tested schema and expires after a local migration");
+    let history = "SELECT version,checksum,success FROM app._sqlx_migrations ORDER BY version";
+    let before: Vec<(i64, Vec<u8>, bool)> =
+        sqlx::query_as(history).fetch_all(&mut deployed_db).await?;
+    anyhow::ensure!(before.len() == 2);
     let failure = new(&s, parent, "partial", &[FIRST, SECOND, THIRD, BAD]).await?;
     let failed_id = Uuid::parse_str(failure["id"].as_str().unwrap())?;
     tick(&pool).await?;
     anyhow::ensure!(state(&s, parent, failed_id).await?["status"] == "failed");
     let retained:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='records' AND column_name='retained')").fetch_one(&mut deployed_db).await?;
     let rolled_back:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='records' AND column_name='rolled_back')").fetch_one(&mut deployed_db).await?;
-    anyhow::ensure!(retained && !rolled_back);
+    // One deployment owns the entire pending batch. Neither the successful
+    // third migration nor the failing fourth may leave DDL or history rows.
+    let unchanged: Vec<(i64, Vec<u8>, bool)> =
+        sqlx::query_as(history).fetch_all(&mut deployed_db).await?;
+    anyhow::ensure!(!retained && !rolled_back && unchanged == before);
+    let existing: String = sqlx::query_scalar("SELECT value FROM app.records WHERE id=42")
+        .fetch_one(&mut deployed_db)
+        .await?;
+    anyhow::ensure!(existing == record);
     let recovered = new(&s, parent, "recover", &[FIRST, SECOND, THIRD, FIXED]).await?;
     let recovered_id = Uuid::parse_str(recovered["id"].as_str().unwrap())?;
     tick(&pool).await?;
     anyhow::ensure!(state(&s, parent, recovered_id).await?["status"] == "ready");
+    let applied: Vec<(i64, Vec<u8>, bool)> =
+        sqlx::query_as(history).fetch_all(&mut deployed_db).await?;
+    anyhow::ensure!(
+        applied.len() == 4 && applied.starts_with(&before) && applied.iter().all(|row| row.2)
+    );
+    let columns:i64 = sqlx::query_scalar("SELECT count(*) FROM information_schema.columns WHERE table_schema='app' AND table_name='records' AND column_name IN ('retained','recovered')")
+        .fetch_one(&mut deployed_db).await?;
+    anyhow::ensure!(columns == 2);
     stop(&s, parent, recovered_id).await?;
     let changed_history = new(
         &s,
@@ -964,7 +1840,7 @@ async fn shared_development_database() -> Result<()> {
         state(&s, parent, changed_id).await?["errorCode"] == "migration_history_mismatch"
     );
     passed(
-        "schema changes invalidate snapshots, keep old deployment stopped, and recover partial SQL failures without resetting data",
+        "schema changes invalidate snapshots, keep old deployment stopped, and roll back the entire pending migration batch before a corrected retry without resetting data",
     );
     // The history relation belongs to the app: a migration can replace it with a
     // view over its own function. Check the authenticated identity as well as

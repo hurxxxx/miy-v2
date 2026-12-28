@@ -17,8 +17,8 @@ export function SessionCard({
   t: SettingsTranslator;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 rounded-md border border-app-border bg-app-bg px-4 py-3">
-      <div className="app-text-body grid gap-1">
+    <div className="flex min-w-0 items-start justify-between gap-4 rounded-md border border-app-border bg-app-bg px-4 py-3">
+      <div className="app-text-body grid min-w-0 grid-cols-1 gap-1">
         <span className="font-medium text-app-ink">
           {session.current
             ? t('auth:settings.sessionCurrent')
@@ -26,7 +26,19 @@ export function SessionCard({
           {' · '}
           {t(`portal:surfaces.${session.surface}`)}
         </span>
-        <span className="app-text-caption text-app-ink/55">
+        {session.activeFrameCount > 0 && (
+          <>
+            <strong className="app-text-caption text-app-ink">
+              {t('auth:settings.sessionApps', { count: session.activeFrameCount })}
+            </strong>
+            {session.current && (
+              <span className="app-text-caption text-app-ink/75">
+                {t('auth:settings.sessionReleaseCurrent')}
+              </span>
+            )}
+          </>
+        )}
+        <span className="app-text-caption text-app-ink-muted">
           {t('auth:settings.sessionCreated')}:{' '}
           {formatDateTime(session.createdAt, {
             dateStyle: 'medium',
@@ -36,7 +48,7 @@ export function SessionCard({
             timeZone,
           })}
         </span>
-        <span className="app-text-caption text-app-ink/55">
+        <span className="app-text-caption text-app-ink-muted">
           {t('auth:settings.sessionExpires')}:{' '}
           {formatDateTime(session.expiresAt, {
             dateStyle: 'medium',
@@ -46,7 +58,7 @@ export function SessionCard({
             timeZone,
           })}
         </span>
-        <span className="app-text-caption text-app-ink/55">
+        <span className="app-text-caption text-app-ink-muted">
           {t('auth:settings.sessionLastSeen')}:{' '}
           {formatDateTime(session.lastSeenAt, {
             dateStyle: 'medium',
@@ -56,7 +68,7 @@ export function SessionCard({
             timeZone,
           })}
         </span>
-        <span className="app-text-caption max-w-[360px] truncate text-app-ink/55">
+        <span className="app-text-caption max-w-[360px] truncate text-app-ink-muted">
           {session.userAgent ?? t('common:feedback.unknown')}
         </span>
       </div>

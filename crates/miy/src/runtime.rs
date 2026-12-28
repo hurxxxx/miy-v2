@@ -127,10 +127,12 @@ pub(crate) async fn deployable_build(
     image: &str,
 ) -> sqlx::Result<Option<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT b.source_commit,b.archive_hash,b.shared_api,v.version AS official_version,a.app_key,a.app_instance_id
+        "SELECT b.source_commit,b.archive_hash,b.shared_api,b.version,v.version AS official_version,a.app_key,a.app_instance_id,
+                (r.id IS NOT NULL AND (r.image_id IS DISTINCT FROM b.image_id OR r.official_version IS DISTINCT FROM v.version)) AS version_conflict
          FROM app_builds b JOIN apps a ON a.id=b.app_id LEFT JOIN official_apps o ON o.app_id=b.app_id
          LEFT JOIN official_app_versions v ON v.app_id=b.app_id AND v.version=b.version
                AND v.source_commit=b.source_commit AND v.archive_sha256=b.archive_hash
+         LEFT JOIN releases r ON r.app_id=b.app_id AND r.version=b.version
          WHERE b.app_id=$1 AND b.image_id=$2 AND b.status='succeeded'
                AND (o.app_id IS NULL OR v.version IS NOT NULL) ORDER BY b.id LIMIT 1",
     )
@@ -138,6 +140,18 @@ pub(crate) async fn deployable_build(
     .bind(image)
     .fetch_optional(pool)
     .await
+}
+/// Reject incomplete receipts and version reuse before queuing a dev deploy.
+/// The worker independently checks the actual packaged manifest and release.
+pub(crate) fn dev_image_conflict(build: &sqlx::postgres::PgRow) -> ApiResult<bool> {
+    if build
+        .get::<Option<&str>, _>("version")
+        .and_then(contract::version_key)
+        .is_none()
+    {
+        return Err(ApiError::conflict("build_version_missing"));
+    }
+    Ok(build.get("version_conflict"))
 }
 pub(crate) async fn server_built(
     pool: &sqlx::PgPool,
@@ -147,7 +161,7 @@ pub(crate) async fn server_built(
     Ok(deployable_build(pool, app, image).await?.is_some())
 }
 const ACCEPTED: &str = r#"SELECT r.image_id FROM releases r JOIN release_checks c ON c.release_id=r.id
-    JOIN db_resources d ON d.app_id=r.app_id AND d.status='ready' AND d.schema_fingerprint=c.schema_fingerprint
+    JOIN db_resources d ON d.app_id=r.app_id AND d.schema_fingerprint=c.schema_fingerprint
     WHERE r.id=$1 AND r.app_id=$2 AND (
         NOT EXISTS(SELECT 1 FROM official_apps WHERE app_id=r.app_id)
         OR (r.official_version=r.version AND c.checks @> '[{"result":"passed"}]'::jsonb)
@@ -159,7 +173,7 @@ pub(crate) async fn tested_image(
     release: Uuid,
 ) -> sqlx::Result<Option<String>> {
     Ok(sqlx::query_scalar::<_, Option<String>>(&format!(
-        "{ACCEPTED} AND d.environment='dev'
+        "{ACCEPTED} AND d.environment='dev' AND d.status='ready'
          AND NOT EXISTS(SELECT 1 FROM app_dev_sessions s WHERE s.app_id=r.app_id AND s.status IN ('queued','preparing','ready') AND s.expires_at>now())
          AND EXISTS(SELECT 1 FROM runtime_jobs j WHERE j.release_id=r.id AND j.environment='dev' AND j.action='deploy' AND j.status='succeeded')"
     ))
@@ -171,6 +185,9 @@ pub(crate) async fn tested_image(
 }
 /// Production already ran this release, and its own database still has exactly
 /// the migrations the release was accepted with. Dev may have moved on since.
+/// A failed preparation can also be recovered by explicit promotion of the
+/// last healthy image, with matching identities and history on both sides
+/// of the failure. The worker must still verify the live DB before starting.
 pub(crate) async fn returning_image(
     db: impl sqlx::PgExecutor<'_>,
     app: &str,
@@ -178,6 +195,27 @@ pub(crate) async fn returning_image(
 ) -> sqlx::Result<Option<String>> {
     Ok(sqlx::query_scalar::<_, Option<String>>(&format!(
         "{ACCEPTED} AND d.environment='prod'
+         AND (d.status='ready' OR (d.status='failed' AND EXISTS (
+            SELECT 1 FROM installations i
+            JOIN runtime_jobs failed ON failed.installation_id=i.id AND failed.app_id=i.app_id
+              AND failed.environment='prod' AND failed.action='promote'
+            WHERE i.id=d.installation_id AND i.app_id=r.app_id AND i.environment='prod'
+              AND i.release_id=r.id AND i.runtime_image=r.image_id
+              AND i.runtime_status='recovery_required' AND i.desired_state='stopped'
+              AND (i.db_status='failed' OR (i.db_status='provisioning'
+                   AND failed.error_code='migration_failed' AND failed.migration_failure->'rolledBack'='true'::jsonb))
+              AND failed.status='failed' AND failed.step='preparing_database'
+              AND failed.error_code IN ('migration_failed','migration_history_mismatch')
+              AND NOT EXISTS (SELECT 1 FROM runtime_jobs newer
+                 WHERE newer.installation_id=i.id AND newer.environment='prod' AND newer.action='promote'
+                   AND newer.status='succeeded' AND newer.created_at>=failed.created_at)
+              AND failed.expected_state->'installation' @> jsonb_build_object(
+                  'installationId',i.id,'releaseId',r.id,'imageId',r.image_id,
+                  'desiredState','running','runtimeStatus','running','dbStatus','ready')
+              AND failed.expected_state->'database' @> jsonb_build_object(
+                  'databaseId',d.id,'status','ready','schemaGeneration',d.schema_generation,
+                  'schemaFingerprint',d.schema_fingerprint)
+         )))
          AND EXISTS(SELECT 1 FROM runtime_jobs j WHERE j.release_id=r.id AND j.environment='prod' AND j.action='promote' AND j.status='succeeded')"
     ))
     .bind(release)
@@ -263,11 +301,14 @@ pub async fn request(
     } else {
         v.image_id.clone()
     };
-    if let Some(image) = &image
-        && !server_built(&state.pool, app, image).await?
-    {
-        return Err(ApiError::conflict("server_build_required"));
-    }
+    let build = match &image {
+        Some(image) => Some(
+            deployable_build(&state.pool, app, image)
+                .await?
+                .ok_or_else(|| ApiError::conflict("server_build_required"))?,
+        ),
+        None => None,
+    };
     let request_data = serde_json::to_value(&v)?;
     let input = if v.expected_state.is_some() {
         contract::hash(serde_json::to_vec(
@@ -301,6 +342,12 @@ pub async fn request(
             .await?;
         return Ok(value);
     }
+    if v.action == "deploy"
+        && let Some(build) = &build
+        && dev_image_conflict(build)?
+    {
+        return Err(ApiError::conflict("immutable_release_conflict"));
+    }
     if !matches!(v.action.as_str(), "stop" | "remove")
         && let Some(code) =
             crate::database_lifecycle::blocker(&state.pool, app, &v.environment).await?
@@ -330,6 +377,15 @@ pub async fn request(
         .await?;
         crate::runtime_contract::compare_expected(expected, &current)
             .map_err(|_| ApiError::conflict("state_changed"))?;
+        if !v.confirmed
+            && impact
+                .as_ref()
+                .is_some_and(|d| d.get("versionDowngrade").is_some())
+        {
+            return Err(ApiError::conflict(
+                "version_downgrade_confirmation_required",
+            ));
+        }
         if impact.is_some_and(|details| details["blocked"] == true) {
             return Err(ApiError::conflict("release_impact_blocked"));
         }
@@ -366,7 +422,7 @@ pub async fn request(
         }
     }
     // A known candidate remains visible even if the worker stops before image preparation.
-    sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,image_id,idempotency_key,input_hash,expected_state,request_data,retry_of,delegation_id,release_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(actor,idempotency_key) DO NOTHING")
+    let inserted = sqlx::query("INSERT INTO runtime_jobs(id,app_id,environment,actor,action,image_id,idempotency_key,input_hash,expected_state,request_data,retry_of,delegation_id,release_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT(actor,idempotency_key) DO NOTHING")
         .bind(Uuid::new_v4()).bind(app).bind(&v.environment).bind(&p.id).bind(&v.action).bind(&image).bind(&v.idempotency_key).bind(&input)
         .bind(v.expected_state.as_ref().map(serde_json::to_value).transpose()?).bind(request_data).bind(v.retry_of).bind(p.delegation_id).bind(v.release_id).execute(&mut *tx).await?;
     let row = sqlx::query("SELECT * FROM runtime_jobs WHERE actor=$1 AND idempotency_key=$2")
@@ -393,12 +449,34 @@ pub async fn request(
     // Decide after waiting for locks, while denial can still roll back the job, and
     // return this authorized receipt without a second authorization after commit.
     let value = job_value(&row)?;
-    tx.decide(p, app, &v.environment, decision)
-        .await?
-        .commit()
-        .await?;
+    let mut tx = tx.decide(p, app, &v.environment, decision).await?;
+    if inserted.rows_affected() == 1 {
+        audit_job(&mut tx, &row, "requested").await?;
+    }
+    tx.commit().await?;
     Ok(value)
 }
+
+// The initiating actor and immutable job ID correlate admission with the
+// worker result. Do not log the request body, idempotency key or job logs.
+pub(crate) async fn audit_job(
+    tx: &mut sqlx::PgConnection,
+    job: &sqlx::postgres::PgRow,
+    phase: &str,
+) -> ApiResult<()> {
+    let action: &str = job.get("action");
+    let app: &str = job.get("app_id");
+    let env: &str = job.get("environment");
+    let id: Uuid = job.get("id");
+    crate::audit::record(
+        tx,
+        job.get("actor"),
+        &format!("runtime.{action}.{phase}"),
+        &format!("app:{app}:environment:{env}:job:{id}"),
+    )
+    .await
+}
+
 pub async fn job(state: &State, p: &Principal, id: Uuid) -> ApiResult<Value> {
     let row = sqlx::query("SELECT * FROM runtime_jobs WHERE id=$1")
         .bind(id)
@@ -422,6 +500,9 @@ fn job_value(row: &sqlx::postgres::PgRow) -> ApiResult<Value> {
         status: row.get("status"),
         step: row.get("step"),
         error_code: row.get("error_code"),
+        migration_failure: row
+            .get::<Option<sqlx::types::Json<_>>, _>("migration_failure")
+            .map(|value| value.0),
         failure_class: row.get("failure_class"),
         retryable: row.get("retryable"),
         retry_of: row.get("retry_of"),
@@ -433,7 +514,7 @@ fn job_value(row: &sqlx::postgres::PgRow) -> ApiResult<Value> {
     Ok(serde_json::to_value(job)?)
 }
 /// One runtime job as JSON for the job pages, matching [`job_value`].
-pub(crate) const JOB_ROW: &str = "jsonb_build_object('id',t.id,'requestId',t.idempotency_key,'appId',t.app_id,'environment',t.environment,'action',t.action,'status',t.status,'step',t.step,'errorCode',t.error_code,'failureClass',t.failure_class,'retryable',t.retryable,'retryOf',t.retry_of,'imageId',t.image_id,'installationId',t.installation_id,'releaseId',t.release_id,'createdAt',t.created_at)";
+pub(crate) const JOB_ROW: &str = "jsonb_build_object('id',t.id,'requestId',t.idempotency_key,'appId',t.app_id,'environment',t.environment,'action',t.action,'status',t.status,'step',t.step,'errorCode',t.error_code,'migrationFailure',t.migration_failure,'failureClass',t.failure_class,'retryable',t.retryable,'retryOf',t.retry_of,'imageId',t.image_id,'installationId',t.installation_id,'releaseId',t.release_id,'createdAt',t.created_at)";
 
 /// Called only under the app/dev operation lock, before a local schema change.
 /// An old image is intentionally left stopped until a matching release is deployed.
@@ -582,22 +663,30 @@ pub async fn tick(pool: &sqlx::PgPool) -> Result<bool> {
     }
     // Recheck under the target lock. A cancellation or another worker may have won since selection.
     let Some(job) = sqlx::query(
-        "UPDATE runtime_jobs SET status='running',step=CASE WHEN step='queued' THEN 'claiming' ELSE step END,error_code=NULL,updated_at=now() WHERE id=$1 AND status='queued' RETURNING *",
+        "UPDATE runtime_jobs SET status='running',step=CASE WHEN step='queued' THEN 'claiming' ELSE step END,error_code=NULL,migration_failure=NULL,updated_at=now() WHERE id=$1 AND status='queued' RETURNING *",
     )
     .bind(id)
     .fetch_optional(&mut *lock)
     .await? else { return Ok(false); };
-    let result = execute(pool, &job).await;
-    if let Err(error) = result {
-        let failure = crate::runtime_contract::classify_failure(&error);
-        let code = failure.code();
-        let class = serde_json::to_value(failure.retry_class())?;
-        sqlx::query("UPDATE runtime_jobs SET status='failed',error_code=$2,failure_class=$3,retryable=$4,updated_at=now() WHERE id=$1")
-            .bind(id).bind(code).bind(class.as_str().unwrap_or("never"))
-            .bind(failure.retry_class() != crate::runtime_contract::RetryClass::Never).execute(pool).await?;
-        tracing::error!(event="runtime_job_failed",job_id=%id,code);
-    } else {
-        sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='complete',updated_at=now() WHERE id=$1").bind(id).execute(pool).await?;
+    let failure = execute(pool, &job)
+        .await
+        .err()
+        .as_ref()
+        .map(crate::runtime_contract::classify_failure);
+    if let Some(failure) = &failure {
+        tracing::error!(event="runtime_job_failed",job_id=%id,code=failure.code());
+    }
+    // Retry only the terminal transaction while holding the target locks.
+    // A lost commit acknowledgement must not repeat Docker or migration work.
+    for attempt in 0..=4 {
+        match finish_job(pool, &job, failure.as_ref()).await {
+            Ok(()) => break,
+            Err(_) if attempt < 4 => {
+                tracing::warn!(event="retry_runtime_receipt",job_id=%id,attempt);
+                tokio::time::sleep(Duration::from_millis(250 << attempt)).await;
+            }
+            Err(error) => return Err(error),
+        }
     }
     sqlx::query("SELECT pg_advisory_unlock(hashtextextended($1,0))")
         .bind(lock_key)
@@ -605,6 +694,59 @@ pub async fn tick(pool: &sqlx::PgPool) -> Result<bool> {
         .await?;
     Ok(true)
 }
+
+async fn finish_job(
+    pool: &sqlx::PgPool,
+    job: &sqlx::postgres::PgRow,
+    failure: Option<&RuntimeFailure>,
+) -> Result<()> {
+    let id: Uuid = job.get("id");
+    let mut tx = pool.begin().await?;
+    let phase = if failure.is_some() {
+        "failed"
+    } else {
+        "succeeded"
+    };
+    let updated = if let Some(failure) = failure {
+        let class = serde_json::to_value(failure.retry_class())?;
+        sqlx::query("UPDATE runtime_jobs SET status='failed',error_code=$2,failure_class=$3,retryable=$4,migration_failure=$5,updated_at=now() WHERE id=$1 AND status='running'")
+            .bind(id).bind(failure.code()).bind(class.as_str().unwrap_or("never"))
+            .bind(failure.retry_class() != crate::runtime_contract::RetryClass::Never)
+            .bind(failure.migration_failure.as_ref().map(sqlx::types::Json)).execute(&mut *tx).await?
+    } else {
+        sqlx::query("UPDATE runtime_jobs SET status='succeeded',step='complete',updated_at=now() WHERE id=$1 AND status='running'")
+            .bind(id).execute(&mut *tx).await?
+    };
+    if updated.rows_affected() == 1 {
+        audit_job(&mut tx, job, phase)
+            .await
+            .map_err(|_| anyhow::anyhow!("runtime_audit_failed"))?;
+    } else {
+        let committed: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM runtime_jobs WHERE id=$1 AND status=$2 AND error_code IS NOT DISTINCT FROM $3)",
+        )
+        .bind(id)
+        .bind(phase)
+        .bind(failure.map(RuntimeFailure::code))
+        .fetch_one(&mut *tx)
+        .await?;
+        anyhow::ensure!(committed, "runtime_receipt_state_changed");
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+fn resuming_database_step(job: &sqlx::postgres::PgRow) -> bool {
+    // Preserve the persisted step even if image verification is itself interrupted
+    // during a replay. Another job's installation status cannot authorize a replay.
+    job.get::<Option<chrono::DateTime<chrono::Utc>>, _>("expected_checked_at")
+        .is_some()
+        && matches!(
+            job.get::<&str, _>("step"),
+            "preparing_database" | "creating_container" | "starting_container" | "health_check"
+        )
+}
+
 async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()> {
     let id: Uuid = job.get("id");
     let app: String = job.get("app_id");
@@ -813,7 +955,10 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         .get::<Option<String>, _>("image_id")
         .context("missing_image")?;
     anyhow::ensure!(image_id(&image), "invalid_image");
-    step(pool, id, "verifying_image").await?;
+    let resuming_preparation = resuming_database_step(job);
+    if !resuming_preparation {
+        step(pool, id, "verifying_image").await?;
+    }
     // Admission checked this too; a job queued by an earlier server did not.
     let receipt = deployable_build(pool, &app, &image)
         .await?
@@ -880,7 +1025,8 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
                 .and_then(|id| Uuid::parse_str(id).ok())
                 == Some(receipt.get::<Uuid, _>("app_instance_id"))
                 || (app == manifest.id && build.get("appInstanceId").is_none()))
-            && build["version"] == manifest.version,
+            && build["version"] == manifest.version
+            && receipt.get::<Option<&str>, _>("version") == Some(manifest.version.as_str()),
         RuntimeFailure::new(FailureCode::InvalidImageContract)
     );
     let official_version: Option<&str> = receipt.get("official_version");
@@ -952,6 +1098,35 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         .bind(installation.to_string())
         .execute(&mut *lock)
         .await?;
+    // A replay may already have committed the candidate's migrations. Only
+    // pin the predecessor before the first stop, never during a replay.
+    let prior_db = expected.as_ref().and_then(|s| s.database.as_ref());
+    if !resuming_preparation && inst.get::<Option<&str>, _>("runtime_image").is_some() {
+        anyhow::ensure!(
+            prior_db.is_some_and(|db| db.schema_fingerprint.is_some()),
+            RuntimeFailure::new(FailureCode::DatabaseNotReady)
+        );
+    }
+    if !resuming_preparation
+        && let Some(database) = prior_db
+        && let Some(fingerprint) = database.schema_fingerprint.as_deref()
+    {
+        let migrations = dest.join(&manifest.migrations.directory);
+        step(pool, id, "checking_migrations").await?;
+        crate::worker::verify_migrations(pool, &app, &env, &migrations, Some(fingerprint))
+            .await
+            .map_err(classify_database_prepare_failure)?;
+        if env == "prod"
+            && inst.get::<Option<&str>, _>("runtime_image") == Some(image.as_str())
+            && database.status == crate::runtime_contract::DbStatus::Failed
+        {
+            let desired = sqlx::migrate::Migrator::new(migrations.as_path()).await?;
+            anyhow::ensure!(
+                crate::worker::desired_fingerprint(&desired)? == fingerprint,
+                RuntimeFailure::new(FailureCode::MigrationHistoryMismatch)
+            );
+        }
+    }
     // Image extraction and waiting for the installation lock can take time.
     // Recheck before entering the branch whose failure cleanup may stop the
     // existing application; a revoked grant must leave that runtime intact.
@@ -967,7 +1142,16 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
     )
     .await?;
     check_company_switch(pool, &app, guard_enabled).await?;
-    let result = deploy_installation(pool, job, &inst, release, &image, guard_enabled).await;
+    let result = deploy_installation(
+        pool,
+        job,
+        &inst,
+        release,
+        &image,
+        guard_enabled,
+        expected.as_ref(),
+    )
+    .await;
     if let Err(error) = &result {
         // An unproven database outcome must not stop a container that a committed row
         // may describe as running, nor the previous release before it was replaced
@@ -975,9 +1159,15 @@ async fn execute(pool: &sqlx::PgPool, job: &sqlx::postgres::PgRow) -> Result<()>
         // reconciliation cannot turn this skipped compensation into a later stop.
         if crate::db_outcome::uncertain(error) {
             tracing::warn!(event = "deploy_compensation_skipped", installation_id = %installation);
-        } else if finish_failed_deployment(pool, &inst, Some(release), expected.as_ref(), true)
-            .await
-            .is_err()
+        } else if finish_failed_deployment(
+            pool,
+            &inst,
+            Some(release),
+            expected.as_ref(),
+            error.downcast_ref::<UnconfirmedPreparation>().is_none(),
+        )
+        .await
+        .is_err()
         {
             tracing::warn!(event="deploy_compensation_incomplete",installation_id=%installation);
         }
@@ -1077,6 +1267,74 @@ pub(crate) fn classify_database_prepare_failure(error: anyhow::Error) -> Runtime
     RuntimeFailure::new(code)
 }
 
+#[derive(Debug)]
+struct UnconfirmedPreparation;
+impl std::fmt::Display for UnconfirmedPreparation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("database_receipt_unconfirmed")
+    }
+}
+
+// Only worker bookkeeping is retried. The child job is the transaction's
+// receipt: a lost COMMIT reply must not downgrade an already verified DB.
+async fn record_failed_prepare(
+    pool: &sqlx::PgPool,
+    db_job: Uuid,
+    inst: &sqlx::postgres::PgRow,
+    expected: Option<&ExpectedState>,
+    failure: &RuntimeFailure,
+) -> Result<()> {
+    let installation: Uuid = inst.get("id");
+    let mut tx = pool.begin().await?;
+    let changed = sqlx::query(
+        "UPDATE jobs SET status='failed',step='failed',error_code=$3,updated_at=now()
+        WHERE id=$1 AND installation_id=$2 AND status='running'",
+    )
+    .bind(db_job)
+    .bind(installation)
+    .bind(failure.code())
+    .execute(&mut *tx)
+    .await?;
+    if changed.rows_affected() == 0 {
+        let committed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM jobs WHERE id=$1 AND installation_id=$2 AND status='failed' AND step='failed' AND error_code=$3)")
+            .bind(db_job).bind(installation).bind(failure.code()).fetch_one(&mut *tx).await?;
+        anyhow::ensure!(committed, "database_receipt_state_changed");
+        tx.commit().await?;
+        return Ok(());
+    }
+    // A rollback is useful only with the exact previously ready database.
+    let mut intact = false;
+    if failure
+        .migration_failure
+        .as_ref()
+        .is_some_and(|m| m.rolled_back)
+        && let Some(before) = expected.and_then(|s| s.database.as_ref())
+        && before.status == crate::runtime_contract::DbStatus::Ready
+        && inst.get::<&str, _>("db_status") == "ready"
+    {
+        intact = sqlx::query(
+            "UPDATE db_resources SET status='ready'
+                WHERE id=$1 AND installation_id=$2 AND status='failed'
+                AND schema_generation=$3 AND schema_fingerprint=$4",
+        )
+        .bind(before.database_id)
+        .bind(installation)
+        .bind(i64::try_from(before.schema_generation)?)
+        .bind(&before.schema_fingerprint)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected()
+            == 1;
+    }
+    sqlx::query("UPDATE installations SET db_status=$2 WHERE id=$1")
+        .bind(installation)
+        .bind(if intact { "ready" } else { "failed" })
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 async fn deploy_installation(
     pool: &sqlx::PgPool,
     job_row: &sqlx::postgres::PgRow,
@@ -1084,13 +1342,16 @@ async fn deploy_installation(
     release: Uuid,
     image: &str,
     guard_enabled: bool,
+    expected: Option<&ExpectedState>,
 ) -> Result<()> {
     let job: Uuid = job_row.get("id");
     let installation: Uuid = inst.get("id");
     let actor: &str = job_row.get("actor");
     let app: &str = inst.get("app_id");
     runtime_health::record(pool, installation, Observation::Inactive).await?;
-    step(pool, job, "stopping_previous").await?;
+    if !resuming_database_step(job_row) {
+        step(pool, job, "stopping_previous").await?;
+    }
     // Deployment is a replacement, not a request to stop the previous release.
     // If this write commits but its response is lost, retain the old release,
     // image and desired state so reconciliation preserves the running container.
@@ -1122,20 +1383,35 @@ async fn deploy_installation(
     let db = crate::worker::prepare(pool, db_job, installation, release)
         .await
         .map_err(classify_database_prepare_failure);
-    sqlx::query("UPDATE jobs SET status=$2,step=$3,error_code=$4,updated_at=now() WHERE id=$1")
+    if let Err(failure) = db {
+        // Keep the original diagnostic. A transient error writing the outcome
+        // is not a reason to retry user SQL or to run an unverified image.
+        for attempt in 0..=4 {
+            match record_failed_prepare(pool, db_job, inst, expected, &failure).await {
+                Ok(()) => return Err(failure.into()),
+                Err(_) if attempt < 4 => {
+                    tracing::warn!(event="retry_database_receipt",job_id=%job,attempt);
+                    tokio::time::sleep(Duration::from_millis(250 << attempt)).await;
+                }
+                Err(_) => {
+                    tracing::error!(event="database_receipt_unconfirmed",job_id=%job);
+                    // A failed recovery write must never turn into a success.
+                    // Best effort: close the internal job independently and leave
+                    // the DB for explicit review. Do not replay any user SQL.
+                    let _ = sqlx::query("UPDATE jobs SET status='failed',step='failed',error_code=$2,updated_at=now() WHERE id=$1 AND status='running'")
+                        .bind(db_job).bind(failure.code()).execute(pool).await;
+                    let _ = sqlx::query("UPDATE installations SET db_status='failed' WHERE id=$1 AND db_status='provisioning'")
+                        .bind(installation).execute(pool).await;
+                    return Err(anyhow::Error::new(failure).context(UnconfirmedPreparation));
+                }
+            }
+        }
+        unreachable!();
+    }
+    sqlx::query("UPDATE jobs SET status='succeeded',step='ready',updated_at=now() WHERE id=$1")
         .bind(db_job)
-        .bind(if db.is_ok() { "succeeded" } else { "failed" })
-        .bind(if db.is_ok() { "ready" } else { "failed" })
-        .bind(db.as_ref().err().map(RuntimeFailure::code))
         .execute(pool)
         .await?;
-    if db.is_err() {
-        sqlx::query("UPDATE installations SET db_status='failed' WHERE id=$1")
-            .bind(installation)
-            .execute(pool)
-            .await?;
-    }
-    db?;
     let resource = sqlx::query("SELECT * FROM db_resources WHERE installation_id=$1")
         .bind(installation)
         .fetch_one(pool)
@@ -1254,7 +1530,7 @@ async fn deploy_installation(
     }
     Ok(())
 }
-fn database_container() -> String {
+pub(crate) fn database_container() -> String {
     std::env::var("MIY_DATABASE_CONTAINER")
         .unwrap_or_else(|_| "miy-v2-validation-postgres-1".into())
 }

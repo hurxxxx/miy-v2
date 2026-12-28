@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ExternalLink, X } from "lucide-react";
 import { createNavigationGuards, type Installation, type InstallationPanel } from "@miy/sdk";
 import { AppFrame, leaveMessage, type FrameInput } from "../../app/AppFrame";
+import { Notice } from "../../ui";
 import { activeGuards } from "../../lib/navigation-guards";
 import { environmentPath, requestId } from "../../lib/paths";
 
@@ -32,7 +33,11 @@ export function SidePanel({
   input,
   onClose,
   completedPromotion,
+  interruption,
+  releaseChanged,
 }: {
+  interruption?: "updating" | "recoveryDraft";
+  releaseChanged: boolean;
   open: OpenPanel;
   completedPromotion?: string;
   environment: string;
@@ -57,16 +62,17 @@ export function SidePanel({
     }
   }, [completedPromotion, onClose]);
   useEffect(() => {
-    activeGuards.add(guards);
+    const needsPrompt = () => !input.current.nativeUnload && !!guards.message();
+    activeGuards.set(guards, needsPrompt);
     const beforeUnload = (event: BeforeUnloadEvent) => {
-      if (guards.message()) event.preventDefault();
+      if (needsPrompt()) event.preventDefault();
     };
     window.addEventListener("beforeunload", beforeUnload);
     return () => {
       window.removeEventListener("beforeunload", beforeUnload);
       activeGuards.delete(guards);
     };
-  }, [guards]);
+  }, [guards, input]);
   const title = t("panels.label", { title: open.panel.title });
   return (
     <aside className="side-panel" aria-label={title}>
@@ -78,6 +84,7 @@ export function SidePanel({
         <button
           type="button"
           className="side-panel-button"
+          disabled={!!interruption}
           aria-label={t("panels.openInApp")}
           title={t("panels.openInApp")}
           onClick={() => {
@@ -102,8 +109,12 @@ export function SidePanel({
           <X size={16} aria-hidden="true" />
         </button>
       </header>
+      {interruption && <Notice role="status" tone="warning">{t("appView." + interruption)}</Notice>}
+      {!interruption && releaseChanged && <Notice role="status" tone="warning">{t("appView.changed")}</Notice>}
       <AppFrame
         app={open.app}
+        active={!interruption}
+        paused={interruption === "updating"}
         basePath={basePath}
         csrf={csrf}
         input={input}

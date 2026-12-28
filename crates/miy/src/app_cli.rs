@@ -101,7 +101,7 @@ pub enum AppCommand {
         #[arg(long)]
         input: String,
     },
-    /// Review up to 25 recent submissions and their decisions for this dev app.
+    /// Read dev review history, or the pending request for an app you can promote.
     PromotionStatus,
     /// Withdraw your own pending review before it is approved.
     WithdrawPromotion {
@@ -223,7 +223,7 @@ pub(crate) fn manifest() -> Result<Manifest> {
         CliError::new(
             Category::Environment,
             "manifest_unavailable",
-            "Run inside an app directory with a readable manifest.json.",
+            "Run at the app root with a readable manifest.json or pass --project PATH to select that directory.",
         )
     })?)
     .map_err(|_| {
@@ -271,7 +271,7 @@ pub(crate) async fn api_method(
         req = req.json(&body);
     }
     req = crate::cli_client::authenticate(&s, req);
-    crate::cli_error::response(req.send().await?).await
+    crate::cli_error::response_in_context(req.send().await?, s.context.as_deref()).await
 }
 pub(crate) fn save(path: &str, value: &Value) -> Result<()> {
     crate::platform::write_private(Path::new(path), &serde_json::to_vec_pretty(value)?)
@@ -664,6 +664,7 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
                 "Open Codex, Claude Code, Gemini CLI, Pi, OpenCode v2 or Kilo in the project. For Cline CLI, use cline.environment for this process only. For Hermes, review hermes.connect for the intended profile.",
                 "Compare miy app dev-context with MCP get_development_context before coding. Read docs/API.md before implementing app API changes.",
                 ".miy-tools/miy app check",
+                "Use a separate Git repository for this app. If it has none, run git init in the app directory. Review git status, exclude secrets and generated files, then commit the checked source before miy app build.",
             ]);
             return Ok(Outcome::Data(json!({
                 "created":path.canonicalize()?,
@@ -688,6 +689,10 @@ pub async fn execute(command: AppCommand) -> Result<Outcome> {
         AppCommand::Check { harness_only } => {
             let (m, bundle_version) = if harness_only {
                 let manifest = manifest()?;
+                crate::cli_error::validation(
+                    bundle::migrations(Path::new(&manifest.migrations.directory)),
+                    "migration_contract_invalid",
+                )?;
                 let version = crate::cli_error::validation(
                     bundle::verify_for_build(Path::new(".")),
                     "bundle_invalid",

@@ -11,15 +11,32 @@ pub async fn run() -> Result<Value> {
         std::process::Command::new("git").args(["status", "--porcelain"]),
     )?;
     ensure!(
-        status.status.success() && status.stdout.is_empty(),
+        status.status.success(),
         CliError::new(
-            Category::Conflict,
-            "commit_source_before_bundle_upgrade",
-            "commit_source_before_bundle_upgrade"
+            Category::Environment,
+            "git_status_unavailable",
+            "Check that the project is a Git working tree and git status succeeds before upgrading."
         )
     );
     let mut expected_files = BTreeMap::new();
-    let old: Value = serde_json::from_slice(&read_input("miy.bundle.json", &mut expected_files)?)?;
+    let bytes = read_input("miy.bundle.json", &mut expected_files)
+        .map_err(|_| crate::bundle::invalid_lock())?;
+    let old: Value = serde_json::from_slice(&bytes).map_err(|_| crate::bundle::invalid_lock())?;
+    ensure!(
+        old["bundleVersion"].is_string(),
+        crate::bundle::invalid_lock()
+    );
+    if !status.stdout.is_empty() {
+        // Do not suggest committing edits to protected SDK files.
+        if old["bundleVersion"] == crate::bundle::VERSION {
+            crate::cli_error::validation(crate::bundle::verify(&root), "bundle_invalid")?;
+        }
+        return Err(CliError::new(
+            Category::Conflict,
+            "commit_source_before_bundle_upgrade",
+            "Review git status and git diff first. Preserve local work, restore modified SDK files from a trusted baseline, and commit only intended project changes. Retry miy app upgrade with a clean working tree.",
+        ).into());
+    }
     if old["bundleVersion"] == crate::bundle::VERSION {
         crate::cli_error::validation(crate::bundle::verify(Path::new(".")), "bundle_invalid")?;
         let changes = crate::cli_error::validation(

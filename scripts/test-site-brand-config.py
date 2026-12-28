@@ -1,10 +1,13 @@
 """Configuration and publication checks, independent of the installed server."""
+import argparse
 import base64
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
 import struct
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 import zlib
@@ -27,11 +30,173 @@ class Brand(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        # Match site.ROOT, including macOS's /var -> /private/var alias.
+        self.root = Path(temp.name).resolve()
         self.folder = self.root / "customer"
         self.config = self.folder / "brand.json"
         self.output = site.public_path(self.folder)
         self.env = {"MIY_SITE_BRAND_DIR": str(self.folder)}
+        if site.sys.platform != "darwin":
+            # Exercise the bookkeeping on other hosts. Atomicity is tested on Mac.
+            def simulate_exchange(staged, current):
+                held = staged.with_name("held")
+                os.replace(current, held)
+                os.replace(staged, current)
+                os.replace(held, staged)
+
+            swap = patch.object(site, "exchange_mac_files", simulate_exchange)
+            swap.start()
+            self.addCleanup(swap.stop)
+
+    def test_only_changed_mac_publications_wait_for_shared_directories(self):
+        site.init(self.folder, "First", False)
+        data = site.prepare(self.folder)
+        with patch.object(site.time, "sleep") as settle, patch.object(site.sys, "platform", "darwin"):
+            site.atomic_write(self.root / "candidate.json", data)
+            site.atomic_write(self.folder / "preview.html", b"preview")
+            settle.assert_not_called()
+            site.atomic_write(self.output, data)
+            settle.assert_called_once()
+            self.assertGreater(settle.call_args.args[0], 0)
+            self.assertEqual(self.output.read_bytes(), data)
+            site.atomic_write(self.output, data)
+            settle.assert_called_once()
+            self.config.write_text('{"name":"Next"}')
+            site.atomic_write(self.output, site.prepare(self.folder))
+            self.assertEqual(settle.call_count, 2)
+        with patch.object(site.time, "sleep") as settle, patch.object(site.sys, "platform", "linux"):
+            site.atomic_write(self.output, data)
+            settle.assert_not_called()
+
+    def test_mac_holds_previous_file_privately_and_cleans_up_failures(self):
+        site.init(self.folder, "Before", False)
+        before = site.prepare(self.folder)
+        after = b'{"name":"After"}\n'
+        site.atomic_write(self.output, before)
+        old = self.output.stat().st_ino
+        original = set(self.folder.iterdir())
+
+        def check_hold(_):
+            [temporary] = set(self.folder.iterdir()) - original
+            self.assertEqual(temporary.stat().st_mode & 0o077, 0)
+            previous = temporary / "exchange"
+            self.assertEqual(previous.stat().st_ino, old)
+            self.assertEqual(previous.read_bytes(), before)
+            self.assertEqual(self.output.read_bytes(), after)
+            self.assertEqual(set(self.output.parent.iterdir()), {self.output})
+
+        with patch.object(site.sys, "platform", "darwin"):
+            with patch.object(site, "exchange_mac_files", side_effect=OSError("unsupported")), self.assertRaisesRegex(
+                    ValueError, "previous public file kept.*APFS"):
+                site.atomic_write(self.output, after)
+            self.assertEqual(self.output.stat().st_ino, old)
+            self.assertEqual(set(self.folder.iterdir()), original)
+            self.assertEqual(set(self.output.parent.iterdir()), {self.output})
+            with patch.object(site.time, "sleep", side_effect=check_hold) as settle:
+                site.atomic_write(self.output, after)
+                settle.assert_called_once()
+        self.assertEqual(set(self.folder.iterdir()), original)
+
+    def test_slow_proxy_rechecks_keep_previous_file_and_end_on_success(self):
+        site.init(self.folder, "Before", False)
+        site.atomic_write(self.output, site.prepare(self.folder))
+        original = set(self.folder.iterdir())
+        ref = site.proxy_origin("https://example.test")
+        calls = 0
+
+        def verify(origin, expected):
+            nonlocal calls
+            calls += 1
+            self.assertEqual(origin, ref)
+            [temporary] = set(self.folder.iterdir()) - original
+            self.assertEqual(json.loads((temporary / "exchange").read_bytes())["name"], "Before")
+            self.assertEqual(self.output.read_bytes(), expected)
+            if calls < 3:
+                raise site.StalePublication("waiting for file sharing")
+
+        with patch.object(site.sys, "platform", "darwin"), patch.object(site.time, "sleep"), \
+                patch.object(site, "verify_proxy", side_effect=verify), patch.object(site.sys, "stderr"):
+            site.atomic_write(self.output, b'{"name":"After"}', verify_origins=[ref])
+        self.assertEqual(calls, 3)
+        self.assertEqual(set(self.folder.iterdir()), original)
+        # An unchanged build still checks the public response. Policy failures
+        # like redirects or a wrong Cache-Control are never retried.
+        with patch.object(site, "verify_proxy", side_effect=ValueError("redirect")) as check:
+            with self.assertRaisesRegex(ValueError, "public file is current, proxy verification failed"):
+                site.atomic_write(self.output, self.output.read_bytes(), verify_origins=[ref])
+            check.assert_called_once()
+
+    def test_every_origin_is_checked_after_a_failure(self):
+        origins = [site.proxy_origin("https://" + host + ".test") for host in ("one", "two", "three")]
+        failures = [ValueError("one.test redirect"), None, site.StalePublication("three.test stale")]
+        with patch.object(site, "verify_proxy", side_effect=failures) as check:
+            with self.assertRaisesRegex(ValueError, "one.test redirect, three.test stale"):
+                site.verify_published(origins, b"example", attempts=1)
+        self.assertEqual([call.args[0] for call in check.call_args_list], origins)
+
+    def test_proxy_origin_validation_precedes_publication(self):
+        for value in ["ftp://example.test", "//example.test", "http://a b", "https://name@example.test",
+                      "https://a/v1", "http://a?", "http://b#info", "http://a:0", "http://a:99999",
+                      "http://[::1", "http://a:", "http://a\\b", "http://a\nb"]:
+            with self.subTest(origin=value), self.assertRaises(argparse.ArgumentTypeError):
+                site.proxy_origin(value)
+        self.assertEqual(site.proxy_origin("https://[::1]:443/").port, 443)
+        site.init(self.folder, "First", False)
+        args = ["brand", "build", "--dir", str(self.folder), "--verify-origin", "http://localhost",
+                "--output", str(self.root / "custom.json")]
+        with patch.object(site.sys, "argv", args), patch.object(site.sys, "stderr"), self.assertRaises(SystemExit):
+            site.main()
+        self.assertFalse(self.output.exists())
+        self.assertFalse((self.root / "custom.json").exists())
+
+    def test_proxy_checks_actual_responses_and_never_follows_redirects(self):
+        site.init(self.folder, "Site", False)
+        data = site.prepare(self.folder)
+        requests = []
+        reply = dict(status=200, cache="private, no-store", kind="application/json; charset=utf-8", body=data)
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                requests.append((self.path, "Cookie" in self.headers, "Authorization" in self.headers))
+                self.send_response(reply["status"])
+                self.send_header("Cache-Control", reply["cache"])
+                self.send_header("Content-Type", reply["kind"])
+                self.send_header("Location", "/unexpected")
+                self.end_headers()
+                self.wfile.write(reply["body"])
+
+        with HTTPServer(("127.0.0.1", 0), Handler) as server:
+            thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{server.server_port}"
+            origin = site.proxy_origin(url)
+            args = ["--dir", str(self.folder), "--verify-origin", url]
+            try:
+                with patch.object(site.sys, "argv", ["brand", "check", *args]), self.assertRaisesRegex(
+                        ValueError, "missing or stale"):
+                    site.main()
+                self.assertFalse(requests)
+                with patch.object(site.sys, "argv", ["brand", "build", *args, "--verify-origin", url]):
+                    site.main()
+                with patch.object(site.sys, "argv", ["brand", "check", *args]):
+                    site.main()
+                self.assertEqual(len(requests), 3)
+                for key, value in [("status", 302), ("status", 404), ("cache", "no-cache"),
+                                   ("kind", "text/html"), ("body", data + b"x")]:
+                    with self.subTest(key=key), patch.dict(reply, {key: value}), self.assertRaises(ValueError):
+                        site.verify_proxy(origin, data)
+                self.config.write_text('{"name":"Other"}')
+                with patch.object(site.sys, "argv", ["brand", "build", *args]), self.assertRaisesRegex(
+                        ValueError, "public file is current, proxy verification failed"):
+                    site.main()
+                self.assertEqual(self.output.read_bytes(), site.prepare(self.folder))
+                self.assertEqual(requests, [("/site-brand.json", False, False)] * 11)
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_example_and_one_file_are_portable(self):
         site.init(self.folder, None, True)
@@ -145,7 +310,9 @@ class Brand(unittest.TestCase):
         with self.assertRaises(ValueError):
             site.prepare(self.folder)
         self.assertEqual(self.output.read_bytes(), original)
-        with patch.object(os, "replace", side_effect=OSError("unavailable destination")):
+        # Cover the POSIX replacement failure independently of macOS exchange failures above.
+        with patch.object(site.sys, "platform", "linux"), patch.object(
+                os, "replace", side_effect=OSError("unavailable destination")):
             with self.assertRaises(OSError):
                 site.atomic_write(self.output, b'{"name":"new"}')
         self.assertEqual(self.output.read_bytes(), original)

@@ -141,6 +141,16 @@ try:
     branding = site_brand.installation(previous)
 except (OSError, ValueError) as error:
     parser.error(str(error))
+# Installed apps call the portal from inside their own network namespace.
+# Do not change the origin or send a probe while rendering or checking settings.
+try:
+    is_local = portal_parts.hostname == 'localhost' or ipaddress.ip_address(portal_parts.hostname).is_loopback
+except ValueError:
+    is_local = False
+if is_local or portal_parts.hostname.endswith('.localhost'):
+    print('Warning: the portal uses a loopback address. Inside an app container this points '
+          'back to the app. Directory, file and other platform calls need a portal address '
+          'reachable from both the browser and the container. See docs/SETUP.md.', file=sys.stderr)
 if args.check:
     print(json.dumps({'origin': origin, 'consoleOrigin': console_origin, 'devPortalOrigin': dev_portal_origin,
         'appFrameOrigin': frame_template, 'appFramePorts': args.app_frame_ports, 'allowHttp': args.allow_http,
@@ -200,10 +210,6 @@ shared_development_login = (args.shared_development_login if args.shared_develop
 # Each browser flow uses its configured origin. Explicit loopback HTTP profiles
 # remain supported; the HTTPS profile no longer issues sessions through an alias.
 development_origin = origin
-try:
-    is_local = parsed.hostname == 'localhost' or ipaddress.ip_address(parsed.hostname).is_loopback
-except ValueError:
-    is_local = False
 development_login = shared_development_login or (args.profile == 'local' and is_local)
 config = {
     'profile': args.profile, 'origin': origin, 'consoleOrigin': console_origin, 'devPortalOrigin': dev_portal_origin,

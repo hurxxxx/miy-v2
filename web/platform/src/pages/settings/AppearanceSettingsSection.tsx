@@ -84,55 +84,61 @@ export function AppearanceSettingsSection({
           label={t('auth:settings.language')}
           description={t('auth:settings.languageDescription')}
         >
-          <select
-            disabled={saving.has('locale')}
-            aria-label={t('auth:settings.language')}
-            className="app-field-input"
-            onChange={(event) => onLocaleChange(event.target.value)}
-            value={state.locale}
-          >
-            {LOCALE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {(field) => (
+            <select
+              {...field}
+              disabled={saving.has('locale')}
+              className="app-field-input"
+              onChange={(event) => onLocaleChange(event.target.value)}
+              value={state.locale}
+            >
+              {LOCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
         </SettingsFieldRow>
         <SettingsFieldRow
           label={t('auth:settings.timeZone')}
           description={t('auth:settings.timeZoneDescription')}
         >
-          <select
-            disabled={saving.has('timeZone')}
-            aria-label={t('auth:settings.timeZone')}
-            className="app-field-input"
-            onChange={(event) => onTimeZoneChange(event.target.value)}
-            value={state.timeZone}
-          >
-            {timeZones.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.labelKey ? t(option.labelKey) : option.value}
-              </option>
-            ))}
-          </select>
+          {(field) => (
+            <select
+              {...field}
+              disabled={saving.has('timeZone')}
+              className="app-field-input"
+              onChange={(event) => onTimeZoneChange(event.target.value)}
+              value={state.timeZone}
+            >
+              {timeZones.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.labelKey ? t(option.labelKey) : option.value}
+                </option>
+              ))}
+            </select>
+          )}
         </SettingsFieldRow>
         <SettingsFieldRow
           label={t('auth:settings.dateFormat')}
           description={t('auth:settings.dateFormatDescription')}
         >
-          <select
-            disabled={saving.has('dateFormat')}
-            aria-label={t('auth:settings.dateFormat')}
-            className="app-field-input"
-            onChange={(event) => onDateFormatChange(event.target.value)}
-            value={state.dateFormat}
-          >
-            {DATE_FORMAT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {t(option.labelKey)}
-              </option>
-            ))}
-          </select>
+          {(field) => (
+            <select
+              {...field}
+              disabled={saving.has('dateFormat')}
+              className="app-field-input"
+              onChange={(event) => onDateFormatChange(event.target.value)}
+              value={state.dateFormat}
+            >
+              {DATE_FORMAT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {t(option.labelKey)}
+                </option>
+              ))}
+            </select>
+          )}
         </SettingsFieldRow>
       </div>
     </div>

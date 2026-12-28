@@ -9,8 +9,9 @@ import tempfile
 import time
 import tracemalloc
 import unittest
+from unittest.mock import patch
 from results import EXPECTED, summarize
-from workdir import create_owner, file_sha256, lock, prune
+from workdir import MARKER, create_owner, darwin_open_files, file_sha256, lock, prune
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent
 DOCKER = r'''#!/usr/bin/env python3
@@ -81,7 +82,7 @@ class CleanupTests(unittest.TestCase):
     def test_partial_setup_is_cleaned_and_repeat_cleanup_is_safe(self):
         for mode in ["before-db", "after-db", "after-build"]:
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
-                root = pathlib.Path(temp)
+                root = pathlib.Path(temp).resolve()
                 (root / "bin").mkdir()
                 (root / "tmp").mkdir()
                 binary = root / "bin/docker"
@@ -119,7 +120,7 @@ class CleanupTests(unittest.TestCase):
 
     def test_sigterm_reaps_owned_child_group_and_still_cleans_work(self):
         with tempfile.TemporaryDirectory() as temp:
-            root = pathlib.Path(temp)
+            root = pathlib.Path(temp).resolve()
             (root / 'bin').mkdir()
             binary = root / 'bin/docker'
             binary.write_text(DOCKER)
@@ -183,7 +184,7 @@ class ObservationTests(unittest.TestCase):
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix='miy-runtime-regression-')
-        self.root = pathlib.Path(self.temp.name)
+        self.root = pathlib.Path(self.temp.name).resolve()
         create_owner(self.root)
         (self.root / 'bin').mkdir()
         (self.root / 'bin/fixture').write_bytes(b'fixture binary')
@@ -281,6 +282,64 @@ class WorkspaceTests(unittest.TestCase):
             child.terminate()
             child.wait(timeout=5)
             child.stdout.close()
+
+    def test_pathless_handles_block_only_payloads_and_working_directories(self):
+        # No workspace name in argv or the environment. Only the inherited
+        # descriptor or cwd reveals which directory the child is using.
+        for filename, cwd, blocks in [
+            ('bin/fixture', None, True),
+            ('evidence/failure.json', self.root / 'evidence', True),
+            ('evidence/failure.json', None, False),
+        ]:
+            with self.subTest(filename=filename, cwd=cwd), (self.root / filename).open() as stream:
+                child = subprocess.Popen([sys.executable, '-c',
+                    'import time; print("ready",flush=True); time.sleep(30)'],
+                    stdin=stream, cwd=cwd, stdout=subprocess.PIPE, text=True)
+                try:
+                    self.assertEqual(child.stdout.readline(), 'ready\n')
+                    if blocks:
+                        with self.assertRaisesRegex(RuntimeError, 'payload_process_still_running'):
+                            prune(self.root, self.no_containers)
+                        self.assertTrue((self.root / 'bin/fixture').exists())
+                    else:
+                        self.assertGreater(prune(self.root, self.no_containers)['removedBytes'], 0)
+                finally:
+                    child.terminate()
+                    child.wait(timeout=5)
+                    child.stdout.close()
+
+    def test_lsof_requires_marker_no_warnings_and_known_exit(self):
+        marker = (f"p{os.getpid()}\0\nf7\0n{self.root / MARKER}\0\n").encode()
+        for code in (0, 1):
+            result = subprocess.CompletedProcess([], code, marker, b'')
+            self.assertEqual(darwin_open_files(self.root, 7, result), set())
+        for code, output, warning in [
+            (0, b'', b''), (1, b'', b''), (1, marker, b'incomplete'), (2, marker, b''),
+            (0, marker.replace(b'f7', b'f9'), b''),
+        ]:
+            with self.subTest(code=code, warning=warning):
+                result = subprocess.CompletedProcess([], code, output, warning)
+                with self.assertRaisesRegex(RuntimeError, 'file_inspection_unavailable'):
+                    darwin_open_files(self.root, 7, result)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS workspace inspection')
+    def test_inspection_timeouts_keep_payloads(self):
+        for tool, target, error in [
+            ('ps', 'workdir.subprocess.Popen.communicate', 'process_inspection_unavailable'),
+            ('lsof', 'workdir.subprocess.run', 'file_inspection_unavailable'),
+        ]:
+            with self.subTest(tool=tool), patch(target, side_effect=subprocess.TimeoutExpired(tool, 1)):
+                with self.assertRaisesRegex(RuntimeError, error):
+                    prune(self.root, self.no_containers)
+                self.assertTrue((self.root / 'bin/fixture').exists())
+
+    def test_parent_directory_alias_is_rejected(self):
+        with tempfile.TemporaryDirectory() as other:
+            alias = pathlib.Path(other).resolve() / 'alias'
+            alias.symlink_to(self.root.parent, target_is_directory=True)
+            with self.assertRaisesRegex(RuntimeError, 'workspace_symlink_refused'):
+                prune(alias / self.root.name, self.no_containers)
+            self.assertTrue((self.root / 'bin/fixture').exists())
 
     def test_orphan_with_run_environment_prevents_pruning(self):
         child = subprocess.Popen([sys.executable, '-c',

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Run shared development database regression in an owned disposable PostgreSQL.
 
-Only the uniquely labeled test container is removed. Credentials stay in a private
-fixture directory and are never printed. Existing platform services are untouched.
+Only the uniquely labeled test container is removed. The test password is passed
+through the environment, never saved to a fixture file or printed. Existing platform
+services are untouched.
 """
 import argparse
 import json
@@ -19,6 +20,8 @@ ROOT = Path(__file__).resolve().parent.parent
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--keep', action='store_true', help='Preserve the isolated fixture for debugging')
+    parser.add_argument('--console-workflows', action='store_true',
+                        help='Check request history pagination and profile group assignments only')
     args = parser.parse_args()
     os.umask(0o077)
     fixture = ROOT / '.local' / ('development-regression-' + secrets.token_hex(5))
@@ -26,7 +29,6 @@ def main():
     container = 'miy-devdb-test-' + secrets.token_hex(5)
     password = secrets.token_hex(24)
     core_password = secrets.token_hex(24)
-    (fixture / 'postgres.env').write_text('POSTGRES_PASSWORD=' + password + '\n')
     metadata = {'container': container, 'fixture': str(fixture)}
     (fixture / 'fixture.json').write_text(json.dumps(metadata, indent=2))
     result = 1
@@ -34,9 +36,9 @@ def main():
         subprocess.run(['docker', 'run', '-d', '--name', container,
             '--label', 'org.miy.development-test=' + container,
             '--memory', '512m', '--pids-limit', '128',
-            '-p', '127.0.0.1::5432', '--env-file', str(fixture / 'postgres.env'),
+            '-p', '127.0.0.1::5432', '-e', 'POSTGRES_PASSWORD',
             '--tmpfs', '/var/lib/postgresql:rw,size=768m', 'postgres:18.3'],
-            check=True, stdout=subprocess.DEVNULL)
+            env={**os.environ, 'POSTGRES_PASSWORD': password}, check=True, stdout=subprocess.DEVNULL)
         for _ in range(120):
             ready = subprocess.run(['docker', 'exec', container, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres'],
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -69,9 +71,8 @@ def main():
             'MIY_DEV_LOGIN': '0',
             'RUST_LOG': 'off',
         })
-        (fixture / 'private-env.json').write_text(json.dumps({key: value for key, value in env.items() if key.startswith('MIY_') or key in ('DATABASE_URL', 'PROVISION_DATABASE_URL')}, indent=2))
-        result = run_ignored('development::regression::shared_development_database',
-                             env=env, log=fixture / 'test.log')
+        case = 'console_workflows' if args.console_workflows else 'shared_development_database'
+        result = run_ignored(f'development::regression::{case}', env=env, log=fixture / 'test.log')
         print(json.dumps({'status': 'PASS' if result == 0 else 'FAIL', 'evidence': str(fixture / 'test.log'), 'container': container}))
     finally:
         if not args.keep:

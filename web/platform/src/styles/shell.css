@@ -267,7 +267,7 @@ button.rail-item {
 .env-option {
   padding: 5px 12px;
   border-radius: var(--ui-radius-md);
-  color: var(--ui-color-ink-subtle);
+  color: var(--ui-color-ink-muted);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;

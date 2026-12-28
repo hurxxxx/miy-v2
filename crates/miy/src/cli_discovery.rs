@@ -484,7 +484,7 @@ fn contracts(command: &str) -> Value {
         "grant set" | "grant revoke" => {
             json!({"structuredInput":shared_schema::<crate::cli_remote::GrantInput>(),
             "inputSource":"--input @file or --input -; mutually exclusive with user/permission/environment flags; appId also conflicts with --app",
-            "semanticValidation":{"source":"cli_remote::execute_grant","appId":"valid platform app identifier","userIdMaxBytes":256}})
+            "semanticValidation":{"source":"cli_remote::execute_grant","appId":"valid platform app identifier","userIdMaxBytes":256,"deploy":"Only prod can receive a new deploy grant. A legacy dev deploy grant can be revoked."}})
         }
         "app deploy" | "app promote" | "app start" | "app stop" | "app restart" | "app remove"
         | "job retry" | "job resume" => json!({
@@ -570,7 +570,12 @@ fn data_schema(command: &str) -> Value {
             "description":"A failed required diagnostic uses exit 7 and preserves this report in error.details."})
         }
         "auth login" | "auth wait" => {
-            json!({"type":"object","required":["status","context"],"properties":{"status":{"enum":["pending","authenticated"]},"context":{"type":"string"}},"additionalProperties":true})
+            json!({"type":"object","required":["status","context"],"properties":{"status":{"enum":["pending","authenticated"]},"context":{"type":"string"},
+                "previousSession":{"type":"object","required":["status"],"properties":{
+                    "status":{"enum":["revoked","unchanged","unconfirmed"]},
+                    "message":{"type":"string"},"recovery":{"type":"object"}},
+                    "description":"After replacing a saved session for this server and user, check whether the previous session was closed. If unconfirmed, inspect auth sessions list."}
+            },"additionalProperties":true})
         }
         "auth status" => {
             json!({"type":"object","required":["authenticated","context","userId","sessionId","expiresAt","refreshExpiresAt"],"properties":{"authenticated":{"const":true},"context":{"type":"string"},"userId":{"type":"string"},"sessionId":{"type":"string","format":"uuid"},"expiresAt":{"type":"integer"},"refreshExpiresAt":{"type":"integer"},"delegation":{"type":["object","null"],"description":"Server-confirmed app, environment, actions and expiry for a delegated credential"}},"additionalProperties":true})
@@ -676,17 +681,15 @@ fn behavior(command: &str) -> Value {
         | "job retry" => json!({
             "runtimeEnvironmentDefault":if command=="app promote" {Value::Null}else{json!("dev (job retry inherits its original target)")},
             "explicitTarget":"Prod operations and every app removal require --context, --environment and either --app-instance UUID or --app KEY, including dry-run and retry.",
-            "confirmation":"Dry-run skips confirmation. Execution requires interactive confirmation or --yes; permission checks remain mandatory.",
+            "confirmation":"Dry-run skips confirmation. If requiresConfirmation is true, execution requires interactive confirmation or --yes. Permission checks remain mandatory.",
             "dryRun":"No runtime job; returns expected state, intended changes and worker checks that remain deferred.",
-            "conditionalSubmission":if command=="job retry" {
-                "Retry performs a fresh preflight for the specified job. Use job resume to recover a previous request."
-            } else {
-                "Use --if-current @file or - containing the same command's successful dry-run output or its data object (UTF-8 BOM accepted). The CLI compares the action, target, release or image, installation and database state before submission. Confirmation rules still apply."
-            },
+            "conditionalSubmission":"Use --if-current @file or - containing the same command's successful dry-run output or its data object (UTF-8 BOM accepted). For a retry use job retry with the original job ID. The CLI compares the action, target, release or image, installation and database state before submission. Confirmation rules still apply.",
+            "repeatDeployment":"If releaseImpact.alreadyRunning is true, skip deployment unless the user wants to stop and replace the running app with the same build or release.",
+            "devVersion":"When releaseImpact.versionDowngrade is present, stop and review current and requested versions. A dev or prod downgrade requires --if-current and explicit confirmation. The database is not rolled back. Compare versions manually on older servers.",
             "serverBuild":"Deploy the current project's succeeded server build, or use app deploy --release UUID to redeploy this app's registered official image to dev with current developer authority. Prod promotion requires dev acceptance.",
             "recovery":"Persisted request keys and payloads are recovered with job resume before creating another operation."}),
         "job resume" => {
-            json!({"knownJob":"Observes an accepted runtime or build job. A completed build restores image metadata for its original project when its committed revision still matches.","unacknowledgedRequest":"Look up the original request before explicit resubmission with its original key and input. Build recovery uses the saved source archive and never local Docker; runtime prod/remove requires explicit context/app/environment and fresh confirmation."})
+            json!({"knownJob":"Observes an accepted runtime or build job. A completed build restores image metadata for its original project when its committed revision still matches.","unacknowledgedRequest":"Look up the original request before explicit resubmission with its original key and input. Build recovery uses the saved source archive and never local Docker; runtime prod/remove requires explicit context/app/environment and fresh confirmation. A confirmed dev downgrade also needs an explicit environment and fresh confirmation before resubmission."})
         }
         "job logs" => {
             json!({"scope":"Server builds only; use app logs for application runtime logs.","cursor":"Pass the returned nonnegative nextSequence to --after.","bounded":true})
@@ -698,7 +701,7 @@ fn behavior(command: &str) -> Value {
             json!({"bounded":true,"retentionService":false,"rotationMayOmit":true,"resume":"Use --request ID to observe the same accepted log request; tail/since cannot be combined with --request."})
         }
         "grant set" | "grant revoke" => {
-            json!({"flagDefaults":{"environment":"dev","permission":"use"},"structuredInput":"Complete typed document; defaults above apply only to the flag form."})
+            json!({"flagDefaults":{"environment":"dev","permission":"use"},"structuredInput":"Complete typed document; defaults above apply only to the flag form.","result":"enabled is the resulting direct assignment. changed and updated are true only for an actual change. Repeating the same request succeeds with both false. Check access for remaining rights.","productionDeployment":"Requires a direct console sign-in through the identity provider within 10 minutes of the change. Token refresh does not extend the window."})
         }
         "app build" => {
             json!({"server":"Uploads a filtered, clean committed source snapshot and builds it on the selected server. The server runs the format check, tests, type check and SDK/component/migration integrity checks, and only its builds can be deployed.",
@@ -1164,9 +1167,12 @@ fn policy(command: &str, group: bool) -> Policy {
             policy.remote_effects = &["Reads platform user IDs."];
         }
         "app grant" | "grant set" | "grant revoke" => {
-            policy.permissions = "Administrator.";
-            policy.remote_effects =
-                &["Grants or revokes the specified app/environment permission."];
+            policy.permissions =
+                "Administrator. Changing prod deploy requires a console sign-in within 10 minutes.";
+            policy.remote_effects = &[
+                "Grants or revokes the specified app/environment permission.",
+                "Prod deploy on a registered app permits deployment of that app and use of all dev and prod apps, including private apps. Removing the last grant can remove that use. Business permissions are separate.",
+            ];
         }
         "grant list" => {
             policy.source = "crates/miy/src/cli_remote.rs; crates/miy/src/read_api.rs";
@@ -1182,9 +1188,15 @@ fn policy(command: &str, group: bool) -> Policy {
         }
         "app request-promotion" | "app promotion-status" | "app withdraw-promotion" => {
             policy.source = "crates/miy/src/app_cli.rs, crates/miy/src/promotion.rs";
-            policy.permissions = "App developer with acceptance authority. Only the submitting user can withdraw a pending request.";
+            policy.permissions = if command == "app promotion-status" {
+                "Development management read, or direct production promotion authority for this app's pending review only."
+            } else {
+                "App developer with acceptance authority. Only the submitting user can withdraw a pending request."
+            };
             policy.remote_effects = match command {
-                "app promotion-status" => &["Reads review decisions and execution status."],
+                "app promotion-status" => {
+                    &["Reads dev review history or the pending production review summary."]
+                }
                 "app request-promotion" => &[
                     "Submits an accepted dev release for human review without starting deployment.",
                 ],
@@ -1237,7 +1249,7 @@ fn policy(command: &str, group: bool) -> Policy {
                 "Authenticated user with access to the app's returned installations.";
             policy.source = "crates/miy/src/cli_remote.rs; crates/miy/src/read_api.rs";
             policy.remote_effects = &[
-                "Reads authorized app/installation metadata; manager-only acceptance details remain subject to server authorization.",
+                "Reads authorized installation metadata. Acceptance notes and the owner display name also require dev management read access.",
             ];
         }
         "job list" | "job get" | "job watch" | "job logs" => {

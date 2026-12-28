@@ -38,6 +38,7 @@ export function SecuritySettingsSection({
   const { confirm, dialog } = useConfirm();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sessionLimit, setSessionLimit] = useState(3);
   async function end(scope: "browser" | "local" | "all") {
     if (busy) return;
     if (scope === "all" && !await confirm({
@@ -54,7 +55,20 @@ export function SecuritySettingsSection({
   }
   const { hiddenCount, shownSessions } = selectVisibleAuthSessions(
     state.sessions,
+    sessionLimit,
   );
+
+  async function revokeSession(id: string) {
+    const session = state.sessions.find((item) => item.id === id);
+    if (!session || session.current) return;
+    if (session.activeFrameCount > 0 && !await confirm({
+      title: t('auth:settings.endSessionTitle'),
+      body: t('auth:settings.endSessionWarning', { count: session.activeFrameCount }),
+      confirmLabel: t('auth:settings.sessionRevoke'),
+      tone: 'danger',
+    })) return;
+    await onRevoke(id);
+  }
 
   return (
     <div>
@@ -77,7 +91,7 @@ export function SecuritySettingsSection({
         </SettingsFieldRow>
         {emergencyAvailable ? (
           <SettingsFieldRow label={t("portal:settings.emergency")} description={t("portal:settings.revokeAllScope")}>
-            <button disabled={busy} type="button" className="app-control text-app-danger" onClick={() => void end("all")}>{t("portal:settings.revokeAll")}</button>
+            <button disabled={busy} type="button" className="app-control text-app-danger-text" onClick={() => void end("all")}>{t("portal:settings.revokeAll")}</button>
           </SettingsFieldRow>
         ) : null}
         <StatusSlot message={error} tone="error" announce="assertive" size="regular" />
@@ -113,8 +127,10 @@ export function SecuritySettingsSection({
         <h3 className="app-text-title-md mb-1 text-app-ink">
           {t('auth:settings.activeSessions')}
         </h3>
-        <p className="app-text-caption mb-4 text-app-ink/55">
+        <p className="app-text-caption mb-4 text-app-ink-muted">
           {t('auth:settings.reviewSessions')}
+          {state.sessions.length > 0 && !state.sessionLoadError &&
+            <> {t('auth:settings.sessionCount', { shown: shownSessions.length, total: state.sessions.length })}</>}
         </p>
         <StatusSlot
           message={state.sessionLoadError}
@@ -123,7 +139,7 @@ export function SecuritySettingsSection({
           size="regular"
         />
         {state.loadingSessions && state.sessions.length === 0 ? (
-          <p className="app-text-body text-app-ink/55">
+          <p className="app-text-body text-app-ink-muted">
             {t('common:feedback.loading')}
           </p>
         ) : state.sessionLoadError && state.sessions.length === 0 ? null : (
@@ -131,7 +147,7 @@ export function SecuritySettingsSection({
             {shownSessions.map((session) => (
               <SessionCard
                 key={session.id}
-                onRevoke={onRevoke}
+                onRevoke={revokeSession}
                 session={session}
                 locale={i18nLanguage}
                 timeZone={timeZone}
@@ -139,11 +155,11 @@ export function SecuritySettingsSection({
               />
             ))}
             {hiddenCount > 0 ? (
-              <p className="app-text-caption py-2 text-center text-app-ink/55">
+              <Button variant="secondary" size="dense" onClick={() => setSessionLimit((count) => count + 10)}>
                 {t('auth:settings.sessionsMore', {
-                  count: hiddenCount,
+                  count: Math.min(hiddenCount, 10),
                 })}
-              </p>
+              </Button>
             ) : null}
           </div>
         )}

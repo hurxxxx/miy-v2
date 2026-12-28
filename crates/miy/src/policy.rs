@@ -6,6 +6,7 @@
 //! among check functions. Writes commit only through [`Write`], decided inside their
 //! transaction after their locks. Queued work rechecks through [`recheck_queued`], the
 //! same decision without a credential.
+pub(crate) mod account_access;
 use crate::{
     State,
     auth::{BrowserPurpose, Principal},

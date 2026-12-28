@@ -7,7 +7,81 @@ use crate::{
     runtime_contract::{self, ExpectedState, PreflightInput, PreflightResult},
 };
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::Row;
+
+/// Match the same JSON history hashed by worker::record_schema in one pass.
+/// A missing match is unknown, never a reason to assume a new database.
+fn applied_count(desired: &sqlx::migrate::Migrator, fingerprint: &str) -> Option<usize> {
+    let mut digest = Sha256::new();
+    digest.update(b"[");
+    let matches =
+        |hash: &Sha256| hex::encode(hash.clone().chain_update(b"]").finalize()) == fingerprint;
+    if matches(&digest) {
+        return Some(0);
+    }
+    for (i, migration) in desired.iter().enumerate() {
+        if i > 0 {
+            digest.update(b",");
+        }
+        digest.update(
+            serde_json::to_vec(&(migration.version, hex::encode(&migration.checksum))).ok()?,
+        );
+        if matches(&digest) {
+            return Some(i + 1);
+        }
+    }
+    None
+}
+
+/// Optional display metadata for a verified, immutable release. Never read
+/// production rows or return SQL. The worker verifies the live history again.
+async fn pending_migrations(
+    state: &State,
+    current: &ExpectedState,
+    app: &str,
+    release: uuid::Uuid,
+) -> anyhow::Result<serde_json::Value> {
+    let hash: String =
+        sqlx::query_scalar("SELECT artifact_hash FROM releases WHERE app_id=$1 AND id=$2")
+            .bind(app)
+            .bind(release)
+            .fetch_one(&state.pool)
+            .await?;
+    let root = state.artifacts.clone();
+    let (directory, names) = tokio::task::spawn_blocking(move || {
+        let directory = crate::contract::verified_artifact(&root, &hash)?.join("migrations");
+        let mut names = std::collections::BTreeMap::new();
+        for name in crate::bundle::migrations(&directory)?.into_keys() {
+            if let Some((number, _)) = name.split_once('_') {
+                names.insert(number.parse::<i64>()?, name);
+            }
+        }
+        anyhow::Ok((directory, names))
+    })
+    .await??;
+    let desired = sqlx::migrate::Migrator::new(directory).await?;
+    let applied = match &current.database {
+        None => 0,
+        Some(db) => db
+            .schema_fingerprint
+            .as_deref()
+            .and_then(|hash| applied_count(&desired, hash))
+            .ok_or_else(|| anyhow::anyhow!("unverified_migration_prefix"))?,
+    };
+    let entries: Vec<_> = desired
+        .iter()
+        .skip(applied)
+        .take(50)
+        .map(|m| {
+            let name = names
+                .get(&m.version)
+                .and_then(|s| crate::bundle::public_migration_name(s));
+            json!({"version":m.version.to_string(),"fileName":name})
+        })
+        .collect();
+    Ok(json!({"count":desired.iter().count()-applied,"files":entries}))
+}
 
 pub async fn snapshot(
     pool: &sqlx::PgPool,
@@ -147,6 +221,14 @@ pub async fn inspect(
             CheckName::Image,
             runtime_contract::FailureCode::ServerBuildRequired,
         ));
+    } else if input.action == runtime_contract::Operation::Deploy
+        && let Some(build) = &build
+        && crate::runtime::dev_image_conflict(build)?
+    {
+        checks.push(PreflightCheck::failed(
+            CheckName::Image,
+            runtime_contract::FailureCode::ImmutableReleaseConflict,
+        ));
     }
     let mut impact = crate::promotion::review(
         &state.pool,
@@ -159,6 +241,16 @@ pub async fn inspect(
     .await?;
     if let Some(details) = &mut impact {
         // For the reader only. Submission and the worker decide without it.
+        if current.already_running(&input) {
+            details["alreadyRunning"] = json!(true);
+        }
+        if input.action == runtime_contract::Operation::Promote
+            && build.is_some()
+            && let Some(release) = input.release_id
+            && let Ok(summary) = pending_migrations(state, &current, app, release).await
+        {
+            details["pendingMigrations"] = summary;
+        }
         if let Some(changes) = crate::shared_catalog::changes(
             &state.pool,
             app,
@@ -181,6 +273,9 @@ pub async fn inspect(
     }
     let mut plan = runtime_contract::preflight(&input, &current, checks)
         .map_err(|_| ApiError::bad("invalid_runtime_request"))?;
+    plan.requires_confirmation |= impact
+        .as_ref()
+        .is_some_and(|d| d.get("versionDowngrade").is_some());
     plan.release_impact = impact;
     if input.action == runtime_contract::Operation::Promote && plan.can_submit {
         let row = sqlx::query(
@@ -200,4 +295,39 @@ pub async fn inspect(
         });
     }
     Ok(plan)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::applied_count;
+
+    #[tokio::test]
+    async fn only_exact_applied_prefixes_are_displayed() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["0008_second.sql", "0002_first.sql", "0100_third.sql"] {
+            std::fs::write(dir.path().join(file), format!("-- {file}\nSELECT 1;")).unwrap();
+        }
+        let desired = sqlx::migrate::Migrator::new(dir.path()).await.unwrap();
+        let mut history = Vec::new();
+        let count = |rows: &[(i64, String)]| {
+            let digest = crate::contract::hash(serde_json::to_vec(rows).unwrap());
+            applied_count(&desired, &digest)
+        };
+        assert_eq!(count(&history), Some(0));
+        for migration in desired.iter() {
+            history.push((migration.version, hex::encode(&migration.checksum)));
+            assert_eq!(count(&history), Some(history.len()));
+        }
+        assert_eq!(
+            history.iter().map(|r| r.0).collect::<Vec<_>>(),
+            vec![2, 8, 100]
+        );
+        assert_eq!(count(&history[1..]), None);
+        history.swap(1, 2);
+        assert_eq!(count(&history), None);
+        history.swap(1, 2);
+        history[0].1.push('a');
+        assert_eq!(count(&history), None);
+        assert_eq!(applied_count(&desired, "invalid"), None);
+    }
 }

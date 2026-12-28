@@ -94,6 +94,26 @@ pub(crate) async fn launch_code(
         .await?)
 }
 
+fn renewal_request(
+    client: &Client,
+    state: &State,
+    portal: &PortalSession,
+    id: Uuid,
+) -> reqwest::RequestBuilder {
+    let cookie = format!(
+        "{}={}",
+        state
+            .auth
+            .cookie_name(auth::BrowserPurpose::DevPortal, "development"),
+        portal.cookie
+    );
+    client
+        .post(format!("{}/api/v1/app-frames/{id}/renew", portal.origin))
+        .header("cookie", cookie)
+        .header("origin", &portal.origin)
+        .header("x-miy-csrf", &portal.csrf)
+}
+
 /// The launch form POST into the frame (`code` plus the app location).
 pub(crate) async fn submit_launch(
     client: &Client,
@@ -1165,21 +1185,8 @@ pub async fn run(
 
     // 5. Renewal: one-time, same frame, never extends it, only for its parent.
     let frame = h.open(&dev, &a).await?;
-    let renew_code = |portal: &PortalSession, id: Uuid| {
-        let cookie = format!(
-            "{}={}",
-            state
-                .auth
-                .cookie_name(auth::BrowserPurpose::DevPortal, "development"),
-            portal.cookie
-        );
-        client
-            .post(format!("{}/api/v1/app-frames/{id}/renew", portal.origin))
-            .header("cookie", cookie)
-            .header("origin", &portal.origin)
-            .header("x-miy-csrf", &portal.csrf)
-            .send()
-    };
+    let renew_code =
+        |portal: &PortalSession, id: Uuid| renewal_request(client, state, portal, id).send();
     let other = h.session(&user, auth::BrowserPurpose::DevPortal).await?;
     status(renew_code(&other, frame.id).await?, 404).await?;
     let renewal = json(renew_code(&dev, frame.id).await?, 200).await?;
@@ -2070,6 +2077,50 @@ async fn frame_limit(h: &mut Harness<'_>, suffix: &str) -> Result<()> {
         !canceled.text().await?.contains("miy-frame-bootstrap"),
         "a canceled launch still opened a frame"
     );
+
+    // Expiration alone does not revoke a sleeping user. A pending renewal
+    // retains its place even during concurrent exchange and new admission.
+    let _tenth = h.open(&portal, &app).await?;
+    let expire_token = |id: Uuid| {
+        sqlx::query(
+            "UPDATE app_frame_sessions SET token_expires_at=now()-interval '1 second' WHERE id=$1",
+        )
+        .bind(id)
+        .execute(&h.state.pool)
+    };
+    let sleeping = &frames[0];
+    expire_token(sleeping.id).await?;
+    let renewal = json(
+        renewal_request(h.client, h.state, &portal, sleeping.id)
+            .send()
+            .await?,
+        200,
+    )
+    .await?;
+    status(issue().await?, 409).await?;
+    let exchange = || {
+        sleeping
+            .raw(Method::POST, "/_miy/renew")
+            .header("origin", &sleeping.origin)
+            .json(&json!({"code":renewal["code"]}))
+            .send()
+    };
+    let (a, b, request) = tokio::join!(exchange(), exchange(), issue());
+    let mut responses = [a?.status().as_u16(), b?.status().as_u16()];
+    responses.sort();
+    ensure!(responses == [200, 401], "renewal exchange was not one-use");
+    status(request?, 409).await?;
+    ensure!(!revoked(sleeping.id).await?, "renewing frame lost its slot");
+
+    // A different, abandoned editor is eligible only on the next launch.
+    expire_token(frames[1].id).await?;
+    let next: AppFrameLaunch = issue().await?.error_for_status()?.json().await?;
+    ensure!(
+        revoked(frames[1].id).await? && !revoked(sleeping.id).await?,
+        "incorrect slot reclaimed"
+    );
+    status(issue().await?, 409).await?;
+    status(close(&portal, next.frame_id).send().await?, 204).await?;
     Ok(())
 }
 

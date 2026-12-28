@@ -107,6 +107,14 @@ class Fixture:
         self.job_observed = threading.Event()
         self.login_seconds = 300
         self.device_reply = "approved"
+        self.me_available = True
+        self.dev_address = False
+        self.me_limited = False
+        self.pause_lookup = False
+        self.lookup_started = threading.Event()
+        self.exchange_limited = False
+        self.revoke_status = 200
+        self.replaced_sessions = []
 
     def reply(self, status, body, request_id="fixture-request-123"):
         self.status = status
@@ -216,9 +224,26 @@ def fixture_server():
                 self.send_json(401,{"error":{"code":"unauthorized"}})
                 return
             if path=="/api/v1/users":self.send_json(state.status,state.body)
+            elif path == "/api/v1/me" and state.pause_lookup:
+                # Observe the client's disconnect before accepting the revoke request.
+                self.connection.settimeout(3)
+                state.lookup_started.set()
+                try:
+                    self.connection.recv(1)
+                except OSError:
+                    pass
+                self.close_connection = True
+            elif path == "/api/v1/me" and state.me_limited:
+                self.send_json(429, {})
+            elif path == "/api/v1/me" and not state.me_available:
+                self.send_json(503, {"error": {"code": "unavailable"}})
             elif path=="/api/v1/me":self.send_json(200,{"id":state.actor,"csrf":"fixture-csrf","name":"한글 사용자"})
             elif path=="/api/v1/app-keys/output-probe/development-context":
                 self.send_json(200,{"target":{"appId":"output-probe","appKey":"output-probe","appInstanceId":"decafbad-4000-4000-8000-000000000001","ownerSubject":state.actor,"environment":"dev"}})
+            elif path == "/api/v1/capabilities" and state.dev_address:
+                self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1,
+                                     "browserOrigins": {"dev": state.portal_origin, "prod": "https://portal.example"},
+                                     "features": ["auth.device.v1", "auth.sessions.v1"]})
             elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[state.runtime_preflight,"app.instances.v1","auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
             elif path==f"/api/v1/runtime/jobs/{state.job_id}":
                 self.send_json(200,self.job())
@@ -233,6 +258,19 @@ def fixture_server():
                 if status == "running":
                     state.job_observed.set()
             else:self.send_json(404,{})
+
+        def do_DELETE(self):
+            path = urlsplit(self.path).path
+            state.requests.append(("DELETE", path))
+            if self.server.surface != "portal" or not path.startswith("/api/v1/cli/sessions/"):
+                self.send_json(404, {})
+                return
+            session = path.rsplit("/", 1)[1]
+            state.replaced_sessions.append(session)
+            if state.revoke_status == 200:
+                self.send_json(200, {"id": session, "revoked": True})
+            else:
+                self.send_json(state.revoke_status, {"error": {"code": "unavailable"}})
 
         def do_POST(self):
             state.requests.append(("POST",self.path))
@@ -256,12 +294,17 @@ def fixture_server():
             if self.server.surface == "console":
                 self.send_json(403,{"error":{"code":"wrong_browser_purpose"}})
                 return
+            if self.path == "/auth/cli/token" and state.exchange_limited:
+                self.send_json(429, {})
+                return
             if self.path=="/auth/cli/token" and request_body.get("grantType")=="refresh_token":
                 state.refresh_requests+=1
                 if state.fail_refresh:
                     self.close_connection=True
                     return
             if self.path=="/auth/cli/device":self.send_json(200,{"id":state.login_id,"deviceCode":"miy_device_"+"a"*48,"userCode":"ABCDE-FGHJK","verificationPath":f"/cli/device/{state.login_id}","expiresIn":state.login_seconds,"interval":1})
+            elif self.path == "/auth/cli/token" and state.device_reply == "incomplete":
+                self.send_json(200, {"status": "approved"})
             elif self.path=="/auth/cli/token" and request_body.get("grantType")=="device_code" and state.device_reply=="expired":self.send_json(400,{"error":{"code":"expired_token"}})
             elif self.path=="/auth/cli/token" and request_body.get("grantType")=="device_code" and state.device_reply=="pending":self.send_json(200,{"status":"pending","interval":1})
             elif self.path=="/auth/cli/token":self.send_json(200,{"status":"approved","sessionId":state.session_id,"userId":state.actor,"accessToken":SENTINEL,"refreshToken":"miy_refresh_"+"r"*48,"tokenType":"Bearer","expiresIn":state.access_seconds,"refreshExpiresAt":(datetime.now(timezone.utc)+timedelta(days=30)).isoformat()})
@@ -557,6 +600,187 @@ def check(cli):
                 record.unlink(missing_ok=True)
                 backup.rename(record)
             ok("failed previous credential read preserves diagnostics and revokes newly issued session")
+            require(not state.replaced_sessions, "Same session or a failed save triggered a deletion")
+            previous = state.session_id
+            for status, expected in [(200, "revoked"), (503, "unconfirmed")]:
+                state.session_id = str(uuid.uuid4())
+                state.revoke_status = status
+                state.replaced_sessions.clear()
+                pending = run(["auth", "login", "--no-wait"], cwd=remote)["data"]
+                login = run(["auth", "wait", pending["loginId"]], cwd=remote)["data"]
+                old = login["previousSession"]
+                require(old["status"] == expected and state.replaced_sessions == [previous],
+                        "Replacing the saved credential must target only its predecessor once")
+                require(run(["auth", "status"], cwd=remote)["data"]["sessionId"] == state.session_id,
+                        "New login not usable after replacement")
+                if status != 200:
+                    require(old["recovery"] == {"executable": "miy", "args": [
+                        "--context", login["context"], "auth", "sessions", "list"]},
+                        "Missing context-bound recovery for a previous connection")
+                previous = state.session_id
+            ok("repeated sign-in retires only the replaced session and reports uncertain cleanup")
+            state.replaced_sessions.clear()
+            state.revoke_status = 200
+            same = run(["auth", "login", "--account", "fixture"], cwd=remote)["data"]
+            require(same["previousSession"]["status"] == "unchanged" and not state.replaced_sessions,
+                    "An identical login response closed the active session")
+            state.session_id = str(uuid.uuid4())
+            direct = run(["auth", "login", "--account", "fixture"], cwd=remote)["data"]
+            require(direct["previousSession"]["status"] == "revoked" and state.replaced_sessions == [previous],
+                    "Waiting in auth login and resuming with auth wait must retire the same connection")
+            ok("single-command login and repeated session IDs")
+            saved_id = state.session_id
+            state.session_id = str(uuid.uuid4())
+            state.replaced_sessions.clear()
+            pending = run(["auth", "login", "--no-wait"], cwd=remote)["data"]
+            before = state.requests.count(("POST", "/auth/cli/revoke"))
+            state.me_available = False
+            try:
+                failure = run(["auth", "wait", pending["loginId"]], cwd=remote, expected=8)["error"]
+            finally:
+                state.me_available = True
+            require(failure["details"]["remoteSessionRevoked"] is True, "Issued session was not closed")
+            require(state.requests.count(("POST", "/auth/cli/revoke")) == before + 1 and not state.replaced_sessions,
+                    "A failed account lookup should clean up only the issued connection")
+            require(run(["auth", "status"], cwd=remote)["data"]["sessionId"] == saved_id,
+                    "A failed account lookup removed the saved connection")
+            require(not failure["retryable"] and failure["recovery"] == pending["restart"],
+                    "An already consumed login cannot be resumed after a network error")
+            ok("failed account lookup preserves the previous CLI login")
+
+            # Inject individual replies from the fixture, independent of timing or request volume.
+            pending = run(["auth", "login", "--no-wait"], cwd=remote)["data"]
+            request = ["auth", "wait", pending["loginId"]]
+            state.exchange_limited = True
+            failure = run(request, cwd=remote, expected=8)["error"]
+            state.exchange_limited = False
+            require(failure["retryable"] and failure["recovery"] == pending["recovery"] and
+                    "Wait a minute" in failure["message"] and "auth wait" in failure["message"],
+                    "A pending approval must retain its original wait command")
+            state.me_limited = True
+            failure = run(request, cwd=remote, expected=8)["error"]
+            state.me_limited = False
+            require(not failure["retryable"] and failure["recovery"] == pending["restart"] and
+                    "Wait a minute" in failure["message"] and "auth wait" not in failure["message"],
+                    "An already used approval needs a fresh login after the delay")
+            require(failure["details"]["loginFlowRemoved"] and failure["details"]["remoteSessionRevoked"]
+                    and run(["auth", "status"], cwd=remote)["data"]["sessionId"] == saved_id,
+                    "Consumed login cleanup did not preserve the working connection")
+            ok("pending and consumed device approvals offer different recovery commands")
+
+            added = run(["context", "add", "office", "--url", origin], cwd=remote)["data"]
+            require(added["active"] == "fixture", "A second context silently became the default")
+            office = ["--context", "office", "auth"]
+
+            def office_login():
+                pending = run([*office, "login", "--no-wait"], cwd=remote)["data"]
+                require(pending["restart"]["args"] == [*office, "login"], "Wrong office login command")
+                return pending, [*office, "wait", pending["loginId"]]
+
+            def check_consumed(failure, pending):
+                require(failure["details"]["loginFlowRemoved"] and not failure["retryable"] and
+                        failure["recovery"] == pending["restart"], "Recovery lost the original non-default context")
+                require(run(["auth", "status"], cwd=remote)["data"]["sessionId"] == saved_id,
+                        "A failed login displaced the original connection")
+
+            for mode, seconds in [("incomplete", 900), ("approved", 0)]:
+                pending, wait = office_login()
+                state.device_reply, state.access_seconds = mode, seconds
+                failure = run(wait, cwd=remote, expected=8)["error"]
+                state.device_reply, state.access_seconds = "approved", 900
+                require(failure["code"] == "invalid_auth_response", "Unexpected approval validation error")
+                check_consumed(failure, pending)
+            ok("incomplete and unusable approvals restart in the requested context")
+
+            pending, wait = office_login()
+            config_lock = config / "config.lock"
+            saved_lock = config / "fixture-saved.lock"
+            config_lock.rename(saved_lock)
+            try:
+                # Make only the configuration commit fail after credential storage succeeded.
+                config_lock.mkdir()
+                failure = run(wait, cwd=remote, expected=7)["error"]
+            finally:
+                if config_lock.is_dir():
+                    config_lock.rmdir()
+                saved_lock.rename(config_lock)
+            require(failure["code"] == "login_context_update_failed" and
+                    failure["details"]["previousCredentialRestored"] and failure["details"]["remoteSessionRevoked"],
+                    "Context failure must restore the previous credential and close the new connection")
+            check_consumed(failure, pending)
+            ok("failed context commit rolls back and keeps the named recovery command")
+
+            if os.name == "posix":
+                pending, wait = office_login()
+                state.pause_lookup = True
+                child = subprocess.Popen(
+                    [str(cli), "--output", "json", *wait], cwd=remote, env=env, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+                )
+                try:
+                    require(state.lookup_started.wait(timeout=10), "Account lookup was never reached")
+                    child.send_signal(signal.SIGINT)
+                    stdout, stderr = child.communicate(timeout=12)
+                    failure = envelope(subprocess.CompletedProcess([], child.returncode, stdout, stderr), 130,
+                                       "auth wait")["error"]
+                finally:
+                    state.pause_lookup = False
+                    if child.poll() is None:
+                        child.kill()
+                        child.communicate(timeout=5)
+                require(failure["code"] == "login_verification_interrupted" and
+                        failure["details"]["remoteSessionRevoked"], "Interrupt left the issued connection active")
+                check_consumed(failure, pending)
+                ok("Ctrl+C during account lookup leaves the original login and requires a fresh approval")
+
+            state.access_seconds = 1
+            state.session_id = str(uuid.uuid4())
+            run(["auth", "login", "--account", "fixture"], cwd=remote)
+            state.exchange_limited = True
+            failure = run(["auth", "status"], cwd=remote, expected=3)["error"]
+            state.exchange_limited = False
+            require(failure["code"] == "refresh_result_unavailable" and not failure["retryable"]
+                    and failure["details"]["reauthenticationRequired"] and failure["details"]["httpStatus"] == 429
+                    and failure["recovery"]["args"] == ["--context", "fixture", "auth", "login"]
+                    and "Wait a minute" in failure["message"],
+                    "Renewal error must retain both the delay and the fresh login command")
+            ok("renewal delay retains the new login requirement")
+
+            state.fail_refresh = False
+            state.session_id = str(uuid.uuid4())
+            run(["auth", "login", "--account", "fixture"], cwd=remote)
+            state.access_seconds = 900
+            state.me_limited = True
+            failure = run(["auth", "status"], cwd=remote, expected=3)["error"]
+            state.me_limited = False
+            require(failure["code"] == "refreshed_identity_invalid" and not failure["retryable"]
+                    and failure["details"]["reauthenticationRequired"] and failure["details"]["httpStatus"] == 429
+                    and failure["recovery"]["args"] == ["--context", "fixture", "auth", "login"]
+                    and "Wait a minute" in failure["message"], "Renewed account lookup lost the restart command")
+            ok("renewed account lookup delay requests a fresh login in its context")
+
+            state.dev_address = True
+            before = state.requests.count(("POST", "/auth/cli/device"))
+            refused = run(["auth", "login", "--no-wait"], cwd=remote, expected=7)["error"]
+            state.dev_address = False
+            require(refused["code"] == "wrong_login_surface" and "business portal" in refused["message"]
+                    and refused["details"]["surface"] == "dev_portal"
+                    and refused["recovery"]["args"] == ["context", "list"]
+                    and before == state.requests.count(("POST", "/auth/cli/device")),
+                    "The CLI must explain a dev portal URL before opening a login")
+            ok("development portal URL offers business portal selection without starting a device flow")
+
+            state.actor = "second-fixture-person"
+            state.session_id = str(uuid.uuid4())
+            state.replaced_sessions.clear()
+            switched = run(["auth", "login", "--account", "fixture"], cwd=remote)["data"]
+            require(switched["accountChanged"] and "does not sign out" in switched["previousAccountNotice"]
+                    and "previousSession" not in switched and not state.replaced_sessions,
+                    "Switching accounts needs an explicit notice and must preserve the other account")
+            again = run(["auth", "login", "--account", "fixture"], cwd=remote)["data"]
+            require(not again.get("accountChanged") and "previousAccountNotice" not in again,
+                    "Signing in as the same user must not report an account switch")
+            ok("account switches explain what happens to the previous user")
 
     print(json.dumps({"passed": len(passed), "liveServicesUsed": False, "temporaryProjectsRemoved": True}))
 

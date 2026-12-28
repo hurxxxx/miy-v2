@@ -34,7 +34,7 @@ test("a status network failure after a rejected code does not expire a live requ
   await expect(page.getByRole("timer")).toBeVisible();
 });
 
-async function setup(page: Page, signedIn = true) {
+async function setup(page: Page, signedIn = true, admin = false, development?: boolean) {
   await mockSurface(page, "console");
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -45,7 +45,8 @@ async function setup(page: Page, signedIn = true) {
           ? browserUser(route, {
               id: "fixture",
               name: "검증 사용자",
-              admin: false,
+              admin,
+              development,
               csrf: "fixture-csrf",
             })
           : path === "/api/v1/apps" ? { apps: [], nextCursor: null } : [],
@@ -55,8 +56,8 @@ async function setup(page: Page, signedIn = true) {
     route.fulfill({
       json: {
         ...browserOptions(route),
-        developmentLogin: false,
-        developmentOrigin: "",
+        developmentLogin: development !== undefined,
+        developmentOrigin: new URL(route.request().url()).origin,
         accounts: [],
         oauthUrl: "/auth/login",
       },
@@ -97,6 +98,152 @@ test("approval shows the server lifetime and submits the exact code with browser
   expect(submission).toEqual({ code: "ABCDE-FGHJK", csrf: "fixture-csrf" });
 });
 
+test("administrators can request a fresh sign-in without submitting a device decision", async ({ page }) => {
+  await setup(page, true, true);
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill({ json: { status: "pending", expiresIn: 180 } }),
+  );
+  let decisions = 0;
+  await page.route(`**${statusPath}/decision`, (route) => {
+    decisions++;
+    return route.abort();
+  });
+  await page.route("**/auth/login?prompt=login", (route) => route.fulfill({ body: "Sign-in" }));
+  await page.goto(approvalPath);
+  await expect(page.getByText(/개인별 운영 배포 권한.*10분/)).toBeVisible();
+  const input = page.getByLabel("인증 코드");
+  await input.fill("NOT-A-CODE");
+  const again = page.getByRole("button", { name: "다시 로그인", exact: true });
+  await again.click();
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  await expect(input).toHaveValue("NOT-A-CODE");
+  await again.click();
+  await page.getByRole("dialog").getByRole("button", { name: "다시 로그인" }).click();
+  await expect(page).toHaveURL(/\/auth\/login\?prompt=login$/);
+  expect(decisions).toBe(0);
+});
+
+test("console sign-in returns to a pending request and requires a new code entry", async ({ page }) => {
+  // The console also offers development login. This admin is using OIDC.
+  await setup(page, true, true, false);
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill({ json: { status: "pending", expiresIn: 120 } }),
+  );
+  await page.route("**/auth/login?prompt=login", (route) =>
+    route.fulfill({ status: 302, headers: { location: "/" } }),
+  );
+  let decisions = 0;
+  await page.route(`**${statusPath}/decision`, (route) => {
+    decisions++;
+    return route.fulfill({ json: { status: "approved" } });
+  });
+  await page.goto(approvalPath);
+  const code = page.getByLabel("인증 코드");
+  await code.fill("OLD-INPUT");
+  await page.getByRole("button", { name: "다시 로그인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "다시 로그인" }).click();
+  await expect(code).toHaveValue("");
+  await expect(page).toHaveURL(new RegExp(approvalPath + "$"));
+  expect(decisions).toBe(0);
+  await code.fill("ABCDE-FGHJK");
+  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await expect(page.getByRole("status")).toContainText("승인했습니다");
+  expect(decisions).toBe(1);
+});
+
+test("console sign-in as another employee clears the administrator identity and pending input", async ({ page }) => {
+  await setup(page, true, true);
+  let switched = false;
+  await page.route("**/api/v1/me", (route) => {
+    if (!switched) return route.fallback();
+    return route.fulfill({
+      json: browserUser(route, {
+        id: "new-employee",
+        name: "새 담당자",
+        admin: false,
+        development: false,
+        csrf: "new-fixture-csrf",
+      }),
+    });
+  });
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill({ json: { status: "pending", expiresIn: 120 } }),
+  );
+  await page.route("**/auth/login?prompt=login", (route) => {
+    switched = true;
+    return route.fulfill({ status: 302, headers: { location: "/" } });
+  });
+  const decisions: (string | undefined)[] = [];
+  await page.route(`**${statusPath}/decision`, (route) => {
+    decisions.push(route.request().headers()["x-miy-csrf"]);
+    return route.fulfill({ json: { status: "approved" } });
+  });
+  await page.goto(approvalPath);
+  const panel = page.locator(".cli-approval");
+  const code = page.getByLabel("인증 코드");
+  await expect(panel).toContainText("검증 사용자");
+  await code.fill("OLD-INPUT");
+  await page.getByRole("button", { name: "다시 로그인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "다시 로그인" }).click();
+  await expect(panel).toContainText("새 담당자");
+  await expect(panel).not.toContainText("검증 사용자");
+  await expect(panel).not.toContainText("개인별 운영 배포 권한");
+  await expect(panel.getByRole("button", { name: "다시 로그인" })).toHaveCount(0);
+  await expect(code).toHaveValue("");
+  expect(decisions).toEqual([]);
+  await code.fill("ABCDE-FGHJK");
+  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await expect(page.getByRole("status")).toContainText("승인했습니다");
+  expect(decisions).toEqual(["new-fixture-csrf"]);
+});
+
+test("a device expiring during console sign-in cannot be approved on return", async ({ page }) => {
+  await setup(page, true, true);
+  let expired = false;
+  let writes = 0;
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill(expired ? { status: 404, json: { error: { code: "not_found" } } }
+      : { json: { status: "pending", expiresIn: 120 } }),
+  );
+  await page.route(`**${statusPath}/decision`, (route) => {
+    writes++;
+    return route.abort();
+  });
+  await page.route("**/auth/login?prompt=login", (route) => {
+    expired = true;
+    return route.fulfill({ status: 302, headers: { location: "/" } });
+  });
+  await page.goto(approvalPath);
+  await page.getByRole("button", { name: "다시 로그인", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "다시 로그인" }).click();
+  await expect(page.getByRole("status")).toContainText("만료됐거나");
+  await expect(page).toHaveURL(new RegExp(approvalPath + "$"));
+  await expect(page.getByLabel("인증 코드")).toHaveCount(0);
+  expect(writes).toBe(0);
+});
+
+test("development login explains that changing deployment rights requires organizational login", async ({ page }) => {
+  await setup(page, true, true, true);
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill({ json: { status: "pending", expiresIn: 120 } }),
+  );
+  await page.goto(approvalPath);
+  await expect(page.getByText(/개발용 로그인으로는.*운영 배포 권한/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "다시 로그인" })).toHaveCount(0);
+  await expect(page.getByLabel("인증 코드")).toBeVisible();
+});
+
+test("employees can approve a CLI without administrator access guidance", async ({ page }) => {
+  await setup(page);
+  await page.route(`**${statusPath}`, (route) =>
+    route.fulfill({ json: { status: "pending", expiresIn: 180 } }),
+  );
+  await page.goto(approvalPath);
+  await expect(page.getByLabel("인증 코드")).toBeVisible();
+  await expect(page.getByRole("button", { name: "다시 로그인" })).toHaveCount(0);
+  await expect(page.getByText(/개인별 운영 배포 권한/)).toHaveCount(0);
+});
+
 test("expired or missing requests show a fresh-login command and cannot approve", async ({
   page,
 }, info) => {
@@ -134,6 +281,19 @@ test("pending countdown disables an expired request without sending another appr
   await expect(
     page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }),
   ).toHaveCount(0);
+});
+
+test("a malformed approval code prompts correction without blaming sign-in", async ({ page }) => {
+  await setup(page);
+  await page.route(`**${statusPath}`, route =>
+    route.fulfill({ json: { status: "pending", expiresIn: 180 } }));
+  await page.route(`**${statusPath}/decision`, route =>
+    route.fulfill({ status: 400, json: { error: { code: "invalid_user_code" } } }));
+  await page.goto(approvalPath);
+  await page.getByLabel("인증 코드").fill("123");
+  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await expect(page.getByRole("alert")).toContainText("승인 코드 형식");
+  await expect(page.getByLabel("인증 코드")).toBeEditable();
 });
 
 test("wrong code preserves a pending request so the user can correct it", async ({
@@ -189,6 +349,10 @@ test("OAuth recovery offers a new login and never reflects arbitrary callback in
   await expect(page.locator("body")).not.toContainText(
     "untrusted-callback-value",
   );
+  await page.goto("/?login=signing-out");
+  await expect(page.getByRole("alert")).toContainText("모든 기기에서 로그아웃하는 중");
+  await expect(page.getByRole("alert")).not.toContainText("만료");
+  await expect(page.getByRole("link", { name: "로그인", exact: true })).toHaveAttribute("href", "/auth/login");
   await page.goto("/?login=forbidden");
   await expect(page.getByRole("alert")).toContainText(
     "관리자에게 계정 상태와 권한",

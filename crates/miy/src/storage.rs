@@ -199,6 +199,7 @@ async fn remove_bytes(artifacts: &FsPath, installation: Uuid, file: Uuid) -> Api
     Ok(())
 }
 
+#[cfg(any(not(target_os = "macos"), test))]
 fn df_available(output: &[u8]) -> Option<u64> {
     let text = std::str::from_utf8(output).ok()?;
     let mut fields = text.lines().nth(1)?.split_whitespace();
@@ -206,6 +207,7 @@ fn df_available(output: &[u8]) -> Option<u64> {
     fields.next().is_none().then_some(value)
 }
 
+#[cfg(not(target_os = "macos"))]
 async fn df(path: &FsPath, args: &[&str]) -> ApiResult<u64> {
     let unknown = || ApiError::unavailable("file_storage_usage_unknown");
     let output = tokio::time::timeout(
@@ -236,6 +238,42 @@ struct DiskSpace {
 }
 
 impl DiskSpace {
+    // BSD df has no --output=... or -B1. APFS reports a preferred I/O size
+    // that differs from the fragment size used for its block counts.
+    #[cfg(target_os = "macos")]
+    async fn measure(path: &FsPath) -> ApiResult<Self> {
+        let unknown = || ApiError::unavailable("file_storage_usage_unknown");
+        let path = path.to_owned();
+        let stats = tokio::time::timeout(
+            Duration::from_secs(3),
+            tokio::task::spawn_blocking(move || rustix::fs::statvfs(path.as_path())),
+        )
+        .await
+        .map_err(|_| unknown())?
+        .map_err(|_| unknown())?
+        .map_err(|_| unknown())?;
+        if stats.f_frsize == 0
+            || stats.f_blocks == 0
+            || stats.f_bavail > stats.f_blocks
+            || stats.f_favail == u64::MAX
+            || stats.f_favail > stats.f_files
+        {
+            return Err(unknown());
+        }
+        Ok(Self {
+            bytes: stats
+                .f_bavail
+                .checked_mul(stats.f_frsize)
+                .ok_or_else(unknown)?,
+            total: stats
+                .f_blocks
+                .checked_mul(stats.f_frsize)
+                .ok_or_else(unknown)?,
+            inodes: stats.f_favail,
+        })
+    }
+
+    #[cfg(not(target_os = "macos"))]
     async fn measure(path: &FsPath) -> ApiResult<Self> {
         Ok(Self {
             bytes: df(path, &["--output=avail", "-B1"]).await?,
@@ -1931,6 +1969,23 @@ mod tests {
         }
         assert!(attachment("한글\".txt").contains("%22"));
         assert!(!attachment("한글\".txt").contains('한'));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn local_file_system_measurement_uses_allocation_units_and_rejects_missing_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let stats = rustix::fs::statvfs(dir.path()).unwrap();
+        let space = DiskSpace::measure(dir.path())
+            .await
+            .map_err(|e| e.code)
+            .unwrap();
+        assert_eq!(space.total, stats.f_blocks * stats.f_frsize);
+        assert!(space.bytes <= space.total && space.inodes <= stats.f_files);
+        assert!(
+            matches!(DiskSpace::measure(&dir.path().join("absent")).await,
+            Err(e) if e.code == "file_storage_usage_unknown")
+        );
     }
 
     #[test]

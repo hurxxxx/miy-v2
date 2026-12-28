@@ -12,6 +12,7 @@
   .workspace > main > :not(.app-directory) { flex-shrink: 0; }
 }
 .app-directory {
+  container: directory / inline-size;
   min-height: 0;
   display: grid;
   flex: 1;
@@ -76,7 +77,7 @@
 }
 .directory-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .directory-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 15px; }
-.directory-field, .directory-view, .directory-tools select {
+.directory-field, .directory-view, .directory-tools select, .directory-scope {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -142,3 +143,26 @@
 }
 .directory-group + .directory-group { margin-top: 22px; }
 .directory-content-search { margin: 18px auto; overflow-wrap: anywhere; }
+.directory-scope { display: none; }
+
+/* Respond to the available space, including beside an open side panel. */
+@container directory (max-width: 620px) {
+  .directory-filters { display: none; }
+  .directory-main { grid-column: 1 / -1; }
+  .directory-scope {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 10px;
+    flex: none;
+  }
+  .app-directory .desktop-title { flex-wrap: wrap; margin-bottom: 10px; }
+}
+@container directory (max-width: 420px) {
+  .directory-tools {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .directory-field { grid-column: 1 / -1; }
+  .directory-tools select { min-width: 0; width: 100%; }
+}

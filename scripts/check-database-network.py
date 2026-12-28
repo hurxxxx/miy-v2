@@ -63,14 +63,13 @@ def main():
               'controlNetwork': control, 'installation': installation}
     (root / 'fixture.json').write_text(json.dumps(config, indent=2))
     password = secrets.token_hex(24)
-    (root / 'postgres.env').write_text('POSTGRES_PASSWORD=' + password + '\n')
     status = 1
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         port = listener.getsockname()[1]
 
-    def docker(*args, checked=True):
-        result = subprocess.run(['docker', *args], capture_output=True, text=True)
+    def docker(*args, checked=True, env=None):
+        result = subprocess.run(['docker', *args], capture_output=True, text=True, env=env)
         if checked and result.returncode:
             (root / 'docker-error.log').write_text(result.stderr)
             raise RuntimeError('Owned fixture Docker command failed; inspect private evidence')
@@ -83,8 +82,9 @@ def main():
                 labels += ['--label', 'org.miy.installation=' + installation]
             docker('network', 'create', *labels, network)
         docker('run', '-d', '--name', database, '--label', label, '--network', primary,
-               '--env-file', str(root / 'postgres.env'), '--memory', '256m', '--pids-limit', '128',
-               '-p', f'127.0.0.1:{port}:5432', '--tmpfs', '/var/lib/postgresql:rw,size=384m', 'postgres:18.3')
+               '-e', 'POSTGRES_PASSWORD', '--memory', '256m', '--pids-limit', '128',
+               '-p', f'127.0.0.1:{port}:5432', '--tmpfs', '/var/lib/postgresql:rw,size=384m', 'postgres:18.3',
+               env={**os.environ, 'POSTGRES_PASSWORD': password})
         for _ in range(120):
             if docker('exec', database, 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres', checked=False).returncode == 0:
                 break
@@ -95,8 +95,6 @@ def main():
         env = {key: value for key, value in os.environ.items() if not key.startswith('MIY_')}
         env.update({'DATABASE_URL': f'postgres://postgres:{password}@127.0.0.1:{port}/postgres',
                     'MIY_DATABASE_CONTAINER': database, 'MIY_GATEWAY_TEST_ROOT': str(root), 'RUST_LOG': 'off'})
-        (root / 'private-env.json').write_text(json.dumps({key: env[key] for key in
-            ['DATABASE_URL', 'MIY_DATABASE_CONTAINER', 'MIY_GATEWAY_TEST_ROOT']}, indent=2))
         status = run_ignored('runtime::network_regression::database_attachment_retains_published_connections',
                              env=env, log=root / 'test.log', timeout=600)
         (root / 'identity.json').write_text(json.dumps({

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isApiError, request, type RuntimeJob, type RuntimeJobPage } from "@miy/sdk";
+import { isApiError, request, type Installation, type RuntimeJob, type RuntimeJobPage } from "@miy/sdk";
 import { useUser } from "../data/session";
 import { requestId } from "../lib/paths";
 import { currentPair, installationKey, instancePath, issue, type Pair } from "./releases";
 import { blocker, readReview, type Review } from "./review";
 
-type Receipt = { requestId: string; releaseId: string; jobId?: string };
+type Receipt = { appId: string; requestId: string; releaseId: string; jobId?: string };
 
 function recall(key: string): Receipt | undefined {
   try {
     const value = JSON.parse(sessionStorage.getItem(key) || "null");
-    if (typeof value?.requestId === "string" && typeof value.releaseId === "string" &&
+    if (typeof value?.appId === "string" && value.appId && typeof value.requestId === "string" && typeof value.releaseId === "string" &&
       (value.jobId === undefined || typeof value.jobId === "string")) return value;
   } catch { /* Browser storage may be disabled. */ }
 }
@@ -40,12 +40,16 @@ async function lookup(app: string, receipt: Receipt, signal: AbortSignal) {
   return page.jobs[0];
 }
 
-function useReceipt(pair: Pair, refresh: () => Promise<void>) {
-  const { dev } = pair;
+type Target = Pick<Installation, "appId" | "appInstanceId" | "releaseId">;
+
+// The assigned-review screen loses its pending row as soon as the job is
+// accepted. Keep the receipt on the detail route, including on a reload.
+export function useReceipt(dev: Partial<Pick<Target, "appId" | "appInstanceId">>, refresh: () => Promise<void>) {
   const user = useUser();
   const key = "miy.promotion:" + user.id + ":" + dev.appInstanceId;
   const [receipt, setReceipt] = useState(() => recall(key));
   const [job, setJob] = useState<RuntimeJob>();
+  const [posting, setPosting] = useState(false);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   const save = useCallback((next?: Receipt) => {
@@ -61,7 +65,8 @@ function useReceipt(pair: Pair, refresh: () => Promise<void>) {
     let timer: ReturnType<typeof setTimeout>;
     async function watch(target: Receipt) {
       try {
-        const next = checkJob(await lookup(dev.appId, target, read.signal), dev.appId, target);
+        if (dev.appId && target.appId !== dev.appId) throw new Error("unverified_job");
+        const next = checkJob(await lookup(target.appId, target, read.signal), target.appId, target);
         if (read.signal.aborted) return;
         setJob(next);
         if (next.status === "succeeded" || next.status === "failed") {
@@ -82,17 +87,36 @@ function useReceipt(pair: Pair, refresh: () => Promise<void>) {
     return () => { clearTimeout(timer); read.abort(); };
   }, [key, receipt, retry, dev.appId, refresh]);
 
-  return { receipt, job, error, save, key, check: () => { setError(""); setRetry(n => n + 1); } };
+  return { receipt, job, error, save, key, posting, setPosting, check: () => { setError(""); setRetry(n => n + 1); } };
 }
 
 const pairKey = ({ dev, prod }: Pair) => JSON.stringify([installationKey(dev), installationKey(prod)]);
 
 export function usePromotion(pair: Pair, csrf: string, stale: boolean, refresh: () => Promise<void>, cancel: () => void, revision: number) {
   const { dev } = pair;
-  const tracker = useReceipt(pair, refresh);
   const key = pairKey(pair);
-  const stopped = blocker(pair);
-  const [read, setRead] = useState<{ key: string; plan?: Review; error?: string }>();
+  const tracker = useReceipt(dev, refresh);
+  return useDecision({
+    dev, key, csrf, stale, refresh, cancel, revision, tracker, stopped: blocker(pair),
+    read: async (signal, recheck) => {
+      if (!recheck) return readReview(pair, csrf, signal);
+      const latest = await currentPair(dev.appInstanceId!, signal);
+      if (pairKey(latest) !== key || blocker(latest)) throw new Error("state_changed");
+      return readReview(latest, csrf, signal);
+    },
+  });
+}
+
+// Share the pinned submission and receipt recovery. The two readers have
+// different permissions and must recheck their own inputs after confirmation.
+export function useDecision<R extends Pick<Review, "plan" | "signature" | "blocked">>({
+  dev, key, csrf, stale, refresh, cancel, revision, tracker, stopped, read: load,
+}: {
+  dev: Target; key: string; csrf: string; stale: boolean; refresh: () => Promise<void>;
+  cancel: () => void; revision: number; tracker: ReturnType<typeof useReceipt>; stopped?: string;
+  read: (signal: AbortSignal, recheck: boolean) => Promise<R>;
+}) {
+  const [read, setRead] = useState<{ key: string; plan?: R; error?: string }>();
   const [reading, setReading] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -104,7 +128,7 @@ export function usePromotion(pair: Pair, csrf: string, stale: boolean, refresh: 
     active.current = run;
     if (eligible) {
       setRead(undefined);
-      void readReview(pair, csrf, run.signal).then(plan => {
+      void load(run.signal, false).then(plan => {
         if (!run.signal.aborted) setRead({ key, plan });
       }).catch(caught => {
         if (!run.signal.aborted) setRead({ key, error: issue(caught) });
@@ -130,16 +154,13 @@ export function usePromotion(pair: Pair, csrf: string, stale: boolean, refresh: 
     let submitted: Receipt | undefined;
     try {
       if (!await confirm() || run.signal.aborted) return;
-      // The server checks expectedState for prod. Additionally re-read the dev
-      // release, test evidence, permissions and audience the person reviewed.
-      const latest = await currentPair(dev.appInstanceId, run.signal);
-      if (pairKey(latest) !== key || blocker(latest)) throw new Error("state_changed");
-      const checked = await readReview(latest, csrf, run.signal);
+      const checked = await load(run.signal, true);
       if (!checked.plan.canSubmit || checked.blocked || checked.signature !== review.signature)
         throw new Error(checked.blocked ?? "state_changed");
       if (run.signal.aborted) return;
-      submitted = { requestId: requestId(), releaseId: dev.releaseId };
+      submitted = { appId: dev.appId, requestId: requestId(), releaseId: dev.releaseId };
       remember(tracker.key, submitted);
+      tracker.setPosting(true);
       const result = checkJob(await request<RuntimeJob>(instancePath(dev.appInstanceId) + "/runtime", csrf, {
         method: "POST", body: JSON.stringify({
           action: "promote", environment: "prod", releaseId: dev.releaseId, confirmed: true,
@@ -156,6 +177,7 @@ export function usePromotion(pair: Pair, csrf: string, stale: boolean, refresh: 
         refresh();
       }
     } finally {
+      if (submitted) tracker.setPosting(false);
       setSending(false);
     }
   }

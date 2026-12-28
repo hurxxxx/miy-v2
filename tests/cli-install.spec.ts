@@ -48,6 +48,43 @@ async function mockClipboard(page: Page) {
   });
 }
 
+test("macOS commands have a named group and copy only the command", async ({ page }) => {
+  await setup(page);
+  await mockClipboard(page);
+  const target = "aarch64-apple-darwin";
+  const file = "miy-" + target;
+  const url = "/cli/downloads/fixture/" + file;
+  await page.route("**/api/v1/cli/install", (route) => route.fulfill({ json: {
+    ...guide, downloads: [{ target, file, sha256: "b".repeat(64), url, checksumUrl: url + ".sha256" }],
+  } }));
+  await page.goto("/cli/install#cli-setup");
+  const name = "Linux·macOS 설치 명령";
+  await expect(page.getByRole("group", { name, exact: true }).locator("code")).toHaveText(guide.commands.unix);
+  const copy = page.getByRole("button", { name: name + " 복사", exact: true });
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.keyboard.press("Tab");
+  await copy.focus();
+  await expect(copy).toBeFocused();
+  await expect(copy).toHaveCSS("outline-style", "solid");
+  await expect(copy).toHaveCSS("outline-width", "2px");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() =>
+    (window as typeof window & { copiedCommand?: string }).copiedCommand,
+  )).toBe(guide.commands.unix);
+
+  // Users should be able to paste the complete command without knowing
+  // how to pass installer arguments through a pipeline.
+  await page.getByText("새 터미널에서 다른 버전이 실행되나요?", { exact: true }).click();
+  const persistLabel = "Linux·macOS 설치 경로 저장 명령";
+  const persist = guide.commands.unix + " -s -- --persist-path";
+  await expect(page.getByRole("group", { name: persistLabel, exact: true }).locator("code")).toHaveText(persist);
+  await page.getByRole("button", { name: persistLabel + " 복사", exact: true }).click();
+  await expect.poll(() => page.evaluate(() =>
+    (window as typeof window & { copiedCommand?: string }).copiedCommand,
+  )).toBe(persist);
+  await expect(page.getByRole("group", { name, exact: true }).locator("code")).toHaveText(guide.commands.unix);
+});
+
 test("public installation guide uses server configuration and copies exact commands", async ({ page }, testInfo) => {
   await setup(page);
   await mockClipboard(page);

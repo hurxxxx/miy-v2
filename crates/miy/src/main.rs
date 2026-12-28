@@ -423,7 +423,7 @@ async fn main() -> Result<()> {
         .into());
         std::process::exit(cli_output::emit(mode, &command_name, &result, false, None)?);
     }
-    if let Err(error) = cli_config::initialize(args.options) {
+    if let Err(error) = cli_config::initialize(args.options, &command_name) {
         std::process::exit(cli_output::emit(
             mode,
             &command_name,
@@ -490,23 +490,9 @@ async fn main() -> Result<()> {
             .await
             .map(cli_output::Outcome::Data),
         Command::App { command } => Box::pin(app_cli::execute(command)).await,
-        Command::Doctor(options) => {
-            Box::pin(cli_doctor::inspect(options))
-                .await
-                .and_then(|value| {
-                    if value["ready"] == true {
-                        Ok(cli_output::Outcome::Data(value))
-                    } else {
-                        Err(CliError::new(
-                            Category::Environment,
-                            "diagnostic_failed",
-                            "Some required conditions are not ready.",
-                        )
-                        .with_details(value)
-                        .into())
-                    }
-                })
-        }
+        Command::Doctor(options) => Box::pin(cli_doctor::inspect(options))
+            .await
+            .map(cli_output::Outcome::Data),
         Command::Describe(options) => {
             cli_discovery::inspect(options).map(cli_output::Outcome::Data)
         }

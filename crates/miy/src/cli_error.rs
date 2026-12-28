@@ -107,7 +107,11 @@ fn http_failure(status: reqwest::StatusCode) -> CliError {
             "invalid_request",
             "The server rejected the request input.",
         ),
-        401 => (Category::Auth, "unauthorized", "Sign in again to continue."),
+        401 => (
+            Category::Auth,
+            "unauthorized",
+            "Sign in again to continue. If sign-in fails or access was suspended, ask your administrator to check your account status.",
+        ),
         403 => (
             Category::Forbidden,
             "forbidden",
@@ -240,6 +244,13 @@ fn preview_request_path(path: &str) -> Option<&str> {
 
 /// Classify an HTTP failure before considering whether its body is valid JSON.
 pub async fn response(response: reqwest::Response) -> anyhow::Result<Value> {
+    response_in_context(response, None).await
+}
+
+pub(crate) async fn response_in_context(
+    response: reqwest::Response,
+    context: Option<&str>,
+) -> anyhow::Result<Value> {
     let status = response.status();
     let header_request_id = response
         .headers()
@@ -271,6 +282,50 @@ pub async fn response(response: reqwest::Response) -> anyhow::Result<Value> {
         .and_then(safe_code)
     {
         failure.code = code.into();
+        if status == reqwest::StatusCode::CONFLICT {
+            match code {
+                "release_not_tested_in_dev" | "structured_acceptance_required" => {
+                    failure.message = "Test the current development release and record a passing check with miy app accept --report before requesting production review.".into();
+                    failure = failure.with_recovery("miy", &["app", "dev-context"]);
+                }
+                "promotion_request_exists" | "promotion_already_in_progress_or_current" => {
+                    failure.message = "A production request or deployment already exists. Check its status and the active release before submitting again.".into();
+                    failure = failure.with_recovery("miy", &["app", "promotion-status"]);
+                }
+                _ => {}
+            }
+        }
+        if code == "grant_user_not_found" && status == reqwest::StatusCode::BAD_REQUEST {
+            failure.message = "No account matches that user ID. Verify the server and choose the intended account ID from miy user list.".into();
+        }
+        if code == "user_disabled" && status == reqwest::StatusCode::FORBIDDEN {
+            failure.message = "This account is disabled. Ask your administrator to check your account status before signing in again.".into();
+        }
+        if (code == "cli_reauthentication_required" && status == reqwest::StatusCode::FORBIDDEN)
+            || (code == "cli_upgrade_required"
+                && matches!(
+                    status,
+                    reqwest::StatusCode::FORBIDDEN | reqwest::StatusCode::GONE
+                ))
+        {
+            let mut command = vec![];
+            if let Some(name) = context.filter(|name| crate::contract::valid_id(name)) {
+                command.extend(["--context", name]);
+            }
+            command.extend(["auth", "login"]);
+            failure.message = if code == "cli_upgrade_required" {
+                format!(
+                    "Use the current CLI from your server and sign in with miy {}. Review the intended account and change before retrying.",
+                    command.join(" ")
+                )
+            } else {
+                format!(
+                    "Changing production deployment access requires a console sign-in through the identity provider within 10 minutes. A development login cannot authorize this change. Verify the server, run miy {}, and choose Sign in again on the approval page before entering the code. Review the access change before retrying.",
+                    command.join(" ")
+                )
+            };
+            failure = failure.with_recovery("miy", &command);
+        }
         if code == "job_not_cancellable"
             && status == reqwest::StatusCode::CONFLICT
             && let Some(details) = body
@@ -319,6 +374,12 @@ pub async fn response(response: reqwest::Response) -> anyhow::Result<Value> {
                 ],
             );
         }
+        if code == "build_version_missing" && status == reqwest::StatusCode::CONFLICT {
+            failure.message = "This server build has no valid recorded version. Commit the correct manifest version and run miy app build again.".into();
+        }
+        if code == "immutable_release_conflict" && status == reqwest::StatusCode::CONFLICT {
+            failure.message = "This version already has a different image or official release identity. Compare the deployed commit with your checkout using miy app status --environment dev. Incorporate current changes before increasing the version, committing and running miy app build.".into();
+        }
         if code == "official_app_id_reserved" && status == reqwest::StatusCode::CONFLICT {
             failure.message = "This app ID is reserved for an official MIY app. Choose a distinct organization app ID before registering.".into();
         }
@@ -345,6 +406,41 @@ mod tests {
             .body(body.to_owned())
             .unwrap()
             .into()
+    }
+
+    #[tokio::test]
+    async fn access_loss_guidance_does_not_infer_account_state_from_a_generic_401() {
+        for (status, code, disabled) in [(401, "unauthorized", false), (403, "user_disabled", true)]
+        {
+            let error = response(reply(status, &json!({"error":{"code":code}}).to_string()))
+                .await
+                .unwrap_err();
+            let failure = classify(&error);
+            assert!(failure.message.contains("administrator"));
+            assert_eq!(failure.message.contains("is disabled"), disabled);
+        }
+    }
+
+    #[tokio::test]
+    async fn production_grant_recovery_keeps_the_request_context_and_never_replays_the_write() {
+        for code in ["cli_reauthentication_required", "cli_upgrade_required"] {
+            let response = reply(403, &json!({"error":{"code":code}}).to_string());
+            let error = response_in_context(response, Some("qa-context"))
+                .await
+                .unwrap_err();
+            let failure = classify(&error);
+            assert!(matches!(failure.category, Category::Forbidden));
+            assert!(!failure.retryable);
+            assert!(
+                failure
+                    .message
+                    .contains("miy --context qa-context auth login")
+            );
+            assert_eq!(
+                failure.recovery.unwrap().args,
+                ["--context", "qa-context", "auth", "login"]
+            );
+        }
     }
 
     #[tokio::test]

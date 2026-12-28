@@ -423,6 +423,31 @@ async fn sharing(
     ))
 }
 
+// Compare explicit decisions only. Manifest defaults and permissions inherited
+// on activation are not new administrator decisions. A save can leave the
+// separately managed provider permissions unchanged.
+fn permission_changes<'a>(
+    previous_review: &[String],
+    previous_approval: &[String],
+    reviewed: &'a [String],
+    approved: &[String],
+) -> Vec<(&'a str, &'static str)> {
+    reviewed
+        .iter()
+        .filter_map(|permission| {
+            let before = previous_approval.contains(permission);
+            let after = approved.contains(permission);
+            let action = match (before, after) {
+                (false, true) => "permission.approved",
+                (true, false) => "permission.revoked",
+                (false, false) if !previous_review.contains(permission) => "permission.declined",
+                _ => return None,
+            };
+            Some((permission.as_str(), action))
+        })
+        .collect()
+}
+
 async fn apply(
     s: &State,
     p: &Principal,
@@ -449,11 +474,12 @@ async fn apply(
         .decide_platform(p, policy::PlatformAction::Administer)
         .await?;
     // Serialize the reviewed manifest and revision with all release activations.
-    let active: Uuid =
-        sqlx::query_scalar("SELECT release_id FROM installations WHERE id=$1 FOR UPDATE")
-            .bind(installation)
-            .fetch_one(&mut *tx)
-            .await?;
+    let (active, app, environment): (Uuid, String, String) = sqlx::query_as(
+        "SELECT release_id,app_id,environment FROM installations WHERE id=$1 FOR UPDATE",
+    )
+    .bind(installation)
+    .fetch_one(&mut *tx)
+    .await?;
     if active != input.release_id {
         return Err(ApiError::conflict("installation_release_changed"));
     }
@@ -489,6 +515,7 @@ async fn apply(
             .map(|list| list.0)
             .unwrap_or_else(|| requested.clone()),
     };
+    let previous_review = reviewed.clone();
     if let Some((provider, v)) = selection {
         let target = sqlx::query(
             "SELECT a.app_key,a.app_instance_id,r.shared_api IS NOT NULL AS published
@@ -510,7 +537,7 @@ async fn apply(
         {
             return Err(ApiError::bad("invalid_connection_target"));
         }
-        approved = prior;
+        approved = prior.clone();
         for (action, on) in [("read", v.read), ("write", v.write)] {
             let permission = format!("{prefix}{action}");
             if targets.get(&permission).is_some_and(|t| *t != instance) {
@@ -533,7 +560,7 @@ async fn apply(
     } else {
         // Reviewing files, devices, etc. cannot grant, revoke or mark the
         // separate provider-side app permissions reviewed.
-        approved.extend(prior.into_iter().filter(|k| k.starts_with("app:")));
+        approved.extend(prior.iter().filter(|k| k.starts_with("app:")).cloned());
         reviewed.extend(requested.iter().filter(|k| !k.starts_with("app:")).cloned());
     }
     approved = approved_subset(&requested, &approved)?;
@@ -545,6 +572,12 @@ async fn apply(
         .bind(installation).bind(input.release_id).bind(revision).bind(json!(approved)).bind(&p.id).bind(json!(targets)).bind(json!(reviewed)).execute(&mut *tx).await?;
     sqlx::query("INSERT INTO installation_permission_history(installation_id,release_id,revision,permissions,actor,connection_targets) VALUES($1,$2,$3,$4,$5,$6)")
         .bind(installation).bind(input.release_id).bind(revision).bind(json!(approved)).bind(&p.id).bind(json!(targets)).execute(&mut *tx).await?;
+    for (permission, action) in permission_changes(&previous_review, &prior, &reviewed, &approved) {
+        let target = format!(
+            "app:{app}:environment:{environment}:installation:{installation}:release:{active}:revision:{revision}:permission:{permission}"
+        );
+        crate::audit::record(&mut tx, &p.id, action, &target).await?;
+    }
     let answer = record(&mut tx, installation, input.release_id, requested, true).await?;
     tx.commit().await?;
     Ok(answer)
@@ -573,6 +606,37 @@ pub async fn put(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn audit_distinguishes_first_decision_from_repeated_and_separate_reviews() {
+        let directory = "platform:directory:read".to_owned();
+        let files = "platform:files:write".to_owned();
+        let shared = "app:orders:read".to_owned();
+        let requested = vec![directory.clone(), files.clone(), shared.clone()];
+        let first = &requested[..2];
+        let allowed = std::slice::from_ref(&directory);
+        assert_eq!(
+            permission_changes(&[], &[], first, allowed),
+            vec![
+                (directory.as_str(), "permission.approved"),
+                (files.as_str(), "permission.declined"),
+            ]
+        );
+        assert!(permission_changes(first, allowed, first, allowed).is_empty());
+        assert_eq!(
+            permission_changes(first, allowed, first, &[]),
+            vec![(directory.as_str(), "permission.revoked")]
+        );
+        let both = [directory.clone(), shared.clone()];
+        assert_eq!(
+            permission_changes(first, allowed, &requested, &both),
+            vec![(shared.as_str(), "permission.approved")]
+        );
+        assert_eq!(
+            permission_changes(&requested, &both, &requested, std::slice::from_ref(&shared)),
+            vec![(directory.as_str(), "permission.revoked")]
+        );
+    }
+
     #[test]
     fn automatic_access_is_exclusive_to_declared_browser_features() {
         let requested = [
