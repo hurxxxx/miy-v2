@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "kind": "platform-deployment",
+  "environment": "miy.works",
+  "result": "PASS",
+  "appProtocol": "miy.frame/v1",
+  "catalog": 24,
+  "fileRestores": 484,
+  "final": {
+    "activeAt": "2026-12-28T05:57:25Z",
+    "appState": {
+      "apps": 31,
+      "healthy": 20,
+      "installations": 39,
+      "officialApps": 8,
+      "permissions": 58,
+      "releases": 79,
+      "running": 20
+    },
+    "containers": 23,
+    "frameSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+    "guideSha256": "97320ce3758e5a3fdad9d056ec053afc813a3eb4345e941502e1629e0d26a679",
+    "portalSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+    "publicCLI": {
+      "archives": 5,
+      "cliBinary": "69402d601ff8e4956e225f4cf3626bb6a1134f60f4bd4c5e84b646b492524fdd",
+      "helpers": 2,
+      "index": "e49c4c2c480d54245c8e98b3def92efe4d552b07d30b1ac91bf9adb9ac1f5c3c",
+      "installerListed": true,
+      "source": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+      "version": "0.35.1"
+    },
+    "restartSeconds": 1.2,
+    "schema": 59,
+    "serverBinary": "3aed19e4738bb202471efe7bc5276c8fa793ae9d141b0e6865e96f02ea01fb32",
+    "serverSource": "465b623d3cd4f0b9ed1f2ad1a7d2ff947ca0223a",
+    "themeSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+    "version": "0.36.0"
+  },
+  "firstSwitch": {
+    "activatedAt": "2026-12-28T05:47:40Z",
+    "added": {
+      "frame": 2,
+      "platform": 16
+    },
+    "commit": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+    "frameProtocol": "miy.frame/v1",
+    "index": {
+      "portal": "a957cff57ac32c48d5d730bc54edd918261b98af58db522e282959de4f41cdf3",
+      "frame": "3ee0d55d64dd35b4cae91b789205c4b4513aeb57698039a6a238d11d4de379da"
+    },
+    "publicChecks": {
+      "brandOrigins": 4,
+      "entryAssetsEach": 7,
+      "loginPlainAndCompressed": 4,
+      "origins": 3,
+      "verifiedLocalStaticFiles": 224
+    },
+    "restartSeconds": 5.37,
+    "serverBinary": "932cc10f3042ca186abf9ad99f1b874a7a6f279f8ea080e81591930c3aa4d0d5"
+  },
+  "functional": {
+    "at": "2026-12-28T05:57:42.317Z",
+    "checked": [
+      "login_portal",
+      "login_console",
+      "login_dev_portal",
+      "deployment_notices",
+      "profile_memberships",
+      "prod_app_launch",
+      "dev_app_launch"
+    ],
+    "cleanup": [
+      "dev_portal_ended",
+      "console_absent",
+      "portal_absent"
+    ],
+    "engine": "156.0.8078.4",
+    "focus": [
+      {
+        "mode": "pointer-escape",
+        "ms": 32
+      },
+      {
+        "mode": "enter-close",
+        "ms": 8
+      }
+    ],
+    "frames": {
+      "dev": {
+        "hasApprovedSample": true,
+        "hasAuthorizedApp": true,
+        "noServerErrors": true,
+        "rendered": true,
+        "separateOrigin": true,
+        "staticMatched": 14,
+        "versionMatch": true,
+        "visible": true
+      },
+      "prod": {
+        "hasApprovedSample": true,
+        "hasAuthorizedApp": true,
+        "noServerErrors": true,
+        "rendered": true,
+        "separateOrigin": true,
+        "staticMatched": 14,
+        "versionMatch": true,
+        "visible": true
+      }
+    },
+    "status": "PASS"
+  },
+  "recovery": {
+    "backup": "/srv/miy-backups/online/20261228T054005Z",
+    "coreTables": 73,
+    "databases": 51,
+    "evidence": "/srv/miy-prod/evidence/platform-0360-20261228T0534Z",
+    "files": "/srv/miy-backups/platform/platform-0360-20261228T0534Z",
+    "guide": "/srv/miy-prod/evidence/platform-0360-20261228T0534Z/RECOVERY.md",
+    "hashesVerified": true,
+    "restoredSchema": 56
+  },
+  "verifyAt": "2026-12-28T05:57:45Z",
+  "checkedPublishedClient": {
+    "version": "0.35.1",
+    "installerScriptSha256": "ebb9ef43fd3dd868d1b848a373fe92541792edcd6e7e7946216d13a3dcbec0c4",
+    "macArm64BinarySha256": "8c6fa96b40fef7c339086d999f93e018c86050acb37b3c11ddd55e6a2b218514",
+    "linuxX64BinarySha256": "69402d601ff8e4956e225f4cf3626bb6a1134f60f4bd4c5e84b646b492524fdd",
+    "repeatInstall": true,
+    "publicationChanged": false
+  },
+  "checksBeforeFinalPass": [
+    {
+      "scope": "dev-checkout",
+      "first": "FAIL",
+      "followUp": "PASS"
+    },
+    {
+      "scope": "restored-catalog-read",
+      "first": "FAIL",
+      "followUp": "PASS"
+    },
+    {
+      "scope": "frame-version-in-browser",
+      "first": "FAIL",
+      "followUp": "PASS"
+    },
+    {
+      "scope": "notices-focus-after-render",
+      "first": "FAIL",
+      "followUp": "PASS"
+    }
+  ],
+  "notRun": [
+    "production-data-restore",
+    "production-rollback",
+    "official-app-deploy",
+    "windows",
+    "mobile",
+    "tablet",
+    "load",
+    "security",
+    "cli-0.36.0-publication",
+    "github-release"
+  ]
+}
