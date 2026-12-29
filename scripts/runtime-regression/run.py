@@ -71,6 +71,7 @@ try:
         run_child([sys.executable, str(scripts / "setup.py")], env=env,
                        stdout=log, stderr=subprocess.STDOUT, check=True)
     env.update(json.loads((root / "private-env.json").read_text()))
+    env["MIY_DOCKER_RECLAIM_BUILD_CACHE"] = "0"
     shutil.copyfile(scripts / "docker", root / "bin/docker")
     (root / "bin/docker").chmod(0o755)
     env["PATH"] = str(root / "bin") + os.pathsep + env["PATH"]

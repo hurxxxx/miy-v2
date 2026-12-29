@@ -6,20 +6,21 @@ import { copyFileSync, createReadStream, existsSync, mkdirSync, rmSync, statSync
 import { createServer, request } from "node:http";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { evidenceName, origin, uiPort as UI_PORT } from "./server-ui-profile.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const evidence = resolve(root, ".local/evidence/server-ui");
+const evidence = resolve(root, ".local/evidence", evidenceName);
 const lock = `${evidence}.lock`;
 const site = join(evidence, "site");
-const UI_PORT = 18157;
-const API_PORT = 18158;
-const ISSUER_PORT = 18150;
-const CONSOLE_UI_PORT = 18151;
-const CONSOLE_API_PORT = 18152;
-// 18153 belongs to app-css-baseline.mjs.
-const DEV_PORTAL_UI_PORT = 18154;
-const DEV_PORTAL_API_PORT = 18155;
-const origin = `http://127.0.0.1:${UI_PORT}`;
+const API_PORT = UI_PORT + 1;
+// Keep the original default listeners clear of the HTTP and CSS suites.
+const ISSUER_PORT = UI_PORT === 18157 ? 18150 : UI_PORT + 2;
+const CONSOLE_UI_PORT = ISSUER_PORT + 1;
+const CONSOLE_API_PORT = ISSUER_PORT + 2;
+// On the default profile, 18153 belongs to app-css-baseline.mjs.
+const DEV_PORTAL_UI_PORT = ISSUER_PORT + 4;
+const DEV_PORTAL_API_PORT = ISSUER_PORT + 5;
+const FRAME_API_PORT = ISSUER_PORT + 6;
 const devPortalOrigin = `http://127.0.0.1:${DEV_PORTAL_UI_PORT}`;
 const issuer = `http://127.0.0.1:${ISSUER_PORT}/identity/realms/miy`;
 const consoleOrigin = `http://127.0.0.1:${CONSOLE_UI_PORT}`;
@@ -53,7 +54,7 @@ process.on("exit", cleanup);
 
 if (!existsSync(sourceBinary)) throw new Error("build the core first: cargo build");
 mkdirSync(dirname(evidence), { recursive: true });
-// Ports and evidence paths are fixed; fail before touching another run's files.
+// Acquire the selected profile's lock before touching its evidence.
 mkdirSync(lock);
 ownsLock = true;
 // Other invocations may still be running. Cleanup is limited to this execution's
@@ -109,8 +110,8 @@ const env = {
   MIY_DEV_PORTAL_ORIGIN: devPortalOrigin,
   MIY_DEV_PORTAL_BIND_ADDR: `127.0.0.1:${DEV_PORTAL_API_PORT}`,
   MIY_APP_FRAME_ORIGIN: "http://127.0.0.1:{port}",
-  MIY_APP_FRAME_PORTS: "19300-19399",
-  MIY_APP_FRAME_BIND_ADDR: "127.0.0.1:18156",
+  MIY_APP_FRAME_PORTS: UI_PORT <= 19399 && FRAME_API_PORT >= 19300 ? "19500-19599" : "19300-19399",
+  MIY_APP_FRAME_BIND_ADDR: `127.0.0.1:${FRAME_API_PORT}`,
   MIY_ISSUER: issuer,
   MIY_ALLOW_HTTP: "1",
   MIY_DEV_LOGIN: "1",

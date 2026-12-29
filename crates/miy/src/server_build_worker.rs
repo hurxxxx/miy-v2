@@ -428,6 +428,12 @@ fn storage_recovery_started(row: &PgRow) -> bool {
     )
 }
 
+// A site's default builder may also serve other installations. Keep the
+// existing policy when unset, but never prune on an unrecognised setting.
+fn cache_reclaim_allowed(setting: Option<&std::ffi::OsStr>) -> bool {
+    setting.is_none_or(|value| value == "1")
+}
+
 async fn check_build_storage(pool: &sqlx::PgPool, id: Uuid, control: &Path) -> Result<()> {
     crate::docker_storage::preflight(async |probe: &[&str]| {
         let root = docker(pool, id, control, &args(probe), 30, Output::Capture).await?;
@@ -459,6 +465,7 @@ async fn reclaim_build_cache(
 async fn prepare_build_storage(
     pool: &sqlx::PgPool,
     row: &PgRow,
+    allow_reclaim: bool,
     check: impl AsyncFn() -> Result<()>,
     reclaim: impl AsyncFnOnce(u64) -> Result<()>,
 ) -> Result<()> {
@@ -468,7 +475,7 @@ async fn prepare_build_storage(
     let Some(shortage) = error.downcast_ref::<crate::docker_storage::Shortage>() else {
         return Err(error);
     };
-    if storage_recovery_started(row) {
+    if !allow_reclaim || storage_recovery_started(row) {
         return Err(error);
     }
     let id = row.get("id");
@@ -612,6 +619,7 @@ async fn execute(pool: &sqlx::PgPool, row: &PgRow, recovering: bool) -> Result<(
         prepare_build_storage(
             pool,
             row,
+            cache_reclaim_allowed(std::env::var_os("MIY_DOCKER_RECLAIM_BUILD_CACHE").as_deref()),
             async || check_build_storage(pool, id, &control).await,
             async |required| reclaim_build_cache(pool, id, &control, required).await,
         )
@@ -978,6 +986,16 @@ async fn claim_build(pool: &sqlx::PgPool) -> Result<Option<PgRow>> {
 pub(crate) mod tests {
     use super::*;
 
+    #[test]
+    fn shared_builders_can_disable_cache_reclamation() {
+        use std::ffi::OsStr;
+        assert!(cache_reclaim_allowed(None));
+        assert!(cache_reclaim_allowed(Some(OsStr::new("1"))));
+        for setting in ["0", "", "unknown"] {
+            assert!(!cache_reclaim_allowed(Some(OsStr::new(setting))));
+        }
+    }
+
     // Exercised by the isolated PostgreSQL/HTTP build test. Only the disk probe and
     // the cache collector are simulated. The claim, defer and recovery state is real.
     pub(crate) async fn storage_recovery(pool: &sqlx::PgPool, id: Uuid) -> Result<()> {
@@ -991,10 +1009,22 @@ pub(crate) mod tests {
             available: 13,
             required: 15,
         };
+        let never_prune = async |_: u64| -> Result<()> { panic!("unexpected cache cleanup") };
+        let blocked = prepare_build_storage(
+            pool,
+            &row,
+            false,
+            async || Err(shortage.into()),
+            never_prune,
+        )
+        .await
+        .unwrap_err();
+        ensure!(blocked.is::<Shortage>());
         let attempts = Cell::new(0);
         prepare_build_storage(
             pool,
             &row,
+            true,
             async || {
                 if attempts.get() == 0 {
                     Err(shortage.into())
@@ -1015,11 +1045,11 @@ pub(crate) mod tests {
             .fetch_one(pool)
             .await?;
         ensure!(storage_recovery_started(&recovering));
-        let never_prune = async |_: u64| -> Result<()> { panic!("repeated cache cleanup") };
-        prepare_build_storage(pool, &recovering, async || Ok(()), never_prune).await?;
+        prepare_build_storage(pool, &recovering, true, async || Ok(()), never_prune).await?;
         let error = prepare_build_storage(
             pool,
             &recovering,
+            true,
             async || Err(shortage.into()),
             never_prune,
         )

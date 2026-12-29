@@ -47,7 +47,11 @@ cargo build
 pnpm exec playwright test --config scripts/runtime-regression/server-ui.config.ts
 ```
 
-`server-ui.mjs` starts a disposable `postgres:18.3` container (random loopback port, tmpfs, unique execution label `miy.server-ui`), static OIDC metadata, `miy migrate`/`seed`/`serve` on fixed portal/console listeners 127.0.0.1:18158 and :18152. The same isolated platform build is served on portal :18157 and console :18151, each proxied only to its own Core listener. It uses only the loopback development login and never reads `.local/runtime.env`. Cleanup removes only the container created by this execution after checking its owner label. A `.local/evidence/server-ui.lock` directory prevents concurrent runs from overwriting evidence. It does not cover Keycloak login, deployed Docker apps or remote app screens served by the core. A lock or container left by SIGKILL requires explicit inspection; a new run never removes all containers sharing the harness label.
+`server-ui.mjs` starts a disposable `postgres:18.3` container (random loopback port, tmpfs, unique execution label `miy.server-ui`), static OIDC metadata and the local Core. The portal, console and dev portal share an isolated build. Each origin proxies only to its own Core listener. This check uses the loopback development login and never reads `.local/runtime.env`. Keycloak login and deployed apps have separate checks.
+
+The portal defaults to `127.0.0.1:18157` with its API on port 18158. The other test listeners use 18150–18156 except 18153. If another service uses those ports, choose nine free loopback ports and set `MIY_SERVER_UI_PORT` to the first one. For example, `MIY_SERVER_UI_PORT=21848 pnpm exec playwright test --config scripts/runtime-regression/server-ui.config.ts` uses ports in 21848–21856 and keeps its evidence in `.local/evidence/server-ui-21848`. The default profile keeps `.local/evidence/server-ui`. Each profile has its own adjacent `.lock` directory.
+
+Cleanup checks the owner label and removes only the database container created by this execution. Inspect any lock or container left by SIGKILL before running that profile again.
 
 The full stack (Keycloak, Caddy, core serve/worker and CLI-deployed Docker apps) runs disposably:
 
@@ -57,7 +61,11 @@ scripts/runtime-regression/stack-ui.sh up    # or start/stop by hand
 scripts/runtime-regression/stack-ui.sh down
 ```
 
-It uses compose project `miy-stack-ui` with `stack-ui.compose.yaml` (own app network, own platform build), ports 18300–18306 (portal 18300, console/IdP 18305), state in `.local/stack-ui` and `MIY_DATABASE_CONTAINER=miy-stack-ui-postgres-1`; both Core listeners bind loopback; the isolated Caddy proxy uses host networking with only its explicit test ports. `down` removes the app containers, `miy-runtime-*` networks and images belonging to installations in the stack's own database, then the compose project with its volume and the state directory. `run` compares containers, networks, volumes and images before and after and fails on any difference (`.local/evidence/stack-ui/host-diff.txt`). It never reads `.local/runtime.env` or touches `miy-v2-validation-*`. Docker BuildKit cache from the app build is shared and kept.
+The `miy-stack-ui` Compose project uses its own app network and platform build, state in `.local/stack-ui` and `MIY_DATABASE_CONTAINER=miy-stack-ui-postgres-1`. It reserves ports 18300–18309, including the portal on 18300, console and identity provider on 18305 and dev portal on 18307. Frames use 18320–18329 by default or 18330 with `STACK_UI_HOSTS=1`. Core listeners bind to loopback. The Caddy proxy uses host networking on its explicit test ports.
+
+`down` removes app containers and `miy-runtime-*` networks for installations in the stack's own database, followed by the Compose project, volume and state directory. It checks all successful builds, including earlier releases. It removes a `miy-server-build` tag only when the tag was absent at startup and the image ID, app label and build label match the build record. If inspection fails, cleanup fails unless Docker confirms the tag is already absent. `run` compares containers, networks, volumes and images before and after and fails on any difference (`.local/evidence/stack-ui/host-diff.txt`). It never reads `.local/runtime.env` or touches `miy-v2-validation-*`.
+
+BuildKit cache is shared across projects and excluded from the host diff. Both `stack-ui.sh` and `run.py` set `MIY_DOCKER_RECLAIM_BUILD_CACHE=0` for their workers, even if the parent enables automatic pruning. Allow enough free space for the [Docker storage thresholds](../../docs/CAPACITY.md). A worker that runs short of space waits for capacity without pruning the shared builder.
 
 The atomic state-directory creation and `.stack-ui-owner` marker establish ownership before `run` enables cleanup. Existing state, partial compose resources, or a port conflict cause refusal without deleting those resources or replacing existing evidence. `down` also verifies the marker and database compose label; older state without a marker must be inspected manually rather than adopted automatically.
 
