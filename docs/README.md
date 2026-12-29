@@ -1,12 +1,12 @@
 # 문서 지도
 
-- 정리일: 2026-12-25
+- 정리일: 2026-12-29
 
 먼저 PLAN의 [완료 요약](PLAN.md#완료한-작업)·[일부 구현](PLAN.md#일부-구현된-작업)·[남은 구현 순서](PLAN.md#다음-우선-작업)·[검증과 반영 대기](PLAN.md#검증과-반영-대기)를 확인한다. 제품 범위가 필요하면 [PRD](PRD.md)를 읽는다. 작업에 해당하는 아래 담당 문서만 추가로 읽는다. 플랫폼 개발 규칙은 [AGENTS.md](../AGENTS.md)를 따른다.
 
 ## 현재 기준
 
-[CLI 0.35.1 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [업무 데이터 연결](BUSINESS-DATA.md) · [플랫폼 0.36.0 배포와 검증](releases/miy-works-platform-0.36.0-2026-12-28.md) · [CLI 0.35.1 게시 파일](releases/miy-works-0.35.1-2026-12-26.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
+[CLI 0.36.0 설치·갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [업무 데이터 연결](BUSINESS-DATA.md) · [플랫폼·CLI·공식 앱 배포와 검증](releases/miy-works-cli-official-0.36.0-2026-12-29.md) · [CLI 0.36.0 게시 파일](releases/miy-works-cli-official-0.36.0-2026-12-29.json) · [Windows 설치](WINDOWS-ACCEPTANCE.md)
 
 [마이크·카메라 사용](RUNNING.md#앱에서-마이크와-카메라-사용하기) · [관리자 실행·녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 

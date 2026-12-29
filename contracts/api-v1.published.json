@@ -1,7 +1,7 @@
 {
   "publishedCli": {
-    "version": "0.35.1",
-    "sourceCommit": "3f829d8625a527db33a7024623e2fffefe5c98e8"
+    "version": "0.36.0",
+    "sourceCommit": "05e4fbe2455205fbaa79ac85566f1a13acca45f8"
   },
   "removable": [],
   "$defs": {
@@ -22,6 +22,12 @@
         },
         "recordedBy": {
           "type": "string"
+        },
+        "recordedByName": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "structured": {
           "default": false,
@@ -120,6 +126,14 @@
         "pendingApprovals": {
           "format": "int64",
           "type": "integer"
+        },
+        "pendingPromotions": {
+          "description": "Deployment requests in the administrator's review queue, separate from permissions.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "pendingRegistrations": {
           "format": "int64",
@@ -271,6 +285,16 @@
             "$ref": "#/$defs/Installation"
           },
           "type": "array"
+        },
+        "manageableEnvironments": {
+          "description": "Current management read scope, independent of whether an installation exists.",
+          "items": {
+            "$ref": "#/$defs/Environment"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -426,12 +450,73 @@
           "format": "int64",
           "type": "integer"
         },
+        "previousGroupName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "previousVersion": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "requestId": {
           "type": "string"
         },
         "target": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "targetAppId": {
+          "description": "App and environment resolved from a matching installation or runtime job.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetAppName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetEnvironment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Environment"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "targetGroupName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetUserName": {
+          "description": "Current display names, separate from the immutable target identifiers.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "targetVersion": {
+          "description": "Release versions selected by the immutable request or runtime job.\nThe action indicates whether the transition was requested or completed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "versionDowngrade": {
+          "type": [
+            "boolean",
             "null"
           ]
         }
@@ -443,6 +528,10 @@
         "actorName",
         "action",
         "target",
+        "targetUserName",
+        "targetAppName",
+        "targetGroupName",
+        "previousGroupName",
         "requestId"
       ],
       "type": "object"
@@ -456,7 +545,7 @@
           "type": "array"
         },
         "nextCursor": {
-          "description": "Pass as `before` to read older entries.",
+          "description": "Pass as `cursor` to read older entries.",
           "format": "int64",
           "type": [
             "integer",
@@ -473,6 +562,11 @@
     "BrowserSession": {
       "description": "One of the signed-in person's live browser sessions (`GET /api/v1/me/sessions`).",
       "properties": {
+        "activeFrameCount": {
+          "description": "Unexpired apps and panels, including pending launches, held by this session.",
+          "format": "int64",
+          "type": "integer"
+        },
         "createdAt": {
           "format": "date-time",
           "type": "string"
@@ -515,6 +609,7 @@
         "expiresAt",
         "lastSeenAt",
         "userAgent",
+        "activeFrameCount",
         "current"
       ],
       "type": "object"
@@ -530,6 +625,34 @@
       },
       "required": [
         "items"
+      ],
+      "type": "object"
+    },
+    "ClosedPromotionDecision": {
+      "enum": [
+        "rejected",
+        "withdrawn"
+      ],
+      "type": "string"
+    },
+    "ClosedPromotionRequest": {
+      "properties": {
+        "decision": {
+          "$ref": "#/$defs/ClosedPromotionDecision"
+        },
+        "id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "releaseId": {
+          "format": "uuid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "releaseId",
+        "decision"
       ],
       "type": "object"
     },
@@ -1108,6 +1231,17 @@
           "description": "A promotion request on the app's prod environment would be admitted.",
           "type": "boolean"
         },
+        "closedPromotionRequest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ClosedPromotionRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The most recent request was declined or withdrawn on this dev release.\nA later submission or a change of release supersedes this summary."
+        },
         "dbStatus": {
           "type": "string"
         },
@@ -1183,6 +1317,13 @@
           "description": "The platform display name.",
           "type": "string"
         },
+        "ownerName": {
+          "description": "Display name for management readers only. The subject remains the identity.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ownerSubject": {
           "default": null,
           "type": [
@@ -1197,6 +1338,24 @@
             "$ref": "#/$defs/InstallationPanel"
           },
           "type": "array"
+        },
+        "promotionOutcome": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromotionOutcome"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Dev management console only. Present when the latest request is approved\nfor this release. Only the submitter receives migration diagnostics."
+        },
+        "promotionRejection": {
+          "description": "Latest rejection for this dev release, superseded by a new submission.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "promotionRequest": {
           "anyOf": [
@@ -1230,6 +1389,13 @@
             "export": ""
           },
           "description": "0.7.0 servers send it only in the default list."
+        },
+        "updateInProgress": {
+          "description": "The current runtime is temporarily unavailable during replacement.\nDoes not authorize opening a new frame.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "version": {
           "type": "string"
@@ -1327,6 +1493,16 @@
         "id": {
           "format": "uuid",
           "type": "string"
+        },
+        "migrationFailure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MigrationFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "releaseId": {
           "default": null,
@@ -1460,6 +1636,38 @@
         "en-US"
       ],
       "type": "string"
+    },
+    "MigrationFailure": {
+      "description": "Available only after PostgreSQL confirmed rollback of the migration batch.\nNever expose SQL, driver messages, constraint names or business rows.",
+      "properties": {
+        "fileName": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rolledBack": {
+          "type": "boolean"
+        },
+        "sqlState": {
+          "type": "string"
+        },
+        "version": {
+          "description": "None for a deferred constraint violation detected at the batch boundary.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "version",
+        "fileName",
+        "sqlState",
+        "rolledBack"
+      ],
+      "type": "object"
     },
     "NotificationItem": {
       "description": "One notification in the signed-in person's inbox of this environment.",
@@ -1715,10 +1923,42 @@
       ],
       "type": "object"
     },
+    "PromotionOutcome": {
+      "properties": {
+        "migrationFailure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MigrationFailure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "releaseId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "releaseId"
+      ],
+      "type": "object"
+    },
     "PromotionReview": {
       "properties": {
         "actor": {
           "type": "string"
+        },
+        "actorName": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "format": "uuid",
@@ -1904,6 +2144,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "migrationFailure": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MigrationFailure"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "releaseId": {

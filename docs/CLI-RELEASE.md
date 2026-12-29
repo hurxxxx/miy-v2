@@ -4,17 +4,19 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. device CLI 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
-## 소스 후보 0.36.0
+## miy.works 개인 CLI 0.36.0
 
-[miy.works 서버 0.36.0](releases/miy-works-platform-0.36.0-2026-12-28.md)은 dev에 더 낮은 버전을 배포할 때 현재 버전과 요청 버전을 비교하고 승인 여부를 확인한다. CLI·HTTP MCP의 [검토 절차](RUNNING.md)를 함께 적용한다. 게시된 이전 서버에는 이 보호가 없을 수 있다. 서버 0.36.0은 같은 버전의 다른 이미지도 접수 전에 거부한다.
+[miy.works 서버 0.36.0](releases/miy-works-cli-official-0.36.0-2026-12-29.md)은 dev에 더 낮은 버전을 배포할 때 현재 버전과 요청 버전을 비교하고 승인 여부를 확인한다. CLI·HTTP MCP의 [검토 절차](RUNNING.md)를 함께 적용한다. 게시된 이전 서버에는 이 보호가 없을 수 있다. 서버 0.36.0은 같은 버전의 다른 이미지도 접수 전에 거부한다.
 
-게시 전 후보는 지침 1.13.0, 개발 번들 0.24.0, Rust SDK 0.13.0을 사용한다. 새 앱의 UUID·날짜 타입, SQL 파일 빠른 검사, 미리보기 종료, 실패한 작업 진단을 갱신했다. 기존 프로젝트에서 도구만 갱신할 때는 새 전역 CLI로 `miy app setup`을 실행한다. 기존 프로젝트의 Rust 의존성은 자동으로 바뀌지 않는다. SDK를 변경할 때는 별도로 `miy app upgrade`의 계획과 변경 파일을 확인한다.
+게시한 CLI는 지침 1.13.0, 개발 번들 0.24.0, Rust SDK 0.13.0을 사용한다. 새 앱의 UUID·날짜 타입, SQL 파일 빠른 검사, 미리보기 종료, 실패한 작업 진단을 갱신했다. 기존 프로젝트에서 도구만 갱신할 때는 새 전역 CLI로 `miy app setup`을 실행한다. 기존 프로젝트의 Rust 의존성은 자동으로 바뀌지 않는다. SDK를 변경할 때는 별도로 `miy app upgrade`의 계획과 변경 파일을 확인한다.
 
-macOS ARM64 후보는 릴리스 링크 때 로컬 디버그 정보를 제거해 빌드 폴더에 따라 실행 파일이 달라지는 문제를 줄였다. [격리 검증](releases/enterprise-e2e-2026-12-28-remediation.md)은 동일한 입력·도구의 결과를 다룬다. Developer ID 서명·공증과 배포 채널을 통한 새 Mac 설치는 별도 인수 항목이다.
+macOS ARM64 패키지는 릴리스 링크 때 로컬 디버그 정보를 제거해 빌드 폴더에 따라 실행 파일이 달라지는 문제를 줄였다. [격리 검증](releases/enterprise-e2e-2026-12-28-remediation.md)은 동일한 입력·도구의 결과를 다룬다. Developer ID 서명·공증과 배포 채널을 통한 새 Mac 설치는 별도 인수 항목이다.
 
 Unix 포털 설치 스크립트는 코어가 제공한다. 기존 설치본을 가리키는 임시 경로를 계속 사용하려면 새 터미널에서 먼저 확인하고 필요한 경우에만 `--persist-path`를 쓴다. 파일 설치기는 압축 파일 안에 들어 있으며 시작 파일을 편집하지 않는다. [설치·계정 전환·관리자 재로그인](RUNNING.md#관리자-cli-세션-관리) 절차에서 적용 대상을 확인한다.
 
-miy.works는 서버 0.36.0에서 CLI 0.35.1을 제공한다. 포털의 Unix 설치 스크립트와 공개 에이전트 안내는 서버와 함께 갱신됐다. 설치 페이지와 실제 배포 CLI의 버전을 확인한다. 0.35.1의 빠른 검사는 중복 SQL 번호나 명시적 트랜잭션 문장을 놓칠 수 있다. 0.36.0 게시와 게시 후 설치 검증은 아직 하지 않았다.
+2026-12-29 UTC에 [포털](https://portal.miy.works/cli/install#cli-setup), 서울 서버의 개인 CLI와 웹 Codex 전용 CLI를 `05e4fbe`에서 빌드한 0.36.0으로 갱신했다. [기존 프로젝트 갱신 순서](RUNNING.md#cli-업데이트와-mcp-갱신)에 따라 앱마다 확인한다. Windows 11 실기 인수와 정식 GitHub Release는 별개다.
+
+[CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/52433158924) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/52435707471) · [배포와 검증 결과](releases/miy-works-cli-official-0.36.0-2026-12-29.md) · [파일과 SHA-256](releases/miy-works-cli-official-0.36.0-2026-12-29.json)
 
 ## miy.works 개인 CLI 0.35.1
 
@@ -107,9 +109,9 @@ CLI 0.26.0과 SDK 번들 0.17.2는 소유자별 앱 키와 등록 UUID를 지원
 
 ## 온라인 설치 제공
 
-miy.works는 **Core 0.35.1, schema 56**에서 **개인 CLI 0.35.1, SDK 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.12.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
+miy.works는 **Core 0.36.0, schema 59**에서 **개인 CLI 0.36.0, SDK 번들 0.24.0, Rust SDK 0.13.0, 개발 지침 1.13.0**을 제공한다. CLI 실행 시 선택한 포털의 게시 버전과 차이가 있으면 두 버전을 표시한다. JSON 응답은 `meta.cliVersionNotice`를 제공한다. [버전 조회 캐시](../crates/miy/src/cli_update.rs)는 성공 시 한 시간, 실패 시 5분 동안 유지된다. 게시 직후에는 설치 페이지에서 최신 버전을 확인한다. 이전 CLI에서 안내를 받으려면 전역 CLI를 한 번 갱신하고 프로젝트에서 사용하는 복사본도 갱신한다. [CLI 업데이트와 MCP 갱신](RUNNING.md#cli-업데이트와-mcp-갱신) · [버전 알림 도입 기록](releases/miy-works-cli-version-notice-2026-11-27-deployment.json)
 
-게시된 0.35.1 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
+게시된 0.36.0 GNU/Linux CLI는 x86-64와 ARM64 모두 glibc 2.39 이상이 필요하다. 두 배포 바이너리의 ELF 심볼 요구 버전을 확인했다. 설치할 시스템의 버전은 `getconf GNU_LIBC_VERSION`으로 확인할 수 있다.
 
 릴리스를 준비할 때 [릴리스 노트 원본](../crates/miy/release-notes.json) 맨 앞에 CLI·SDK 버전, 날짜, 변경 내용과 기존 프로젝트의 적용 방법을 한국어와 영어로 추가한다. 이전 버전 항목은 보존한다. 포털의 ‘릴리스 노트’(`/cli/install#release-notes`)는 설치 API의 게시 버전에 맞는 항목을 먼저 표시하고 이전 버전은 접어서 제공한다. 게시 버전이 목록에 없으면 다른 버전의 적용 방법을 대신 표시하지 않는다. 현재 사용자의 갱신과 연결 절차는 `/cli/install#maintenance`에서 안내한다. 같은 릴리스 노트 원본은 공개 `GET /api/v1/cli/release-notes`, 설치된 CLI의 `miy --output json describe --topic updates`와 MCP `get_cli_update_guide`에 제공된다. 호스트 배포 기록과 DB 복구 경로는 별도 운영 기록에 남긴다.
 
@@ -216,7 +218,7 @@ Windows에서 같은 후보를 직접 빌드·검사할 때도 버전과 출처�
 
 빈 서버의 **첫 게시**는 [SETUP §10](SETUP.md#10-개발-pc용-cli-다운로드-게시--선택)을 따른다. 서버와 같은 소스의 CLI를 직접 빌드하면 aggregate 없이 먼저 로그인·앱 개발할 수 있다. 같은 버전 서버의 빈 게시 디렉터리에 첫 aggregate를 넣을 때는 stage 도구를 직접 사용한다. 아래 `core-rollout.py`는 현 개발 호스트의 버전 갱신 도구이며 다른 새 서버용 범용 설치기가 아니다.
 
-검증한 aggregate 디렉터리를 서버의 `MIY_CLI_RELEASE_DIR`(기본 `<state>/cli-downloads`)에 게시한다. 설치 안내는 서버 자신의 버전과 같은 CLI만 제공하므로, CLI 버전이 바뀌는 게시는 아래 도구로 운영 디렉터리와 분리된 staging에 먼저 놓고 `core-rollout.py apply --cli-downloads … --cli-installers …`로 같은 버전의 서버와 함께 반영한다([배포 도구](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)). 같은 버전의 파일을 다시 게시할 때만 운영 디렉터리를 직접 대상으로 한다. core 도구는 중지 전에 별도 후보를 복사·완전 검증하고 그 바이트만 게시한다. 두 stage 도구의 `.publish.lock`을 함께 사용하므로 core 배포·복구와 직접 게시가 겹치지 않는다. 다음 명령의 commit은 CLI 후보 소스이며, 이후 서버 전용 수정이나 증거 문서 commit과 혼동하지 않는다.
+검증한 aggregate를 서버의 `MIY_CLI_RELEASE_DIR`(기본 `<state>/cli-downloads`)에 게시한다. [서버의 지원 버전](../crates/miy/src/cli_install.rs)과 설치 안내 API의 실제 게시 버전을 확인한다. CLI와 Windows 설치기를 별도 디렉터리에서 먼저 검증한 다음, 설치에 맞는 도구로 두 게시 잠금을 잡고 안내 파일을 함께 전환한다. [서울 호스트](SERVER-OPERATIONS.md#miyworks-호스트-2026-11-16)에서는 전용 서비스와 경로를 사용한다. 다른 호스트를 전제로 한 `core-rollout.py`를 그대로 실행하지 않는다. 다음 명령에는 CLI를 빌드한 소스 커밋을 지정한다.
 
 ```sh
 python3 scripts/stage-cli-release.py --source /path/to/aggregate --destination /path/to/cli-downloads --commit CLI_CANDIDATE_40_HEX_COMMIT

@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 1,
+  "version": "0.36.0",
+  "bundleVersion": "0.24.0",
+  "sourceCommit": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.13.0",
+  "guidanceVersion": "1.13.0",
+  "uiVersion": "2.1.2",
+  "recordedAtUtc": "2026-12-29T02:51:19+00:00",
+  "cliReleaseRun": 52433158924,
+  "windowsInstallerRun": 52435707471,
+  "workflowSource": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+  "serverSource": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+  "portalSource": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+  "frameSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+  "loginThemeSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+  "webCodexShellSource": "69f2bff6ea8a26c9fe956776f568fe8462937cff",
+  "publication": {
+    "cli": "portal",
+    "installer": "portal",
+    "githubRelease": false,
+    "previousVersion": "0.35.1",
+    "previousCommit": "3f829d8625a527db33a7024623e2fffefe5c98e8",
+    "previousImmutableFilesVerified": 8
+  },
+  "verifiedCliTargets": 5,
+  "verifiedTunnelImages": 2,
+  "personalBinarySha256": "82975717a8312b5d748c1ca267954344a9221a71df040a72d9af100d2a6b294c",
+  "releaseIndexSha256": "9672e29d1b772492613df735b375d6061383e6ad295b8fdff0bc1ee6f1190d07",
+  "installerIndexSha256": "b6a0790825b93dea34f523a9575680d427b97676764c823d649c50ba49249a21",
+  "archives": [
+    {
+      "target": "aarch64-apple-darwin",
+      "binarySha256": "16fb7c0dfd8e74256ed1678635df71ab6f6a4260b44da19d02b822132d9d278f",
+      "file": "miy-0.36.0-aarch64-apple-darwin.tar.gz",
+      "sha256": "964a6b78f9ca32c0a9f1a9fd455db694577b0c5ae9860735ebbb8499ee0be73c"
+    },
+    {
+      "target": "aarch64-unknown-linux-gnu",
+      "binarySha256": "4d2d63e309d6504fb4330379317f9d87079f04279fef5d5cd9007d8b37169284",
+      "file": "miy-0.36.0-aarch64-unknown-linux-gnu.tar.gz",
+      "sha256": "1a18589f83e3239a25eb5eb9558df6eca6841e0a01463376ba3d1f5468aa3b67"
+    },
+    {
+      "target": "x86_64-apple-darwin",
+      "binarySha256": "501ca59534f705b3d750b9be4618179ea693216eafcb9cbb774db95cedcfd69e",
+      "file": "miy-0.36.0-x86_64-apple-darwin.tar.gz",
+      "sha256": "8df186bca2595f3b10d42f4330dfee97ad1565c2c0fe92de3d50a0eec89dd57b"
+    },
+    {
+      "target": "x86_64-pc-windows-msvc",
+      "binarySha256": "0bc3d818d2cc06a82338dbce9eb194a33cfb4f04a4bf0c05ef736a8af17d0fb3",
+      "file": "miy-0.36.0-x86_64-pc-windows-msvc.zip",
+      "sha256": "d5c9a87a698c2af8c9e6e9b4d539cf4bb2dbc8bb88559be47e81654432306918"
+    },
+    {
+      "target": "x86_64-unknown-linux-gnu",
+      "binarySha256": "82975717a8312b5d748c1ca267954344a9221a71df040a72d9af100d2a6b294c",
+      "file": "miy-0.36.0-x86_64-unknown-linux-gnu.tar.gz",
+      "sha256": "20902584ca65139de6d5eea0574c8971d20697d9ce3a8f8c372ba3b939b2f135"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.36.0-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "73d42a128e3b0a3a200791895e72d0d2726aa0314eb0916a99369128b8dd17af",
+      "configSha256": "cc29029ea92e0bbcedab1c81e96542961e7497a033719e76936b3b4cd65634d0"
+    },
+    {
+      "file": "miy-db-tunnel-0.36.0-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "cb67cdb5e690b70e7ec412dd2c06be3d047432f2963c37bac4e2cce13ec1b031",
+      "configSha256": "cbc581bf574cea4cd405fa665b87b86584893579012b51daf585e0d511a23f82"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.36.0-windows-x64.exe",
+    "bytes": 8501760,
+    "sha256": "63dd47033974adb2b33d0a43307cede4c55e68af297f90525f9620ac2f73be1b",
+    "powershell": "5.1.20348.6016",
+    "tests": 24,
+    "guiStates": 9,
+    "archiveVerified": true,
+    "installerVerified": true
+  },
+  "glibcMaxSymbol": {
+    "aarch64-unknown-linux-gnu": "2.39",
+    "x86_64-unknown-linux-gnu": "2.39"
+  },
+  "service": {
+    "schema": 59,
+    "services": [
+      "miy-prod-serve",
+      "miy-prod-worker",
+      "miy-codex-runtime",
+      "miy-codex-web",
+      "nginx"
+    ],
+    "serverBinarySha256": "0d4701a103d8bcff947aa0e1e471c19e8c9b2d8d75b4ce1f90a89e4c1a4ae5ad",
+    "portalIndexSha256": "65c142aace8b630b3ab72eaf967698017f10b6b512aeab505f29143aa148e2f5",
+    "frameIndexSha256": "3ee0d55d64dd35b4cae91b789205c4b4513aeb57698039a6a238d11d4de379da",
+    "activatedAt": "2026-12-29T02:21:57+00:00",
+    "publishedAt": "2026-12-29T02:49:21+00:00",
+    "serverSwitchSeconds": 1.06,
+    "channelSwitchSeconds": 1.04,
+    "publicAssets": {
+      "portalFiles": 114,
+      "frameFiles": 110,
+      "loginFiles": 5,
+      "brandOrigins": 4,
+      "entryAssetsEach": 7,
+      "portals": 3,
+      "loginPlainAndCompressed": 4
+    },
+    "confirmedWebRoot": "/projects/miy-v2/prod/web/platform/dist",
+    "webCodex": {
+      "cli": "0.36.0",
+      "bundle": "0.24.0",
+      "client": "82975717a8312b5d748c1ca267954344a9221a71df040a72d9af100d2a6b294c",
+      "package": "dcafaa063cefe5b8210261704a6ffc798b439daca39b6d8c606d4b238348e11b",
+      "nginx": "6a9bde069fe28857408a5ab6e2ac69e94bb46a5ebf6c49de09a01fa4f6879ce1",
+      "gateway": "5ce46d0bd07793dca8bce9ff1ef3b0839e364519fc6d45dd85d5928fdd330a45",
+      "installedChecksums": 447,
+      "rollbackVerified": true,
+      "sandboxHeader": true
+    }
+  },
+  "backup": "/srv/miy-backups/online/20261229T014643Z",
+  "rollbackEvidence": "/srv/miy-prod/evidence/cli-official-0360-20261229T0145Z",
+  "platformBackup": "/srv/miy-backups/platform/cli-official-0360-20261229T0145Z",
+  "webCodexBackup": "/srv/miy-backups/codex-console/cli-official-0360-20261229T0145Z",
+  "officialApps": [
+    {
+      "appId": "docs",
+      "name": "문서",
+      "version": "0.3.2",
+      "sourceCommit": "462191abb393ba263b025fa21d55f143d6f87d68",
+      "archiveSha256": "d5562e0299964566f1863191f8a813678f76ae5b3aa1f1d39c6a3deb5ec57c79",
+      "webTests": 138,
+      "rustTests": 52,
+      "verifiedSDKClient": "0.33.0",
+      "installations": {
+        "dev": {
+          "previous": "0.3.2",
+          "image": "sha256:42a8bae3319c7fbbc6a3d99c782c8bd783eedabcd5ad1b9f98873457ffbd10d0",
+          "accepted": true,
+          "updated": false,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 20,
+          "browser": "PASS",
+          "api2xx": 5,
+          "frameFiles": 14
+        },
+        "prod": {
+          "previous": "0.3.1",
+          "image": "sha256:42a8bae3319c7fbbc6a3d99c782c8bd783eedabcd5ad1b9f98873457ffbd10d0",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 20,
+          "updatedAt": "2026-12-29T02:02:20+00:00",
+          "imageMatched": true,
+          "newReadOperations": 3,
+          "pendingMigrations": 0,
+          "browser": "PASS",
+          "api2xx": 5,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "pms",
+      "name": "PMS",
+      "version": "0.1.4",
+      "sourceCommit": "462191abb393ba263b025fa21d55f143d6f87d68",
+      "archiveSha256": "b9c605671da30aca23b6122c8c58b0f0549ca7603d4a8a0b04cd88a73899c139",
+      "webTests": 558,
+      "rustTests": 72,
+      "verifiedSDKClient": "0.33.0",
+      "installations": {
+        "dev": {
+          "previous": "0.1.4",
+          "image": "sha256:e171209490bc0fcf62f47e82f497f5656f9e4d8120cab7e421225e69b5e8c34d",
+          "accepted": true,
+          "updated": false,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 33,
+          "browser": "PASS",
+          "api2xx": 8,
+          "frameFiles": 14
+        },
+        "prod": {
+          "previous": "0.1.3",
+          "image": "sha256:e171209490bc0fcf62f47e82f497f5656f9e4d8120cab7e421225e69b5e8c34d",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 33,
+          "updatedAt": "2026-12-29T02:02:25+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "pendingMigrations": 0,
+          "browser": "PASS",
+          "api2xx": 8,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "whiteboard",
+      "name": "화이트보드",
+      "version": "0.3.2",
+      "sourceCommit": "462191abb393ba263b025fa21d55f143d6f87d68",
+      "archiveSha256": "5f5b8c8cf3ff25dd1bfecdad3156cf2c2af2299ea4c4871c02cc62b257165806",
+      "webTests": 72,
+      "rustTests": 29,
+      "verifiedSDKClient": "0.33.0",
+      "installations": {
+        "dev": {
+          "previous": "0.3.2",
+          "image": "sha256:e105b604c8c81a6fa50ef7539f9ba196d12ae49edfa56ac140e6b79bcd23ecc0",
+          "accepted": true,
+          "updated": false,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 14,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        },
+        "prod": {
+          "previous": "0.3.1",
+          "image": "sha256:e105b604c8c81a6fa50ef7539f9ba196d12ae49edfa56ac140e6b79bcd23ecc0",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 14,
+          "updatedAt": "2026-12-29T02:02:30+00:00",
+          "imageMatched": true,
+          "newReadOperations": 3,
+          "pendingMigrations": 0,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "messenger",
+      "name": "메신저",
+      "version": "0.2.2",
+      "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+      "archiveSha256": "479ad2ebfd3317889c0219ea25658aa63c9e4cf3ee8d599aaad26d9c29049c56",
+      "webTests": 193,
+      "rustTests": 58,
+      "verifiedSDKClient": "0.26.0",
+      "installations": {
+        "dev": {
+          "previous": "0.2.1",
+          "image": "sha256:5404da9b14c946a7625feef5cad797736d9fbd51e4e252befdf87f6d86d7c03e",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 18,
+          "updatedAt": "2026-12-29T02:14:30+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        },
+        "prod": {
+          "previous": "0.2.1",
+          "image": "sha256:5404da9b14c946a7625feef5cad797736d9fbd51e4e252befdf87f6d86d7c03e",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 18,
+          "updatedAt": "2026-12-29T02:15:41+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "pendingMigrations": 0,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "board",
+      "name": "게시판",
+      "version": "0.1.1",
+      "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+      "archiveSha256": "6fb130ff186c95e4c8f26dfc6091e48bf8d92d94911b66f6ce54a27b13d867af",
+      "webTests": 67,
+      "rustTests": 61,
+      "verifiedSDKClient": "0.26.0",
+      "installations": {
+        "dev": {
+          "previous": "0.1.0",
+          "image": "sha256:f2bee2e465d51506fa86f4402b3a492662cf51792d3e96e6e447eb85e63ecd73",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 15,
+          "updatedAt": "2026-12-29T02:02:09+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "planner",
+      "name": "플래너",
+      "version": "0.1.1",
+      "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+      "archiveSha256": "8b9d789fa869d4bda748831c94e6af8d0b4a52aba4b93906114a11e18a9c19e5",
+      "webTests": 130,
+      "rustTests": 49,
+      "verifiedSDKClient": "0.26.0",
+      "installations": {
+        "dev": {
+          "previous": "0.1.0",
+          "image": "sha256:c94d95ab858d3d4ede78633e73f2c182f7a7386b0da46572db8e16190b64ad0d",
+          "accepted": true,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 5,
+          "updatedAt": "2026-12-29T02:10:31+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "browser": "PASS",
+          "api2xx": 3,
+          "frameFiles": 14
+        }
+      }
+    },
+    {
+      "appId": "drive",
+      "name": "드라이브",
+      "version": "0.1.1",
+      "sourceCommit": "2424d8c4509c1f4d4766cf55a17e7f7a875459d2",
+      "archiveSha256": "ffe92f72ada89681a792d086672b8902c28850b62a9dcd89d57d9e43174fb0ab",
+      "webTests": 85,
+      "rustTests": 38,
+      "verifiedSDKClient": "0.26.0",
+      "installations": {
+        "dev": {
+          "previous": "0.1.0",
+          "image": "sha256:6a3c9aaf3a4a4ee609dc29646be87fe035864e8f0d7ec29aad7f71ef3bb75ecb",
+          "accepted": false,
+          "updated": true,
+          "installationPreserved": true,
+          "databasePreserved": true,
+          "schemaPreserved": true,
+          "approvedPermissionsPreserved": true,
+          "tablesChecked": 11,
+          "updatedAt": "2026-12-29T02:10:25+00:00",
+          "imageMatched": true,
+          "newReadOperations": 0,
+          "browser": "FAIL",
+          "cause": "GET /v1/spaces 503 acl_directory_unavailable"
+        }
+      }
+    }
+  ],
+  "verification": {
+    "coreBackupRestored": true,
+    "backedUpDatabases": 51,
+    "restoredCoreTables": 73,
+    "restoredAppDatabases": 11,
+    "restoredAppTables": 201,
+    "exactFinalAppTables": 198,
+    "validatedDifferences": [
+      "board.dev.app.community_channels",
+      "board.dev.appFrame",
+      "drive.dev.appFrame",
+      "messenger.dev.app.dm_user_directory_cache",
+      "messenger.prod.app.dm_user_directory_cache",
+      "policy.app_frame_origins"
+    ],
+    "officialVersions": 24,
+    "checkedInstallations": 11,
+    "updatedInstallations": 8,
+    "appWebTests": 1243,
+    "appRustTests": 359,
+    "acceptedDevApps": [
+      "board",
+      "docs",
+      "messenger",
+      "planner",
+      "pms",
+      "whiteboard"
+    ],
+    "prodSameImagesAsDev": 4,
+    "previousImagesVerified": 11,
+    "operationalStatus": {
+      "schema": 59,
+      "migrationErrors": 0,
+      "running": 20,
+      "healthy": 20,
+      "runtimeJobs": 0,
+      "jobs": 0,
+      "builds": 0,
+      "uploads": 0,
+      "dbJobs": 0,
+      "previews": 0,
+      "pendingPromotions": 0
+    },
+    "independentWebBuild": 114,
+    "publicDownloads": {
+      "bytes": 277512501,
+      "checkedAt": "2026-12-29T02:49:31+00:00",
+      "commit": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+      "downloads": 7,
+      "installerBytes": 8501760,
+      "installerSha256": "63dd47033974adb2b33d0a43307cede4c55e68af297f90525f9620ac2f73be1b",
+      "previousImmutableArtifacts": 8,
+      "scripts": {
+        "agent-setup": "6c4323b89409641a5f142e50070b9aef852bab7e0fae86c5d311d246ee97fc98",
+        "install.ps1": "4bf0929576a858d2b93ad8cd5997b2d3380dd20bd55c42cf112a794601205c74",
+        "install.sh": "ec11e55c1415d78e8b428287fd14a946bd89999eadd353e7f18935958407a5d4",
+        "release-notes": "63118d93bc9a2dd66a45f0c61be4cdb79721cbf4a1b72dcae494a3dce66cb1c4"
+      },
+      "serverUrl": "https://portal.miy.works",
+      "verified": true,
+      "version": "0.36.0",
+      "windowsBinarySha256": "0bc3d818d2cc06a82338dbce9eb194a33cfb4f04a4bf0c05ef736a8af17d0fb3",
+      "windowsZipSha256": "d5c9a87a698c2af8c9e6e9b4d539cf4bb2dbc8bb88559be47e81654432306918"
+    },
+    "oldCliUpdateNotice": {
+      "installUrl": "https://portal.miy.works/cli/install",
+      "installedVersion": "0.35.1",
+      "publishedVersion": "0.36.0",
+      "status": "update_available"
+    },
+    "installationPage": {
+      "at": "2026-12-29T02:49:32.054Z",
+      "version": "0.36.0",
+      "ok": true,
+      "widths": [
+        1380,
+        390
+      ],
+      "serverErrors": [],
+      "exceptions": 0,
+      "stage": "complete",
+      "firstRelease": "0.36.0",
+      "bundle": "0.24.0",
+      "cliDownloadConfirmed": "MiySetup-0.36.0-windows-x64.exe"
+    },
+    "adminConnection": {
+      "status": "passed",
+      "checks": 18,
+      "cleanupSteps": 7,
+      "development": {
+        "claude": true,
+        "cline": true,
+        "codex": true,
+        "compactContract": true,
+        "componentCommands": true,
+        "componentSource": true,
+        "hermesConnect": true,
+        "kilo": true,
+        "openCodeV2": true,
+        "pi": true,
+        "projectComponents": true,
+        "projectFingerprint": true,
+        "projectReady": true,
+        "prompts": true,
+        "resources": true,
+        "sourceCheckout": true
+      }
+    },
+    "webCodexHealth": {
+      "unauthenticatedConsole": 401,
+      "unauthenticatedPreview": 403,
+      "web": 200
+    },
+    "webCodexIsolation": true,
+    "portalTests": {
+      "sharedUi": 65,
+      "portal": 374,
+      "cliExperience": 34,
+      "surfaceBoundaries": 39,
+      "httpUi": 1,
+      "status": "PASS",
+      "total": 513,
+      "description": "공용 UI 65건, 포털 374건, CLI 34건, 출처 경계 39건, HTTP 화면 1건이 통과했다."
+    },
+    "cliChecks": {
+      "install": 17,
+      "output": 28,
+      "build": 20,
+      "recovery": 13,
+      "reporting": 10,
+      "guidance": 15
+    },
+    "linuxInstall": [
+      "fresh",
+      "0.35.1 upgrade",
+      "reinstall",
+      "fish special path",
+      "project setup",
+      "new project harness"
+    ],
+    "coreRust": {
+      "default": 369,
+      "clientOnly": 217,
+      "consoleEach": 6,
+      "separatePostgreSQL": 5
+    },
+    "httpOAuthResourceChecks": 3,
+    "landingVerified": true,
+    "browserInstallations": {
+      "passed": 10,
+      "failed": 1,
+      "pendingAcceptance": [
+        "drive.dev"
+      ],
+      "missingApproval": "platform:directory:read"
+    },
+    "publicationChecks": {
+      "documentLinks": "PASS",
+      "cliVersion": "PASS",
+      "apiCompatibility": "PASS",
+      "versionTests": 8,
+      "windowsInstallerPackagingTests": 19,
+      "officialAppManagementTests": 16,
+      "apiCompatibilityTests": 12
+    }
+  },
+  "notRun": [
+    "Windows 11 end-user acceptance",
+    "macOS end-user installation and Developer ID notarization",
+    "ordinary staff cross-account editing",
+    "authenticated remote MCP write operations",
+    "fresh external coding agent acceptance",
+    "GitHub release and tag",
+    "production system rollback"
+  ]
+}

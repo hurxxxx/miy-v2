@@ -154,9 +154,9 @@ miy --yes context remove work
 
 로그아웃은 원격 철회 확인과 로컬 삭제 결과를 구분한다. `context remove`는 로컬 연결만 제거하고 원격 세션이나 앱 데이터를 삭제하지 않는다. 원격 철회가 필요하면 context 제거 전에 logout 또는 sessions revoke를 실행한다.
 
-공유 단말에서는 계정을 바꾸기 전에 이전 계정에서 로그아웃한다. 계정을 전환해도 이전 계정의 연결은 남을 수 있다. CLI 0.36.0 후보는 전환 사실을 `accountChanged`와 `previousAccountNotice`로 알려 준다.
+공유 단말에서는 계정을 바꾸기 전에 이전 계정에서 로그아웃한다. 계정을 전환해도 이전 계정의 연결은 남을 수 있다. CLI 0.36.0은 전환 사실을 `accountChanged`와 `previousAccountNotice`로 알려 준다.
 
-같은 서버와 계정에 다시 로그인할 때 CLI 0.35.1은 이전 세션을 자동으로 종료하지 않는다. CLI 0.36.0 후보는 새 로그인을 저장한 뒤 교체된 세션의 종료를 시도한다. `data.previousSession.status`가 `revoked`이면 종료가 확인됐고, `unchanged`이면 세션 ID가 같다. 교체 결과가 없거나 `unconfirmed`이면 새 연결을 유지한 채 `miy --context CONTEXT auth sessions list`로 전체 세션 ID를 비교한다. 별도 연결에서 승인한 세션은 그대로 유지된다.
+같은 서버와 계정에 다시 로그인할 때 CLI 0.35.1은 이전 세션을 자동으로 종료하지 않는다. CLI 0.36.0은 새 로그인을 저장한 뒤 교체된 세션의 종료를 시도한다. `data.previousSession.status`가 `revoked`이면 종료가 확인됐고, `unchanged`이면 세션 ID가 같다. 교체 결과가 없거나 `unconfirmed`이면 새 연결을 유지한 채 `miy --context CONTEXT auth sessions list`로 전체 세션 ID를 비교한다. 별도 연결에서 승인한 세션은 그대로 유지된다.
 
 ### 관리자 CLI 세션 관리
 
@@ -365,7 +365,7 @@ Dry-run은 예상 상태·계획된 변경·worker에서 남은 검사를 반환
 
 서버 0.36.0의 배포 계획에서 `releaseImpact.alreadyRunning`이 `true`이면 같은 빌드가 dev에서 실행 중이다. 다시 배포하면 앱이 잠시 중지되고 교체된다. 의도한 재배포일 때만 실행한다. 제출할 수 없는 경우 `checks`에서 실패한 항목의 코드와 설명을 확인한다.
 
-**dev에 이전 버전을 다시 배포할 때**는 현재 설치 버전과 대상 버전을 먼저 확인한다. 서버 0.36.0과 CLI 0.36.0 후보가 모두 하향 검사를 지원하는 경우 아래 절차를 쓴다. 서버와 CLI 버전을 따로 확인한다. 필요한 확인을 제공하지 않는 조합에서는 하향 배포를 중단한다.
+**dev에 이전 버전을 다시 배포할 때**는 현재 설치 버전과 대상 버전을 먼저 확인한다. 서버 0.36.0과 CLI 0.36.0이 모두 하향 검사를 지원하는 경우 아래 절차를 쓴다. 서버와 CLI 버전을 따로 확인한다. 필요한 확인을 제공하지 않는 조합에서는 하향 배포를 중단한다.
 
 1. `miy --output json app deploy --environment dev --dry-run`의 출력을 앱 저장소 밖에 저장한다. `data.releaseImpact.versionDowngrade`의 `current`와 `requested`를 대조한다. `canSubmit`이 거짓이거나 하향인데 버전 경고가 없다면 중단한다.
 2. 앱 코드만 이전 버전으로 돌아가며 DB의 데이터와 적용한 마이그레이션은 되돌아가지 않는다. 스키마가 맞지 않으면 배포가 거부될 수 있다. 의도한 하향인지 확인한 뒤에만 `miy app deploy --environment dev --if-current @/path/to/plan.json`으로 같은 계획을 지정하고 승인한다. `--yes`만으로는 하향할 수 없다.
@@ -545,7 +545,7 @@ miy --context work --app my-app --yes job retry FAILED_JOB_UUID --environment pr
 
 서버 0.36.0에서 운영 배포 계획의 `releaseImpact.alreadyRunning`이 `true`이면 같은 릴리스가 이미 실행 중이다. `canSubmit`은 제출 허용 여부다. 다시 배포하면 버전이 그대로인 채 앱이 중지되고 교체되므로 의도한 재배포일 때만 실행한다. `ranInProduction`은 과거에 실행된 적이 있는지도 포함한다.
 
-운영 앱의 버전을 낮추는 경우 서버 0.36.0과 CLI 0.36.0 후보는 `releaseImpact.versionDowngrade`에 현재 버전과 대상 버전을 표시한다. 이때는 운영에 썼던 릴리스도 검토한 계획 파일과 명시적인 확인이 모두 필요하다. 재시도 시에는 `job retry ... --dry-run`으로 얻은 새 JSON 계획을 사용한다. 이전 서버에서는 버전을 직접 대조한다. 앱 코드를 바꿔도 운영 DB와 파일은 그대로 남는다. 계획 파일은 저장소 밖의 개인 폴더에 보관한다.
+운영 앱의 버전을 낮추는 경우 서버 0.36.0과 CLI 0.36.0은 `releaseImpact.versionDowngrade`에 현재 버전과 대상 버전을 표시한다. 이때는 운영에 썼던 릴리스도 검토한 계획 파일과 명시적인 확인이 모두 필요하다. 재시도 시에는 `job retry ... --dry-run`으로 얻은 새 JSON 계획을 사용한다. 이전 서버에서는 버전을 직접 대조한다. 앱 코드를 바꿔도 운영 DB와 파일은 그대로 남는다. 계획 파일은 저장소 밖의 개인 폴더에 보관한다.
 
 다른 앱이나 개인 업무 에이전트에 API를 제공하는 앱은 `--dry-run` 결과의 `releaseImpact.sharedApi`에서 추가·변경·삭제되는 API와 승인된 앱 수를 확인한 뒤 실행한다([두 앱 연결하기](BUSINESS-DATA.md#두-앱-연결하기)).
 
