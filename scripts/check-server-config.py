@@ -51,6 +51,36 @@ def load_env(state, filename):
             (line.split('=', 1) for line in (state / filename).read_text().splitlines())}
 
 
+def check_service_credentials(state):
+    """Run the real launchers with a short-lived probe and disposable settings."""
+    probe = state / 'check-service'
+    probe.write_text("""#!/usr/bin/env python3
+import os, sys
+from pathlib import Path
+role = sys.argv[1]
+keys = ('MIY_WEB_SECRET', 'MIY_RESOURCE_SECRET', 'MIY_IDENTITY_ADMIN_URL', 'MIY_ACCOUNTS_SECRET',
+        'MIY_BUSINESS_API_SECRET', 'MIY_BUSINESS_MCP_SECRET')
+if any((key in os.environ) != (role == 'serve') for key in keys):
+    sys.exit(1)
+if ('PROVISION_DATABASE_URL' in os.environ) != (role == 'worker') or 'DATABASE_URL' not in os.environ:
+    sys.exit(2)
+Path(os.environ['MIY_STATE_DIR'], role + '.verified').touch()
+""")
+    probe.chmod(0o700)
+    env = {**ENV, 'MIY_STATE_DIR': str(state), 'MIY_BINARY': str(probe)}
+    for role in ['migrate', 'seed', 'catalog-sync', 'serve', 'worker']:
+        subprocess.run(['bash', ROOT / 'scripts/run-service.sh', role], env=env, check=True,
+                       capture_output=True, timeout=10)
+        (state / (role + '.verified')).unlink()
+    subprocess.run([sys.executable, ROOT / 'scripts/services.py', 'start'], env=env, check=True,
+                   capture_output=True, timeout=10)
+    for _ in range(100):
+        if all((state / (role + '.verified')).exists() for role in ['serve', 'worker']):
+            return
+        time.sleep(.05)
+    raise AssertionError('Local launcher did not apply the same role-specific credentials')
+
+
 def tls_fixture(directory):
     directory.mkdir()
     def openssl(*args):
@@ -211,14 +241,15 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
         brand.mkdir(parents=True)
         (brand / 'brand.json').write_text('{"name":"First site","accent":"#1254ba"}')
         site_brand.atomic_write(site_brand.public_path(brand), site_brand.prepare(brand))
+        site = state.with_name(state.name + ' public portal')
         bootstrap(state, '--profile', 'server' if tls_material else 'local', '--origin', portal, '--console-origin', console,
+                  '--web-root', str(site),
                   '--dev-portal-origin', dev_portal,
                   '--bind', f'127.0.0.1:{stubs[0].server_port}',
                   '--console-bind', f'127.0.0.1:{stubs[1].server_port}',
                   '--dev-portal-bind', f'127.0.0.1:{stubs[3].server_port}',
                   '--app-frame-bind', f'127.0.0.1:{stubs[4].server_port}', *frame_options,
                   '--identity-port', str(stubs[2].server_port), *tls_options, environment={'MIY_SITE_BRAND_DIR': str(brand)})
-        site = state / 'site'
         site.mkdir()
         (site / 'index.html').write_text('<!doctype html><title>Trusted fixture shell</title>')
         if kind == 'nginx':
@@ -229,7 +260,6 @@ def proxy_regression(state, kind, tls_material=None, hosts=False):
                             *certificate_options],
                            env=ENV, check=True, capture_output=True, timeout=15)
             config = state / 'nginx-miy.conf'
-            config.write_text(config.read_text().replace(str(ROOT / 'web/platform/dist'), str(site)))
             wrapper = state / 'nginx-validation.conf'
             wrapper.write_text(f'pid "{state / "nginx.pid"}"; error_log stderr; events {{}} '
                                f'http {{ access_log off; include "{config}"; }}')
@@ -639,7 +669,9 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     print('PASS distinct origins/binds, matching transport and loopback-only Core listeners')
 
     state = root / 'http state with spaces'
+    portal_dist = root / 'separate platform release'
     bootstrap(state, '--profile', 'server', '--origin', 'http://10.2.3.4:8080/', '--allow-http',
+              '--web-root', str(portal_dist),
               '--bind', '127.0.0.1:18180', '--postgres-port', '15439', '--identity-port', '18189')
     runtime = load_env(state, 'runtime.env')
     compose = load_env(state, 'compose.env')
@@ -691,8 +723,11 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
     # Capture expanded configuration in memory only: it contains fixture secrets.
     configured = subprocess.run(
         ['docker', 'compose', '--env-file', str(state / 'compose.env'), 'config', '--format', 'json'],
-        cwd=ROOT, env=ENV, check=True, capture_output=True, timeout=15)
+        cwd=ROOT, env={**ENV, 'MIY_WEB_ROOT': str(root / 'other site')}, check=True, capture_output=True, timeout=15)
     services = json.loads(configured.stdout)['services']
+    web_mount = next(volume for volume in services['proxy']['volumes'] if volume['target'] == '/srv/platform')
+    require(web_mount['source'] == compose['MIY_PLATFORM_WEB_DIR'] == str(portal_dist) and web_mount['read_only'],
+            'Compose did not mount the configured platform directory read-only')
     require(all(services[name]['restart'] == 'unless-stopped' for name in ['postgres', 'keycloak']),
             'Persistent database/identity services will not resume after a host reboot')
     require(services['postgres']['healthcheck']['test'] ==
@@ -759,6 +794,7 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
         require('run-service.sh' in unit and f' {service}\n' in unit, 'Service does not use secret-filtering wrapper')
         require('MIY_BINARY=' in unit and 'MIY_STATE_DIR=' in unit and 'PROVISION_DATABASE_URL' not in unit,
                 'Service environment rendered private credentials')
+    check_service_credentials(state)
     if shutil.which('systemd-analyze'):
         subprocess.run(['systemd-analyze', 'verify', str(state / 'miy-v2-serve.service'),
                         str(state / 'miy-v2-worker.service')],

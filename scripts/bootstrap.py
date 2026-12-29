@@ -3,7 +3,7 @@
 import argparse, ipaddress, json, os, re, secrets, shlex, sys, urllib.parse
 from pathlib import Path
 import site_brand
-from server_addresses import canonical_origin, load_addresses, validate_addresses
+from server_addresses import canonical_origin, load_addresses, platform_web_root, validate_addresses
 
 
 def port(value):
@@ -48,7 +48,7 @@ def env_text(values):
     return ''.join(f'{name}={shlex.quote(str(value))}\n' for name, value in values.items())
 
 ROOT = Path(__file__).resolve().parent.parent
-initial = argparse.ArgumentParser(add_help=False)
+initial = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
 initial.add_argument('--addresses-file', type=Path)
 initial.add_argument('--state-dir', type=Path, default=Path(os.getenv('MIY_STATE_DIR', str(ROOT / '.local'))))
 state_options, _ = initial.parse_known_args()
@@ -58,10 +58,12 @@ try:
     addresses = load_addresses(state_options.addresses_file) if state_options.addresses_file else {}
 except (OSError, ValueError) as error:
     initial.error(str(error))
-parser = argparse.ArgumentParser(description=__doc__)
+parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
 parser.add_argument('--addresses-file', type=Path, help='Complete public address JSON; overrides environment defaults')
 parser.add_argument('--check', action='store_true', help='Validate and print public addresses without writing state')
 parser.add_argument('--output-dir', type=Path, help='Write a candidate elsewhere, retaining paths under --state-dir')
+parser.add_argument('--web-root', default=os.getenv('MIY_WEB_ROOT', previous.get('webRoot')),
+                    help='Absolute platform UI directory served by the three browser origins')
 parser.add_argument('--profile', choices=['local', 'server'], default=os.getenv('MIY_SERVER_PROFILE', previous.get('profile', 'local')))
 parser.add_argument('--origin', default=addresses.get('origin', os.getenv('MIY_ORIGIN', previous.get('origin'))))
 parser.add_argument('--console-origin', default=addresses.get('consoleOrigin', os.getenv('MIY_CONSOLE_ORIGIN')),
@@ -139,6 +141,9 @@ except (ValueError, argparse.ArgumentTypeError) as error:
     parser.error(str(error))
 try:
     branding = site_brand.installation(previous)
+    web_root = platform_web_root(
+        args.web_root if args.web_root is not None else str(ROOT / 'web/platform/dist'),
+        args.state_dir, args.output_dir)
 except (OSError, ValueError) as error:
     parser.error(str(error))
 # Installed apps call the portal from inside their own network namespace.
@@ -155,6 +160,7 @@ if args.check:
     print(json.dumps({'origin': origin, 'consoleOrigin': console_origin, 'devPortalOrigin': dev_portal_origin,
         'appFrameOrigin': frame_template, 'appFramePorts': args.app_frame_ports, 'allowHttp': args.allow_http,
         'issuer': console_origin + '/identity/realms/miy', 'mcp': origin + '/mcp',
+        'businessApi': origin + '/api/v1/business', 'businessMcp': origin + '/mcp/business',
         'cliInstall': origin + '/cli/install'}, indent=2))
     sys.exit(0)
 LOCAL = args.state_dir.resolve()
@@ -168,6 +174,10 @@ secret_file = LOCAL / 'credentials.json'
 if secret_file.exists():
     credential_text = secret_file.read_text()
     s = json.loads(credential_text)
+    if args.output_dir and not {'accounts_client', 'business_mcp', 'business_api'} <= s.keys():
+        print('This candidate adds private client keys that are missing from the installed state. '
+              'For an address change, upgrade the existing installation at its original origins '
+              'and regenerate the candidate before switching addresses.', file=sys.stderr)
     # Installations from before account links have no service client secret.
     # Add it once; every existing value is kept.
     if 'accounts_client' not in s:
@@ -229,6 +239,8 @@ config = {
     'cliInstallerDir': os.getenv('MIY_CLI_INSTALLER_DIR', previous.get('cliInstallerDir', str(LOCAL / 'cli-installers'))),
 }
 config.update(branding)
+if args.web_root is not None:
+    config['webRoot'] = str(web_root)
 private_write(OUTPUT / 'server.json', json.dumps(config, indent=2) + '\n')
 private_write(OUTPUT / 'compose.env', env_text({**existing_env('compose.env'),
     'MIY_PG_ADMIN_PASSWORD': s['pg_admin'], 'MIY_IDENTITY_PASSWORD': s['identity'],
@@ -257,6 +269,9 @@ private_write(OUTPUT / 'compose.env', env_text({**existing_env('compose.env'),
     'MIY_APP_FRAME_SOURCES': frame_template.replace('{port}', '*') if frame_ports else frame_wildcard,
     'MIY_APP_FRAME_CORE_UPSTREAM': args.app_frame_bind,
     'MIY_IDENTITY_UPSTREAM': f'127.0.0.1:{args.identity_port}',
+    # Compose gives inherited environment variables precedence over its env
+    # file. Do not let the original MIY_WEB_ROOT override a later --web-root.
+    'MIY_PLATFORM_WEB_DIR': web_root,
     'MIY_SITE_BRAND_PUBLIC_DIR': (Path(branding['siteBrandFile']).parent
                                   if branding.get('siteBrandDir') else ROOT / 'branding/default'),
     'MIY_CADDY_CONFIG': ROOT / 'ops' / ('Caddyfile' if local_tls else 'Caddyfile.http'),

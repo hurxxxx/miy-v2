@@ -207,9 +207,20 @@ function Reference() {
   </>;
 }
 
+// A site's installer can deliberately trail the portal. Use only releases
+// included in this CLI's history, including for local setup instructions.
+function publishedReleases(version: string) {
+  const index = releaseNotes.releases.findIndex(release => release.cliVersion === version);
+  return index < 0 ? [] : releaseNotes.releases.slice(index);
+}
+
 function McpSetup({ guide }: { guide: InstallGuide }) {
   const { t } = useTranslation("portal");
   const [windows, setWindows] = useState(false);
+  const releases = publishedReleases(guide.cliVersion);
+  const hasDevContext = releases.some(release => release.cliVersion === "0.26.0");
+  const hasGemini = releases.some(release => release.cliVersion === "0.31.0");
+  const hasBusinessMcp = releases.some(release => release.cliVersion === "0.34.0");
   // Use setup's versioned MCP binary on Windows, even during a CLI update.
   const project = '$projectMcp = (Get-Content -Raw -LiteralPath .mcp.json | ConvertFrom-Json).mcpServers.miy_app\n';
   const pi = windows
@@ -230,17 +241,19 @@ function McpSetup({ guide }: { guide: InstallGuide }) {
     </div>
     <Step key={"pi-" + windows} title="mcpPi" body="mcpPiBody" command={pi} />
     <Step key={"hermes-" + windows} title="mcpHermes" body="mcpHermesBody" command={hermes} />
-    <Step title="mcpGemini" body="mcpGeminiBody" command="gemini mcp list" />
+    {hasGemini && <Step title="mcpGemini" body="mcpGeminiBody" command="gemini mcp list" />}
     <Step title="mcpTools" body="mcpToolsBody" command={'get_cli_help({"topic":"api"})\nget_contract({})'} />
-    <p><Trans t={t} i18nKey="cliInstall.agentBinding" components={markup} /></p>
+    {hasDevContext && <p><Trans t={t} i18nKey="cliInstall.agentBinding" components={markup} /></p>}
     <Step title="mcpRemote" body="mcpRemoteBody" command={new URL("/mcp", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.mcpRemoteVerify" components={markup} /></p>
-    <section className="setup-step">
-      <h3>{t("cliInstall.business")}</h3>
-      <p><Trans t={t} i18nKey="cliInstall.businessBody" components={markup} /></p>
-    </section>
-    <Step title="businessClaude" body="businessClaudeBody" command="claude mcp add miy_business -- miy business mcp" />
-    <Step title="businessCodex" body="businessCodexBody" command={'[mcp_servers.miy_business]\ncommand = "miy"\nargs = ["business", "mcp"]\nenv_vars = ["MIY_CONFIG_DIR", "MIY_CREDENTIAL_BACKEND", "MIY_CONTEXT", "XDG_CONFIG_HOME"]'} />
+    {hasBusinessMcp && <>
+      <section className="setup-step">
+        <h3>{t("cliInstall.business")}</h3>
+        <p><Trans t={t} i18nKey="cliInstall.businessBody" components={markup} /></p>
+      </section>
+      <Step title="businessClaude" body="businessClaudeBody" command="claude mcp add miy_business -- miy business mcp" />
+      <Step title="businessCodex" body="businessCodexBody" command={'[mcp_servers.miy_business]\ncommand = "miy"\nargs = ["business", "mcp"]\nenv_vars = ["MIY_CONFIG_DIR", "MIY_CREDENTIAL_BACKEND", "MIY_CONTEXT", "XDG_CONFIG_HOME"]'} />
+    </>}
     <Step title="businessRemote" body="businessRemoteBody" command={new URL("/mcp/business", guide.serverUrl).href} />
     <p><Trans t={t} i18nKey="cliInstall.businessVerify" components={markup} /></p>
     <GuideLink chapter="maintenance" />
@@ -328,9 +341,7 @@ function ReleaseChanges({ release }: { release: Release }) {
 
 function ReleaseNotes({ guide }: { guide: InstallGuide }) {
   const { t } = useTranslation("portal");
-  // An installation can publish an older CLI than the portal source contains.
-  const index = releaseNotes.releases.findIndex(release => release.cliVersion === guide.cliVersion);
-  const [current, ...history] = index < 0 ? [] : releaseNotes.releases.slice(index);
+  const [current, ...history] = publishedReleases(guide.cliVersion);
   return <>
     {current ? <section className="setup-current-release">
       <h3>{t("cliInstall.publishedRelease")}</h3>

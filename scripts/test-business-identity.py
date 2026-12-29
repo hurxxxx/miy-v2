@@ -2,8 +2,11 @@
 """Offline tests of the exact OAuth registration and origin migration policy."""
 import copy
 import unittest
+from urllib.parse import quote
 
-from business_identity import PATHS, SCOPES, client, plan_origin_change, validate_redirect
+from business_identity import (
+    PATHS, SCOPES, client, plan_origin_change, resource_clients, upgrade_access, validate_redirect,
+)
 
 
 class Identity(unittest.TestCase):
@@ -94,6 +97,81 @@ class Identity(unittest.TestCase):
             plan_origin_change(load, updated_clients, self.old, self.new)
         with self.assertRaises(ValueError):
             plan_origin_change(load, {**entries, **updated_clients}, self.old, self.new)
+
+
+class AccessUpgrade(unittest.TestCase):
+    origin = "https://portal.example.test:8443"
+    path = "/clients/site-web"
+    mappings = path + "/protocol-mappers/models"
+
+    def setUp(self):
+        fixture = client(self.origin, "mcp", "fixture", [self.origin + "/cb"])
+        self.auth = next(m for m in fixture["protocolMappers"] if m["name"] == "auth_time")
+        self.logout = {"backchannel.logout.url": "https://console.example.test:8444/auth/backchannel",
+                       "backchannel.logout.session.required": "true"}
+        self.web = {"clientId": "miy-web", "publicClient": False, "enabled": True,
+                    "redirectUris": [self.origin + "/auth/callback"], "attributes": self.logout,
+                    "protocolMappers": [self.auth]}
+        resources = resource_clients(self.origin, {"business_api": "fixture-api", "business_mcp": "fixture-mcp"})
+        subject = {"protocolMapper": "oidc-sub-mapper", "config": {"access.token.claim": "true"}}
+        scopes = [{"name": name, "protocol": "openid-connect", "attributes": {"include.in.token.scope": "true"},
+                   "protocolMappers": [subject]} for name in SCOPES]
+        self.realm = {"clients": [self.web, *resources], "clientScopes": scopes}
+        live = {"id": "site-web", "clientId": "miy-web", "publicClient": False, "enabled": True,
+                "redirectUris": self.web["redirectUris"],
+                "attributes": {"site.option": "keep", "backchannel.logout.url": "",
+                               "backchannel.logout.session.required": "false"}}
+        self.data = {"/clients?clientId=miy-web": [live], self.path: live,
+                     self.mappings: [{"name": "site-mapper", "config": None}], "/client-scopes": []}
+        for scope in scopes:
+            self.data["/client-scopes"].append({**scope, "id": scope["name"]})
+            self.data["/client-scopes/" + scope["name"] + "/protocol-mappers/models"] = scope["protocolMappers"]
+        for index, resource in enumerate(resources):
+            self.data["/clients?clientId=" + quote(resource["clientId"], safe="")] = [{**resource, "id": str(index)}]
+            self.data[f"/clients/{index}/client-secret"] = {"value": resource["secret"]}
+        self.writes = []
+
+    def call(self, path, method="GET", body=None):
+        if method == "GET":
+            return copy.deepcopy(self.data[path])
+        self.writes.append((method, path))
+        if method == "PUT":
+            self.data[path] = body
+        elif method == "POST":
+            self.data[path].append(body)
+
+    def test_missing_settings_are_added_once(self):
+        expected = copy.deepcopy(self.data[self.path])
+        expected["attributes"].update(self.logout)
+        expected_mappings = [*self.data[self.mappings], self.auth]
+        upgrade_access(self.call, self.realm, self.web, self.origin)
+        self.assertEqual(self.data[self.path], expected)
+        self.assertEqual(self.data[self.mappings], expected_mappings)
+        upgrade_access(self.call, self.realm, self.web, self.origin)
+        self.assertEqual(self.writes, [("PUT", self.path), ("POST", self.mappings)])
+
+    def test_compatible_site_mapper_is_reused(self):
+        alias = {**self.auth, "name": "site-time", "config": {**self.auth["config"], "site.option": "keep"}}
+        self.data[self.mappings].append(alias)
+        expected = copy.deepcopy(self.data[self.mappings])
+        upgrade_access(self.call, self.realm, self.web, self.origin)
+        self.assertEqual(self.writes, [("PUT", self.path)])
+        self.assertEqual(self.data[self.mappings], expected)
+
+    def test_conflicts_stop_before_changes(self):
+        alias = {**self.auth, "name": "site-time"}
+        for mappings in ([self.auth, alias], [{**alias, "protocol": "saml"}],
+                         [{**alias, "config": {"claim.name": "auth_time"}}],
+                         [{**self.auth, "config": {"claim.name": "other"}}]):
+            self.data[self.mappings] = mappings
+            with self.subTest(mappings=mappings), self.assertRaisesRegex(ValueError, "mapper differs"):
+                upgrade_access(self.call, self.realm, self.web, self.origin)
+            self.assertFalse(self.writes)
+        self.data[self.mappings] = []
+        self.data[self.path]["attributes"]["backchannel.logout.url"] = "https://site.example.test/logout"
+        with self.assertRaisesRegex(ValueError, "logout callback differs"):
+            upgrade_access(self.call, self.realm, self.web, self.origin)
+        self.assertFalse(self.writes)
 
 
 if __name__ == "__main__":

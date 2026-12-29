@@ -5,6 +5,7 @@ have the same three browser purposes and per-installation frame boundary.
 """
 import ipaddress
 import json
+from pathlib import Path
 import re
 import urllib.parse
 
@@ -15,6 +16,31 @@ BAD_PORTS = {1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69
              512, 513, 514, 515, 526, 530, 531, 532, 540, 548, 554, 556, 563, 587, 601, 636, 989, 990, 993,
              995, 1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668,
              6669, 6679, 6697, 10080}
+
+
+def platform_web_root(value, state, settings=None):
+    """Validate the public directory before using it in Nginx or a Compose bind mount."""
+    if not isinstance(value, str) or re.search(r'[\x00-\x1f\x7f$:]', value):
+        raise ValueError('Use an absolute local directory for the platform web root')
+    path = Path(value)
+    if not path.is_absolute() or '..' in path.parts:
+        raise ValueError('Use an absolute local directory for the platform web root')
+    if any(part.is_symlink() for part in (path, *path.parents)):
+        raise ValueError('The platform web root and its parents cannot be symbolic links')
+    resolved = path.resolve()
+    if resolved.exists() and not resolved.is_dir():
+        raise ValueError('The platform web root must be a directory')
+    source = Path(__file__).resolve().parent.parent
+    if source.is_relative_to(resolved) or (
+            resolved.is_relative_to(source) and resolved != source / 'web/platform/dist'):
+        raise ValueError('Use web/platform/dist or a separate public directory outside the checkout')
+    for private in (state, settings):
+        if private is None:
+            continue
+        private = private.resolve()
+        if private.is_relative_to(resolved) or resolved.is_relative_to(private):
+            raise ValueError('The platform web root must be separate from private state and settings')
+    return path
 
 
 def canonical_origin(value, allow_http=False):

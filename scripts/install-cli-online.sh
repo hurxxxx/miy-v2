@@ -179,7 +179,7 @@ miy_install_online() (
         # Fish also treats backslashes specially inside single quotes.
         fish_backslash='\\'
         fish_quote="\\'"
-        # Quote replacement values so Bash 5.2+ keeps both backslashes with patsub_replacement.
+        # Keep replacement backslashes literal with Bash patsub_replacement.
         fish_path=${prefix//\\/"$fish_backslash"}
         fish_path=${fish_path//\'/"$fish_quote"}
         # conf.d already persists this choice. Avoid universal-variable writes.

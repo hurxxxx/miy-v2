@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Maintained UI rollout for this host: build a reviewed commit, add immutable assets, swap the index.
+"""Build a reviewed UI commit, add immutable assets and swap the index.
 
-Targets: platform (default; Nginx serves web/platform/dist directly) and frame-runtime (Core
-serves .local/frame-runtime to business app frames as MIY_FRAME_RUNTIME_DIR, reading its
+Targets are platform (webRoot in server.json, default web/platform/dist) and frame-runtime (Core
+serves the state's frame-runtime to business app frames as MIY_FRAME_RUNTIME_DIR, reading its
 index.html per frame document). This tool never builds into a live directory and changes it only
 by apply/rollback: new asset files are added without replacing any, then index.html is replaced
 atomically. Earlier assets stay so open tabs and frames keep loading their chunks. The first
@@ -14,7 +14,7 @@ frame-runtime apply creates the directory; rolling that back removes only its in
   apply     copy the live dist to RELEASE/production-backup, verify it, add assets, swap the index.
   rollback  restore the backed-up index.html; assets of both generations stay.
 
-RELEASE is a new directory under .local per rollout. apply/rollback run only after the core
+RELEASE is a new directory under the selected private state per rollout. apply/rollback run only after the core
 rollout checks and an explicit production request. No service or database access.
 """
 import argparse
@@ -34,11 +34,13 @@ import time
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
-ROOT = Path('/projects/miy-v2')
-# target: (package, source directory, live directory under ROOT, public URL base of its assets)
+from server_addresses import platform_web_root
+
+ROOT = Path(__file__).resolve().parent.parent
+# Package, source directory, default directory and public asset URL base.
 TARGETS = {
     'platform': ('@miy/platform', 'web/platform', 'web/platform/dist', '/'),
-    'frame-runtime': ('@miy/frame-runtime', 'web/frame-runtime', '.local/frame-runtime', '/_miy/runtime/'),
+    'frame-runtime': ('@miy/frame-runtime', 'web/frame-runtime', 'frame-runtime', '/_miy/runtime/'),
 }
 # Tracked files that can change a bundle; build requires them clean at --commit.
 SHARED_INPUTS = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'packages']
@@ -192,13 +194,13 @@ def build_inputs(root, target='platform'):
 
 
 @contextlib.contextmanager
-def publication_lock(release, live):
+def publication_lock(release, live, state):
     """Different releases publishing to the same canonical live directory share one lock.
 
     Keep lock files in private state, outside live assets, and never unlink them: unlinking a
     held flock would let a later process lock a different inode for the same destination.
     """
-    directory = plain(ROOT / '.local/ui-rollout-locks')
+    directory = plain(state / 'ui-rollout-locks')
     directory.mkdir(mode=0o700, exist_ok=True)
     key = hashlib.sha256(str(plain(live)).encode()).hexdigest()
     paths = (directory / (key + '.lock'), release / 'ui-rollout.lock')
@@ -212,6 +214,16 @@ def publication_lock(release, live):
             except BlockingIOError:
                 raise RuntimeError('live target is locked by another UI rollout' if index == 0
                                    else 'release is locked by another UI rollout') from None
+        # Two profiles can point at a shared public directory while keeping
+        # their private lock files in separate states. Lock the directory
+        # itself as well, without placing files in the public tree.
+        if live.is_dir():
+            descriptor = os.open(live, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            stack.callback(os.close, descriptor)
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise RuntimeError('live target is locked by another UI rollout') from None
         yield
 
 
@@ -324,7 +336,8 @@ def build(release, args):
         'mode': 'production', 'inputs': inputs(target), 'sourceFiles': files,
         'sourceDigest': hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest(),
         'viteEnvironmentKeys': environment, 'candidateFiles': new, 'candidateIndexSha256': new['index.html'],
-        'expectedLiveIndexSha256': old.get('index.html'), 'buildCommand': ' '.join(command), 'buildResult': 'PASS',
+        'livePath': str(live), 'expectedLiveIndexSha256': old.get('index.html'),
+        'buildCommand': ' '.join(command), 'buildResult': 'PASS',
         'nodeVersion': tools['node'], 'pnpmVersion': tools['pnpm'],
         'builtAt': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()),
     }
@@ -336,7 +349,19 @@ def build(release, args):
 
 def run(args):
     release = plain(args.release_dir)
-    require(ROOT / '.local' in release.parents, 'release directory must be under .local')
+    state = plain(args.state_dir)
+    require(state in release.parents, 'release directory must be under the selected private state')
+    if args.target == 'platform':
+        web = args.live
+        if web is None:
+            profile = plain(state / 'server.json')
+            settings = json.loads(profile.read_text()) if profile.is_file() else {}
+            require(isinstance(settings, dict), 'invalid server settings')
+            web = settings.get('webRoot', str(ROOT / TARGETS['platform'][2]))
+        args.live = platform_web_root(str(web) if isinstance(web, Path) else web, state)
+    else:
+        args.live = args.live or state / TARGETS['frame-runtime'][2]
+    disjoint(release, plain(args.live))
     if args.action == 'build':
         release.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(release, 0o700)
@@ -344,6 +369,8 @@ def run(args):
     manifest = json.loads((args.manifest or release / 'manifest.json').read_text())
     require(target_of(manifest) == args.target, 'manifest belongs to another target')
     candidate, live = plain(args.candidate or release / 'dist'), plain(args.live)
+    if args.action != 'rollback':
+        require(manifest.get('livePath') == str(live), 'live directory differs from build target')
     disjoint(candidate, live)
     if args.action == 'inspect':
         new, old = check(candidate, live, manifest)
@@ -356,7 +383,7 @@ def run(args):
     backup = plain(args.backup or release / 'production-backup')
     disjoint(backup, live, candidate)
     require(release in backup.parents, 'backup must be inside the release directory')
-    with publication_lock(release, live):
+    with publication_lock(release, live, state):
         if args.action == 'apply':
             require(args.expected_commit is not None, '--expected-commit is required')
             sources(manifest, args.expected_commit)
@@ -416,17 +443,18 @@ def run(args):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('action', nargs='?', choices=['build', 'inspect', 'apply', 'rollback'], default='inspect')
-    parser.add_argument('--release-dir', type=Path, required=True, help='new directory under .local per rollout')
+    parser.add_argument('--state-dir', type=Path, default=Path(os.getenv('MIY_STATE_DIR') or ROOT / '.local'),
+                        help='private state containing server.json, default MIY_STATE_DIR or .local')
+    parser.add_argument('--release-dir', type=Path, required=True, help='new directory under the selected state')
     parser.add_argument('--target', choices=sorted(TARGETS), default='platform')
     parser.add_argument('--commit', help='build: full commit the source checkout must be at')
     parser.add_argument('--source-root', type=Path, default=ROOT, help='build: checkout with installed dependencies')
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--candidate', type=Path)
-    parser.add_argument('--live', type=Path, help='defaults to the target live directory under ROOT')
+    parser.add_argument('--live', type=Path, help='override this installation’s public directory for this target')
     parser.add_argument('--backup', type=Path)
     parser.add_argument('--expected-commit', help='apply: the commit approved for production')
     args = parser.parse_args(argv)
-    args.live = args.live or ROOT / TARGETS[args.target][2]
     try:
         result = run(args)
     except (RuntimeError, OSError, ValueError, KeyError) as error:

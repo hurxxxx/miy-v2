@@ -262,6 +262,8 @@ fi
 
 이 설치의 이름·로고·강조색을 정하려면 먼저 [사이트 브랜딩](#사이트-브랜딩)에서 폴더를 준비하고 공개 파일을 만든다. 기본 제품 표시를 쓰면 바로 진행한다.
 
+포털의 기본 공개 경로는 `web/platform/dist`다. [설치별 포털 정적 파일](SERVER-ADDRESSES.md#설치별-포털-정적-파일)을 따로 두려면 이 절을 시작하기 전에 `MIY_WEB_ROOT`에 공개용 절대 경로를 지정한다. 작업본과 비공개 상태 밖에 별도 디렉터리를 지정한다. 심볼릭 링크 없이 상위 폴더를 미리 만들고 서비스 계정에 쓰기 권한을, Nginx에 경로 통과 권한을 부여한다. §7과 §14에서는 저장된 설정에서 공개 경로를 읽는다.
+
 ```bash
 cd "$MIY_SETUP_ROOT"
 MIY_SETUP_BOOTSTRAP=(--profile server --state-dir "$MIY_STATE_DIR"
@@ -270,6 +272,9 @@ MIY_SETUP_BOOTSTRAP=(--profile server --state-dir "$MIY_STATE_DIR"
   --bind 127.0.0.1:18080 --console-bind 127.0.0.1:18081
   --dev-portal-bind 127.0.0.1:18082 --app-frame-bind 127.0.0.1:18083
   --postgres-port 15432 --identity-port 18181 --no-shared-development-login)
+if [ -n "${MIY_WEB_ROOT:-}" ]; then
+  MIY_SETUP_BOOTSTRAP+=(--web-root "$MIY_WEB_ROOT")
+fi
 if [ -n "$MIY_SETUP_FRAME_PORTS" ]; then
   MIY_SETUP_BOOTSTRAP+=(--app-frame-ports "$MIY_SETUP_FRAME_PORTS")
 fi
@@ -380,7 +385,7 @@ docker compose --env-file "$MIY_STATE_DIR/compose.env" exec -T postgres \
 
 ## 7. Core·웹·프레임 빌드와 서비스 설치
 
-새 서버에서만 아래 기본 포털 빌드를 실행한다. 기존 운영 호스트의 `web/platform/dist`는 이 절로 덮어쓰지 않는다.
+새 서버의 빈 공개 경로에서만 아래 포털 빌드를 실행한다. 기존 설치의 갱신은 §14를 따른다.
 
 ```bash
 cd "$MIY_SETUP_ROOT"
@@ -393,14 +398,23 @@ bash scripts/run-service.sh seed
 bash scripts/run-service.sh catalog-sync --file registry/apps/catalog.json
 
 pnpm install --frozen-lockfile
-pnpm --filter @miy/platform build
+MIY_PORTAL_DIR="$(python3 scripts/render-server-config.py --state-dir "$MIY_STATE_DIR" --print-web-root)"
+if [ "$MIY_PORTAL_DIR" != "$MIY_SETUP_ROOT/web/platform/dist" ]; then
+  sudo -u www-data test -x "$(dirname "$MIY_PORTAL_DIR")"
+fi
+if [ ! -d "$MIY_PORTAL_DIR" ]; then mkdir -- "$MIY_PORTAL_DIR"; fi
+MIY_PORTAL_CONTENTS="$(ls -A -- "$MIY_PORTAL_DIR")"
+test -z "$MIY_PORTAL_CONTENTS"
+pnpm --filter @miy/platform exec vite build --outDir "$MIY_PORTAL_DIR"
 pnpm --filter @miy/frame-runtime exec vite build \
   --outDir "$MIY_STATE_DIR/frame-runtime" --emptyOutDir
-test -s web/platform/dist/index.html
+test -s "$MIY_PORTAL_DIR/index.html"
 test -s "$MIY_STATE_DIR/frame-runtime/index.html"
-chmod o+x "$MIY_SETUP_ROOT" "$MIY_SETUP_ROOT/web" "$MIY_SETUP_ROOT/web/platform"
-chmod -R a+rX web/platform/dist
-sudo -u www-data test -r "$MIY_SETUP_ROOT/web/platform/dist/index.html"
+if [ "$MIY_PORTAL_DIR" = "$MIY_SETUP_ROOT/web/platform/dist" ]; then
+  chmod o+x "$MIY_SETUP_ROOT" "$MIY_SETUP_ROOT/web" "$MIY_SETUP_ROOT/web/platform"
+fi
+chmod -R a+rX "$MIY_PORTAL_DIR"
+sudo -u www-data test -r "$MIY_PORTAL_DIR/index.html"
 
 python3 scripts/check-server-tls.py --state-dir "$MIY_STATE_DIR" \
   --certificate "$MIY_SETUP_CERT" --key "$MIY_SETUP_KEY" "${MIY_SETUP_CA_ARGS[@]}"
@@ -440,6 +454,8 @@ sudo systemctl enable --now miy-v2-serve miy-v2-worker
 ```
 
 core/worker는 기존 unit의 `After/Requires=docker.service`, `Restart=on-failure`와 위 Nginx 순서를 사용한다. 재부팅 때 DB/IdP의 준비가 늦으면 실패 후 다시 시작한다. 첫 설치에서는 반드시 위 discovery 확인까지 성공한 후 시작한다. `services.py`·`up.sh`와 systemd를 동시에 사용하지 않는다. 서비스가 `/srv/miy/bin/miy-server`를 사용하므로 이후 CLI 빌드가 서버 실행 파일을 덮지 않는다.
+
+기본 BuildKit 빌더를 다른 프로젝트와 공유하는 사이트는 워커의 자동 캐시 정리를 끌 수 있다. `miy-v2-worker.service`의 systemd drop-in에 `[Service]` 아래 `Environment=MIY_DOCKER_RECLAIM_BUILD_CACHE=0`을 넣고 워커를 시작한다. 이 경우에도 [Docker 여유 공간 하한](CAPACITY.md)을 지키며 공간이 부족하면 빌드가 대기한다.
 
 ### 사이트 브랜딩
 
@@ -920,12 +936,15 @@ git worktree add --detach "$MIY_UPDATE_ROOT" "$MIY_UPDATE_COMMIT"
 cd "$MIY_SETUP_ROOT"
 export MIY_BINARY="$MIY_STATE_DIR/bin/miy-server"
 git switch --detach "$MIY_UPDATE_COMMIT"
+MIY_PORTAL_DIR="$(python3 scripts/render-server-config.py --state-dir "$MIY_STATE_DIR" --print-web-root)"
+test -s "$MIY_PORTAL_DIR/index.html" && test ! -L "$MIY_PORTAL_DIR" || exit 1
 install -m 0755 "$MIY_UPDATE_ROOT/target/release/miy" "$MIY_STATE_DIR/bin/miy-server"
-mv web/platform/dist "$MIY_BACKUP/previous-portal-dist"
-cp -a "$MIY_UPDATE_ROOT/web/platform/dist" web/platform/dist
+mv "$MIY_PORTAL_DIR" "$MIY_BACKUP/previous-portal-dist"
+cp -a "$MIY_UPDATE_ROOT/web/platform/dist" "$MIY_PORTAL_DIR"
 mv "$MIY_STATE_DIR/frame-runtime" "$MIY_BACKUP/previous-frame-runtime"
 cp -a "$MIY_UPDATE_ROOT/frame-dist" "$MIY_STATE_DIR/frame-runtime"
-chmod -R a+rX web/platform/dist
+chmod -R a+rX "$MIY_PORTAL_DIR"
+sudo -u www-data test -r "$MIY_PORTAL_DIR/index.html"
 docker compose --env-file "$MIY_STATE_DIR/compose.env" up -d --wait --wait-timeout 120 postgres
 docker compose --env-file "$MIY_STATE_DIR/compose.env" exec -T postgres pg_isready -h 127.0.0.1 -U postgres
 bash scripts/run-service.sh migrate

@@ -651,6 +651,7 @@ async fn run_server(command: Command) -> Result<()> {
         );
     }
     let listener = tokio::net::TcpListener::bind(&bind).await?;
+    let portal_addr = listener.local_addr()?;
     let console_listener = tokio::net::TcpListener::bind(&console_bind).await?;
     let dev_portal_listener = tokio::net::TcpListener::bind(&dev_portal_bind).await?;
     let frame_listener = tokio::net::TcpListener::bind(&frame_bind).await?;
@@ -658,7 +659,7 @@ async fn run_server(command: Command) -> Result<()> {
     tracing::info!(event = "core_listening", address = %bind, console_address = %console_bind, dev_portal_address = %dev_portal_bind, frame_address = %frame_bind);
     tokio::try_join!(
         async {
-            axum::serve(listener, http::router(state.clone()))
+            axum::serve(listener, http::portal_router(state.clone(), portal_addr))
                 .with_graceful_shutdown(async {
                     let _ = tokio::signal::ctrl_c().await;
                 })

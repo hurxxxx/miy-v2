@@ -7,7 +7,7 @@ const serverUrl = "https://configured-platform.example:8443";
 const guide = {
   schemaVersion: 1,
   serverUrl,
-  cliVersion: "0.11.0",
+  cliVersion: releaseNotes.releases[0].cliVersion,
   downloads: ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"].map((target) => ({
     target, file: `miy-${target}`, sha256: "b".repeat(64), url: `/cli/downloads/fixture/miy-${target}`, checksumUrl: `/cli/downloads/fixture/miy-${target}.sha256`,
   })),
@@ -320,6 +320,24 @@ test("English setup guide uses the same project and remote MCP workflow", async 
 
 async function publishVersion(page: Page, cliVersion: string) {
   await page.route("**/api/v1/cli/install", (route) => route.fulfill({ json: { ...guide, cliVersion } }));
+}
+
+for (const version of ["0.25.0", "0.28.1", "0.35.1"]) {
+  test(`MCP guide follows the published ${version} CLI and the configured remote server`, async ({ page }) => {
+    await setup(page);
+    await publishVersion(page, version);
+    await page.goto("/cli/install#mcp-setup");
+    const chapter = page.getByRole("article");
+    await expect(chapter).toContainText(serverUrl + "/mcp/business");
+    await expect(chapter).toContainText("get_contract");
+    await expect(chapter).not.toContainText("miy business setup");
+    for (const instruction of ["miy business mcp", "[mcp_servers.miy_business]", "gemini mcp list"]) {
+      if (version === "0.35.1") await expect(chapter).toContainText(instruction);
+      else await expect(chapter).not.toContainText(instruction);
+    }
+    if (version === "0.25.0") await expect(chapter).not.toContainText("miy app dev-context");
+    else await expect(chapter).toContainText("miy app dev-context");
+  });
 }
 
 test("maintenance offers the current workflow without historical release instructions", async ({ page }) => {

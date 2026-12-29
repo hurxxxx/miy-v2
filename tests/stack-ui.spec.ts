@@ -20,9 +20,9 @@ const appFrame = (page: Page) => page.frameLocator("iframe.app-frame");
 const root = resolve(__dirname, "..");
 const state = join(root, ".local/stack-ui");
 const credentials = JSON.parse(readFileSync(join(state, "credentials.json"), "utf8")) as Record<string, string>;
-const appId = "ui5-" + Date.now().toString(36);
-const appName = `UI5 검증 ${appId.slice(4)}`;
-const work = join(state, "work", appId);
+const appKey = "ui5-" + Date.now().toString(36);
+const appName = `UI5 검증 ${appKey.slice(4)}`;
+const work = join(state, "work", appKey);
 const appDir = join(work, "app");
 const adminDir = join(work, "admin");
 const alice = "00000000-0000-4000-8000-000000000003";
@@ -52,8 +52,12 @@ const running = () => {
     return "absent";
   }
 };
-let installationRow: { id: string; releaseId: string } | undefined;
+type Registration = { appId: string; appInstanceId: string };
+type Installation = Registration & { id: string; environment: string; releaseId: string };
+let registration: Registration;
+let installationRow: Installation | undefined;
 const installation = () => installationRow!;
+const appUrl = () => `${devPortalOrigin}/a/${registration.appInstanceId}`;
 
 function writeApp(version: string) {
   writeFileSync(
@@ -62,7 +66,7 @@ function writeApp(version: string) {
 export default function AppRoot({runtime}:AppProps){const [draft,setDraft]=useState('');
 const [boundary,setBoundary]=useState('');
 async function checkBoundary(){let portalReadable=false;try{await (await fetch('${devPortalOrigin}/api/v1/me',{credentials:'include'})).json();portalReadable=true;}catch{}
-let managementStatus=0;try{managementStatus=(await fetch('${devPortalOrigin}/api/v1/apps',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'boundary-${appId}',name:'경계 확인 앱'})})).status;}catch{managementStatus=-1;}
+let managementStatus=0;try{managementStatus=(await fetch('${devPortalOrigin}/api/v1/apps',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:'boundary-${appKey}',name:'경계 확인 앱'})})).status;}catch{managementStatus=-1;}
 let consoleReadable=false;try{await fetch('${consoleOrigin}/api/v1/me',{credentials:'include'});consoleReadable=true;}catch{}
 setBoundary(JSON.stringify({portalReadable,managementStatus,consoleReadable}));}
 useEffect(()=>runtime.setNavigationState({dirty:!!draft,message:'저장하지 않은 입력이 있습니다'}),[runtime.setNavigationState,draft]);
@@ -88,7 +92,8 @@ async fn main() -> anyhow::Result<()> {
   run("git", ["-c", "user.name=UI5 probe", "-c", "user.email=probe@localhost", "commit", "-qm", `UI5 probe ${version}`], appDir);
   cli(["build"]);
   cli(["deploy"]);
-  installationRow = (cli(["status"]) as { environment: string; id: string; releaseId: string }[]).find((v) => v.environment === "dev");
+  installationRow = (cli(["status"]) as Installation[]).find((v) => v.environment === "dev");
+  expect(installationRow).toMatchObject({ appKey, appId: registration.appId, appInstanceId: registration.appInstanceId });
 }
 
 // The deployed fixture app is a dev installation: it runs only on the dev portal.
@@ -104,20 +109,17 @@ async function signInPage(context: BrowserContext, user: string, surface: Surfac
   page.on("console", (m) => m.type() === "error" && console.log(`[${user}] console: ${frameDiagnostic(m.text())}`));
   await page.goto(selectedOrigin + "/");
   const login = page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ });
-  const logout = page.getByRole("button", { name: "로그아웃" });
-  await expect(login.or(logout)).toBeVisible();
+  const account = page.getByRole("button", { name: /계정 메뉴$/ });
+  await expect(login.or(account)).toBeVisible();
   if (await login.isVisible()) await login.click();
-  await Promise.race([
-    page.locator("#username").waitFor({ state: "visible" }),
-    page.getByRole("button", { name: "로그아웃" }).waitFor({ state: "visible" }),
-  ]);
+  await expect(page.locator("#username").or(account)).toBeVisible();
   if (await page.locator("#username").isVisible()) {
     await page.locator("#username").fill(user);
     await page.locator("#password").fill(credentials[user]!);
     await page.locator("#kc-login").click();
   }
-  await page.waitForURL(selectedOrigin + "/");
-  await expect(page.getByRole("button", { name: "로그아웃" })).toBeVisible();
+  await expect(account).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(selectedOrigin);
   return page;
 }
 async function signIn(browser: Browser, user: string, surface: Surface = "dev_portal"): Promise<{ context: BrowserContext; page: Page }> {
@@ -130,6 +132,18 @@ async function api(context: BrowserContext, path: string, method = "GET", data?:
   return context.request.fetch(selectedOrigin + "/api/v1" + path, { method, data, headers: { origin: selectedOrigin, "x-miy-csrf": csrf } });
 }
 const appCard = (page: Page) => page.locator(".app-card").filter({ hasText: appName });
+async function launcherEntry(page: Page) {
+  await page.getByRole("button", { name: /앱 런처/ }).click();
+  const launcher = page.getByRole("dialog", { name: "앱 런처" });
+  await expect(launcher).toBeVisible();
+  return launcher.getByRole("link", { name: `${appName} 조직 제작 앱 열기`, exact: true });
+}
+async function managedApp(page: Page) {
+  await page.goto(consoleOrigin + "/environments/dev");
+  const card = appCard(page);
+  await card.getByRole("button", { name: "실행 관리", exact: true }).click();
+  return card;
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -141,11 +155,13 @@ test.beforeAll(async () => {
   // Publishing an already seeded version is accepted unchanged. The new project
   // below installs the template's default UI version from the seed alone.
   cli(["component", "publish", join(root, "registry/components/ui/1.0.1")], adminDir);
-  cli(["init", appDir, "--id", appId, "--name", appName], work);
+  cli(["init", appDir, "--id", appKey, "--name", appName], work);
   cli(["auth", "login", "--account", "developer", "--url", origin]);
   cli(["component", "sync"]);
-  const registration = cli(["register"]) as { id: string };
-  cli(["registration", "approve", registration.id], adminDir);
+  registration = cli(["register", "--dev-visibility", "private"]) as Registration;
+  expect(registration).toMatchObject({ appKey, status: "approved", devVisibility: "private" });
+  expect(registration.appId).toMatch(/^i-[0-9a-f]{32}$/);
+  expect(registration.appId).toBe(`i-${registration.appInstanceId.replaceAll("-", "")}`);
   run("git", ["init", "-q"], appDir);
   writeApp("0.1.0");
   expect(installationRow?.id).toBeTruthy();
@@ -156,12 +172,19 @@ test.beforeAll(async () => {
 test("Keycloak login and logout through the new shell", async ({ browser }) => {
   const { context, page } = await signIn(browser, "admin");
   await expect(page.locator("header")).toContainText("admin");
-  await expect(page.locator("#platform-navigation").getByRole("link", { name: appName })).toBeVisible();
-  await page.getByRole("button", { name: "로그아웃" }).click();
-  await page.waitForURL((url) => url.pathname.includes("/protocol/openid-connect/logout"));
-  await expect(page.getByText("Invalid redirect uri", { exact: false })).toHaveCount(0);
-  if (await page.locator("#kc-logout").count()) await page.locator("#kc-logout").click();
-  await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+  await expect(await launcherEntry(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /계정 메뉴$/ }).click();
+  await Promise.all([
+    page.waitForResponse((r) => r.url() === devPortalOrigin + "/auth/logout" && r.status() === 200),
+    page.getByRole("button", { name: "로그아웃" }).click(),
+  ]);
+  const login = page.getByRole("heading", { name: "로그인", exact: true });
+  const confirmation = page.locator("#kc-logout");
+  await expect(confirmation.or(login)).toBeVisible();
+  if (await confirmation.isVisible()) await confirmation.click();
+  await expect(login).toBeVisible();
+  expect(new URL(page.url()).origin).toBe(devPortalOrigin);
   expect((await context.request.get((await surfaceOrigin(context, "dev_portal")) + "/api/v1/me")).status()).toBe(401);
   await context.close();
   checks.push("keycloak-login-logout");
@@ -171,13 +194,13 @@ test("deployed Docker app opens in the portal and runtime controls stay on the c
   const { context, page } = await signIn(browser, "admin");
   const manifests: number[] = [];
   page.on("response", (r) => r.url().endsWith("mf-manifest.json") && manifests.push(r.status()));
-  const card = appCard(page);
-  await expect(card.getByRole("button", { name: "중지" })).toHaveCount(0);
-  await card.getByRole("link", { name: "앱 열기 →" }).click();
-  await expect(page).toHaveURL(new RegExp(`/environments/dev/apps/${appId}$`));
+  await expect(page.getByRole("button", { name: "실행 관리", exact: true })).toHaveCount(0);
+  await (await launcherEntry(page)).click();
+  await expect(page).toHaveURL(appUrl());
   await expect(appFrame(page).getByTestId("probe-version")).toHaveText("UI5 probe 0.1.0");
   await expect(page.locator(".miy-app-root")).toHaveCount(0);
-  await expect(page.locator("#platform-navigation").getByRole("link", { name: appName })).toHaveAttribute("aria-current", "page");
+  const tabs = page.getByRole("navigation", { name: "열린 앱" });
+  await expect(tabs.getByRole("button", { name: appName, exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByText(/컨테이너:|마지막 서비스 검사:/)).toHaveCount(0);
   expect(manifests).toContain(200);
   // V1-O2: the deployment capped this installation's roles and the app tagged its connections.
@@ -189,25 +212,23 @@ test("deployed Docker app opens in the portal and runtime controls stay on the c
   expect(
     sql(
       `SELECT string_agg(r.rolconnlimit::text, ',' ORDER BY r.rolname = d.runtime_role DESC) FROM db_resources d ` +
-        `JOIN pg_roles r ON r.rolname IN (d.runtime_role, d.migration_role) WHERE d.app_id = '${appId}' AND d.environment = 'dev'`,
+        `JOIN pg_roles r ON r.rolname IN (d.runtime_role, d.migration_role) WHERE d.app_id = '${registration.appId}' AND d.environment = 'dev'`,
     ),
   ).toBe("6,2");
   await expect
-    .poll(() => Number(sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name = 'miy-app-${appId}-dev'`)), { timeout: 20000 })
+    .poll(() => Number(sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name = 'miy-app-${registration.appId}-dev'`)), { timeout: 20000 })
     .toBeGreaterThan(0);
   expect(Number(sql(`SELECT count(*) FROM pg_stat_activity WHERE application_name IN ('miy-core-serve', 'miy-core-worker')`))).toBeGreaterThan(0);
 
   const management = await signIn(browser, "admin", "console");
-  await management.page.goto((await surfaceOrigin(management.context, "console")) + "/environments/dev");
-  const managedCard = appCard(management.page);
+  const managedCard = await managedApp(management.page);
   await expect(managedCard.getByRole("status", { name: "앱 실행 및 서비스 상태" })).toContainText("서비스: 정상", { timeout: 60000 });
-  await managedCard.getByText("실행 관리", { exact: true }).click();
   await managedCard.getByRole("button", { name: "중지" }).click();
   await expect(managedCard.locator(".app-card-meta")).toContainText("stopped", { timeout: 120000 });
   expect(running()).toBe("false");
-  await page.goto(`/environments/dev/apps/${appId}`);
-  await expect(page.getByRole("heading", { name: "앱이 실행 중이 아닙니다" })).toBeVisible();
-  await managedCard.getByRole("button", { name: "시작" }).click();
+  await page.goto(appUrl());
+  await expect(page.getByText("앱이 실행 중이 아닙니다", { exact: true })).toBeVisible();
+  await managedCard.getByRole("button", { name: "시작", exact: true }).click();
   await expect(managedCard.getByRole("status", { name: "앱 실행 및 서비스 상태" })).toContainText("컨테이너: running · 서비스: 정상", {
     timeout: 120000,
   });
@@ -218,25 +239,36 @@ test("deployed Docker app opens in the portal and runtime controls stay on the c
   checks.push("remote-ui-from-core", "health", "db-connection-budget", "stop-start");
 });
 
-test("unsaved input blocks shell navigation, and a new release asks for a reload", async ({ browser }) => {
+test("home keeps a draft, closing asks first, and a new release offers a reload", async ({ browser }) => {
   const { context, page } = await signIn(browser, "admin");
   const dialogs: string[] = [];
   let answer: "accept" | "dismiss" = "dismiss";
   page.on("dialog", async (d) => {
-    dialogs.push(d.type());
+    dialogs.push(d.message());
     await d[answer]();
   });
-  await page.goto(`/environments/dev/apps/${appId}`);
-  await appFrame(page).getByTestId("draft").fill("작성 중");
+  await page.goto(appUrl());
+  const draft = appFrame(page).getByTestId("draft");
+  const tabs = page.getByRole("navigation", { name: "열린 앱" });
+  await draft.fill("작성 중");
+  await expect(tabs.locator('[aria-label="저장 미확인"]')).toBeVisible();
   await page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true }).click();
-  await expect.poll(() => dialogs.length).toBe(1);
-  await expect(page).toHaveURL(new RegExp(`/apps/${appId}$`));
-  await expect(appFrame(page).getByTestId("draft")).toHaveValue("작성 중");
+  await expect(page).toHaveURL(devPortalOrigin + "/environments/dev");
+  await expect(page.locator("iframe.app-frame")).toBeHidden();
+  await page.getByRole("button", { name: "열린 앱 1 앱 전환" }).click();
+  await page.getByRole("menuitem", { name: /저장 미확인/ }).click();
+  await expect(draft).toHaveValue("작성 중");
+  expect(dialogs).toEqual([]);
+  await tabs.getByRole("button", { name: `${appName} 닫기`, exact: true }).click();
+  expect(dialogs).toEqual([expect.stringContaining("저장하지 않은 입력")]);
+  await expect(page).toHaveURL(appUrl());
+  await expect(draft).toHaveValue("작성 중");
 
   writeApp("0.2.0");
   await expect(page.locator(".app-session-bar")).toContainText("앱 상태가 변경되었습니다", { timeout: 30000 });
   answer = "accept";
-  await page.getByRole("button", { name: "새로고침" }).click();
+  await expect(draft).toHaveValue("작성 중");
+  await page.locator(".app-session-bar").getByRole("button", { name: "새로고침" }).click();
   await expect(appFrame(page).getByTestId("probe-version")).toHaveText("UI5 probe 0.2.0", { timeout: 60000 });
   await expect(page.getByText(/컨테이너:|마지막 서비스 검사:/)).toHaveCount(0);
   await page.screenshot({ path: join(root, ".local/evidence/stack-ui/app.png"), fullPage: true });
@@ -255,7 +287,7 @@ test("a real app frame cannot use portal or console sessions or read the IdP, an
     expect(consoleMe.status()).toBe(200);
     expect((await consoleMe.json()).browserPurpose).toBe("console");
     const devOrigin = await surfaceOrigin(context, "dev_portal");
-    await page.goto(`${devOrigin}/environments/dev/apps/${appId}`);
+    await page.goto(appUrl());
     await expect(appFrame(page).getByTestId("probe-version")).toHaveText("UI5 probe 0.2.0");
     await expect(page.locator("iframe")).toHaveCount(1);
     // This button and the fetch calls are part of the built, deployed app, running
@@ -302,23 +334,32 @@ test("a real app frame cannot use portal or console sessions or read the IdP, an
 
 test("revoking a user's permission while the app is open", async ({ browser }) => {
   const admin = await signIn(browser, "admin", "console");
-  const grant = (enabled: boolean) =>
-    api(admin.context, "/grants", "PUT", { userId: alice, appId, environment: "dev", permission: "use", enabled });
-  expect((await grant(true)).ok()).toBeTruthy();
+  const grant = async (enabled: boolean) => {
+    const response = await api(admin.context, "/grants", "PUT", {
+      userId: alice, appId: registration.appId, environment: "dev", permission: "use", enabled,
+    });
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toMatchObject({
+      appId: registration.appId, userId: alice, changed: true, enabled, access: { canUse: enabled },
+    });
+  };
+  await grant(true);
   const user = await signIn(browser, "alice");
-  const rail = user.page.locator("#platform-navigation");
-  await rail.getByRole("link", { name: appName }).click();
+  await (await launcherEntry(user.page)).click();
+  await expect(user.page).toHaveURL(appUrl());
   await expect(appFrame(user.page).getByTestId("probe-version")).toHaveText("UI5 probe 0.2.0");
   await expect(appCard(user.page)).toHaveCount(0);
 
-  expect((await grant(false)).ok()).toBeTruthy();
-  await expect(user.page.locator(".app-session-bar")).toContainText("앱 상태가 변경되었습니다", { timeout: 30000 });
-  await rail.getByRole("link", { name: "홈", exact: true }).click();
-  await expect(rail.getByRole("link", { name: appName })).toHaveCount(0);
-  await user.page.goto(`/environments/dev/apps/${appId}`);
-  await expect(user.page.getByRole("heading", { name: "앱에 접근할 수 없습니다" })).toBeVisible();
-  const visible = (await (await api(user.context, "/installations", "GET", undefined, "dev_portal")).json()) as { appId: string }[];
-  expect(visible.map((a) => a.appId)).not.toContain(appId);
+  await grant(false);
+  const denied = user.page.getByText("앱에 접근할 수 없습니다", { exact: true });
+  await expect(denied).toBeVisible({ timeout: 30000 });
+  await expect(user.page.locator("iframe.app-frame")).toHaveCount(0);
+  await user.page.getByRole("link", { name: "홈으로", exact: true }).click();
+  await expect(await launcherEntry(user.page)).toHaveCount(0);
+  await user.page.goto(appUrl());
+  await expect(denied).toBeVisible();
+  const visible = (await (await api(user.context, "/installations", "GET", undefined, "dev_portal")).json()) as Registration[];
+  expect(visible.map((a) => a.appInstanceId)).not.toContain(registration.appInstanceId);
   await user.context.close();
   await admin.context.close();
   checks.push("grant-revocation-in-use");
@@ -326,11 +367,11 @@ test("revoking a user's permission while the app is open", async ({ browser }) =
 
 test("removing the app goes through the confirm dialog and removes the container", async ({ browser }) => {
   const { context, page } = await signIn(browser, "admin", "console");
-  const card = appCard(page);
+  const card = await managedApp(page);
   const trigger = card.getByRole("button", { name: "앱 제거(DB 보존)" });
   await trigger.click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(appId);
+  await expect(dialog).toContainText(registration.appId);
   await expect(dialog.getByRole("button", { name: "취소" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
@@ -338,7 +379,9 @@ test("removing the app goes through the confirm dialog and removes the container
   expect(running()).toBe("true");
   await trigger.click();
   await dialog.getByRole("button", { name: "앱 제거(DB 보존)" }).click();
-  await expect(card).toContainText("앱 실행 환경이 제거됐습니다", { timeout: 120000 });
+  await expect(card).toHaveCount(0, { timeout: 120000 });
+  const items = await (await api(context, "/runtime/installations")).json() as Installation[];
+  expect(items.find((item) => item.id === installation().id)).toMatchObject({ runtimeStatus: "removed", dbStatus: "ready" });
   expect(running()).toBe("absent");
   await context.close();
   checks.push("remove-confirm-dialog");
@@ -348,6 +391,6 @@ test.afterAll(() => {
   mkdirSync(join(root, ".local/evidence/stack-ui"), { recursive: true });
   writeFileSync(
     join(root, ".local/evidence/stack-ui/result.json"),
-    JSON.stringify({ appId, installation: installationRow, checks }, null, 2),
+    JSON.stringify({ appKey, appId: registration?.appId, installation: installationRow, checks }, null, 2),
   );
 });

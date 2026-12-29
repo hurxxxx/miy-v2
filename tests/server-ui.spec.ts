@@ -116,7 +116,7 @@ test("a new owner registration is already approved and the catalog opens access 
   await expect(page.getByRole("heading", { name: "앱 접근", exact: true })).toBeVisible();
 });
 
-test("admin grant form sends the session CSRF and shows the server's answer", async ({ page }) => {
+test("a development admin cannot grant production deploy but can grant and revoke use", async ({ page }) => {
   await signIn(page, /관리자로 시작/, "/admin/apps", "console");
   await page.getByRole("button", { name: "등록 신청 보기" }).click();
   await page.getByText("앱 등록 전 개인 권한", { exact: true }).click();
@@ -130,14 +130,30 @@ test("admin grant form sends the session CSRF and shows the server's answer", as
   const dialog = page.getByRole("dialog", { name: "운영 배포 권한을 부여할까요?" });
   await expect(dialog).toContainText("비공개 개발 앱을 포함해 모든 개발·운영 앱");
   await expect(dialog).toContainText("선택한 앱에만");
-  const [response] = await Promise.all([
+  const [denied] = await Promise.all([
     page.waitForResponse((r) => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),
     dialog.getByRole("button", { name: "권한 부여" }).click(),
   ]);
-  expect(response.request().headers()["x-miy-csrf"]).toBeTruthy();
-  expect(response.request().postDataJSON()).toMatchObject({
+  expect(denied.request().headers()["x-miy-csrf"]).toBeTruthy();
+  expect(denied.request().postDataJSON()).toMatchObject({
     appId: "missing-app", environment: "prod", permission: "deploy", enabled: true,
   });
+  expect(denied.status()).toBe(403);
+  await expect(page.locator("p[role=status]")).toContainText("현재 세션에서는 권한을 변경할 수 없습니다");
+  const { consoleOrigin } = await serverOrigins(page);
+  const lookup = await page.request.get(consoleOrigin + "/api/v1/grants?appId=missing-app&environment=prod");
+  expect(lookup.status()).toBe(200);
+  expect((await lookup.json()).grants).toEqual([]);
+
+  await page.getByRole("combobox", { name: "권한", exact: true }).selectOption("use");
+  await page.getByRole("button", { name: "권한 적용" }).click();
+  const use = page.getByRole("dialog", { name: "운영 사용 권한을 부여할까요?" });
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),
+    use.getByRole("button", { name: "권한 부여" }).click(),
+  ]);
+  expect(response.request().headers()["x-miy-csrf"]).toBeTruthy();
+  expect(response.request().postDataJSON()).toEqual({ ...denied.request().postDataJSON(), permission: "use" });
   // A pre-registration grant is inactive until the app exists.
   expect(response.status()).toBe(200);
   await expect(page.locator("p[role=status]")).toHaveText("권한을 변경했습니다.");
@@ -153,10 +169,10 @@ test("admin grant form sends the session CSRF and shows the server's answer", as
   await page.getByLabel("앱 ID").fill(granted.appId);
   await page.getByLabel("계정 ID", { exact: true }).fill(granted.userId);
   await page.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
-  await page.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
+  await page.getByRole("combobox", { name: "권한", exact: true }).selectOption("use");
   const revoke = page.getByRole("button", { name: "회수", exact: true });
   await revoke.click();
-  const confirm = page.getByRole("dialog", { name: "운영 배포 권한을 회수할까요?" });
+  const confirm = page.getByRole("dialog", { name: "운영 사용 권한을 회수할까요?" });
   await expect(confirm).toContainText(granted.userId);
   const [removed] = await Promise.all([
     page.waitForResponse(r => r.url().endsWith("/api/v1/grants") && r.request().method() === "PUT"),

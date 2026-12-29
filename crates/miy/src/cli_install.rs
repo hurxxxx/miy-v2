@@ -344,14 +344,22 @@ async fn install(State(origin): State<String>) -> ApiResult<Json<InstallGuide>> 
     guide(&origin).map(Json)
 }
 
-async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::response::IntoResponse> {
-    let published = guide(&origin)?;
-    let origin = published.server_url;
+fn agent_setup_text(published: &InstallGuide) -> String {
+    let origin = &published.server_url;
     let template = match published.cli_version {
         PREVIOUS_PUBLIC_CLI => include_str!("../guidance/published/0.25.0/agent-setup.txt"),
         _ => include_str!("agent-setup.txt"),
     };
-    let text = template
+    let status = if published.downloads.is_empty() {
+        format!(
+            "No CLI downloads are published on this portal. The server reports CLI {}. If you need a package, request one from the operator.",
+            published.cli_version
+        )
+    } else {
+        format!("This portal offers CLI {}.", published.cli_version)
+    };
+    template
+        .replace("@MIY_CLI_STATUS@", &status)
         .replace(
             "@MIY_UNIX_URL@",
             &shell_quote(&format!("{origin}/api/v1/cli/install.sh")),
@@ -360,8 +368,12 @@ async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::respo
             "@MIY_WINDOWS_URL@",
             &powershell_quote(&format!("{origin}/api/v1/cli/install.ps1")),
         )
-        .replace("@MIY_SHELL_ORIGIN@", &shell_quote(&origin))
-        .replace("@MIY_ORIGIN@", &origin);
+        .replace("@MIY_SHELL_ORIGIN@", &shell_quote(origin))
+        .replace("@MIY_ORIGIN@", origin)
+}
+
+async fn agent_setup(State(origin): State<String>) -> ApiResult<impl axum::response::IntoResponse> {
+    let text = agent_setup_text(&guide(&origin)?);
     Ok((
         [
             (header::CONTENT_TYPE, "text/plain; charset=utf-8"),
@@ -674,6 +686,10 @@ mod tests {
                     );
                 }
             }
+            fixture.cli_version = PUBLIC_CLI_0351;
+            let text = agent_setup_text(&fixture);
+            assert!(text.contains("This portal offers CLI 0.35.1."));
+            assert!(!text.contains("@MIY_"));
         }
     }
 
@@ -742,6 +758,10 @@ mod tests {
         );
         assert_eq!(setup.headers()[header::CACHE_CONTROL], "no-store");
         let text = setup.text().await.unwrap();
+        assert!(body["downloads"].as_array().unwrap().is_empty());
+        assert!(text.contains("No CLI downloads are published on this portal."));
+        assert!(!text.contains("This portal offers CLI"));
+        assert!(text.contains(body["cliVersion"].as_str().unwrap()));
         for url in [
             "https://configured.example/api/v1/cli/install",
             "'https://configured.example/api/v1/cli/install.sh'",

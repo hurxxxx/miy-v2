@@ -44,7 +44,17 @@ if name == "docker":
             if "--filter" not in args or item.startswith("miy-stack-ui"):
                 print(item + " " + item if "--format" in args else item)
     elif args[0] == "images":
-        pass
+        if args[-1] == "miy-server-build":
+            for tag in data.get("images", {}): print(tag)
+    elif args[:2] == ["image", "inspect"]:
+        if os.environ.get("UI_FAIL_IMAGE_INSPECT"): sys.exit(1)
+        item = data["images"].get(args[-1])
+        if item is None: sys.exit(1)
+        print("|".join(item))
+    elif args[:2] == ["image", "rm"]:
+        if args[2:-1] != ["--no-prune"]: sys.exit(2)
+        del data["images"][args[-1]]
+        save()
     elif args[0] == "run":
         if os.environ.get("UI_FAIL_DOCKER_RUN"): sys.exit(23)
         key = option("--name")
@@ -57,7 +67,8 @@ if name == "docker":
     elif args[0] == "port":
         print("127.0.0.1:19999")
     elif args[0] == "exec":
-        pass  # pg_isready and empty fixture DB queries
+        if "FROM app_builds" in args[-1]:
+            for row in data.get("builds", []): print("|".join(row))
     elif args[0] == "compose":
         if "up" in args:
             data["containers"]["miy-stack-ui-postgres-1"] = {"owner": "miy-stack-ui"}
@@ -72,6 +83,9 @@ if name == "docker":
     else:
         sys.exit("unexpected mocked docker call")
 elif name == "python3":
+    if args == ["scripts/services.py", "start"]:
+        (Path(os.environ["MIY_STATE_DIR"]).parent / "worker-cache-policy").write_text(
+            os.environ.get("MIY_DOCKER_RECLAIM_BUILD_CACHE", "unset"))
     if args[0].endswith("bootstrap.py"):
         if os.environ.get("UI_FAIL_BOOTSTRAP"): sys.exit(24)
         state = Path(option("--state-dir"))
@@ -94,7 +108,7 @@ class CleanupOwnership(unittest.TestCase):
         self.root = Path(self.temp.name)
         scripts = self.root / "scripts/runtime-regression"
         scripts.mkdir(parents=True)
-        for name in ("stack-ui.sh", "server-ui.mjs"):
+        for name in ("stack-ui.sh", "server-ui.mjs", "server-ui-profile.mjs"):
             shutil.copyfile(SOURCE / name, scripts / name)
         (self.root / "scripts/run-service.sh").write_text("#!/bin/sh\nexit 0\n")
         self.bin = self.root / "stub-bin"
@@ -191,6 +205,43 @@ class CleanupOwnership(unittest.TestCase):
         self.assertEqual(self.data(), {"containers": foreign, "networks": [], "volumes": []})
         self.assertEqual(self.run_stack("down").returncode, 0)
 
+    def test_disposable_worker_cannot_reclaim_shared_build_cache(self):
+        result = self.run_stack(MIY_DOCKER_RECLAIM_BUILD_CACHE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.state.parent / "worker-cache-policy").read_text(), "0")
+
+    def test_stack_removes_only_its_own_build_tags_across_releases(self):
+        app = "i-" + "a" * 32
+        builds = [(f"00000000-0000-4000-8000-{i:012d}", app, "sha256:" + str(i) * 64) for i in range(1, 6)]
+        tags = ["miy-server-build:" + build for build, _, _ in builds]
+        images = {tag: [image, app, build] for tag, (build, _, image) in zip(tags, builds)}
+        self.seed_resources(images={tags[2]: images[tags[2]]})
+        self.assertEqual(self.run_stack("up").returncode, 0)
+        # Two owned releases, one existing tag, one tag with a different
+        # image, and a label belonging to another application.
+        images[tags[3]][0] = "sha256:" + "b" * 64
+        images[tags[4]][1] = "other"
+        self.seed_resources(images=images, builds=builds)
+        result = self.run_stack("down")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(set(self.data()["images"]), set(tags[2:]))
+        removed = [cmd[3:] for cmd in self.commands() if cmd[:3] == ["docker", "image", "rm"]]
+        self.assertCountEqual(removed, [["--no-prune", tag] for tag in tags[:2]])
+
+    def test_down_distinguishes_a_missing_tag_from_failed_inspection(self):
+        build = "00000000-0000-4000-8000-000000000001"
+        app, image = "i-" + "a" * 32, "sha256:" + "b" * 64
+        tag = "miy-server-build:" + build
+        for present in (False, True):
+            with self.subTest(present=present):
+                self.assertEqual(self.run_stack("up").returncode, 0)
+                images = {tag: [image, app, build]} if present else {}
+                self.seed_resources(images=images, builds=[[build, app, image]])
+                result = self.run_stack("down", UI_FAIL_IMAGE_INSPECT="1")
+                self.assertEqual(result.returncode != 0, present, result.stderr)
+                self.assertEqual(self.data()["images"], images)
+                self.assertFalse(self.state.exists())
+
     def test_manual_down_refuses_unmarked_or_symlinked_state(self):
         self.state.mkdir(parents=True)
         sentinel = self.state / "existing.txt"
@@ -230,6 +281,27 @@ class CleanupOwnership(unittest.TestCase):
         self.assertEqual(len(removed), 1)
         self.assertNotIn("miy-server-ui-other", removed)
         self.assertFalse((self.root / ".local/evidence/server-ui.lock").exists())
+
+    @unittest.skipUnless(NODE, "Node is required for the JavaScript harness")
+    def test_custom_server_ports_do_not_reuse_default_evidence(self):
+        default = self.root / ".local/evidence/server-ui"
+        default.mkdir(parents=True)
+        (default / "keep").write_text("keep")
+        for port in ("-1", "65528", "not-a-port", "../elsewhere", "21848"):
+            with self.subTest(port=port):
+                result = subprocess.run(
+                    [NODE, str(self.root / "scripts/runtime-regression/server-ui.mjs")],
+                    cwd=self.root, env={**self.env, "MIY_SERVER_UI_PORT": port, "UI_FAIL_BUILD": "1"},
+                    capture_output=True, text=True, timeout=15,
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual((default / "keep").read_text(), "keep")
+                if port != "21848":
+                    self.assertIn("MIY_SERVER_UI_PORT", result.stderr)
+                    self.assertEqual(self.commands(), [])
+        self.assertTrue((default.parent / "server-ui-21848/environment.json").is_file())
+        self.assertFalse((default.parent / "server-ui-21848.lock").exists())
+        self.assertEqual(self.data()["containers"], {})
 
     @unittest.skipUnless(NODE, "Node is required for the JavaScript harness")
     def test_server_start_rejects_other_run_before_touching_evidence(self):

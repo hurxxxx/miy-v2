@@ -360,7 +360,6 @@ impl Harness<'_> {
     }
     async fn mcp(&self, actor: &Actor, tool: &str, arguments: Value) -> Result<Value> {
         let init=self.request(&actor.token,Method::POST,"/mcp")
-            .header("Host","127.0.0.1:18080")
             .header("Accept","application/json, text/event-stream")
             .json(&json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"permission-audit","version":"1"}}}))
             .send().await?;
@@ -373,7 +372,6 @@ impl Harness<'_> {
         let request = |body: Value| {
             let mut request = self
                 .request(&actor.token, Method::POST, "/mcp")
-                .header("Host", "127.0.0.1:18080")
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", "2025-11-25")
                 .json(&body);

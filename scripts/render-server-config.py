@@ -9,7 +9,7 @@ import re
 import urllib.parse
 from site_brand import external_path
 from server_tls import validate_certificate
-from server_addresses import validate_addresses
+from server_addresses import platform_web_root, validate_addresses
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -43,6 +43,8 @@ def nginx(value):
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--state-dir', type=Path, default=Path(os.getenv('MIY_STATE_DIR', str(ROOT / '.local'))))
 parser.add_argument('--settings-dir', type=Path, help='Read candidate server.json and write rendered files here; service state stays --state-dir')
+parser.add_argument('--web-root', help='Override the configured public platform UI directory for this render')
+parser.add_argument('--print-web-root', action='store_true', help='Print only the validated public UI directory without writing files')
 parser.add_argument('--binary', type=Path, default=Path(os.getenv('MIY_BINARY', str(ROOT / 'target/release/miy'))))
 parser.add_argument('--user', default=pwd.getpwuid(os.getuid()).pw_name)
 parser.add_argument('--service-prefix', default='miy-v2')
@@ -60,6 +62,15 @@ except KeyError:
 state = args.state_dir.resolve()
 output = args.settings_dir.resolve() if args.settings_dir else state
 settings = json.loads((output / 'server.json').read_text())
+try:
+    web_root = platform_web_root(
+        args.web_root if args.web_root is not None else settings.get('webRoot', str(ROOT / 'web/platform/dist')),
+        state, output)
+except (OSError, ValueError) as error:
+    parser.error(str(error))
+if args.print_web_root:
+    print(web_root)
+    raise SystemExit(0)
 brand_file = args.site_brand_file or (
     Path(settings['siteBrandFile']) if settings.get('siteBrandFile') else None
 )
@@ -221,7 +232,7 @@ def server(public, trusted=False, dev_portal=False):
     listen {public_listen}{' ssl' if tls else ''};
     server_name {nginx(public_host)};
 {tls}    client_max_body_size 1024m;
-    root {nginx(ROOT / 'web/platform/dist')};
+    root {nginx(web_root)};
     index index.html;
     proxy_hide_header X-Content-Type-Options;
     proxy_hide_header X-Frame-Options;

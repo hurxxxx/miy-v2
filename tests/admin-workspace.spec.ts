@@ -8,6 +8,7 @@ const environments = ["dev", "prod"].map(environment => ({
   kind: "docker_app", canManage: true, canOpen: true,
 }));
 const instance = "c33ef160-0ce4-4e23-8bdd-682a1b44bc34";
+const consumerIds = ["6b9a77b1-77bf-459f-80ae-580745633112", "a2dfbf13-4959-4a79-b7a7-cf1069084454"];
 const db = "cc8580d1-6590-414a-a2aa-a2e558c98352";
 const job = "c531f739-2987-42a9-a568-8ef9e1fea58a";
 const snapshot = "a".repeat(64);
@@ -22,7 +23,8 @@ async function workspace(page: Page, admin = true) {
   const reads: string[] = [];
   const state = {
     blocked: false, mismatch: false, failed: false, invalidPage: false, otherRelease: false, changed: false,
-    connection: { revision: 0, read: false, write: false },
+    sameName: false,
+    connections: new Map<string, { revision: number; read: boolean; write: boolean }>(),
     agent: { revision: 0, read: false, write: false, canRead: true, canWrite: false },
     owner: "owner-1", status: "archived", job: false, staleSignIn: false,
   };
@@ -57,7 +59,8 @@ async function workspace(page: Page, admin = true) {
       return json({ revision: state.agent.revision });
     }
     if (path === "/installations/install-prod/sharing") {
-      state.connection = { revision: state.connection.revision + 1, read: body.read, write: body.write };
+      const id = body.consumerInstallationId;
+      state.connections.set(id, { revision: (state.connections.get(id)?.revision ?? 0) + 1, read: body.read, write: body.write });
       return json({ saved: true });
     }
     if (path.endsWith("/permissions")) {
@@ -65,10 +68,15 @@ async function workspace(page: Page, admin = true) {
       return json({
         installationId: target.id, releaseId: state.otherRelease ? "old-release" : target.releaseId,
         sharing: target.environment === "prod" ? {
-          environment: "prod", appKey: "ledger", operationCount: 2, agent: state.agent, consumers: [{
-            name: "원가 관리", appKey: "cost", owner: "김지원", installationId: "consumer-prod", releaseId: "cost-2",
-            ...state.connection, requestRead: true, requestWrite: true, pending: state.connection.revision === 0,
-          }],
+          environment: "prod", appKey: "ledger", appInstanceId: instance, operationCount: 2, agent: state.agent,
+          consumers: consumerIds.slice(0, state.sameName ? 2 : 1).map((appInstanceId, index) => {
+            const installationId = index ? "other-prod" : "consumer-prod";
+            const connection = state.connections.get(installationId) ?? { revision: 0, read: false, write: false };
+            return {
+              name: "원가 관리", appKey: "cost", owner: "김지원", appInstanceId, installationId, releaseId: index ? "other-2" : "cost-2",
+              ...connection, requestRead: true, requestWrite: true, pending: connection.revision === 0,
+            };
+          }),
         } : null,
         requestedPermissions: ["database", "platform:directory:read"], approvedPermissions: body?.permissions ?? [],
         unreviewedPermissions: body ? [] : ["platform:directory:read"], revision: body ? 2 : 1,
@@ -374,6 +382,31 @@ test("audit dates reject a reversed interval and reset all search conditions", a
   await expect(form.locator('[name="from"]')).toHaveValue("");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect.poll(() => reads.filter(p => p === "/audit").length).toBe(2);
+});
+
+test("sharing distinguishes registrations with identical names, keys and owner names", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const { calls, state } = await workspace(page);
+  state.sameName = true;
+  await page.goto("/admin/apps/ledger/installations?environment=prod");
+  const rows = page.getByRole("group", { name: "원가 관리" });
+  await expect(rows).toHaveCount(2);
+  const selected = rows.filter({ hasText: consumerIds[1] });
+  await expect(selected).toBeVisible();
+  expect(await selected.evaluate(row => row.scrollWidth <= row.clientWidth)).toBe(true);
+  await selected.getByLabel("조회").check();
+  await selected.getByRole("button", { name: "적용" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText(instance);
+  await expect(dialog).toContainText(consumerIds[1]);
+  await expect(dialog).not.toContainText(consumerIds[0]);
+  await dialog.getByRole("button", { name: "적용" }).click();
+  await expect(selected).not.toContainText("검토 대기");
+  await expect(rows.filter({ hasText: consumerIds[0] })).toContainText("검토 대기");
+  expect(calls.map(call => call.data)).toEqual([{
+    providerReleaseId: "release-prod", consumerInstallationId: "other-prod", consumerReleaseId: "other-2",
+    expectedRevision: 0, read: true, write: false,
+  }]);
 });
 
 test("the provider can decline, grant only reads and revoke in one environment", async ({ page }) => {

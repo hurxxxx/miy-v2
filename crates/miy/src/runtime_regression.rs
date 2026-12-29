@@ -1061,7 +1061,7 @@ async fn isolated_runtime_regression() -> Result<()> {
         auth: Arc::new(auth),
         artifacts: root().join("artifacts"),
     };
-    let api_router = crate::http::router(s.clone());
+    let api_router = crate::http::portal_router(s.clone(), api_listener.local_addr()?);
     let api_server = tokio::spawn(async move { axum::serve(api_listener, api_router).await });
     let console_router = crate::http::router_for(s.clone(), auth::BrowserPurpose::Console);
     let console_server =

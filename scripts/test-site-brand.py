@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -66,6 +67,7 @@ def scenario(root, binary, web, existing, access):
         subprocess.run(["python3", "scripts/site_brand.py", *operation], **commands, stdout=subprocess.DEVNULL)
     subprocess.run([
         "python3", "scripts/bootstrap.py", "--state-dir", root, "--profile", "server", "--allow-http",
+        "--web-root", web,
         "--origin", url(portal), "--console-origin", url(console), "--dev-portal-origin", url(dev),
         "--app-frame-origin", "http://127.0.0.1:{port}", "--app-frame-ports", f"{pool}-{pool}",
         "--postgres-port", str(database), "--identity-port", str(identity),
@@ -107,7 +109,6 @@ def scenario(root, binary, web, existing, access):
     subprocess.run(["python3", "scripts/render-server-config.py", "--state-dir", root,
                     "--binary", binary], **commands, stdout=subprocess.DEVNULL)
     routes = (root / "nginx-miy.conf").read_text()
-    routes = routes.replace(str(ROOT / "web/platform/dist"), str(web))
     routes = re.sub(r"(?m)^(\s*listen )(\d+)(?:-\2)?;", r"\g<1>127.0.0.1:\2;", routes)
     if re.search(r"(?m)^\s*listen (?!127\.0\.0\.1:)", routes):
         raise RuntimeError("test proxy must be loopback only")
@@ -179,13 +180,26 @@ if __name__ == "__main__":
     parser.add_argument("--existing", action="store_true", help="simulate an existing installation without the theme")
     parser.add_argument("--access", action="store_true", help="test platform login and Codex client configuration")
     args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix="miy-branding-") as folder:
+    with (tempfile.TemporaryDirectory(prefix="miy-branding-") as folder,
+          tempfile.TemporaryDirectory(prefix="miy-public-") as public):
         root = Path(folder).resolve()
         if not args.binary:
             subprocess.run(["cargo", "build", "--locked", "-p", "miy"], cwd=ROOT, check=True)
             args.binary = Path(os.getenv("CARGO_TARGET_DIR", ROOT / "target")) / "debug/miy"
-        if not args.web:
-            args.web = root / "site"
-            subprocess.run(["pnpm", "--filter", "@miy/platform", "exec", "vite", "build", "--outDir", args.web],
+        web = Path(public).resolve() / "site"
+        if args.web:
+            # Test builds can live under .local/evidence. Serve only a verified
+            # copy from this fixture's own public directory.
+            source = args.web.resolve(strict=True)
+            if not (source / "index.html").is_file():
+                parser.error("--web must point to a platform build")
+            rollout = runpy.run_path(str(ROOT / "scripts/ui-rollout.py"))
+            files = rollout["inventory"](source)
+            rollout["references"](source / "index.html", files)
+            shutil.copytree(source, web, symlinks=True)
+            if rollout["inventory"](web) != files:
+                raise RuntimeError("platform build changed during copy")
+        else:
+            subprocess.run(["pnpm", "--filter", "@miy/platform", "exec", "vite", "build", "--outDir", web],
                            cwd=ROOT, check=True)
-        scenario(root, args.binary.resolve(strict=True), args.web.resolve(strict=True), args.existing, args.access)
+        scenario(root, args.binary.resolve(strict=True), web, args.existing, args.access)

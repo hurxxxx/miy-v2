@@ -334,6 +334,8 @@
     "assign": "Nominate first steward"
   },
   "sharing": {
+    "providerId": "Provider registration UUID",
+    "consumerId": "Consumer registration UUID",
     "agent": "Personal agents and API",
     "agentBoth": "Read and change",
     "agentChanges": "Users read with their own app permissions. Only a verified remote MCP client can request a change. The user must approve the preview calculated by the app. CLI and REST remain read-only.",
@@ -755,6 +757,7 @@
     "appAccessLoadFailed": "Could not load the app access settings",
     "appChangeResult": "{{app}} · {{result}}",
     "signInAgain": "No access changes were saved. Sign in again, check the target and permissions, then resubmit.",
+    "grantDenied": "This session cannot change permissions. Sign in to the console directly with an administrator account.",
     "appChangeFailed": "Could not change access settings for {{app}}. {{error}}",
     "appsLoadFailedWith": "Could not load the app list: {{error}}",
     "disableAppTitle": "Disable this app?",

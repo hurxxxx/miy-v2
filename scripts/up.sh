@@ -5,10 +5,13 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # --profile server requires an explicit origin on its first configuration.
 # Keep option arrays nonempty under nounset on the macOS system Bash.
 bootstrap_args=(scripts/bootstrap.py "$@")
+configuration_only=false
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --state-dir) export MIY_STATE_DIR="${2:?--state-dir requires a path}"; shift 2 ;;
     --state-dir=*) export MIY_STATE_DIR="${1#--state-dir=}"; : "${MIY_STATE_DIR:?--state-dir requires a path}"; shift ;;
+    # argparse also exits successfully for short options like -hh and -help.
+    -h*|--help|--check|--output-dir|--output-dir=*) configuration_only=true; shift ;;
     *) shift ;;
   esac
 done
@@ -17,13 +20,14 @@ done
 MIY_STATE_DIR="$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve())' "${MIY_STATE_DIR:-$PWD/.local}")"
 export MIY_STATE_DIR
 python3 "${bootstrap_args[@]}"
+if [ "$configuration_only" = true ]; then exit 0; fi
 settings=()
 while IFS= read -r setting; do
   settings+=("$setting")
 done < <(python3 - "$MIY_STATE_DIR/server.json" <<'CONFIG'
 import json,sys
 v=json.load(open(sys.argv[1]))
-for key in ['origin','caFile','identityAdminUrl','proxyMode','developmentOrigin','developmentLogin','consoleOrigin','devPortalOrigin']:
+for key in ['origin','caFile','identityAdminUrl','proxyMode','developmentOrigin','developmentLogin','consoleOrigin','devPortalOrigin','webRoot']:
  print(v.get(key) or '')
 CONFIG
 )
@@ -33,6 +37,9 @@ dev_portal_origin="${settings[7]}"
 ca="${settings[1]}"
 identity_admin="${settings[2]}"
 proxy_mode="${settings[3]}"
+# Create the bind source as the installation user before Compose mounts it.
+export MIY_PLATFORM_WEB_DIR="${settings[8]:-$PWD/web/platform/dist}"
+mkdir -p -- "$MIY_PLATFORM_WEB_DIR"
 compose=(docker compose --env-file "$MIY_STATE_DIR/compose.env")
 if [ "$proxy_mode" = local ]; then
   "${compose[@]}" up -d
@@ -50,7 +57,12 @@ cargo build --locked
 bash scripts/run-service.sh migrate
 bash scripts/run-service.sh seed
 pnpm install --frozen-lockfile
-pnpm build
+if [ -n "${settings[8]}" ]; then
+  pnpm --filter @miy/platform exec vite build --mode production --outDir "$MIY_PLATFORM_WEB_DIR" --no-emptyOutDir
+  pnpm --filter @miy/fixtures build
+else
+  pnpm build
+fi
 # Business apps run in frames that load this runtime from the frame origin
 # (MIY_FRAME_RUNTIME_DIR). Without it an opened app shows only a notice.
 pnpm --filter @miy/frame-runtime exec vite build --mode production --outDir "$MIY_STATE_DIR/frame-runtime" --emptyOutDir

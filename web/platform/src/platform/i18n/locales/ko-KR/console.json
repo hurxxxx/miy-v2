@@ -333,6 +333,8 @@
     "assign": "최초 책임자 지정"
   },
   "sharing": {
+    "providerId": "제공 앱 등록 UUID",
+    "consumerId": "요청 앱 등록 UUID",
     "agent": "개인 업무 에이전트 및 API",
     "agentBoth": "조회 및 변경",
     "agentChanges": "사용자는 자신의 앱 권한으로 조회합니다. 변경은 검증된 원격 MCP에서만 가능하며, 사용자가 앱이 계산한 변경 내역을 확인하고 승인해야 합니다. CLI와 REST는 조회만 가능합니다.",
@@ -745,6 +747,7 @@
     "appAccessLoadFailed": "앱 접근 설정을 불러오지 못했습니다",
     "appChangeResult": "{{app}} · {{result}}",
     "signInAgain": "권한 변경이 저장되지 않았습니다. 다시 로그인한 뒤 대상과 권한을 확인하고 제출하세요.",
+    "grantDenied": "현재 세션에서는 권한을 변경할 수 없습니다. 관리 콘솔에 관리자 계정으로 직접 로그인하세요.",
     "appChangeFailed": "{{app}}의 접근 설정을 변경하지 못했습니다. {{error}}",
     "appsLoadFailedWith": "앱 목록을 불러오지 못했습니다: {{error}}",
     "disableAppTitle": "앱 사용을 중지할까요?",

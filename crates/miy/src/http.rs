@@ -25,11 +25,24 @@ async fn no_store(mut response: Response) -> Response {
     response
 }
 
+#[cfg(test)]
 pub fn router(state: State) -> Router {
     router_for(state, BrowserPurpose::Portal)
 }
 
+pub fn portal_router(state: State, listener: std::net::SocketAddr) -> Router {
+    routes(state, BrowserPurpose::Portal, Some(listener))
+}
+
 pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
+    routes(state, purpose, None)
+}
+
+fn routes(
+    state: State,
+    purpose: BrowserPurpose,
+    portal_listener: Option<std::net::SocketAddr>,
+) -> Router {
     let api = Router::new()
         .route(
             "/me/tutorial/{key}",
@@ -552,7 +565,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
         .route("/api/v1/capabilities", axum::routing::get(capabilities))
         .merge(crate::cli_install::router(state.auth.origin.clone()))
         .merge(crate::support::public_router())
-        .merge(crate::business::router(state.clone()))
+        .merge(crate::business::router(state.clone(), portal_listener))
         .merge(crate::accounts::public_router())
         .route(
             "/auth/cli/device",
@@ -613,7 +626,7 @@ pub fn router_for(state: State, purpose: BrowserPurpose) -> Router {
             "/api/health",
             axum::routing::get(|| async { Json(json!({"status":"ok"})) }),
         )
-        .merge(crate::mcp::router(state.clone()))
+        .merge(crate::mcp::router(state.clone(), portal_listener))
         .merge(artifacts)
         .layer(middleware::from_fn_with_state(purpose, browser_boundary))
         .layer(axum::Extension(purpose))

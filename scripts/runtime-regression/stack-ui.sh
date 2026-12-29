@@ -35,6 +35,8 @@ OWNED_STATE=0
 CAPTURE_SNAPSHOT=0
 export MIY_STATE_DIR=$STATE
 export MIY_DATABASE_CONTAINER=$DB
+# This fixture owns its app images but shares the host's default BuildKit cache.
+export MIY_DOCKER_RECLAIM_BUILD_CACHE=0
 compose=(docker compose -p "$PROJECT" -f compose.yaml -f scripts/runtime-regression/stack-ui.compose.yaml --env-file "$STATE/compose.env")
 
 project_resources() {
@@ -62,6 +64,7 @@ up() {
   OWNER_TOKEN="$$-$RANDOM-$RANDOM"
   printf '%s\n%s\n' "$ROOT" "$OWNER_TOKEN" >"$OWNER_FILE"
   OWNED_STATE=1
+  docker images --format '{{.Repository}}:{{.Tag}}' miy-server-build >"$STATE/.build-tags-before"
   if [ "$CAPTURE_SNAPSHOT" -eq 1 ]; then
     mkdir -p "$EVIDENCE"
     snapshot >"$EVIDENCE/host-before.txt"
@@ -97,7 +100,47 @@ up() {
   echo "stack-ui core did not become ready; see $STATE/serve.log" >&2; exit 1
 }
 
+# A new deployment replaces runtime_local_image but the previous release
+# remains in app_builds. Only remove the exact tags created by this stack.
+remove_build_images() {
+  local rows build app image tag identity remaining failed=0
+  [ -f "$STATE/.build-tags-before" ] && [ ! -L "$STATE/.build-tags-before" ] || return 1
+  rows=$(sql "SELECT id,app_id,image_id FROM app_builds WHERE status='succeeded' AND image_id IS NOT NULL") || return 1
+  while IFS='|' read -r build app image; do
+    [ -n "$build" ] || continue
+    if [[ ! $build =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ || ! $image =~ ^sha256:[0-9a-f]{64}$ ]]; then
+      failed=1
+      continue
+    fi
+    tag="miy-server-build:$build"
+    if grep -Fxq -- "$tag" "$STATE/.build-tags-before"; then
+      continue
+    elif [ "$?" -ne 1 ]; then
+      return 1
+    fi
+    if ! identity=$(docker image inspect --format '{{.Id}}|{{index .Config.Labels "org.miy.app.id"}}|{{index .Config.Labels "org.miy.build.id"}}' "$tag" 2>/dev/null); then
+      # Only a confirmed absence is a successful, idempotent cleanup.
+      remaining=$(docker images --format '{{.Repository}}:{{.Tag}}' miy-server-build) || return 1
+      if grep -Fxq -- "$tag" <<<"$remaining"; then
+        echo "stack-ui: cannot verify image identity for $tag" >&2
+        failed=1
+      elif [ "$?" -ne 1 ]; then
+        return 1
+      fi
+      continue
+    fi
+    if [ "$identity" != "$image|$app|$build" ]; then
+      echo "stack-ui: build image identity changed; refusing tag removal" >&2
+      failed=1
+      continue
+    fi
+    docker image rm --no-prune "$tag" >/dev/null || failed=1
+  done <<<"$rows"
+  return "$failed"
+}
+
 down() {
+  local image_cleanup=0
   if [ ! -e "$STATE" ] && [ ! -L "$STATE" ]; then
     resources=$(project_resources) || return 1
     if docker inspect "$DB" >/dev/null 2>&1 || [ -n "$resources" ]; then
@@ -119,23 +162,15 @@ down() {
   set +e
   [ -d "$STATE" ] && python3 scripts/services.py stop
   if docker inspect "$DB" >/dev/null 2>&1; then
-    sql() { docker exec "$DB" psql -U postgres -d miy_core -At -c "$1" 2>/dev/null; }
+    sql() { docker exec "$DB" psql -X -U postgres -d miy_core -At -c "$1" 2>/dev/null; }
     installations=$(sql "SELECT replace(id::text,'-','') FROM installations")
-    apps=$(sql "SELECT id FROM apps")
-    images=$(sql "SELECT DISTINCT runtime_local_image FROM installations WHERE runtime_local_image IS NOT NULL")
     for id in $installations; do
       [[ $id =~ ^[0-9a-f]{32}$ ]] || continue
       docker rm -f "miy-app-$id" "miy-app-$id-previous" >/dev/null 2>&1
       docker network disconnect -f "miy-runtime-$id" "$DB" >/dev/null 2>&1
       docker network rm "miy-runtime-$id" >/dev/null 2>&1
     done
-    for image in $images; do docker image rm "$image" >/dev/null 2>&1; done
-    for app in $apps; do
-      [[ $app =~ ^ui5-[a-z0-9]+$ ]] || continue
-      for image in $(docker images -q --filter "label=org.miy.app.id=$app" | sort -u) $(docker images -q "miy-app/$app"); do
-        docker image rm -f "$image" >/dev/null 2>&1
-      done
-    done
+    remove_build_images || image_cleanup=1
   fi
   if [ -f "$STATE/compose.env" ]; then
     # Caddy writes its data directory as root; clear it from inside the container.
@@ -149,7 +184,7 @@ down() {
             [ -e "$STATE" ] && echo "$STATE"; } | wc -l)
   echo "stack-ui removed (leftover resources: $left)"
   set -e
-  [ "$left" -eq 0 ]
+  [ "$left" -eq 0 ] && [ "$image_cleanup" -eq 0 ]
 }
 
 # Identity of the running platform's containers, networks and app images.
@@ -160,13 +195,27 @@ snapshot() {
     docker images --format '{{.ID}} {{.Repository}}:{{.Tag}}' | sort; }
 }
 
+finish_run() {
+  [ "$OWNED_STATE" -eq 1 ] || return 0
+  local failed=0
+  down || failed=1
+  snapshot >"$EVIDENCE/host-after.txt" || exit 1
+  if diff -u "$EVIDENCE/host-before.txt" "$EVIDENCE/host-after.txt" >"$EVIDENCE/host-diff.txt"; then
+    echo "running platform unchanged"
+  else
+    echo "host resources changed: $EVIDENCE/host-diff.txt" >&2
+    failed=1
+  fi
+  if [ "$failed" -ne 0 ]; then exit 1; fi
+}
+
 case "${1:-}" in
   up) up ;;
   down) down ;;
   run)
     CAPTURE_SNAPSHOT=1
     status=0
-    trap 'if [ "$OWNED_STATE" -eq 1 ]; then down; snapshot >"$EVIDENCE/host-after.txt"; diff -u "$EVIDENCE/host-before.txt" "$EVIDENCE/host-after.txt" >"$EVIDENCE/host-diff.txt" && echo "running platform unchanged" || { echo "host resources changed: $EVIDENCE/host-diff.txt" >&2; exit 1; }; fi' EXIT
+    trap finish_run EXIT
     up
     pnpm exec playwright test -c scripts/runtime-regression/stack-ui.config.ts || status=$?
     exit $status

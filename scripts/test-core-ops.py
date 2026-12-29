@@ -1897,8 +1897,41 @@ class UiRolloutTests(OfflineTest):
     def test_release_directory_must_be_under_private_state(self):
         self.release = self.root / 'elsewhere'
         code, result = self.tool('build', '--commit', COMMIT)
-        self.assertEqual((code, result['error']), (1, 'release directory must be under .local'))
+        self.assertEqual((code, result['error']), (1, 'release directory must be under the selected private state'))
         self.assertFalse(self.release.exists())
+
+    def test_site_profile_selects_public_root_and_pins_it_across_rollout(self):
+        state = self.root / 'site state'
+        state.mkdir()
+        self.release = state / 'ui-release'
+        site = self.root / 'site portal'
+        shutil.copytree(self.live, site)
+        settings = state / 'server.json'
+        settings.write_text(json.dumps({'webRoot': str(site)}))
+        old = (self.live / 'index.html').read_bytes()
+        with patch.dict(os.environ, {'MIY_STATE_DIR': str(state)}):
+            self.assertEqual(self.tool('build', '--commit', COMMIT)[0], 0)
+        self.assertEqual(json.loads((self.release / 'manifest.json').read_text())['livePath'], str(site))
+        args = ['--state-dir', str(state)]
+        self.assertEqual(self.tool('inspect', *args)[0], 0)
+        # Two sites can have byte-identical indexes before the change.
+        settings.write_text(json.dumps({'webRoot': str(self.live)}))
+        code, error = self.tool('apply', '--expected-commit', COMMIT, *args)
+        self.assertEqual((code, error['error']), (1, 'live directory differs from build target'))
+        self.assertFalse((self.release / 'production-backup').exists())
+        self.assertEqual(self.tool('apply', '--expected-commit', COMMIT, '--live', str(site), *args)[0], 0)
+        self.assertIn('new.js', (site / 'index.html').read_text())
+        self.assertEqual((self.live / 'index.html').read_bytes(), old)
+        self.assertEqual(self.tool('rollback', '--live', str(site), *args)[0], 0)
+        self.assertEqual((site / 'index.html').read_bytes(), old)
+        self.assertTrue((state / 'ui-rollout-locks').is_dir())
+
+    def test_platform_rollout_rejects_private_tree_before_build(self):
+        for path in (self.root / '.local', self.root / '.local/backups', self.root):
+            with self.subTest(path=path):
+                code, _ = self.tool('build', '--commit', COMMIT, '--live', str(path))
+                self.assertEqual(code, 1)
+                self.assertEqual(self.commands, [])
 
     def test_build_refuses_untracked_public_files_even_when_git_status_is_clean(self):
         public = self.root / 'web/platform/public'
@@ -1986,6 +2019,19 @@ class UiRolloutTests(OfflineTest):
         self.assertEqual((code, result['error']), (1, 'commit build input mismatch: package.json'))
         self.assertFalse(any(argv[0] == 'pnpm' for argv in self.commands))
 
+    def test_same_public_root_locks_across_private_states(self):
+        other_state = self.root / 'another state'
+        other_release = other_state / 'second-release'
+        other_release.mkdir(parents=True)
+        self.release.mkdir(parents=True)
+        before = self.ui.inventory(self.live)
+        with self.ui.publication_lock(self.release, self.live, self.release.parent):
+            with self.assertRaisesRegex(RuntimeError, 'live target is locked by another UI rollout'):
+                with self.ui.publication_lock(other_release, self.live, other_state):
+                    self.fail('shared public directory was not locked')
+        with self.ui.publication_lock(other_release, self.live, other_state):
+            self.assertEqual(self.ui.inventory(self.live), before)
+
     def assert_common_publication_lock(self, competing_action, phase):
         second = self.root / '.local/second-release'
         self.release = second
@@ -2007,7 +2053,7 @@ class UiRolloutTests(OfflineTest):
             return original(*args)
 
         def arguments(action, release):
-            return SimpleNamespace(action=action, release_dir=release, manifest=None, candidate=None,
+            return SimpleNamespace(action=action, state_dir=self.root / '.local', release_dir=release, manifest=None, candidate=None,
                                    live=self.live, backup=None, expected_commit=COMMIT, target='platform')
 
         # Real flock on separate file descriptors, with two distinct release directories.

@@ -18,7 +18,7 @@ use rmcp::{
     model::*,
     service::RequestContext,
     transport::streamable_http_server::{
-        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
+        StreamableHttpService, session::local::LocalSessionManager,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -41,14 +41,8 @@ fn invalid() -> ApiError {
     ApiError::bad("invalid_business_tool_or_input")
 }
 
-pub fn router(state: State) -> Router<State> {
-    let origin = url::Url::parse(&state.auth.origin).expect("configured origin");
-    let host = origin[url::Position::BeforeHost..url::Position::AfterPort].to_owned();
-    let config = StreamableHttpServerConfig::default()
-        .with_legacy_session_mode(false)
-        .with_json_response(true)
-        .with_allowed_hosts([host, "localhost:18080".into(), "127.0.0.1:18080".into()])
-        .with_allowed_origins([state.auth.origin.clone()]);
+pub fn router(state: State, listener: Option<std::net::SocketAddr>) -> Router<State> {
+    let config = crate::mcp::http_config(&state.auth.origin, listener);
     let cloned = state.clone();
     let service = StreamableHttpService::new(
         move || Ok(Backend::Http(cloned.clone())),

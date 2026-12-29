@@ -446,6 +446,16 @@ async fn catalog_promotion(
     );
     let existing = response(redeploy_plan(developer, release).send().await?, 200).await?;
     ensure!(
+        existing.get("releaseImpact").is_none()
+            && existing["expectedState"].get("review").is_none()
+            && existing["checks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|check| check["name"] != "releaseImpact"),
+        "empty development review must not add a check, details or a revision"
+    );
+    ensure!(
         existing["canSubmit"] == true && existing["input"]["releaseId"] == json!(release),
         "unexpected catalog preflight checks: {}",
         existing["checks"]
@@ -690,6 +700,16 @@ async fn catalog_promotion(
     .bind(image)
     .execute(pool)
     .await?;
+    let repeat = response(redeploy_plan(developer, release).send().await?, 200).await?;
+    ensure!(
+        repeat["releaseImpact"]["alreadyRunning"] == true
+            && repeat["checks"]
+                .as_array()
+                .context("missing repeat deployment checks")?
+                .iter()
+                .any(|check| check["name"] == "releaseImpact"),
+        "a repeat development deployment must retain the running release warning"
+    );
     let reviewed = response(preflight().send().await?, 200).await?;
     ensure!(
         reviewed["officialRelease"]

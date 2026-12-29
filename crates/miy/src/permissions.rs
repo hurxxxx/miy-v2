@@ -400,7 +400,7 @@ async fn sharing(
     let env = row.get::<&str, _>("environment");
     let consumers:Vec<Value>=sqlx::query_scalar("SELECT jsonb_build_object(
         'installationId',i.id,'releaseId',i.release_id,'appKey',a.app_key,'name',a.name,
-        'owner',u.name,'revision',coalesce(c.revision,0),
+        'appInstanceId',a.app_instance_id,'owner',u.name,'revision',coalesce(c.revision,0),
         'pending',c.revision IS NULL OR (c.reviewed_permissions IS NOT NULL AND EXISTS (
           SELECT FROM jsonb_array_elements_text(r.manifest->'requestedPermissions') requested
           WHERE requested IN ($3,$4) AND NOT c.reviewed_permissions ? requested)),
@@ -415,7 +415,7 @@ async fn sharing(
         .bind(id).bind(env).bind(format!("app:{key}:read")).bind(format!("app:{key}:write"))
         .bind(app.to_string()).fetch_all(conn).await?;
     Ok(Some(
-        json!({"consumers":consumers,"environment":env,"appKey":key,
+        json!({"consumers":consumers,"environment":env,"appKey":key,"appInstanceId":app,
          "agent":{"read":row.get::<bool,_>("agent_read"),"write":row.get::<bool,_>("agent_write"),
              "revision":row.get::<i64,_>("agent_revision"),"canRead":row.get::<bool,_>("readable") || row.get::<bool,_>("writable"),
              "canWrite":row.get::<bool,_>("writable")},

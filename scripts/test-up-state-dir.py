@@ -42,6 +42,8 @@ if name == 'python3':
         settings = {'origin': 'https://portal.invalid', 'consoleOrigin': 'https://console.invalid',
             'devPortalOrigin': 'https://dev.invalid', 'identityAdminUrl': 'http://127.0.0.1:18181/identity',
             'proxyMode': 'external', 'developmentLogin': False}
+        if '--web-root' in args:
+            settings['webRoot'] = args[args.index('--web-root') + 1]
         if '--profile' not in args:
             settings['proxyMode'] = 'local'
             if os.environ.get('MIY_UP_TEST_CA'):
@@ -56,8 +58,13 @@ if name == 'python3':
     else:
         raise AssertionError('unexpected Python script')
 elif name == 'pnpm':
-    if args in (['install', '--frozen-lockfile'], ['build']):
+    if args in (['install', '--frozen-lockfile'], ['build'], ['--filter', '@miy/fixtures', 'build']):
         pass
+    elif args[:2] == ['--filter', '@miy/platform']:
+        out = Path(args[args.index('--outDir') + 1])
+        assert out.is_relative_to(root) and out.is_dir()
+        assert '--no-emptyOutDir' in args
+        (out / 'index.html').write_text('fixture platform')
     else:
         assert args[:5] == ['--filter', '@miy/frame-runtime', 'exec', 'vite', 'build']
         out = Path(args[args.index('--outDir') + 1])
@@ -71,6 +78,8 @@ elif name == 'docker':
     if args[0] == 'compose':
         assert args[1] == '--env-file' and Path(args[2]).is_file()
         assert args[3:] in (['up', '-d', 'postgres', 'keycloak'], ['up', '-d'])
+        web = json.loads((Path(state) / 'server.json').read_text()).get('webRoot', root / 'web/platform/dist')
+        assert Path(web).is_dir() and os.environ['MIY_PLATFORM_WEB_DIR'] == str(web)
     elif args[0] == 'build':
         assert args[1:3] == ['-f', 'ops/browser.Dockerfile']
     elif args == ['inspect', 'miy-v2-validation-browser']:
@@ -125,7 +134,7 @@ class UpStateDirectoryTests(unittest.TestCase):
         self.assertEqual(core_frame, expected / 'frame-runtime')
         self.assertTrue((core_frame / 'index.html').is_file(), 'Core cannot find the built frame runtime')
         events = [json.loads(line) for line in self.log.read_text().splitlines()]
-        build = next(event for event in events if event['name'] == 'pnpm' and '--outDir' in event['args'])
+        build = next(event for event in events if event['name'] == 'pnpm' and '@miy/frame-runtime' in event['args'])
         self.assertEqual(build['args'][build['args'].index('--outDir') + 1], str(core_frame))
         for event in events:
             # The normalization command itself runs before the final export.
@@ -179,6 +188,30 @@ class UpStateDirectoryTests(unittest.TestCase):
 
     def test_default_checkout_state(self):
         self.run_setup([], '.local')
+
+    def test_custom_web_root_is_mounted_and_built_without_touching_default_dist(self):
+        destination = self.root / 'custom portal'
+        self.env['MIY_PLATFORM_WEB_DIR'] = str(self.root / 'wrong')
+        self.run_setup(['--web-root', str(destination)], '.local')
+        self.assertEqual((destination / 'index.html').read_text(), 'fixture platform')
+        self.assertFalse((self.root / 'web/platform/dist').exists())
+        commands = [json.loads(line)['args'] for line in self.log.read_text().splitlines()]
+        self.assertNotIn(['build'], commands)
+        self.assertIn(['--filter', '@miy/fixtures', 'build'], commands)
+
+    def test_config_only_does_not_start_services_or_build(self):
+        options = (['--check'], ['--output-dir', 'candidate'], ['--output-dir=candidate'],
+                   ['-h'], ['--help'], ['-help'], ['-hh'])
+        for index, extra in enumerate(options):
+            with self.subTest(extra=extra):
+                self.log.write_text('')
+                result = subprocess.run(['bash', str(self.root / 'scripts/up.sh'),
+                                         '--state-dir', f'state{index}', *extra],
+                                        cwd=self.root, env=self.env, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                events = [json.loads(line) for line in self.log.read_text().splitlines()]
+                self.assertEqual([(e['name'], e['args'][0]) for e in events],
+                                 [('python3', '-c'), ('python3', 'scripts/bootstrap.py')])
 
     def test_explicit_option_overrides_environment(self):
         self.run_setup(['--state-dir=chosen'], 'chosen', env_state='ignored')

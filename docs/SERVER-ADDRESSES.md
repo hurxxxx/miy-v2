@@ -52,15 +52,26 @@ miy.works 설치가 사용하는 주소 파일과 공개 주소는 [호스트 �
 | `server.json`·`runtime.env`·`compose.env` | 세 포털, 프레임 템플릿/풀, 공개 Host·포트 |
 | `MIY_ISSUER`·Keycloak `frontendUrl` | 콘솔 주소 + `/identity/realms/miy`, 콘솔 주소 + `/identity` |
 | Keycloak `miy-web` | 세 출처의 정확한 callback/logout URI. CORS webOrigins는 업무 포털·콘솔만 |
-| OAuth MCP resource/client/audience | 업무 포털 주소 + `/mcp` |
+| OAuth 리소스·클라이언트·대상 | 업무 포털 주소에 개발 MCP는 `/mcp`, 업무 MCP는 `/mcp/business`, 업무 API는 `/api/v1/business`를 각각 붙인다 |
 | CLI 설치 안내 | 업무 포털 주소 + `/cli/install`; 안내 데이터는 `/api/v1/cli/install` |
 | Nginx | 고정 Host/X-Forwarded-Host·proto/port, CLI 승인 redirect, CSP, 프레임 경로를 생성 설정에서 렌더링 |
+
+## 설치별 포털 정적 파일
+
+업무 포털·개발 포털·콘솔에 같은 웹 빌드를 제공한다. 기본 디렉터리는 현재 작업본의 `web/platform/dist`다. 빌드 위치와 공개 위치를 분리하려면 `bootstrap.py --web-root /srv/site/portal` 또는 `MIY_WEB_ROOT`로 공개용 절대 경로를 지정한다. 명령행, 환경변수, `server.json`의 `webRoot` 순으로 선택한다. 주소 파일의 여섯 필드는 그대로 둔다.
+
+- 기본 경로 외에는 작업본 밖에 전용 디렉터리를 둔다. 작업본을 포함하거나 비공개 상태·후보 설정 디렉터리와 겹치는 경로는 쓸 수 없다. 공개 경로와 상위 디렉터리에는 심볼릭 링크를 허용하지 않는다. Nginx는 이 경로를 세 출처의 `root`로 쓰고 Compose는 Caddy에 읽기 전용으로 마운트한다. `render-server-config.py --web-root`는 해당 Nginx 설정을 생성할 때만 적용된다.
+- 경로를 설정해도 파일은 복사되지 않는다. `python3 scripts/render-server-config.py --state-dir "$MIY_STATE_DIR" --print-web-root`로 파일 생성 없이 적용될 경로를 확인한다. 새 설치에서는 공개용 빌드와 `index.html`의 읽기 권한을 확인한다. [사이트 브랜딩](SETUP.md#사이트-브랜딩)과 프레임 런타임은 각각 별도 경로를 쓴다.
+- 일회용 개발 설치의 `scripts/up.sh`도 지정한 경로로 포털을 빌드한다. `--check`와 `--output-dir`은 설정 확인 또는 후보 생성 후 종료하며 서비스 시작과 빌드를 실행하지 않는다.
+- `scripts/ui-rollout.py`는 `--state-dir` 또는 `MIY_STATE_DIR`로 선택한 설치의 설정을 읽는다. 기본 상태 경로는 작업본의 `.local`이다. `--live`로 대상을 지정할 수도 있다. 빌드 시점의 대상 디렉터리를 기록하므로 공개 경로가 바뀌면 같은 인덱스를 가진 다른 사이트에 적용할 수 없다. 대상 경로가 바뀌었거나 기존 후보 명세에 `livePath`가 없으면 후보를 새로 빌드한다. 실제 교체는 별도 반영 요청을 받은 뒤 진행한다.
 
 ## CLI와 MCP에 배포할 고정 주소
 
 CLI 설치기의 `--server` 또는 `miy context add NAME --url URL`로 입력한 업무 포털 주소를 개발 PC의 context에 저장한다. 서버 주소가 바뀌어도 이미 배포된 PC 설정은 자동으로 바뀌지 않는다. CLI 설치 안내 URL과 CLI가 접속할 서버 URL을 구분한다. `cli.example.com`을 설치 안내로 redirect할 수 있지만 API용 context의 주소는 업무 포털이다.
 
 프로젝트 `.mcp.json`·`.codex/config.toml`은 로컬 `miy mcp`를 실행하는 **stdio MCP**다. 원격 MCP URL이 아니며 앱 개발 안내를 제공한다. 앱 개발·빌드·배포는 CLI 인증/context와 명령을 사용한다. 직접 HTTP MCP는 `<origin>/mcp`이며 허용 Host/Origin, OAuth resource/audience와 metadata가 이 주소를 기준으로 한다. 임의 `mcp.example.com` alias를 Nginx에 추가하는 것만으로 독립 MCP 접속 주소가 되지 않는다. 이 구조는 도메인과 IP·포트 방식에서 동일하다.
+
+두 HTTP MCP 경로는 설치의 공개 호스트와 포트를 기준으로 요청을 검증한다. 코어에 직접 연결할 때에는 실행 중인 포털 리스너의 루프백 주소와 같은 포트의 `localhost`도 허용한다. 브라우저의 허용 출처는 설정된 업무 포털 하나다.
 
 ## 기존 설치의 주소 변경
 
@@ -69,6 +80,8 @@ CLI 설치기의 `--server` 또는 `miy context add NAME --url URL`로 입력한
 ### 변경 후보 준비
 
 서비스 계정으로 현재 상태를 입력하고 새 비공개 디렉터리에 후보를 만든다. 아래 변수는 설치한 호스트의 값으로 지정한다. 후보에는 기존 자격증명이 있으므로 Git이나 공개 디렉터리에 두지 않는다.
+
+기존 설치에 계정 또는 업무용 클라이언트 키가 없으면 후보에만 새 키가 생성된다는 경고가 나온다. 이때는 기존 주소에서 [업무 데이터 연결 도입](BUSINESS-DATA.md#기존-설치에-반영할-순서)을 먼저 마치고 같은 키로 주소 변경 후보를 다시 생성한다. 후보에만 있는 키로 런타임을 교체하면 다음 설정 생성 때 인증 정보가 달라질 수 있다.
 
 ```bash
 export MIY_STATE_DIR=/srv/miy

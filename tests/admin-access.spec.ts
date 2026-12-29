@@ -652,6 +652,22 @@ test("access changes needing a fresh login show a local message without retrying
   expect(attempts).toBe(1);
 });
 
+test("a specific grant refusal keeps its reason without suggesting a fresh login", async ({ page }) => {
+  await mock(page);
+  await page.route("**/api/v1/grants", route =>
+    route.fulfill({ status: 403, json: { error: { code: "grant_scope_denied" } } }));
+  await page.goto("/admin/apps/ledger/access");
+  const form = page.locator(".app-access-grant-form").last();
+  await form.getByRole("combobox", { name: "사용자", exact: true }).fill("앨리스");
+  await page.getByRole("option", { name: "앨리스 (alice)", exact: true }).click();
+  await form.getByRole("combobox", { name: "환경", exact: true }).selectOption("prod");
+  await form.getByRole("combobox", { name: "권한", exact: true }).selectOption("deploy");
+  await form.getByRole("button", { name: "부여" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "권한 부여" }).click();
+  await expect(page.getByText(/grant_scope_denied/).first()).toBeVisible();
+  await expect(page.getByText(/현재 세션에서는 권한을 변경할 수 없습니다/)).toHaveCount(0);
+});
+
 test("temporary console failure preserves grant selections but closes confirmation and prevents a write", async ({ page }) => {
   const { sent } = await mock(page);
   await page.goto("/admin/apps/ledger/access");
