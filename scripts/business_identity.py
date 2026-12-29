@@ -126,7 +126,7 @@ def upgrade_access(call, realm, web, origin):
 
     def compatible(saved, expected):
         return (saved.get("protocolMapper") == expected["protocolMapper"]
-                and expected["config"].items() <= saved.get("config", {}).items())
+                and expected["config"].items() <= (saved.get("config") or {}).items())
 
     resources = {c["clientId"]: c for c in realm["clients"] if c["clientId"] in {origin+p for p in PATHS.values()}}
     scopes = {s["name"]: s for s in realm["clientScopes"] if s["name"] in SCOPES}
@@ -140,14 +140,22 @@ def upgrade_access(call, realm, web, origin):
         raise ValueError("Unexpected platform client or callbacks")
     path = "/clients/" + current["id"]
     live = call(path)
-    logout = {k: v for k, v in web["attributes"].items() if k.startswith("backchannel.logout.")}
+    logout = {k: web["attributes"][k] for k in ("backchannel.logout.url", "backchannel.logout.session.required")}
     attrs = live.get("attributes", {})
     if attrs.get("backchannel.logout.url") not in (None, "", logout["backchannel.logout.url"]):
         raise ValueError("Existing platform logout callback differs")
     mappings = path + "/protocol-mappers/models"
-    auth = next((m for m in call(mappings) if m["name"] == mapper["name"]), None)
-    if auth and not compatible(auth, mapper):
-        raise ValueError("Existing login time mapper differs")
+
+    def auth_time_present():
+        # A site can choose its own mapper name, but only one mapper may emit this claim.
+        matches = [m for m in call(mappings) if m.get("name") == mapper["name"]
+                   or (m.get("config") or {}).get("claim.name") == "auth_time"]
+        if matches and (len(matches) != 1 or matches[0].get("protocol") != mapper["protocol"]
+                        or not compatible(matches[0], mapper)):
+            raise ValueError("Existing login time mapper differs")
+        return bool(matches)
+
+    auth = auth_time_present()
     existing = {c["name"]: c for c in call("/client-scopes")}
     for name, spec in scopes.items():
         if name in existing:
@@ -173,8 +181,7 @@ def upgrade_access(call, realm, web, origin):
         call(path, "PUT", {**live, "attributes": {**attrs, **logout}})
     if not auth:
         call(mappings, "POST", mapper)
-    if (not logout.items() <= call(path).get("attributes", {}).items()
-            or not any(m["name"] == mapper["name"] and compatible(m, mapper) for m in call(mappings))):
+    if not logout.items() <= call(path).get("attributes", {}).items() or not auth_time_present():
         raise ValueError("Platform login mapper or logout callback could not be confirmed")
 
 

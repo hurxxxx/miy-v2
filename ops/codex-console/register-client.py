@@ -24,25 +24,21 @@ AUTH_TIME = {
 }
 
 
-def ensure_auth_time(http, endpoint, headers):
-    endpoint += "/protocol-mappers/models"
+def auth_time_present(http, endpoint, headers):
     with http.open(request.Request(endpoint, headers=headers), timeout=10) as reply:
         mappings = [
             item for item in json.load(reply)
-            if item.get("name") == "auth_time" or item.get("config", {}).get("claim.name") == "auth_time"
+            if item.get("name") == "auth_time" or (item.get("config") or {}).get("claim.name") == "auth_time"
         ]
     if mappings:
         if (
             len(mappings) != 1
             or mappings[0].get("protocol") != AUTH_TIME["protocol"]
             or mappings[0].get("protocolMapper") != AUTH_TIME["protocolMapper"]
-            or not AUTH_TIME["config"].items() <= mappings[0].get("config", {}).items()
+            or not AUTH_TIME["config"].items() <= (mappings[0].get("config") or {}).items()
         ):
             raise ValueError("existing auth_time mapper differs")
-        return
-    with http.open(request.Request(endpoint, headers=headers, data=json.dumps(AUTH_TIME).encode()), timeout=10) as reply:
-        if reply.status != 201:
-            raise ValueError("auth_time mapper creation failed")
+    return bool(mappings)
 
 
 class NoRedirect(request.HTTPRedirectHandler):
@@ -107,7 +103,12 @@ def register(profile, http):
         ):
             raise ValueError("existing client does not match dedicated configuration")
         attrs = existing[0].get("attributes", {})
+        if attrs.get("backchannel.logout.url") not in (None, "", spec["attributes"]["backchannel.logout.url"]):
+            raise ValueError("existing Codex logout callback differs")
         client = endpoint + "/" + parse.quote(existing[0]["id"], safe="")
+        # Check both site-owned settings before making either change.
+        mappings = client + "/protocol-mappers/models"
+        has_auth_time = auth_time_present(http, mappings, headers)
         if not spec["attributes"].items() <= attrs.items():
             document = {**existing[0], "attributes": {**attrs, **spec["attributes"]}}
             with http.open(request.Request(
@@ -116,7 +117,12 @@ def register(profile, http):
             ), timeout=10) as reply:
                 if reply.status != 204:
                     raise ValueError("backchannel registration failed")
-        ensure_auth_time(http, client, headers)
+        if not has_auth_time:
+            with http.open(request.Request(
+                mappings, headers=headers, data=json.dumps(AUTH_TIME).encode()
+            ), timeout=10) as reply:
+                if reply.status != 201:
+                    raise ValueError("auth_time mapper creation failed")
     else:
         spec["protocolMappers"] = [AUTH_TIME]
         with http.open(

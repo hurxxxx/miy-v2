@@ -595,22 +595,61 @@ impl ServerHandler for Mcp {
     }
     crate::mcp_guidance::handlers!();
 }
-pub fn router(state: State) -> Router<State> {
-    use rmcp::transport::streamable_http_server::{
-        StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
-    };
-    let cloned = state.clone();
-    let origin = url::Url::parse(&state.auth.origin).expect("validated platform origin");
-    let authority = origin[url::Position::BeforeHost..url::Position::AfterPort].to_string();
-    let config = StreamableHttpServerConfig::default()
+/// Both HTTP MCP endpoints use the installation's public authority and only
+/// the loopback socket actually bound by the portal. A Host header never
+/// selects an installation or adds a browser origin.
+pub(crate) fn http_config(
+    origin: &str,
+    listener: Option<std::net::SocketAddr>,
+) -> rmcp::transport::streamable_http_server::StreamableHttpServerConfig {
+    use rmcp::transport::streamable_http_server::StreamableHttpServerConfig;
+    let url = url::Url::parse(origin).expect("validated platform origin");
+    let mut hosts = vec![url[url::Position::BeforeHost..url::Position::AfterPort].to_owned()];
+    if let Some(addr) = listener.filter(|addr| addr.ip().is_loopback()) {
+        hosts.push(addr.to_string());
+        hosts.push(format!("localhost:{}", addr.port()));
+    }
+    StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
-        .with_allowed_hosts([
-            authority,
-            "localhost:18080".into(),
-            "127.0.0.1:18080".into(),
-        ])
-        .with_allowed_origins([state.auth.origin.clone()]);
+        .with_allowed_hosts(hosts)
+        .with_allowed_origins([origin.to_owned()])
+}
+
+#[test]
+fn http_mcp_uses_the_site_authority_and_the_actual_portal_listener() {
+    for (origin, authority, listener, localhost) in [
+        (
+            "https://work.example:8443",
+            "work.example:8443",
+            "127.0.0.2:21000",
+            "localhost:21000",
+        ),
+        (
+            "https://[2001:db8::9]:8443",
+            "[2001:db8::9]:8443",
+            "[::1]:32000",
+            "localhost:32000",
+        ),
+    ] {
+        let config = http_config(origin, Some(listener.parse().unwrap()));
+        assert_eq!(config.allowed_hosts, [authority, listener, localhost]);
+        assert_eq!(config.allowed_origins, [origin]);
+        assert_eq!(http_config(origin, None).allowed_hosts, [authority]);
+    }
+    let config = http_config(
+        "https://work.example",
+        Some("192.0.2.2:14000".parse().unwrap()),
+    );
+    assert_eq!(config.allowed_hosts, ["work.example"]);
+}
+
+pub fn router(state: State, listener: Option<std::net::SocketAddr>) -> Router<State> {
+    use rmcp::transport::streamable_http_server::{
+        StreamableHttpService, session::local::LocalSessionManager,
+    };
+    let cloned = state.clone();
+    let config = http_config(&state.auth.origin, listener);
     let service = StreamableHttpService::new(
         move || Ok(Mcp::new(cloned.clone())),
         LocalSessionManager::default().into(),
