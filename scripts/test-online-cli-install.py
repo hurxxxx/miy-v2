@@ -631,7 +631,7 @@ esac
 
     def test_fish_profile_escapes_backslashes_and_quotes_once(self):
         self.env["SHELL"] = "/bin/fish"
-        prefix = self.home / "본부 '개발팀' \\ $예산"
+        prefix = self.home / "본부 '개발팀' \\ \\\\ \\' $예산 &"
         for _ in range(2):
             result = self.run_install("--prefix", str(prefix))
             self.assertEqual(result.returncode, 0, result.stderr)

@@ -262,6 +262,15 @@ pub async fn inspect(
         {
             details["sharedApi"] = changes;
         }
+        // Omit only the empty dev review, after collecting all optional warnings.
+        // New review fields must survive even when they do not pin a submission.
+        if current.review.is_none()
+            && *details == json!({"environment":"dev","copiesData":false,"blocked":false})
+        {
+            impact = None;
+        }
+    }
+    if let Some(details) = &impact {
         checks.push(if details["blocked"] == true {
             PreflightCheck::failed(
                 CheckName::ReleaseImpact,
