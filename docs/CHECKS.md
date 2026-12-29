@@ -90,7 +90,7 @@ Linux CLI 또는 웹 Codex의 위임·준비 검사를 변경하면 `PYTHONDONTW
 
 ## 업무 데이터·인증·운영 신청 검사
 
-- `python3 scripts/test-site-brand.py --access --binary PATH --web DIST`는 일회용 설치에서 로그인과 웹 Codex 클라이언트 설정을 재검사한다.
+- `python3 scripts/test-site-brand.py --access --binary PATH --web DIST`는 일회용 설치에서 로그인과 웹 Codex 클라이언트 설정을 재검사한다. `DIST`에는 `check-static.sh web`이 만든 `.local/evidence/check-static/platform`을 지정할 수 있다. 검사는 빌드 파일과 인덱스 참조를 확인하고 임시 공개 경로로 복사한 뒤 설치 설정에서 그 경로를 읽는다.
 - `python3 scripts/check-server-builds.py`와 `python3 scripts/runtime-regression/run.py`는 각자 소유하는 임시 자원에서 빌드·권한·이전 작업 복구·dev/prod 실행을 확인한다. `tests/admin-workspace.spec.ts`, `tests/console-features.spec.ts`와 `tests/production-releases.spec.ts`는 브라우저의 표시·조작용 모의 API 검사다.
 - 이전 SDK 작업본의 호스팅 미리보기는 `MIY_HOSTED_TEST_PINNED_CLI`에 검증한 이전 실행 파일 경로와 `MIY_HOSTED_TEST_BUNDLE`에 예상 번들 버전을 지정하고 `cargo test --locked -p miy hosted_previous_sdk_build -- --ignored`로 검사한다. 이전 CLI 0.25.0에는 0.17.1, 0.30.0에는 0.19.0을 사용한다. 현재 번들은 이 검사의 대상이 아니다. 실제 로그인과 서버가 필요한 인수 도구 `scripts/check-server-development-flow.mjs`가 새 프로젝트에서 `miy app dev`를 실행한다.
 - 호스트 규칙을 따른다. 기존 설치의 서비스·데이터, 기본 Compose 프로젝트에 이 검사를 연결하지 않는다. [업무 데이터 연결](BUSINESS-DATA.md)의 사용 예와 설치 순서를 함께 점검한다.
@@ -156,7 +156,7 @@ python3 -B scripts/check-platform-isolation.py --compose-wrapper /absolute/path/
 | `cli-experience`, `cli-install` | `tests/cli-experience.config.ts` | 격리된 프로덕션 빌드의 Vite preview + 모의 API |
 | `surface-boundaries` | `tests/surface-boundaries.config.ts` | 세 목적의 UI·환경별 이동 계약과 콘솔의 MF 미적재를 검사하는 모의 서버 |
 | `http-ip` | `scripts/runtime-regression/http-ui.config.ts` | 비 loopback IPv4의 격리 preview |
-| `server-ui` | `scripts/runtime-regression/server-ui.config.ts` | 일회용 PostgreSQL과 이 checkout의 core |
+| `server-ui` | `scripts/runtime-regression/server-ui.config.ts` | 일회용 PostgreSQL과 이 작업본의 코어. 기본 포트가 사용 중이면 [격리 검사 안내](../scripts/runtime-regression/README.md)에 따라 `MIY_SERVER_UI_PORT`로 시작 포트를 지정 |
 | `stack-ui` | `scripts/runtime-regression/stack-ui.config.ts` | `stack-ui.sh`의 일회용 전체 스택 |
 
 ### 앱 간 API

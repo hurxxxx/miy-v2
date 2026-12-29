@@ -63,8 +63,17 @@ class Addresses(unittest.TestCase):
             self.assertEqual(checked.returncode, 0, checked.stderr)
             self.assertFalse(state.exists())
             self.assertEqual(json.loads(checked.stdout)['mcp'], 'https://[2001:db8::10]:8443/mcp')
-            installed = run(*command, env=ENV)
+            self.assertEqual(json.loads(checked.stdout)['businessMcp'], 'https://[2001:db8::10]:8443/mcp/business')
+            self.assertEqual(json.loads(checked.stdout)['businessApi'], 'https://[2001:db8::10]:8443/api/v1/business')
+            web_root = root / 'separate release' / 'portal'
+            installed = run(*command, env={**ENV, 'MIY_WEB_ROOT': str(web_root)})
             self.assertEqual(installed.returncode, 0, installed.stderr)
+            read_web = [sys.executable, ROOT / 'scripts/render-server-config.py', '--state-dir', state, '--print-web-root']
+            directory = run(*read_web, env=ENV)
+            self.assertEqual(directory.returncode, 0, directory.stderr)
+            self.assertEqual(directory.stdout, str(web_root) + '\n')
+            self.assertEqual(run(*read_web, '--web-root', state, env=ENV).returncode, 2)
+            self.assertFalse((state / 'nginx-miy.conf').exists())
             with (state / 'runtime.env').open('a') as handle:
                 handle.write('MIY_DATABASE_CONTAINER=custom-postgres\n')
             original = {path.name: path.read_bytes() for path in state.iterdir() if path.is_file()}
@@ -91,6 +100,15 @@ class Addresses(unittest.TestCase):
             self.assertIn('MIY_STATE_DIR=' + str(state), unit)
             self.assertNotIn(str(candidate), unit)
             proxy = (candidate / 'nginx-miy.conf').read_text()
+            self.assertEqual(proxy.count(f'root "{web_root}";'), 3)
+            self.assertEqual(json.loads((candidate / 'server.json').read_text())['webRoot'], str(web_root))
+            self.assertTrue(f"MIY_PLATFORM_WEB_DIR='{web_root}'" in (candidate / 'compose.env').read_text())
+            override = root / 'preview'
+            rendered = run(sys.executable, ROOT / 'scripts/render-server-config.py', '--state-dir', state,
+                           '--settings-dir', candidate, '--web-root', override, env=ENV)
+            self.assertEqual(rendered.returncode, 0, rendered.stderr)
+            self.assertEqual((candidate / 'nginx-miy.conf').read_text().count(f'root "{override}";'), 3)
+            self.assertEqual(json.loads((candidate / 'server.json').read_text())['webRoot'], str(web_root))
             self.assertIn('proxy_set_header X-Forwarded-Host "portal.example";', proxy)
             self.assertIn('return 302 http://console.example/cli/', proxy)
             self.assertNotIn('2001:db8', proxy)
@@ -113,6 +131,71 @@ class Addresses(unittest.TestCase):
                           '--state-dir', root / 'new', '--origin', 'https://[2001:db8::20]:8443', '--check', env=ENV)
             self.assertEqual(default.returncode, 0, default.stderr)
             self.assertEqual(json.loads(default.stdout)['appFrameOrigin'], 'https://[2001:db8::20]:{port}')
+
+    def test_new_resource_keys_are_local_to_the_selected_state_and_survive_regeneration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state, candidate = root / 'state', root / 'candidate'
+            command = [sys.executable, ROOT / 'scripts/bootstrap.py', '--state-dir', state]
+            self.assertEqual(run(*command, env=ENV).returncode, 0)
+            credentials = state / 'credentials.json'
+            previous = json.loads(credentials.read_text())
+            for key in ('business_api', 'business_mcp'):
+                del previous[key]
+            credentials.write_text(json.dumps(previous))
+            preview = run(*command, '--output-dir', candidate, env=ENV)
+            self.assertEqual(preview.returncode, 0)
+            self.assertIn('missing from the installed state', preview.stderr)
+            self.assertTrue(json.loads(credentials.read_text()) == previous)
+            self.assertEqual(run(*command, env=ENV).returncode, 0)
+            upgraded = json.loads(credentials.read_text())
+            self.assertTrue(all(upgraded[k] == value for k, value in previous.items()))
+            api, mcp = upgraded['business_api'], upgraded['business_mcp']
+            self.assertTrue(api and mcp and api != mcp)
+            self.assertTrue(api != json.loads((candidate / 'credentials.json').read_text())['business_api'])
+            self.assertEqual(run(*command, env=ENV).returncode, 0)
+            self.assertTrue(json.loads(credentials.read_text()) == upgraded)
+
+    def test_bootstrap_rejects_abbreviated_setup_options_before_writing(self):
+        for option in ('--chec', '--output-d=candidate', '--state-d=elsewhere'):
+            with self.subTest(option=option), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                result = run(sys.executable, ROOT / 'scripts/bootstrap.py', '--state-dir', root / 'state',
+                             option, cwd=root, env=ENV)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertEqual(list(root.iterdir()), [])
+
+    def test_public_root_rejects_source_folders_and_symlinks_at_each_entry_point(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            state = root / 'state'
+            state.mkdir()
+            (state / 'server.json').write_text('{}')
+            (root / 'public').mkdir()
+            (root / 'alias').symlink_to(root / 'public', target_is_directory=True)
+            for path in (ROOT / 'scripts', ROOT / 'web/platform', root / 'alias', root / 'alias/dist'):
+                for program, flag in [('bootstrap.py', '--check'), ('render-server-config.py', '--print-web-root')]:
+                    with self.subTest(path=path, program=program):
+                        result = run(sys.executable, ROOT / 'scripts' / program,
+                                     '--state-dir', state, '--web-root', path, flag, env=ENV)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual((state / 'server.json').read_text(), '{}')
+
+    def test_public_root_cannot_serve_private_configuration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            state = root / 'state'
+            candidate = root / 'candidate'
+            (root / 'link').symlink_to(state, target_is_directory=True)
+            for path in ['relative', '/', ROOT, ROOT / '.git/objects', ROOT / '.local', ROOT / '.local/backups',
+                         state, root, candidate, root / 'link', root / '$host',
+                         state / 'backups', root / 'link/artifacts', candidate / 'backup',
+                         root / 'web\nroot', root / 'path:/srv', root / '..' / 'other']:
+                with self.subTest(path=path):
+                    result = run(sys.executable, ROOT / 'scripts/bootstrap.py', '--state-dir', state,
+                                 '--output-dir', candidate, '--web-root', path, env=ENV)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertFalse(state.exists() or candidate.exists())
 
     def test_loopback_portal_explains_app_connectivity(self):
         with tempfile.TemporaryDirectory() as temporary:
