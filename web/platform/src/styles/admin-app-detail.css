@@ -159,6 +159,7 @@
 .provider-sharing {
   margin-top: var(--ui-space-4);
   .provider-consumer {
+    container-type: inline-size;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -166,6 +167,11 @@
     padding: var(--ui-space-3) 0;
     border-top: 1px solid var(--ui-color-border);
     > div:first-of-type { flex: 1 1 10rem; min-width: 0; }
+    .app-card-meta:last-child { margin-bottom: 0; }
+    @container (max-width: 32rem) {
+      > div:first-of-type { flex-basis: 100%; }
+      > button { margin-inline-start: auto; }
+    }
     label { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
     label:has(input:disabled) { color: var(--ui-color-ink-muted); }
   }

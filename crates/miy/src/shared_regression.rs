@@ -70,12 +70,20 @@ pub(super) async fn run() -> Result<()> {
             .header("x-miy-preview-instance", preview_id.to_string())
     };
     denied(local().send().await?).await?;
+    let registration = |app: &App| {
+        sqlx::query_scalar::<_, Uuid>("SELECT app_instance_id FROM apps WHERE id=$1")
+            .bind(app.app.clone())
+            .fetch_one(&pool)
+    };
+    let (consumer_id, supplier_id) = (registration(&source).await?, registration(&provider).await?);
     let offered = h.read(&admin, &provider, provider.release).await?;
     let apps = offered["sharing"]["consumers"]
         .as_array()
         .context("no provider grants")?;
     ensure!(
-        apps.len() == 1
+        offered["sharing"]["appInstanceId"] == json!(supplier_id)
+            && apps.len() == 1
+            && apps[0]["appInstanceId"] == json!(consumer_id)
             && apps[0]["installationId"] == json!(source.installation)
             && apps[0]["requestWrite"] == true
             && apps[0]["read"] == false
@@ -257,12 +265,6 @@ pub(super) async fn run() -> Result<()> {
         .await?;
     let reader = h.actor(false).await?;
     h.grant(&reader, &source, "dev").await?;
-    let registration = |app: &App| {
-        sqlx::query_scalar::<_, Uuid>("SELECT app_instance_id FROM apps WHERE id=$1")
-            .bind(app.app.clone())
-            .fetch_one(&pool)
-    };
-    let (consumer_id, supplier_id) = (registration(&source).await?, registration(&provider).await?);
     let business = |name: &str, body: Value| {
         h.request(
             &reader.token,

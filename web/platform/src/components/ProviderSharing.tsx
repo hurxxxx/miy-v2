@@ -6,6 +6,7 @@ import { Badge, Button, useConfirm } from "../ui";
 type Consumer = {
   installationId: string;
   releaseId: string;
+  appInstanceId: string;
   appKey: string;
   name: string;
   owner: string | null;
@@ -20,6 +21,7 @@ type Consumer = {
 
 export type Sharing = {
   environment: "dev" | "prod";
+  appInstanceId: string;
   appKey: string;
   operationCount: number;
   agent: { read: boolean; write: boolean; canRead: boolean; canWrite: boolean; revision: number };
@@ -34,6 +36,10 @@ type Props = {
   refresh: () => Promise<void>;
 };
 
+function Registration({ label, id }: { label: string; id: string }) {
+  return <div className="app-card-meta">{label} <code>{id}</code></div>;
+}
+
 export function ProviderSharing(props: Props) {
   const { t } = useTranslation("console");
   const { data } = props;
@@ -42,6 +48,7 @@ export function ProviderSharing(props: Props) {
   return (
     <fieldset className="permission-approval provider-sharing">
       <legend>{t("sharing.title")} <Badge>{t(`environments.${data.environment}`)}</Badge></legend>
+      <Registration label={t("sharing.providerId")} id={data.appInstanceId} />
       <p className="app-card-meta">
         {data.operationCount
           ? t("sharing.description", { count: data.operationCount })
@@ -78,6 +85,7 @@ function AgentAccess({ data, installationId, releaseId, csrf, refresh, notify }:
     if (!await confirm({
       title: t("sharing.confirmTitle", { environment: t(`environments.${data.environment}`) }),
       body: <><p>{t("sharing.agentConsent", { source: data.appKey, access })}</p>
+        <Registration label={t("sharing.providerId")} id={data.appInstanceId} />
         <p className="app-card-meta">{detail}</p></>,
       confirmLabel: label, tone: "primary",
     })) return;
@@ -139,6 +147,8 @@ function ConsumerAccess({ row, data, installationId, releaseId, csrf, refresh, n
     if (!await confirm({
       title: t("sharing.confirmTitle", { environment: t(`environments.${data.environment}`) }),
       body: <><p>{t("sharing.confirmBody", { source: data.appKey, name: row.name, access: next || t("sharing.none") })}</p>
+        <Registration label={t("sharing.providerId")} id={data.appInstanceId} />
+        <Registration label={t("sharing.consumerId")} id={row.appInstanceId} />
         <p className="app-card-meta">{t("sharing.boundary")}</p></>,
       confirmLabel: label, tone: "primary",
     })) return;
@@ -168,6 +178,7 @@ function ConsumerAccess({ row, data, installationId, releaseId, csrf, refresh, n
       <div>
         <strong>{row.name}</strong> {row.pending && <Badge>{t("sharing.pending")}</Badge>}
         <div className="app-card-meta"><code>{row.appKey}</code>{row.owner && " · " + row.owner}</div>
+        <Registration label={t("sharing.consumerId")} id={row.appInstanceId} />
         {row.boundElsewhere && <p>{t("sharing.other")}</p>}
       </div>
       <label><input type="checkbox" checked={read}

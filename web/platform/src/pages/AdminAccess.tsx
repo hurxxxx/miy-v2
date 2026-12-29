@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { isApiError, request, type Environment, type Group } from "@miy/sdk";
 import { fetchAdminUsers, type AdminUser } from "./admin-users-directory";
 import { useFeedback, type DirectoryProvider } from "@miy/ui";
@@ -244,13 +245,15 @@ function useGrantReview() {
   return { confirm, dialog: paused ? null : dialog, review, checking };
 }
 
+function accessDenial(t: TFunction<"console">, error: unknown) {
+  if (!isApiError(error) || error.status !== 403) return;
+  if (error.code === "reauthentication_required") return t("access.signInAgain");
+  if (error.code === "forbidden") return t("access.grantDenied");
+}
+
 // A directory outage must not require a blind write. Match an existing
 // personal grant in the chosen scope, then recheck the administrator and
 // confirm its exact identifiers. This path can only revoke.
-function requiresSignIn(error: unknown) {
-  return isApiError(error) && error.status === 403 && error.code === "reauthentication_required";
-}
-
 function RevokeById({ csrf, report }: AdminAccessProps) {
   const { t } = useTranslation("console");
   const { confirm, review, dialog } = useGrantReview();
@@ -292,7 +295,7 @@ function RevokeById({ csrf, report }: AdminAccessProps) {
       });
       report(t(result.changed === false ? "admin.grantUnchanged" : "access.userRevoked"));
     } catch (error) {
-      if (!check.signal.aborted) report(requiresSignIn(error) ? t("access.signInAgain") : String(error));
+      if (!check.signal.aborted) report(accessDenial(t, error) ?? String(error));
     } finally {
       lookup.current = null;
       setBusy(false);
@@ -343,7 +346,7 @@ export function PreRegistrationGrant({ csrf, report }: AdminAccessProps) {
       });
       report(t(result.changed === false ? "admin.grantUnchanged" : "admin.grantChanged"));
     } catch (error) {
-      report(requiresSignIn(error) ? t("access.signInAgain") : String(error));
+      report(accessDenial(t, error) ?? String(error));
     } finally {
       setSaving(false);
     }
@@ -415,7 +418,7 @@ export function AppAccessAdmin({
       feedback.success(t("access.appChangeResult", { app: appName, result }));
       return !unchanged;
     } catch (failure) {
-      feedback.error(requiresSignIn(failure) ? t("access.signInAgain") :
+      feedback.error(accessDenial(t, failure) ??
         t("access.appChangeFailed", { app: appName, error: String(failure) }));
     } finally {
       if (mounted.current) {
