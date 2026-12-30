@@ -13,7 +13,7 @@
 | 사이트 브랜딩 | `/srv/miy-site-brand`가 설치 입력이다. dev 작업본에서 `runuser -u miy -- env MIY_SITE_BRAND_DIR=/srv/miy-site-brand pnpm brand check --built`로 확인한다. 공개 파일 `public/site-brand.json`만 네 출처에서 제공한다. 로그인 테마는 `/srv/miy-prod/site-brand-theme`에서 읽기 전용으로 연결한다. [변경·복구 안내](../branding/AGENTS.md) |
 | 브랜딩 증거와 복구 | [최초 연결](releases/site-branding-20261225.md) · [현재 테마와 브랜딩 복구본](releases/miy-works-cli-official-0.36.0-2026-12-29.md#복구-위치). 외부 브랜딩 폴더는 일일 `state.tar.zst` 범위 밖이다. 다음 공개 전후에도 입력과 공개본을 별도로 백업하고 해시·복구를 확인한다. |
 | 개발 도구 | [개인 CLI와 웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-개인-cli-0360) 0.36.0 `05e4fbe` · 개발 지침 1.13.0. 번들 0.24.0, Rust SDK 0.13.0, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
-| 공식 앱 | [개발 7개와 운영 4개](releases/miy-works-cli-official-0.36.0-2026-12-29.md)에 최신 등록 버전을 적용했다. 드라이브 개발판의 디렉터리 조회 권한은 미승인 상태다. |
+| 공식 앱 | 2026-12-30 기준 개발 6개와 운영 3개가 실행 중이다. 게시판·드라이브·플래너는 개발에만, 문서·PMS·화이트보드는 개발과 운영에 [최신 등록 버전](releases/miy-works-cli-official-0.36.0-2026-12-29.md)을 적용했다. 메신저는 두 환경에서 제거했고 공식 PLM은 미설치 상태다. 두 앱 모두 회사 사용을 중지하고 보호되는 카탈로그 등록은 유지한다. 드라이브 개발판의 디렉터리 조회 권한은 미승인 상태다. |
 | 업무 포털 | `https://portal.miy.works` |
 | 관리자 튜토리얼 | [코딩 에이전트](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
