@@ -78,7 +78,8 @@ pub async fn cards(
     let rows = sqlx::query(&format!(
         "SELECT i.id,i.app_id,a.name FROM installations i JOIN releases r ON r.id=i.release_id \
          JOIN apps a ON a.id=i.app_id \
-         WHERE i.environment=$2 AND jsonb_typeof(r.manifest->'platformEndpoints'->'homeCard')='string' \
+         WHERE i.environment=$2 AND i.runtime_status<>'removed' \
+         AND jsonb_typeof(r.manifest->'platformEndpoints'->'homeCard')='string' \
          AND {} ORDER BY a.name,i.app_id LIMIT $3",
         policy::may_use_sql("$1", "i.app_id", "i.environment")
     ))

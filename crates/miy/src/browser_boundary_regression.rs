@@ -1677,15 +1677,16 @@ pub async fn run(
         let _ = axum::serve(home_listener, home_router).await;
     });
     let mut home_apps = Vec::new();
-    for (label, running, granted, panels) in [
+    for (label, status, granted, panels) in [
         (
             "card",
-            true,
+            "running",
             true,
             json!([{"id":"todos","title":"할 일","path":"/widgets/todos"}]),
         ),
-        ("down", false, true, json!([])),
-        ("hidden", true, false, json!([])),
+        ("down", "stopped", true, json!([])),
+        ("hidden", "running", false, json!([])),
+        ("removed", "removed", true, json!([])),
     ] {
         let app = format!("boundary-home-{label}-{}", Uuid::new_v4().simple());
         sqlx::query("INSERT INTO apps(id,name) VALUES($1,$2)")
@@ -1710,12 +1711,13 @@ pub async fn run(
             .execute(&state.pool)
             .await?;
         let installation = Uuid::new_v4();
-        sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_port,runtime_secret) VALUES($1,$2,'prod',$3,'ready',$4,$4,$5,$6)")
+        sqlx::query("INSERT INTO installations(id,app_id,environment,release_id,db_status,runtime_status,desired_state,runtime_port,runtime_secret) VALUES($1,$2,'prod',$3,'ready',$4,$5,$6,$7)")
             .bind(installation)
             .bind(&app)
             .bind(release)
-            .bind(if running { "running" } else { "stopped" })
-            .bind(home_port)
+            .bind(status)
+            .bind(if status == "running" { "running" } else { "stopped" })
+            .bind((status != "removed").then_some(home_port))
             .bind(auth::encrypt(&home_secret)?)
             .execute(&state.pool)
             .await?;
@@ -1746,6 +1748,10 @@ pub async fn run(
         card_of(&home_apps[0].0),
         card_of(&home_apps[1].0),
         card_of(&home_apps[2].0),
+    );
+    ensure!(
+        card_of(&home_apps[3].0).is_null(),
+        "a removed installation still had a home card"
     );
     let home_claims = home_seen.lock().unwrap().clone();
     ensure!(
@@ -1796,6 +1802,10 @@ pub async fn run(
         group_of(&home_apps[0].0),
         group_of(&home_apps[1].0),
         group_of(&home_apps[2].0),
+    );
+    ensure!(
+        group_of(&home_apps[3].0).is_null(),
+        "a removed installation still had a search group"
     );
     let search_body = home_seen
         .lock()
@@ -1927,7 +1937,7 @@ pub async fn run(
         "installations did not list their release's panels"
     );
     home_server.abort();
-    passed.push("home cards and integrated search: the prod portal asks only apps the person may use that declare a card or search, as a platform call with the person's display settings (and the trimmed query and limit); answers are cut to the contract, the person's current groups go only to a directory-approved app, an app that cannot answer is marked unavailable, invalid queries and the console are refused, the dev portal sees no prod cards, and installations list their release's panels".into());
+    passed.push("home cards and integrated search: the prod portal asks only apps the person may use that declare a card or search, as a platform call with the person's display settings (and the trimmed query and limit); answers are cut to the contract, the person's current groups go only to a directory-approved app, a stopped app is marked unavailable, removed installations are omitted, invalid queries and the console are refused, the dev portal sees no prod cards, and installations list their release's panels".into());
 
     // User switch (M6): a console administrator gets a one-time code for one
     // portal; that portal exchanges it, same-origin only, for the person's
