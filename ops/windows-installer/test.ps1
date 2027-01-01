@@ -209,7 +209,7 @@ public sealed class MiyPackagedInstaller {
     Case 'text_is_never_cut_off_at_any_display_scale' {
         # The window can show an operation, an installation and a settings failure together.
         $failure = @('Cannot verify the MIY server.', 'The installed binary differs from its ownership record.', 'Windows could not run the bundled CLI (0xC0000135).' |
-            ForEach-Object { $packaged.ShownError((@{ ok = $false; error = @{ code = 7; message = $_ } } | ConvertTo-Json -Compress)) }) -join "`r`n"
+            ForEach-Object { $packaged.ShownError((@{ ok = $false; error = @{ code = 7; message = $_ } } | ConvertTo-Json -Compress)) }) -join "`r`n`r`n"
         # 1920x1080 and a small laptop screen at each scale, less the taskbar and the part of the
         # enlarged title bar that this 100% desktop does not draw.
         $screens = @(@(100, 'full', 1920, 1040), @(125, 'full', 1920, 1020), @(150, 'full', 1920, 1000), @(200, 'full', 1920, 961),

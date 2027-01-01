@@ -437,7 +437,7 @@ namespace Miy.Setup
             if (prefillServer) server.Text = origin; // Only a real saved selection may prefill this field.
             UpdateControls();
             string error = snapshot.Installation.Error ?? "";
-            if (!String.IsNullOrEmpty(snapshot.Settings.Error)) error += (error.Length > 0 ? "\r\n" : "") + snapshot.Settings.Error;
+            if (!String.IsNullOrEmpty(snapshot.Settings.Error)) error += (error.Length > 0 ? "\r\n\r\n" : "") + snapshot.Settings.Error;
             return error;
         }
         private string DefaultStatus()
@@ -457,8 +457,8 @@ namespace Miy.Setup
             Inspection snapshot = await Task.Run(delegate { return ReadState(); });
             string inspectionError = ApplyState(snapshot, prefillServer);
             string error = operationError ?? "";
-            if (inspectionError.Length > 0 && inspectionError != error) error += (error.Length > 0 ? "\r\n" : "") + inspectionError;
-            if (String.IsNullOrEmpty(operationError) && error.Length > 0 && !String.IsNullOrEmpty(message)) error = message + "\r\n" + error;
+            if (inspectionError.Length > 0 && inspectionError != error) error += (error.Length > 0 ? "\r\n\r\n" : "") + inspectionError;
+            if (String.IsNullOrEmpty(operationError) && error.Length > 0 && !String.IsNullOrEmpty(message)) error = message + "\r\n\r\n" + error;
             SetStatus(error.Length > 0 ? error : message ?? DefaultStatus(), error.Length > 0);
         }
         private async Task Perform(Func<Task> action, string message)
