@@ -215,15 +215,15 @@ namespace Miy.Setup
         }
 
         internal SetupForm(Package package, bool renderOnly)
-            : this(package, renderOnly, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\miy\bin")) { }
+            : this(package, renderOnly, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\miy\bin"), 1F) { }
 
         // Only the read-only native renderer supplies a fixture directory.
         // The interactive installer always uses the fixed per-user directory.
-        private SetupForm(Package package, bool renderOnly, string installDirectory)
+        private SetupForm(Package package, bool renderOnly, string installDirectory, float scale)
         {
             this.package = package; this.renderOnly = renderOnly; this.installDirectory = installDirectory;
             Text = "MIY CLI 설치 · Windows x64";
-            Font = new Font("Malgun Gothic", 9.5F);
+            Font = new Font("Malgun Gothic", 9.5F * scale);
             AutoScaleMode = AutoScaleMode.Dpi;
             ClientSize = new Size(760, Math.Min(552, Screen.PrimaryScreen.WorkingArea.Height - 90));
             MinimumSize = new Size(720, 550);
@@ -232,22 +232,22 @@ namespace Miy.Setup
             TableLayoutPanel main = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 11, AutoScroll = true, AutoScrollMinSize = new Size(0, 545) };
             main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Controls.Add(main);
-            Add(main, new Label { Text = "회사 서버에 연결할 MIY CLI 설치", Font = new Font(Font.FontFamily, 17, FontStyle.Bold), AutoSize = true }, 44);
-            Add(main, new Label { Text = "Windows x64 · CLI " + Json.Text(package.Metadata, "version") + " · 현재 사용자 계정에 설치", AutoSize = true }, 28);
-            existing.Text = "CLI 설치 상태와 서버 설정을 확인하고 있습니다…";
+            Add(main, new Label { Name = "Title", Text = "회사 서버에 연결할 MIY CLI 설치", Font = new Font(Font.FontFamily, 17 * scale, FontStyle.Bold), AutoSize = true }, 44);
+            Add(main, new Label { Name = "Version", Text = "Windows x64 · CLI " + Json.Text(package.Metadata, "version") + " · 현재 사용자 계정에 설치", AutoSize = true }, 28);
+            existing.Name = "Existing"; existing.Text = "CLI 설치 상태와 서버 설정을 확인하고 있습니다…";
             existing.Dock = DockStyle.Fill;
             existing.ForeColor = Color.DimGray;
             existing.AutoEllipsis = true;
             Add(main, existing, 42);
-            Add(main, new Label { Text = "대상 서버 주소", AutoSize = true }, 25);
+            Add(main, new Label { Name = "AddressLabel", Text = "대상 서버 주소", AutoSize = true }, 25);
             TableLayoutPanel address = new TableLayoutPanel { ColumnCount = 2, Dock = DockStyle.Fill, Margin = Padding.Empty };
             address.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); address.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 115));
             server.Name = "ServerUrl"; server.Dock = DockStyle.Fill; server.Margin = new Padding(0, 3, 10, 3); server.MaxLength = 2048;
             probe.Name = "Probe"; probe.Text = "연결 확인"; probe.Dock = DockStyle.Fill; probe.Margin = new Padding(0);
             address.Controls.Add(server, 0, 0); address.Controls.Add(probe, 1, 0);
             Add(main, address, 34);
-            Add(main, new Label { Text = "http://서버 IP:포트 또는 https://회사 도메인 주소를 입력하세요.", AutoSize = true, ForeColor = Color.DimGray }, 37);
-            status.Text = "CLI 설치 상태를 확인하고 있습니다…";
+            Add(main, new Label { Name = "AddressHelp", Text = "http://서버 IP:포트 또는 https://회사 도메인 주소를 입력하세요.", AutoSize = true, ForeColor = Color.DimGray }, 37);
+            status.Name = "Status"; status.Text = "CLI 설치 상태를 확인하고 있습니다…";
             status.Dock = DockStyle.Fill; status.Padding = new Padding(9); status.BackColor = Color.FromArgb(242, 245, 249);
             Add(main, status, 90);
             progress.Dock = DockStyle.Fill; progress.Height = 7; progress.Visible = false;
@@ -257,7 +257,7 @@ namespace Miy.Setup
             remove.Name = "Remove"; remove.Text = "CLI 제거"; remove.Size = new Size(110, 36);
             actions.Controls.Add(install); actions.Controls.Add(remove);
             Add(main, actions, 50);
-            Add(main, new Label { Text = "설치 후 새 터미널에서 miy auth login 으로 로그인하세요.\r\nCLI를 제거해도 서버 설정과 로그인 정보는 보존됩니다.", AutoSize = true, ForeColor = Color.DimGray }, 40);
+            Add(main, new Label { Name = "Notes", Text = "설치 후 새 터미널에서 miy auth login 으로 로그인하세요.\r\nCLI를 제거해도 서버 설정과 로그인 정보는 보존됩니다.", AutoSize = true, ForeColor = Color.DimGray }, 40);
             main.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             probe.Click += async delegate { await Probe(); };
             install.Click += async delegate { await Install(); };
@@ -398,6 +398,31 @@ namespace Miy.Setup
             foreach (Control child in root.Controls) { if (child is T) count++; count += CountControls<T>(child); }
             return count;
         }
+        // Lists controls whose text is cut off, that the user cannot reach, or that cover each other.
+        private static void FindLayoutProblems(Control parent, List<string> problems)
+        {
+            ScrollableControl scroller = parent as ScrollableControl;
+            bool scrolls = scroller != null && scroller.AutoScroll && scroller.VerticalScroll.Visible;
+            if (scroller != null && scroller.HorizontalScroll.Visible) problems.Add(parent.Name + " needs horizontal scrolling");
+            foreach (Control child in parent.Controls)
+            {
+                if (!child.Visible) continue;
+                if (child.Left < 0 || child.Right > parent.ClientSize.Width || (!scrolls && (child.Top < 0 || child.Bottom > parent.ClientSize.Height)))
+                    problems.Add(child.Name + " " + child.Bounds + " is outside " + parent.ClientSize);
+                foreach (Control other in parent.Controls)
+                    if (other.Visible && parent.Controls.IndexOf(other) > parent.Controls.IndexOf(child) && other.Bounds.IntersectsWith(child.Bounds))
+                        problems.Add(child.Name + " covers " + other.Name);
+                Size room = child.ClientSize - child.Padding.Size;
+                if (child is Button) room -= new Size(8, 6); // The themed border and focus frame.
+                Size text = TextRenderer.MeasureText(child.Text, child.Font);
+                if (child is Label && text.Width > room.Width)
+                    text = TextRenderer.MeasureText(child.Text, child.Font, new Size(room.Width, Int32.MaxValue), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+                if (child is TextBox) text = new Size(0, child.Font.Height); // Long addresses scroll inside the field.
+                if ((child is Label || child is Button || child is TextBox) && (text.Width > room.Width || text.Height > room.Height))
+                    problems.Add(child.Name + " text " + text + " is larger than " + room);
+                FindLayoutProblems(child, problems);
+            }
+        }
         internal void Render(string output)
         {
             settings = new Dictionary<string, object>(); installation = new Dictionary<string, object>();
@@ -414,13 +439,20 @@ namespace Miy.Setup
             // controls. It cannot install, remove, or rewrite configuration.
             string directory = Json.Text(request, "installDir");
             if (String.IsNullOrWhiteSpace(directory)) throw new InvalidOperationException("A native UI fixture installation directory is required.");
-            using (SetupForm form = new SetupForm(package, true, directory))
+            // CI desktops only have 100% scaling, where Windows would enlarge this text by itself.
+            float scale = request.ContainsKey("scale") ? Convert.ToInt32(request["scale"]) / 100F : 1F;
+            Size area = request.ContainsKey("areaWidth") ? new Size(Convert.ToInt32(request["areaWidth"]), Convert.ToInt32(request["areaHeight"])) : Screen.PrimaryScreen.WorkingArea.Size;
+            using (SetupForm form = new SetupForm(package, true, directory, scale))
             {
                 string error = form.ApplyState(form.ReadState(), true);
                 form.SetStatus(error.Length == 0 ? form.DefaultStatus() : error, error.Length != 0);
                 if (request.ContainsKey("serverOverride")) form.server.Text = Json.Text(request, "serverOverride");
+                if (request.ContainsKey("failure")) form.SetStatus(Json.Text(request, "failure"), true);
                 form.busy = Json.Flag(request, "busy"); form.UpdateControls();
                 form.Capture(Json.Text(request, "screenshot"));
+                List<string> problems = new List<string>();
+                FindLayoutProblems(form, problems);
+                if (form.Width > area.Width || form.Height > area.Height) problems.Add("window " + form.Size + " is larger than the screen area " + area);
                 Json.Write(output, new { ok = true, data = new {
                     installEnabled = form.install.Enabled, removeEnabled = form.remove.Enabled,
                     serverEnabled = form.server.Enabled, probeEnabled = form.probe.Enabled,
@@ -428,7 +460,7 @@ namespace Miy.Setup
                     present = Json.Flag(form.installation, "present"), current = Json.Flag(form.installation, "current"),
                     recoveryRequired = Json.Flag(form.installation, "recoveryRequired"),
                     configurationReady = form.configurationReady, installationReady = form.installationReady,
-                    busy = form.busy, error = error,
+                    busy = form.busy, error = error, layoutProblems = problems,
                     buttonCount = CountControls<Button>(form), textBoxCount = CountControls<TextBox>(form), checkBoxCount = CountControls<CheckBox>(form)
                 } });
                 form.busy = false; form.Hide();

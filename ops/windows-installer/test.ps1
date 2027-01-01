@@ -205,6 +205,32 @@ public sealed class MiyPackagedInstaller {
         Assert-True ((Get-Item -LiteralPath $destination).Length -gt 5000) 'The rendered installer image is empty.'
         Assert-True (-not [IO.Directory]::Exists($installDir) -and -not [IO.File]::Exists($config)) 'Opening the installer created installation/configuration files.'
     }
+    Case 'text_is_never_cut_off_at_any_display_scale' {
+        # The longest failure the window can show: an operation error plus a settings error.
+        $shown = (New-Object MiyPackagedInstaller $installer).ShownError('{"ok":false,"error":{"code":7,"message":"","clientStartStatus":"0xC0000135"}}')
+        $failure = $shown + "`r`n" + $shown
+        # Scale, then the screen without its taskbar: common full-size screens, then small laptops.
+        $screens = @(@(100, 1920, 1040), @(125, 1920, 1030), @(150, 1920, 1020), @(200, 1920, 1000), @(100, 1024, 728), @(125, 1280, 670), @(150, 1366, 708), @(200, 1366, 688))
+        Add-Type -AssemblyName System.Windows.Forms
+        $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+        $resize = $bounds.Width -lt 1920 -or $bounds.Height -lt 1080
+        $problems = New-Object Collections.Generic.List[string]
+        try {
+            # Windows does not let a window grow beyond the real screen, so CI needs a large one.
+            if ($resize) { $null = Set-DisplayResolution -Width 1920 -Height 1080 -Force }
+            foreach ($screen in $screens) {
+                foreach ($view in @('fresh', 'failed', 'busy')) {
+                    $name = 'scale-{0}-{1}x{2}-{3}' -f $screen[0], $screen[1], $screen[2], $view
+                    $request = @{ installDir = $installDir; scale = $screen[0]; areaWidth = $screen[1]; areaHeight = $screen[2]; screenshot = (Join-Path $evidence ($name + '.png')) }
+                    if ($view -eq 'failed') { $request.failure = $failure }
+                    if ($view -eq 'busy') { $request.busy = $true }
+                    foreach ($problem in (Read-UiState $name $request).layoutProblems) { $problems.Add($name + ': ' + $problem) }
+                }
+            }
+        } finally { if ($resize) { $null = Set-DisplayResolution -Width $bounds.Width -Height $bounds.Height -Force } }
+        foreach ($problem in $problems) { Write-Warning $problem }
+        Assert-True ($problems.Count -eq 0) ([string]$problems.Count + ' layout problems; see the warnings above.')
+    }
     Case 'fresh_inspection_does_not_create_settings' {
         $reply = Invoke-Bridge @{ action = 'inspect' }
         Assert-True (-not $reply.data.exists -and $null -eq $reply.data.activeOrigin) 'Fresh installation unexpectedly has a server.'
