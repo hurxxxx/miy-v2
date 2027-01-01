@@ -2,6 +2,20 @@
   "schemaVersion": 1,
   "releases": [
     {
+      "cliVersion": "0.36.1",
+      "bundleVersion": "0.24.0",
+      "rustSdkVersion": "0.13.0",
+      "date": "2027-01-02",
+      "ko": {
+        "change": "Windows CLI가 Visual C++ 런타임 없이 실행됩니다. 이전 버전은 이 런타임이 없는 PC에서 시작하지 못했고 설치도 되지 않았습니다. CLI를 실행할 수 없으면 설치기가 Windows 오류 코드와 다음에 할 일을 안내합니다.",
+        "action": "Windows에서 설치하지 못했다면 새 설치 파일로 다시 설치하세요. 이미 사용 중인 CLI와 앱은 바꿀 것이 없습니다."
+      },
+      "en": {
+        "change": "The Windows CLI runs without the Visual C++ runtime. Earlier versions could not start or install on PCs without it. If Windows cannot run the CLI, the installer shows the Windows status and the next step.",
+        "action": "If installation failed on Windows, install again with the new package. Working installations and existing apps need no change."
+      }
+    },
+    {
       "cliVersion": "0.36.0",
       "bundleVersion": "0.24.0",
       "rustSdkVersion": "0.13.0",

@@ -135,6 +135,23 @@ public sealed class MiyInstallerFixture : IDisposable {
     }
     public void Dispose() { stopped = true; listener.Stop(); thread.Join(3000); }
 }
+// Reads the embedded bridge and the text the GUI shows without opening a window.
+public sealed class MiyPackagedInstaller {
+    const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+    readonly System.Reflection.Assembly assembly;
+    public MiyPackagedInstaller(string path) { assembly = System.Reflection.Assembly.Load(File.ReadAllBytes(path)); }
+    public void Extract(string resource, string path) {
+        using (Stream input = assembly.GetManifestResourceStream(resource))
+        using (FileStream output = File.Create(path)) input.CopyTo(output);
+    }
+    public string ShownError(string envelope) {
+        Type type = assembly.GetType("Miy.Setup.Reply", true);
+        object reply = Activator.CreateInstance(type, true);
+        object parsed = assembly.GetType("Miy.Setup.Json", true).GetMethod("Parse", Hidden).Invoke(null, new object[] { envelope });
+        type.GetField("Envelope", Hidden).SetValue(reply, parsed);
+        return (string)type.GetProperty("Error", Hidden).GetValue(reply, null);
+    }
+}
 '@
     $serverA = New-Object MiyInstallerFixture
     $serverB = New-Object MiyInstallerFixture
@@ -156,6 +173,29 @@ public sealed class MiyInstallerFixture : IDisposable {
         Assert-True ($metadata.cliCommit -ceq $CliCommit -and $metadata.version -ceq $Version) 'Unexpected CLI source commit/version.'
         Assert-True ($metadata.cliBinarySha256 -ceq $CliBinarySha256) 'Unexpected native binary hash.'
         Assert-True ($metadata.installerCommit -match '^[a-f0-9]{40}$') 'Missing installer source provenance.'
+    }
+    Case 'cli_that_windows_cannot_load_is_explained' {
+        # The installer refuses any other CLI, so run its embedded bridge next to a copy of the
+        # real CLI that imports a DLL this PC does not have. Windows then returns 0xC0000135.
+        $broken = Join-Path $root 'unloadable'
+        Expand-Archive -LiteralPath $archive -DestinationPath $broken
+        $brokenBinary = Join-Path $broken 'miy.exe'
+        $latin1 = [Text.Encoding]::GetEncoding(28591)
+        $image = $latin1.GetString([IO.File]::ReadAllBytes($brokenBinary))
+        Assert-True ($image.Contains('rstrtmgr.dll')) 'The CLI no longer imports the DLL that this case replaces.'
+        [IO.File]::WriteAllBytes($brokenBinary, $latin1.GetBytes($image.Replace('rstrtmgr.dll', 'miyabsnt.dll')))
+        Copy-Item -LiteralPath $archive -Destination (Join-Path $broken 'cli.zip')
+        Write-Json (Join-Path $broken 'installer.json') @{ cliBinarySha256 = (Hash $brokenBinary); archiveSha256 = (Hash $archive) }
+        Write-Json (Join-Path $broken 'request.json') @{ action = 'inspect' }
+        $packaged = New-Object MiyPackagedInstaller $installer
+        $packaged.Extract('Miy.Bridge.ps1', (Join-Path $broken 'bridge.ps1'))
+        $output = (& powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $broken 'bridge.ps1') -RequestPath (Join-Path $broken 'request.json')) -join ''
+        Assert-True ($LASTEXITCODE -eq 7) 'An unloadable CLI did not fail the inspection.'
+        $reply = $output | ConvertFrom-Json
+        Assert-True (-not $reply.ok -and $reply.error.clientStartStatus -ceq '0xC0000135') 'The bridge did not report the Windows status.'
+        $shown = $packaged.ShownError($output)
+        Assert-True ($shown.Contains('0xC0000135') -and $shown -match '[\uAC00-\uD7A3]') 'The GUI does not explain the failure in Korean with its status.'
+        Assert-True ($packaged.ShownError('{"ok":false,"error":{"code":2,"message":"plain"}}') -ceq 'plain') 'Other failures lost their own message.'
     }
     Case 'native_winforms_initial_state_is_simple_and_read_only' {
         $destination = Join-Path $evidence 'initial-form.png'

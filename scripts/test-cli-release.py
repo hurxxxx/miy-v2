@@ -34,6 +34,43 @@ class ReleaseGates(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.validate_binary(pe, "x86_64-pc-windows-msvc")
 
+    @staticmethod
+    def executable(imports=(), delayed=()):
+        """A PE32+ image with one section that holds its import tables and DLL names."""
+        data = bytearray(4096)
+        data[:2] = b"MZ"
+        struct.pack_into("<I", data, 60, 64)
+        data[64:68] = b"PE\0\0"
+        struct.pack_into("<HH", data, 68, 0x8664, 1)
+        struct.pack_into("<H", data, 84, 240)
+        struct.pack_into("<H", data, 88, 0x20B)
+        struct.pack_into("<I", data, 88 + 108, 16)
+        struct.pack_into("<4I", data, 88 + 240 + 8, 2048, 0x1000, 2048, 1024)
+        text = 1024 + 1024
+        for directory, table, size, field, names in ((1, 1024, 20, 12, imports), (13, 1536, 32, 4, delayed)):
+            if names:
+                struct.pack_into("<I", data, 88 + 112 + 8 * directory, 0x1000 + table - 1024)
+            for index, name in enumerate(names):
+                struct.pack_into("<I", data, table + size * index + field, 0x1000 + text - 1024)
+                data[text:text + len(name)] = name.encode()
+                text += len(name) + 1
+        return bytes(data)
+
+    def test_windows_client_must_not_import_the_visual_cpp_redistributable(self):
+        system = ("KERNEL32.dll", "bcryptprimitives.dll", "api-ms-win-core-synch-l1-2-0.dll", "msvcrt.dll")
+        image = self.executable(system, ("rstrtmgr.dll",))
+        release.validate_binary(image, "x86_64-pc-windows-msvc")
+        self.assertEqual(release.imported_dlls(image), [*system, "rstrtmgr.dll"])
+        release.require_bundled_runtime(image)
+        for name in ("VCRUNTIME140.dll", "vcruntime140_1.dll", "MSVCP140.dll", "ucrtbased.dll"):
+            for image in (self.executable((*system, name)), self.executable(system, (name,))):
+                with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
+                    release.require_bundled_runtime(image)
+        # An unreadable table must not count as a table without the runtime.
+        for image in (self.executable(), self.executable(system)[:1030]):
+            with self.assertRaises(ValueError):
+                release.require_bundled_runtime(image)
+
     def evidence(self):
         rows = []
         for requirement in release.REQUIRED_EVIDENCE:

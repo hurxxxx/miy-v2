@@ -7,6 +7,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Console]::OutputEncoding
 . (Join-Path $PSScriptRoot 'windows-cli-common.ps1')
+$clientStartStatus = $null
 
 function Get-Option($Object, [string]$Name, $Default = $null) {
     if ($null -eq $Object) { return $Default }
@@ -18,6 +19,12 @@ function Get-Option($Object, [string]$Name, $Default = $null) {
 function Quote-Native([string]$Value) {
     # CommandLineToArgvW quoting, including a final backslash before the quote.
     return '"' + [regex]::Replace([regex]::Replace($Value, '(\\*)"', '$1$1\"'), '(\\+)$', '$1$1') + '"'
+}
+
+function Stop-ClientStart([int]$Status) {
+    # The GUI turns this status into its own guidance (Reply.Error in MiySetup.cs).
+    $script:clientStartStatus = '0x{0:X8}' -f $Status
+    Stop-MiyInstall ('Windows could not run the bundled CLI (' + $script:clientStartStatus + '). Existing settings were not reset. Download the installer again, and give this code to your administrator if it still fails.')
 }
 
 function Invoke-Client([string]$Binary, [string[]]$Arguments) {
@@ -35,7 +42,12 @@ function Invoke-Client([string]$Binary, [string[]]$Arguments) {
     $process = New-Object Diagnostics.Process
     $process.StartInfo = $start
     try {
-        if (-not $process.Start()) { Stop-MiyInstall 'The bundled CLI could not start.' }
+        try { $null = $process.Start() }
+        catch {
+            $cause = $_.Exception.GetBaseException()
+            if ($cause -isnot [ComponentModel.Win32Exception]) { throw }
+            Stop-ClientStart $cause.NativeErrorCode
+        }
         $stdout = $process.StandardOutput.ReadToEndAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         # These are local config operations, never the installer transaction.
@@ -46,6 +58,9 @@ function Invoke-Client([string]$Binary, [string[]]$Arguments) {
         $body = $stdout.GetAwaiter().GetResult()
         $null = $stderr.GetAwaiter().GetResult()
         $code = $process.ExitCode
+        # The CLI never exits with a negative code. Windows reports its own failures this way,
+        # such as 0xC0000135 for a missing DLL, and the CLI has printed nothing to parse.
+        if ($code -lt 0) { Stop-ClientStart $code }
         if ($body.Length -gt 1048576) { Stop-MiyInstall 'The CLI returned an oversized configuration response.' }
         try { $reply = $body | ConvertFrom-Json -ErrorAction Stop }
         catch { Stop-MiyInstall 'The CLI configuration response could not be read.' }
@@ -274,6 +289,8 @@ try {
     exit 0
 } catch {
     $failure = Get-MiyInstallFailure $_
-    @{ ok = $false; error = @{ code = $failure.Code; message = $failure.Message } } | ConvertTo-Json -Depth 5 -Compress
+    $details = @{ code = $failure.Code; message = $failure.Message }
+    if ($null -ne $clientStartStatus) { $details.clientStartStatus = $clientStartStatus }
+    @{ ok = $false; error = $details } | ConvertTo-Json -Depth 5 -Compress
     exit $failure.Code
 }

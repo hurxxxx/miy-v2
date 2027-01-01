@@ -296,6 +296,8 @@ function Get-MiyReleaseArchive([string]$Stage, [string]$ArchivePath, [string]$Sh
     } finally { $reader.Dispose() }
     $reported = & $binary '--version'
     $nativeExit = $LASTEXITCODE
+    # Windows reports a program it cannot load with a negative status and no output.
+    if ($nativeExit -lt 0) { Stop-MiyInstall ('Windows could not run the staged CLI (0x{0:X8}). Installed files were preserved. Download the release again, and give this code to your administrator if it still fails.' -f $nativeExit) }
     if ($nativeExit -ne 0 -or ($reported -join "`n").Trim() -ne ('miy ' + $metadata.version)) { Stop-MiyInstall 'The staged executable failed its version check.' }
     return $metadata
 }

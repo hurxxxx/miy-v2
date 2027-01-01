@@ -1,0 +1,4 @@
+# The Windows client carries its own C runtime. Otherwise miy.exe imports
+# VCRUNTIME140.dll, which Windows does not include, and exits with 0xC0000135.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

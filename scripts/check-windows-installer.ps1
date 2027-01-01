@@ -54,6 +54,25 @@ try {
     $arguments = @('-ArchivePath', $archive, '-Sha256', $checksum, '-InstallDir', $install, '-Server', 'https://platform.example')
     Invoke-InstallerFixture 'install-cli.ps1' @('-ArchivePath', $archive, '-Sha256', ('0' * 64), '-InstallDir', $install) 7
     Assert-Installer (-not [IO.File]::Exists((Join-Path $install 'miy.exe'))) 'A checksum failure installed a binary.'
+
+    # A release that Windows cannot load: the real CLI with an import this PC does not have.
+    $unloadable = Join-Path $fixture 'unloadable'
+    Expand-Archive -LiteralPath $archive -DestinationPath $unloadable
+    $unloadableBinary = Join-Path $unloadable 'miy.exe'
+    $latin1 = [Text.Encoding]::GetEncoding(28591)
+    $image = $latin1.GetString([IO.File]::ReadAllBytes($unloadableBinary))
+    Assert-Installer ($image.Contains('rstrtmgr.dll')) 'The CLI no longer imports the DLL that this check replaces.'
+    [IO.File]::WriteAllBytes($unloadableBinary, $latin1.GetBytes($image.Replace('rstrtmgr.dll', 'miyabsnt.dll')))
+    $provenance = Read-MiyJson (Join-Path $unloadable 'release.json')
+    $provenance.binarySha256 = Get-MiyHash $unloadableBinary
+    Write-MiyAtomic (Join-Path $unloadable 'release.json') (ConvertTo-MiyBytes $provenance)
+    $unloadableArchive = Join-Path $fixture 'unloadable.zip'
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($unloadable, $unloadableArchive)
+    Invoke-InstallerFixture 'install-cli.ps1' @('-ArchivePath', $unloadableArchive, '-Sha256', (Get-MiyHash $unloadableArchive), '-InstallDir', $install) 7
+    Assert-Installer ($InstallerFailure -match '0xC0000135') 'An unloadable CLI was reported without its Windows status.'
+    Assert-Installer (-not [IO.File]::Exists((Join-Path $install 'miy.exe'))) 'An unloadable CLI was installed.'
+
     Invoke-InstallerFixture 'install-cli.ps1' $arguments 0
     Assert-Installer ($InstallerResult.contextInitialization.status -eq 'initialized') 'Fresh installation did not report context initialization.'
     Assert-Installer ($InstallerResult.contextInitialization.origin -eq 'https://platform.example') 'Fresh installation reported a different server.'
@@ -127,8 +146,8 @@ try {
     Assert-Installer ((Get-MiyHash $clientConfig) -eq $configHash) 'Recovery or uninstall changed existing server configuration.'
     Assert-Installer ([IO.File]::ReadAllText($credentialSentinel) -eq 'synthetic credential fixture') 'Installer or uninstaller changed credentials.'
     Assert-Installer ([Environment]::GetEnvironmentVariable('Path', [EnvironmentVariableTarget]::User) -eq $originalPath) 'Installer changed PATH without opt-in.'
-    @{ passed = 9; powershell = $PSVersionTable.PSVersion.ToString(); os = [Environment]::OSVersion.VersionString;
-       scenarios = @('generic install/update without configuration', 'checksum refusal', 'fresh server registration',
+    @{ passed = 10; powershell = $PSVersionTable.PSVersion.ToString(); os = [Environment]::OSVersion.VersionString;
+       scenarios = @('generic install/update without configuration', 'checksum refusal', 'unloadable CLI refusal', 'fresh server registration',
            'server and authentication preservation on update', 'configuration failure after binary commit', 'file lock',
            'corrupt backup refusal', 'interruption recovery', 'uninstall preservation');
        windows11E2E = $false } | ConvertTo-Json -Compress
