@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "version": "0.37.0",
+  "bundleVersion": "0.24.0",
+  "sourceCommit": "caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2",
+  "origin": "https://portal.miy.works",
+  "rustSdkVersion": "0.13.0",
+  "guidanceVersion": "1.14.0",
+  "releasedAtUtc": "2027-01-01T23:49:27Z",
+  "cliReleaseRun": 53215180074,
+  "windowsInstallerRun": 53217207093,
+  "mainCommit": "009f8d9e13e7a4293353c672969767646ae46fa9",
+  "serverSource": "caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2",
+  "portalSource": "caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2",
+  "windowsInstallerSource": "009f8d9e13e7a4293353c672969767646ae46fa9",
+  "frameSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+  "loginThemeSource": "c30d7d6eab236f94a9109edb398c6dd2ad36ee03",
+  "publication": {
+    "cli": "portal",
+    "installer": "portal",
+    "githubRelease": false,
+    "previousVersion": "0.36.0",
+    "previousCommit": "05e4fbe2455205fbaa79ac85566f1a13acca45f8",
+    "previousImmutableFilesVerified": 8
+  },
+  "releaseIndexSha256": "cde47722b83f805d32d886b1f7bd2b4d608bc2b330881309a6ad61eee70d27cc",
+  "installerIndexSha256": "8f34a167f62b94c54f3e90c0b03de26d5545a34a2976b6b7475e4be0b3d8e6cf",
+  "archives": [
+    {
+      "file": "miy-0.37.0-aarch64-apple-darwin.tar.gz",
+      "target": "aarch64-apple-darwin",
+      "sha256": "e9381568bb72176a054d2e7e9d362c1e07e35e3987c18f5742145e423ed19826",
+      "binarySha256": "33e764bc2a9c9a2975f2b01d6ca00e2f9bd474b51cb233a5ea822c390fb95603"
+    },
+    {
+      "file": "miy-0.37.0-aarch64-unknown-linux-gnu.tar.gz",
+      "target": "aarch64-unknown-linux-gnu",
+      "sha256": "d538a3dae293afb8c6acf6d3de24c54365a20fae5e7976399075be1499151bb6",
+      "binarySha256": "d8fe0900e5038a2cf800ef350d96a31277794b68e1f99f6b7bedda65d74fa1a5"
+    },
+    {
+      "file": "miy-0.37.0-x86_64-apple-darwin.tar.gz",
+      "target": "x86_64-apple-darwin",
+      "sha256": "86735b2372f7547b40c148255c9b443adc867c0ad1b1b3af86350908218d7410",
+      "binarySha256": "fa640fa3814c7498d1e9ba92b10089f28541be6159383ae6110f2dd6d4fc0bd4"
+    },
+    {
+      "file": "miy-0.37.0-x86_64-pc-windows-msvc.zip",
+      "target": "x86_64-pc-windows-msvc",
+      "sha256": "ecedba4de4a0a6bc173b06a859bc99ab360d10d190fcc3f5bad3f60deb54b779",
+      "binarySha256": "b7538c3f0e78576f9e82fb43bd9893b78f83665ebbeeb59ffa394917fb7a0123"
+    },
+    {
+      "file": "miy-0.37.0-x86_64-unknown-linux-gnu.tar.gz",
+      "target": "x86_64-unknown-linux-gnu",
+      "sha256": "9fe6641523b59b5493bd6fc8e5ee13763fa1e09d08fb603e3a790cb974573658",
+      "binarySha256": "12e70ca48874b0634be64fd78ba6d603e3da034d0b6916cff9f1cdc26509d5ca"
+    }
+  ],
+  "tunnelImages": [
+    {
+      "file": "miy-db-tunnel-0.37.0-amd64.oci.tar",
+      "platform": "linux/amd64",
+      "sha256": "8af4eda60e82b39cf25b71dcc2827b4fed33e2b29c710e65b75d7082c9e4f435",
+      "configSha256": "e10412a6bb4b955bce0dddf344f8844cca171edbbd933969dd19f6f037a5510b"
+    },
+    {
+      "file": "miy-db-tunnel-0.37.0-arm64.oci.tar",
+      "platform": "linux/arm64",
+      "sha256": "7933ef23d34e74a2683dc2bbbb71a861e1542ea1dc3a5dafe16e86c5a57de67a",
+      "configSha256": "e87eafa989f62ad8d5817ea1d09977e2dfc44375f30f47f45e77566bf14c63cc"
+    }
+  ],
+  "windows": {
+    "file": "MiySetup-0.37.0-windows-x64.exe",
+    "bytes": 8670208,
+    "sha256": "791d169823432984980e8aa46695beb26d0353c46e7e504d266e0d858dd881a5",
+    "installerCommit": "009f8d9e13e7a4293353c672969767646ae46fa9",
+    "powershell": "5.1.20348.6016",
+    "tests": 26
+  },
+  "service": {
+    "serverBinarySha256": "222cd00adcac302f093e82b90af576c049b64daed2222fdad39f2d33dd4a0060",
+    "previousServerBinarySha256": "63cc5ea688ef5cfe05dc7e9a993df6b3a3b38623e9970445aeeb9ffd837231e4",
+    "previousServerSource": "602e19b",
+    "portalIndexSha256": "0e9d683a5e194b802aa9a18744e23df367f48298a1b77d37baa82aaeb07cf422",
+    "newPortalAssets": 11,
+    "coreSchema": {
+      "from": 59,
+      "to": 60
+    },
+    "switchSeconds": 6.39,
+    "installationsHealthy": "11/11",
+    "unchanged": [
+      "installations",
+      "official app versions",
+      "permissions",
+      "grants",
+      "users",
+      "CLI sessions",
+      "running containers",
+      "frame runtime",
+      "login theme",
+      "web Codex and its CLI 0.36.0"
+    ]
+  },
+  "backup": {
+    "online": "/srv/miy-backups/online/20270101T234552Z",
+    "platform": "/srv/miy-backups/platform/login-0370-20270101T2318Z",
+    "evidence": "/srv/miy-prod/evidence/login-0370-20270101T2318Z",
+    "coreTablesRestored": 73,
+    "migrationRehearsed": "59 -> 60 on the online and the stopped dump"
+  },
+  "verification": {
+    "isolatedRegressionLinux": {
+      "observations": 173,
+      "failed": 0
+    },
+    "rustTests": {
+      "default": 375,
+      "clientOnly": 219,
+      "linuxRelease": 375
+    },
+    "browser": {
+      "sharedUi": 65,
+      "portal": 374,
+      "cli": 42,
+      "surfaceBoundaries": 38,
+      "httpUi": 1,
+      "realCliAndServer": 12,
+      "dockerStack": 6
+    },
+    "cliChecks": {
+      "output": 32,
+      "install": 17,
+      "recovery": 13,
+      "build": 20
+    },
+    "previousServerOnSchema60": "PASS, 10 browser checks with 0.36.0 on a migrated disposable database",
+    "publicDownloads": "PASS, 7 CLI files and the Windows installer",
+    "publicInstall": "PASS, new on macOS ARM64 and 0.36.0 -> 0.37.0 on Linux x64 in isolated homes",
+    "liveLogin": "PASS up to the console sign-in page: start, portal to console redirect, loopback listener, Ctrl-C",
+    "previousCliLogin": "PASS, CLI 0.36.0 still starts the device login"
+  },
+  "notRun": [
+    "live sign-in and approval by a person",
+    "Windows 11 end-user acceptance",
+    "Windows acceptance checker after its change for a separate installer commit",
+    "Safari and Firefox",
+    "real SSH, container, WSL and sandboxed sessions",
+    "macOS notarization",
+    "GitHub release and tag",
+    "production rollback"
+  ]
+}

@@ -199,10 +199,13 @@ try {
     $pin = Read-Json (Join-Path $repository 'docs\releases\windows-candidate.json')
     Require ($pin.schemaVersion -eq 1)
     Require ($pin.version -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -and $pin.bundleVersion -cmatch '^[0-9]+\.[0-9]+\.[0-9]+$' -and $pin.sourceCommit -cmatch '^[a-f0-9]{40}$')
+    Require ($pin.installer.commit -cmatch '^[a-f0-9]{40}$')
     Require ($pin.installer.file -ceq ('MiySetup-' + $pin.version + '-windows-x64.exe') -and [long]$pin.installer.bytes -gt 0 -and $pin.installer.sha256 -cmatch '^[a-f0-9]{64}$')
     Require ($pin.archive.file -ceq ('miy-' + $pin.version + '-' + $target + '.zip') -and $pin.archive.sha256 -cmatch '^[a-f0-9]{64}$' -and $pin.archive.binarySha256 -cmatch '^[a-f0-9]{64}$')
     $expectedVersion = [string]$pin.version
     $expectedCommit = [string]$pin.sourceCommit
+    # The installer can be rebuilt from a later commit around the same CLI archive.
+    $expectedInstallerCommit = [string]$pin.installer.commit
     $expectedBundleVersion = [string]$pin.bundleVersion
     $stage = 'environment'
     $outputRoot = Safe-Path (Join-Path $repository '.local\windows-published-acceptance')
@@ -243,16 +246,16 @@ try {
             Require ($cli.schemaVersion -eq 1 -and $cli.version -ceq $expectedVersion -and $cli.commit -ceq $expectedCommit)
             Require ($cli.file -ceq "miy-$expectedVersion-$target.zip" -and $cli.sha256 -cmatch '^[a-f0-9]{64}$' -and $cli.binarySha256 -cmatch '^[a-f0-9]{64}$')
             Require ($installer.schemaVersion -eq 1 -and $installer.version -ceq $expectedVersion -and $installer.platform -ceq 'windows-x64')
-            Require ($installer.cliCommit -ceq $expectedCommit -and $installer.installerCommit -ceq $expectedCommit)
+            Require ($installer.cliCommit -ceq $expectedCommit -and $installer.installerCommit -ceq $expectedInstallerCommit)
             Require ($installer.file -ceq "MiySetup-$expectedVersion-windows-x64.exe" -and $installer.sha256 -cmatch '^[a-f0-9]{64}$')
             Require ($installer.archiveSha256 -ceq $cli.sha256 -and $installer.cliBinarySha256 -ceq $cli.binarySha256)
             # Independent of the server: the published files must be the CI-built files recorded in the pin.
             Require ($cli.file -ceq $pin.archive.file -and $cli.sha256 -ceq $pin.archive.sha256 -and $cli.binarySha256 -ceq $pin.archive.binarySha256)
             Require ($installer.file -ceq $pin.installer.file -and [long]$installer.bytes -eq [long]$pin.installer.bytes -and $installer.sha256 -ceq $pin.installer.sha256)
             $stage = 'downloads_and_checksums'
-            foreach ($pair in @(@{ row = $cli; kind = 'downloads' }, @{ row = $installer; kind = 'installers' })) {
+            foreach ($pair in @(@{ row = $cli; kind = 'downloads'; commit = $expectedCommit }, @{ row = $installer; kind = 'installers'; commit = $expectedInstallerCommit })) {
                 $row = $pair.row
-                $relative = '/cli/' + $pair.kind + '/' + $expectedCommit + '/' + $row.file
+                $relative = '/cli/' + $pair.kind + '/' + $pair.commit + '/' + $row.file
                 Require ($row.url -ceq $relative -and $row.checksumUrl -ceq ($relative + '.sha256'))
                 $destination = Join-Path $downloads $row.file
                 Download ($relative + '.sha256') ($destination + '.sha256') 1024
@@ -309,11 +312,11 @@ public static class MiyAcceptanceBytes {
         Require ($pe -ge 64 -and $pe -le $exe.Length - 94)
         Require ([BitConverter]::ToUInt32($exe, $pe) -eq 17744 -and [BitConverter]::ToUInt16($exe, $pe + 4) -eq 34404)
         Require ([BitConverter]::ToUInt16($exe, $pe + 24) -eq 523 -and [BitConverter]::ToUInt16($exe, $pe + 92) -eq 2)
-        $embedded = [ordered]@{ schemaVersion = 1; version = $expectedVersion; target = 'windows-x64'; installerCommit = $expectedCommit;
+        $embedded = [ordered]@{ schemaVersion = 1; version = $expectedVersion; target = 'windows-x64'; installerCommit = $expectedInstallerCommit;
             cliCommit = $expectedCommit; archiveSha256 = $cli.sha256; cliBinarySha256 = $cli.binarySha256 }
         Require ([MiyAcceptanceBytes]::Count($exe, $utf8.GetBytes(($embedded | ConvertTo-Json -Compress))) -eq 1)
         Require ([MiyAcceptanceBytes]::Count($exe, [IO.File]::ReadAllBytes($archivePath)) -eq 1)
-        $candidate = @{ schemaVersion = 1; version = $expectedVersion; expectedBundleVersion = $expectedBundleVersion; bundleVersionVerification = 'NOT_RUN'; cliCommit = $expectedCommit; installerCommit = $expectedCommit;
+        $candidate = @{ schemaVersion = 1; version = $expectedVersion; expectedBundleVersion = $expectedBundleVersion; bundleVersionVerification = 'NOT_RUN'; cliCommit = $expectedCommit; installerCommit = $expectedInstallerCommit;
             archiveSha256 = $cli.sha256; binarySha256 = $cli.binarySha256; installerSha256 = $installer.sha256; installerBytes = $installer.bytes;
             cliFile = $cli.file; installerFile = $installer.file; origin = $origin; pinFile = 'docs/releases/windows-candidate.json';
             cliReleaseRun = [string]$pin.provenance.cliReleaseRun; windowsInstallerRun = [string]$pin.provenance.windowsInstallerRun }

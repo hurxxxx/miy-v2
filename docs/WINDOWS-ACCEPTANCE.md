@@ -1,8 +1,8 @@
 # Windows 설치와 사용자 인수
 
-- 작성일: 2026-11-03 · 정리일: 2026-12-29
-- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.36.0** / SDK 번들 **0.24.0**, source `05e4fbe2455205fbaa79ac85566f1a13acca45f8`
-- 상태: **게시된 0.36.0은 Visual C++ 런타임이 없는 PC에서 실행되지 않고, 화면 배율이 높으면 GUI 글자가 잘린다(`FAIL`).** 고친 [0.37.0](CLI-RELEASE.md#게시-대기-cli-0370)을 게시한 뒤 아래 절차로 인수한다. 사용자 Windows 11 x64 실행은 `NOT_RUN`이다. 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
+- 작성일: 2026-11-03 · 정리일: 2027-01-02
+- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.37.0** / SDK 번들 **0.24.0**, CLI source `caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2`, 설치기 source `009f8d9e13e7a4293353c672969767646ae46fa9`
+- 상태: 0.36.0에서 실패한 두 가지(Visual C++ 런타임이 없는 PC의 실행, 높은 화면 배율의 글자 잘림)를 고친 [0.37.0](CLI-RELEASE.md#miyworks-개인-cli-0370)을 게시했다. 아래 절차로 인수한다. **사용자 Windows 11 x64 실행은 `NOT_RUN`이다.** 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
 
 Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 이 문서에서 관리한다. 설치 파일의 빌드·출처 검증·서버 게시는 [CLI 릴리스](CLI-RELEASE.md)가 담당한다. 이전 후보의 [0.10.0 게시·다운로드 확인](releases/pilot-0.10.0-2026-11-15-deployment.json), [0.6.3 인수 절차](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md), [버전별 검증 기록](archive/results/WINDOWS-VALIDATION.md), [설치기 도입 기록](archive/cli/WINDOWS-INSTALLER.md)은 보관 이력이다. Windows Server CI와 과거 Windows PASS를 현재 후보의 Windows 11 통과로 옮기지 않는다.
 
@@ -70,7 +70,7 @@ miy --context internal auth login
 ```
 
 - 브라우저에서 prod 포털 :8443, dev 포털 :9444, 콘솔 :9443 모두 인증서 경고 없이 열린다. IP 배치라면 실제 IP가 SAN에 있어야 한다. 브라우저를 재시작해 CA 신뢰를 적용하며 경고 무시·`--insecure`를 사용하지 않는다.
-- CLI가 여는 포털의 `/cli/authorize/{id}`와 기기 코드의 `/cli/device/{id}`에서 설정된 콘솔로 이동한다. CLI 0.36 다음 버전에서는 `miy auth login`이 기본 브라우저를 열고, 승인하면 코드 입력 없이 명령이 끝나는지 PowerShell과 코딩 에이전트에서 각각 확인한다. 거절, Ctrl-C, `--device-code`와 WSL의 기기 코드 전환도 확인한다. Windows 방화벽 허용 창이 뜨면 기록한다(로컬 주소만 쓰므로 뜨지 않아야 한다). Keycloak 로그인과 승인은 콘솔에서 처리되고 prod/dev/console은 각각 목적별 세션을 만든다.
+- CLI가 여는 포털의 `/cli/authorize/{id}`와 기기 코드의 `/cli/device/{id}`에서 설정된 콘솔로 이동한다. CLI 0.37.0부터는 `miy auth login`이 기본 브라우저를 열고, 승인하면 코드 입력 없이 명령이 끝나는지 PowerShell과 코딩 에이전트에서 각각 확인한다. 거절, Ctrl-C, `--device-code`와 WSL의 기기 코드 전환도 확인한다. Windows 방화벽 허용 창이 뜨면 기록한다(로컬 주소만 쓰므로 뜨지 않아야 한다). Keycloak 로그인과 승인은 콘솔에서 처리되고 prod/dev/console은 각각 목적별 세션을 만든다.
 - 명시적 use가 없는 prod 배포자는 콘솔에서 관리할 수 있지만 포털에서 그 앱에 입장하지 못한다. dev develop 미리보기는 dev 포털에서만 동작하고 prod 포털의 dev 경로는 dev 포털로 이동한다. 각 환경 앱의 직접 링크/reload를 확인한다.
 - 콘솔 개인 CLI 화면에서 device와 legacy 연결을 확인하고 자기 연결만 회수한다. 브라우저 logout으로 독립 CLI가 자동 회수됐다고 판단하지 않는다.
 - 새 CA·인증서로 수동 교체한 뒤 브라우저와 `miy --context internal auth status`를 다시 확인한다. 만료·다른 IP 인증서는 거부돼야 한다. 원래 CA/인증서로 복구한 결과도 기록한다.
@@ -83,12 +83,12 @@ miy --context internal auth login
 
 | 항목 | 후보 파일 값 | 출처 |
 | --- | --- | --- |
-| 설치 파일 | `MiySetup-0.36.0-windows-x64.exe`, 8,501,760 bytes, SHA-256 `63dd47033974adb2b33d0a43307cede4c55e68af297f90525f9620ac2f73be1b` | Windows 설치 파일 CI run `52435707471` |
-| CLI ZIP | `miy-0.36.0-x86_64-pc-windows-msvc.zip`, SHA-256 `d5c9a87a698c2af8c9e6e9b4d539cf4bb2dbc8bb88559be47e81654432306918` | CLI 후보 CI run `52433158924` |
-| ZIP 안 `miy.exe` | SHA-256 `0bc3d818d2cc06a82338dbce9eb194a33cfb4f04a4bf0c05ef736a8af17d0fb3` | 같은 run |
-| 기록 | [0.36.0 배포 기록](releases/miy-works-cli-official-0.36.0-2026-12-29.json) | 2026-12-29 다운로드 서버 게시 |
+| 설치 파일 | `MiySetup-0.37.0-windows-x64.exe`, 8,670,208 bytes, SHA-256 `791d169823432984980e8aa46695beb26d0353c46e7e504d266e0d858dd881a5` | Windows 설치 파일 CI run `53217207093` |
+| CLI ZIP | `miy-0.37.0-x86_64-pc-windows-msvc.zip`, SHA-256 `ecedba4de4a0a6bc173b06a859bc99ab360d10d190fcc3f5bad3f60deb54b779` | CLI 후보 CI run `53215180074` |
+| ZIP 안 `miy.exe` | SHA-256 `b7538c3f0e78576f9e82fb43bd9893b78f83665ebbeeb59ffa394917fb7a0123` | 같은 run |
+| 기록 | [0.37.0 배포 기록](releases/miy-works-0.37.0-2027-01-02.json) | 2027-01-01 UTC 다운로드 서버 게시 |
 
-2026-12-29 UTC에 Linux에서 포털의 공개 API, EXE·ZIP과 각 `.sha256`을 내려받아 버전·출처·해시·크기를 대조했다. Windows Server 2022 CI는 설치·갱신·보존·제거·화면 상태 등 24항목을 통과했다(PowerShell 5.1.20348.6016). Windows 11 사용자 인수는 `NOT_RUN`이다.
+2027-01-02에 macOS에서 포털의 공개 API, EXE·ZIP과 각 `.sha256`을 내려받아 버전·출처·해시를 대조했다. Windows Server 2022 CI는 설치·갱신·보존·제거·화면 배율 등 26항목을 통과했다(PowerShell 5.1.20348.6016). Windows 11 사용자 인수는 `NOT_RUN`이다.
 
 검사기는 실행할 때마다 API를 다시 읽고 다음을 모두 확인한다. API가 다른 후보로 바뀌었거나 후보 파일과 다르면 중단한다.
 
@@ -233,14 +233,14 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 
 두 셸의 실행은 별도 run으로 기록한다. GUI 조작은 눈으로 본 결과와 도구 결과를 구분하고, 같은 GUI 사건을 두 셸에서 중복 집계하지 않는다.
 
-2026-12-29 UTC에 [포털](https://portal.miy.works/cli/install#cli-setup)의 EXE·ZIP·체크섬을 CI 결과와 대조했다. [출처와 검사 범위](#후보와-출처)를 확인한다. 실제 Windows 11 PC에서 실행할 항목은 아래 표에 남긴다.
+2027-01-02에 [포털](https://portal.miy.works/cli/install#cli-setup)의 EXE·ZIP·체크섬을 CI 결과와 대조했다. [출처와 검사 범위](#후보와-출처)를 확인한다. 실제 Windows 11 PC에서 실행할 항목은 아래 표에 남긴다.
 
 | 항목 | 현재 상태 | 근거 |
 |---|---|---|
-| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-12-29, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.36.0 게시 기록](releases/miy-works-cli-official-0.36.0-2026-12-29.json). Windows에서 파일을 실행한 결과가 아님 |
-| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-12-29, 24항목) | CI run `52435707471`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
-| 새로 설치한 Windows 11에서 CLI와 GUI 실행 | FAIL (2027-01-02, 패러렐즈 ARM64) | `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
-| 높은 화면 배율에서 GUI 글자와 버튼 | FAIL (2027-01-02, 게시된 0.36.0) | 사용자가 보낸 화면에서 제목·버튼·안내가 잘림. 고친 소스는 CI에서 배율을 흉내 낸 검사만 통과했고 실제 배율의 PC에서는 `NOT_RUN`. [기록](releases/windows-runtime-2027-01-02.md#설치-화면의-글자-잘림) |
+| 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2027-01-02, macOS에서 읽기만) | [후보와 출처](#후보와-출처), [0.37.0 게시 기록](releases/miy-works-0.37.0-2027-01-02.json). Windows에서 파일을 실행한 결과가 아님 |
+| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2027-01-02, 26항목) | CI run `53217207093`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
+| 새로 설치한 Windows 11에서 CLI와 GUI 실행 | 0.37.0 NOT_RUN. 0.36.0 FAIL (2027-01-02, 패러렐즈 ARM64) | 0.36.0은 `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
+| 높은 화면 배율에서 GUI 글자와 버튼 | 0.37.0 NOT_RUN. 0.36.0 FAIL (2027-01-02) | 0.36.0은 사용자가 보낸 화면에서 제목·버튼·안내가 잘림. 0.37.0은 CI에서 배율을 흉내 낸 검사만 통과함. [기록](releases/windows-runtime-2027-01-02.md#설치-화면의-글자-잘림) |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |
 | 새 GUI 설치·같은 버전 재실행 | NOT_RUN | Before/AfterInstall, 버튼 상태, 새 셸 버전 |

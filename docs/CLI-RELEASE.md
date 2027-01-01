@@ -4,11 +4,17 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. CLI 로그인 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
-## 게시 대기: CLI 0.37.0
+## miy.works 개인 CLI 0.37.0
 
-[브라우저 승인 로그인](RUNNING.md#cli-로그인)과 아래 Windows 수정을 담는다. 로그인은 core schema 60이 필요하므로 코어를 먼저 반영하고 CLI를 게시한다. 지침은 1.14.0으로 올렸고 번들 0.24.0과 Rust SDK 0.13.0은 그대로다. 0.36.1은 후보 빌드만 했고 게시하지 않았다. [로그인 구현과 검증](releases/cli-browser-login-2027-01-02.md)
+2027-01-01 UTC에 [포털](https://portal.miy.works/cli/install#cli-setup)과 서울 서버의 개인 CLI를 `caf7968`에서 빌드한 0.37.0으로 갱신했다. 지침은 1.14.0이고 번들 0.24.0과 Rust SDK 0.13.0은 그대로다. 웹 Codex 전용 CLI는 0.36.0이다. 0.36.1은 후보 빌드만 했고 게시하지 않았다.
 
-게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.37.0은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. Windows GUI 설치기는 화면 배율을 높이면 글자가 잘리던 문제를 고쳤고 오류를 한국어로 안내한다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.37.0으로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+- `miy auth login`은 [브라우저에서 승인](RUNNING.md#cli-로그인)하면 스스로 끝난다. core schema 60이 없는 서버에서는 기기 코드를 쓴다. [구현과 검증](releases/cli-browser-login-2027-01-02.md)
+- Windows CLI는 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 Visual C++ 런타임 없이 실행된다. 0.36.0은 이 런타임이 없는 PC에서 `0xC0000135`로 끝났다.
+- Windows GUI 설치기는 화면 배율을 높여도 글자가 잘리지 않고 오류를 한국어로 안내한다. 설치기 소스는 `009f8d9`로 CLI와 다르다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+
+Windows 11 실기 인수와 정식 GitHub Release는 별개다.
+
+[CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/53215180074) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/53217207093) · [배포와 검증 결과](releases/miy-works-0.37.0-2027-01-02.md) · [파일과 SHA-256](releases/miy-works-0.37.0-2027-01-02.json)
 
 ## miy.works 개인 CLI 0.36.0
 
@@ -167,7 +173,7 @@ CLI/번들 0.11.0에서 서버가 빌드한 산출물만 배포하도록 바꿨�
 
 SDK 번들 0.12.0은 표시 설정 전달과 미리보기 토큰을 추가했다. miy.works에 CLI 0.17.0과 함께 게시했다. 공용 UI 2.0.1을 게시했고 공식 앱 7개의 소스가 그 버전을 고정한다. [0.17.0 배포 기록](releases/miy-works-0.17.0-2026-11-22-deployment.json)
 
-새 Windows GUI 설치기를 게시하면 [Windows 후보 파일](releases/windows-candidate.json)을 그 CI 해시로 갱신한다. Windows 인수 검사기는 이 파일을 기대값으로 쓴다.
+새 Windows GUI 설치기를 게시하면 [Windows 후보 파일](releases/windows-candidate.json)을 그 CI 해시로 갱신한다. 설치기 소스는 CLI와 다를 수 있으므로 `installer.commit`에 따로 적는다. Windows 인수 검사기는 이 파일을 기대값으로 쓴다.
 
 게시 번들 0.13.0은 내부 화면 이동에 대한 SDK 계약과 미리보기를 갱신했다. 0.12.0에서 `miy app upgrade`를 실행하면 보호된 SDK와 지침을 갱신하고 앱 코드·Rust 의존성·공용 UI 잠금은 보존한다. 새 프로젝트는 갱신된 예제에서 시작한다.
 

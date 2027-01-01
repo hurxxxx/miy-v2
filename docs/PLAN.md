@@ -19,7 +19,7 @@
 
 miy.works의 Core와 워커에 소유자별 앱 키, 등록별 UUID와 개발 권한 검사, 설치별 DB·파일·프레임 경계를 반영했다. [플랫폼 인수 결과](releases/miy-works-platform-acceptance-2026-12-15.md)는 Linux 개발자의 CLI·MCP, 실제 코딩 에이전트 네 종류, 관리자 한 명의 웹 Codex 시연, dev와 prod의 배포·복구·데이터 분리를 다룬다.
 
-[개인 CLI와 웹 Codex 전용 CLI 0.36.0](CLI-RELEASE.md#miyworks-개인-cli-0360)을 제공한다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-cli-official-0.36.0-2026-12-29.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
+[개인 CLI 0.37.0](CLI-RELEASE.md#miyworks-개인-cli-0370)과 웹 Codex 전용 CLI 0.36.0을 제공한다. Codex·Claude Code 지침과 프로젝트 MCP에서 [앱 소유자 권한](RUNNING.md#앱-소유자-권한-적용하기)과 [마이크 등 브라우저 기능 22개](RUNNING.md#앱에서-마이크와-카메라-사용하기)를 안내한다. 개발·운영에서 앱이 선언한 기능은 설치별 차단이 없으면 자동 허용된다. [설치 파일과 해시](releases/miy-works-0.37.0-2027-01-02.json) · [포털 실행과 녹음 검증](releases/miy-works-portal-access-2026-12-22.md)
 
 CLI 로그인에서 [사용하는 코딩 도구의 이름](RUNNING.md)을 선택적으로 보낼 수 있다. [Windows 11 사용자 인수](WINDOWS-ACCEPTANCE.md#결과)와 정식 GitHub Release, [기존 앱 보관본 가져오기](releases/miy-works-app-instances-2026-12-01-validation.md)는 별도 작업이다.
 
@@ -178,7 +178,7 @@ STO-14의 실패한 증표 재시도는 소스에 반영했다. 브라우저의 
 | 자원·호환 | Windows 실제 TCP/RSS, 여러 앱·관리 API 복합 부하, 전체 자원 예약/회수·호스트 지원 규모 | 코어 3~5차와 해당 제한 변경 때 수행. [CAPACITY](CAPACITY.md). 현재 설정값·Linux 결과를 전체 성능 보장으로 확대하지 않음 |
 | 배포 도구 실제 실행 | dev 포털 설정 부분 실패 복원, 앱 프레임 설정 복구 보완의 실제 운영 apply/rollback, CLI 동시 게시의 rollback | CLI 후보 고정·게시 잠금을 포함한 `core-rollout.py apply`는 2026-11-15 반영에서 실제 수행. 나머지는 모의·격리 검증 범위로 보존하며 확인만을 위해 운영을 재전환하지 않음 |
 | 서버 빌드 전용 배포 후속 인수 | [초기 등록 인수](releases/miy-works-developer-path-2026-11-21-validation.json)에 이어 기존 앱의 소스 복원·수정·재빌드, 인수된 dev 릴리스의 prod 승격과 실패 복구를 [실제 설치](releases/miy-works-platform-acceptance-2026-12-15.md)에서 확인했다. | Linux 후보의 검사 결과는 다른 OS의 정식 공개 게이트에서 별도로 확인해야 한다. |
-| CLI 브라우저 로그인 | 소스 구현과 격리 검증 완료. `miy auth login`이 기본 브라우저의 승인 뒤 스스로 끝난다. 코어 schema 60이 필요하다. 남은 것은 CLI 0.37.0 게시와 서버 반영, Windows 11 인수, 다음 번들의 템플릿 안내 갱신 | [설계](APP-BOUNDARIES.md#cli-로그인-승인) · [구현과 검증](releases/cli-browser-login-2027-01-02.md) |
+| CLI 브라우저 로그인 | [0.37.0으로 게시하고 서버에 반영](releases/miy-works-0.37.0-2027-01-02.md)했다. `miy auth login`이 기본 브라우저의 승인 뒤 스스로 끝난다. 남은 것은 운영 계정의 실제 승인 확인, Windows 11 인수, 다음 번들의 템플릿 안내 갱신 | [설계](APP-BOUNDARIES.md#cli-로그인-승인) · [구현과 검증](releases/cli-browser-login-2027-01-02.md) |
 | 공개 접근 위험 확인 | 공개 콘솔 외부 접근 범위, 전 사용자 credential·기존 기기 worker 점검, 공격 경로 실증 | 운영 책임자 확인/결정 대기. 재검토 기한 2026-11-13은 지났고 이번 정리로 연장하거나 위험 수용으로 처리하지 않음. [운영 위험 계약](APP-BOUNDARIES.md#전환-전-임시-운영) |
 
 ## 확정된 결정
