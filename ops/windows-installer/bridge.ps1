@@ -7,7 +7,6 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $OutputEncoding = [Console]::OutputEncoding
 . (Join-Path $PSScriptRoot 'windows-cli-common.ps1')
-$clientStartStatus = $null
 
 function Get-Option($Object, [string]$Name, $Default = $null) {
     if ($null -eq $Object) { return $Default }
@@ -22,9 +21,7 @@ function Quote-Native([string]$Value) {
 }
 
 function Stop-ClientStart([int]$Status) {
-    # The GUI turns this status into its own guidance (Reply.Error in MiySetup.cs).
-    $script:clientStartStatus = '0x{0:X8}' -f $Status
-    Stop-MiyInstall ('Windows could not run the bundled CLI (' + $script:clientStartStatus + '). Existing settings were not reset. Download the installer again, and give this code to your administrator if it still fails.')
+    Stop-MiyInstall ('Windows could not run the bundled CLI (0x' + $Status.ToString('X8') + '). Existing settings were not reset. Download the installer again, and give this code to your administrator if it still fails.')
 }
 
 function Invoke-Client([string]$Binary, [string[]]$Arguments) {
@@ -289,8 +286,6 @@ try {
     exit 0
 } catch {
     $failure = Get-MiyInstallFailure $_
-    $details = @{ code = $failure.Code; message = $failure.Message }
-    if ($null -ne $clientStartStatus) { $details.clientStartStatus = $clientStartStatus }
-    @{ ok = $false; error = $details } | ConvertTo-Json -Depth 5 -Compress
+    @{ ok = $false; error = @{ code = $failure.Code; message = $failure.Message } } | ConvertTo-Json -Depth 5 -Compress
     exit $failure.Code
 }

@@ -153,6 +153,7 @@ public sealed class MiyPackagedInstaller {
     }
 }
 '@
+    $packaged = New-Object MiyPackagedInstaller $installer
     $serverA = New-Object MiyInstallerFixture
     $serverB = New-Object MiyInstallerFixture
     $originA = 'http://127.0.0.1:' + $serverA.Port
@@ -187,15 +188,15 @@ public sealed class MiyPackagedInstaller {
         Copy-Item -LiteralPath $archive -Destination (Join-Path $broken 'cli.zip')
         Write-Json (Join-Path $broken 'installer.json') @{ cliBinarySha256 = (Hash $brokenBinary); archiveSha256 = (Hash $archive) }
         Write-Json (Join-Path $broken 'request.json') @{ action = 'inspect' }
-        $packaged = New-Object MiyPackagedInstaller $installer
         $packaged.Extract('Miy.Bridge.ps1', (Join-Path $broken 'bridge.ps1'))
         $output = (& powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $broken 'bridge.ps1') -RequestPath (Join-Path $broken 'request.json')) -join ''
         Assert-True ($LASTEXITCODE -eq 7) 'An unloadable CLI did not fail the inspection.'
         $reply = $output | ConvertFrom-Json
-        Assert-True (-not $reply.ok -and $reply.error.clientStartStatus -ceq '0xC0000135') 'The bridge did not report the Windows status.'
+        Assert-True (-not $reply.ok -and $reply.error.message.Contains('(0xC0000135)')) 'The bridge did not report the Windows status.'
         $shown = $packaged.ShownError($output)
         Assert-True ($shown.Contains('0xC0000135') -and $shown -match '[\uAC00-\uD7A3]') 'The GUI does not explain the failure in Korean with its status.'
-        Assert-True ($packaged.ShownError('{"ok":false,"error":{"code":2,"message":"plain"}}') -ceq 'plain') 'Other failures lost their own message.'
+        $shown = $packaged.ShownError('{"ok":false,"error":{"code":42,"message":"An unexpected English message"}}')
+        Assert-True ($shown.Contains('42') -and -not $shown.Contains('English') -and $shown -match '[\uAC00-\uD7A3]') 'The GUI shows an unknown failure without Korean guidance or its code.'
     }
     Case 'native_winforms_initial_state_is_simple_and_read_only' {
         $destination = Join-Path $evidence 'initial-form.png'
@@ -206,11 +207,13 @@ public sealed class MiyPackagedInstaller {
         Assert-True (-not [IO.Directory]::Exists($installDir) -and -not [IO.File]::Exists($config)) 'Opening the installer created installation/configuration files.'
     }
     Case 'text_is_never_cut_off_at_any_display_scale' {
-        # The longest failure the window can show: an operation error plus a settings error.
-        $shown = (New-Object MiyPackagedInstaller $installer).ShownError('{"ok":false,"error":{"code":7,"message":"","clientStartStatus":"0xC0000135"}}')
-        $failure = $shown + "`r`n" + $shown
-        # Scale, then the screen without its taskbar: common full-size screens, then small laptops.
-        $screens = @(@(100, 1920, 1040), @(125, 1920, 1030), @(150, 1920, 1020), @(200, 1920, 1000), @(100, 1024, 728), @(125, 1280, 670), @(150, 1366, 708), @(200, 1366, 688))
+        # The window can show an operation, an installation and a settings failure together.
+        $failure = @('Cannot verify the MIY server.', 'The installed binary differs from its ownership record.', 'Windows could not run the bundled CLI (0xC0000135).' |
+            ForEach-Object { $packaged.ShownError((@{ ok = $false; error = @{ code = 7; message = $_ } } | ConvertTo-Json -Compress)) }) -join "`r`n"
+        # 1920x1080 and a small laptop screen at each scale, less the taskbar and the part of the
+        # enlarged title bar that this 100% desktop does not draw.
+        $screens = @(@(100, 'full', 1920, 1040), @(125, 'full', 1920, 1020), @(150, 'full', 1920, 1000), @(200, 'full', 1920, 961),
+            @(100, 'small', 1024, 728), @(125, 'small', 1280, 660), @(150, 'small', 1366, 688), @(200, 'small', 1366, 649))
         Add-Type -AssemblyName System.Windows.Forms
         $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
         $resize = $bounds.Width -lt 1920 -or $bounds.Height -lt 1080
@@ -220,8 +223,8 @@ public sealed class MiyPackagedInstaller {
             if ($resize) { $null = Set-DisplayResolution -Width 1920 -Height 1080 -Force }
             foreach ($screen in $screens) {
                 foreach ($view in @('fresh', 'failed', 'busy')) {
-                    $name = 'scale-{0}-{1}x{2}-{3}' -f $screen[0], $screen[1], $screen[2], $view
-                    $request = @{ installDir = $installDir; scale = $screen[0]; areaWidth = $screen[1]; areaHeight = $screen[2]; screenshot = (Join-Path $evidence ($name + '.png')) }
+                    $name = 'scale-{0}-{1}-{2}' -f $screen[0], $screen[1], $view
+                    $request = @{ installDir = $installDir; scale = $screen[0]; areaWidth = $screen[2]; areaHeight = $screen[3]; screenshot = (Join-Path $evidence ($name + '.png')) }
                     if ($view -eq 'failed') { $request.failure = $failure }
                     if ($view -eq 'busy') { $request.busy = $true }
                     foreach ($problem in (Read-UiState $name $request).layoutProblems) { $problems.Add($name + ': ' + $problem) }
@@ -417,6 +420,7 @@ public sealed class MiyPackagedInstaller {
         [IO.File]::WriteAllText($unmanaged, 'This is not owned by the installer.')
         $state = Read-UiState 'brokenConfiguration' @{ installDir = $installDir }
         Assert-True (-not $state.configurationReady -and $state.installationReady -and $state.removeEnabled -and -not $state.installEnabled) 'Invalid configuration prevents removal or enables installation.'
+        Assert-True ($state.error -match '[\uAC00-\uD7A3]' -and $state.error -match '\([a-z0-9_]+, exit \d+\)') 'The GUI does not explain broken settings in Korean with the CLI error code.'
         $reply = Invoke-Bridge @{ action = 'uninstall'; installDir = $installDir; removeFromPath = $true }
         Assert-True ($reply.data.removed -and -not [IO.File]::Exists($binary)) 'Owned CLI was not removed.'
         Assert-True ((Hash $config) -eq $brokenHash -and (Hash $sentinel) -eq $sentinelHash -and [IO.File]::Exists($unmanaged)) 'Uninstall changed config, credentials or unmanaged files.'
