@@ -1,6 +1,6 @@
-# Windows CLI의 Visual C++ 런타임 의존 (2027-01-02)
+# Windows CLI의 Visual C++ 런타임 의존과 설치 화면 (2027-01-02)
 
-게시된 Windows x64 CLI 0.36.0은 Visual C++ 런타임이 없는 PC에서 시작하지 않는다. 소스 0.36.1에서 고쳤다. 이 번호는 게시하지 않고 [브라우저 로그인](cli-browser-login-2027-01-02.md)과 합쳐 0.37.0으로 낸다.
+게시된 Windows x64 CLI 0.36.0은 Visual C++ 런타임이 없는 PC에서 시작하지 않는다. 같은 버전의 GUI 설치기는 화면 배율이 높으면 글자가 잘린다. 둘 다 소스에서 고쳤고 CI 후보 빌드와 설치기 시험을 통과했다. 0.36.1은 따로 게시하지 않고 [브라우저 로그인](cli-browser-login-2027-01-02.md)과 합쳐 0.37.0으로 게시한다. 실제 Windows PC에서는 아직 실행하지 않았다.
 
 ## 확인한 문제
 
@@ -19,6 +19,15 @@ Rust의 `x86_64-pc-windows-msvc` 빌드는 기본으로 C 런타임 DLL을 불�
 - 포장 단계가 `miy.exe`의 가져오기 표를 검사해 재배포 패키지 DLL이 있으면 후보를 거부한다. 버전 검사는 `.cargo/` 변경도 클라이언트 변경으로 센다.
 - GUI·ZIP·온라인 설치기는 Windows가 CLI를 실행하지 못하면 오류 코드와 다음에 할 일을 안내한다.
 
+## 설치 화면의 글자 잘림
+
+사용자가 보낸 0.36.0 설치 화면에서 제목·버전·버튼 글자와 마지막 안내가 잘려 있었다. Windows는 배율만큼 글자를 키우는데 창의 줄 높이와 버튼은 픽셀로 고정돼 있었다. `AutoScaleMode.Dpi`는 기준 크기(`AutoScaleDimensions`)가 없어 동작하지 않았다.
+
+- 모든 크기를 화면 배율과 실제 글자 크기로 계산한다. 긴 안내가 나오면 창이 늘어나고, 화면보다 커지면 창 안에서 스크롤한다. 창이 내용에 맞춰지므로 사용자가 크기를 바꾸는 기능은 뺐다.
+- 설치 스크립트의 영어 오류를 그대로 보여 주지 않고 원인과 다음에 할 일을 한국어로 안내한다. 오류가 여러 개면 빈 줄로 나눈다. 터미널용 ZIP·온라인 설치기의 문구는 영어 그대로다.
+
+새 검사를 고치기 전 배치에 먼저 돌려 실패하는지 확인했다. 200%로 그린 화면은 사용자가 보낸 화면과 같은 곳이 잘렸다.
+
 ## 검사
 
 | 항목 | 결과 |
@@ -29,7 +38,15 @@ Rust의 `x86_64-pc-windows-msvc` 빌드는 기본으로 C 런타임 DLL을 불�
 | `test-cli-release`, `test-cli-version`, `test-cli-downloads`, `test-windows-installer-package`, `test-online-cli-install`, `test-core-ops`, `check-api-compat`, `check-doc-links` | PASS. `test-core-ops`는 macOS 기본 임시 경로(심볼릭 링크)에서 수정 전 소스와 똑같이 실패하고, 실제 경로를 `TMPDIR`로 지정하면 111건 통과 |
 | macOS CLI로 `check-cli-output`, `check-cli-reports`, `check-cli-install`, `check-cli-recovery`, `check-cli-build` | PASS |
 | 설치 화면과 릴리스 노트(`tests/cli-experience.config.ts`), `pnpm typecheck` | PASS. 화면 시험 34건 |
-| 0.36.1 Windows 빌드와 가져오기 검사 | NOT_RUN. CI 후보 실행 필요 |
-| PowerShell 5.1/7 설치 검사, GUI 설치기 빌드와 검사 | NOT_RUN. CI 후보 실행 필요. 이 Mac에는 PowerShell과 C# 컴파일러가 없어 문법도 확인하지 못함 |
-| Visual C++ 런타임이 없는 Windows에서 0.36.1 설치와 실행 | NOT_RUN |
+| CLI 0.36.1 후보, 소스 `bbc2c96` | PASS. CI run `53213535669`, 5개 대상과 묶음 검증. 게시 단계는 실행하지 않음 |
+| 0.36.1 `miy.exe`의 재배포 패키지 DLL 의존 | PASS. 같은 run의 포장 단계에서 가져오기 표로 확인 |
+| ZIP 설치 검사, PowerShell 5.1.20348.6016과 7 | PASS. 같은 run에서 각각 10개 시나리오 |
+| GUI 설치기, 화면 수정 전 소스 `bbc2c96` | PASS. CI run `53215815945`, 25항목. 배율 검사는 아직 없었음 |
+| 배율 검사를 고치기 전 배치에 실행, 소스 `3c2627c` | FAIL(의도한 결과). CI run `53216073286`, 잘림·벗어남 104건 |
+| GUI 설치기, 최종 소스 `8f5b5dd` | PASS. CI run `53216740873`, 26항목. 배율 4종 × 화면 2종 × 상태 3종에서 잘림·벗어남 0건 |
+| 배율별 캡처를 눈으로 확인 | PASS. 같은 run의 24장. 1366×768 화면을 200%로 쓰면 설치 버튼이 아래로 밀려 창 안에서 스크롤해야 한다 |
+| 실제로 배율을 높인 Windows에서 설치 화면 확인 | NOT_RUN. CI는 100% 화면에서 배율을 흉내 냄 |
+| Visual C++ 런타임이 없는 Windows에서 고친 CLI 설치와 실행 | NOT_RUN |
 | x64 PC에서 0.36.0의 문제 재현, DLL을 넣었을 때의 실행 | NOT_RUN |
+
+내장한 CLI는 `miy-0.36.1-x86_64-pc-windows-msvc.zip`(SHA-256 `7e278d346c4da1aa6d31747600eee87e3e98f1730334f9406e610fffeaa6ed95`)이고 그 안의 `miy.exe`는 `026c8baef65c35f0b24754603dd2bd21355195a734f879e5255e1f3a7c963246`이다.

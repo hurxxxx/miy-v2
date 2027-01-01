@@ -8,7 +8,7 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 [브라우저 승인 로그인](RUNNING.md#cli-로그인)과 아래 Windows 수정을 담는다. 로그인은 core schema 60이 필요하므로 코어를 먼저 반영하고 CLI를 게시한다. 지침은 1.14.0으로 올렸고 번들 0.24.0과 Rust SDK 0.13.0은 그대로다. 0.36.1은 후보 빌드만 했고 게시하지 않았다. [로그인 구현과 검증](releases/cli-browser-login-2027-01-02.md)
 
-게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.37.0은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.37.0으로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.37.0은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. Windows GUI 설치기는 화면 배율을 높이면 글자가 잘리던 문제를 고쳤고 오류를 한국어로 안내한다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.37.0으로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
 
 ## miy.works 개인 CLI 0.36.0
 
@@ -206,6 +206,8 @@ python3 scripts/package-cli-release.py package --binary target/x86_64-unknown-li
 ## Windows 설치기 후보 생성
 
 [Windows installer workflow](../.github/workflows/windows-installer.yml)에 설치기 소스 `installer_commit`(40자리), 성공한 CLI 후보의 `cli_run_id`, `cli_version`, `cli_commit`(40자리), `cli_archive_sha256`, `cli_binary_sha256`을 명시한다. 검증한 Windows CLI ZIP을 내장하고 Windows 네이티브 설치 검사·화면 렌더 결과를 artifact로 남긴다. 이 workflow는 다운로드 서버나 GitHub Release에 자동 게시하지 않는다.
+
+CI 화면은 100% 배율뿐이므로 `test.ps1`이 설치기에 배율(100·125·150·200%)과 화면 크기를 넘겨 창을 그린다. 글자가 칸보다 크거나, 창이 화면을 벗어나거나, 컨트롤이 겹치면 실패한다. 배율별 캡처 `scale-*.png`도 artifact에 남으니 화면을 바꾼 뒤에는 직접 열어 본다. 스크립트 오류 문구를 추가하거나 바꾸면 `MiySetup.cs`의 `Guidance`에 한국어 안내를 넣는다. 빠지면 `scripts/test-windows-installer-package.py`가 실패한다.
 
 Windows에서 같은 후보를 직접 빌드·검사할 때도 버전과 출처·해시를 명시한다. 값은 검증한 CLI `release.json`과 별도로 확인한 체크섬에서 가져온다.
 

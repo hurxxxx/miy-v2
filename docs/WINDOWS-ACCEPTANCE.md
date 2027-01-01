@@ -2,7 +2,7 @@
 
 - 작성일: 2026-11-03 · 정리일: 2026-12-29
 - 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.36.0** / SDK 번들 **0.24.0**, source `05e4fbe2455205fbaa79ac85566f1a13acca45f8`
-- 상태: **게시된 0.36.0은 Visual C++ 런타임이 없는 PC에서 실행되지 않는다(`FAIL`).** 고친 [0.37.0](CLI-RELEASE.md#게시-대기-cli-0370)을 게시한 뒤 아래 절차로 인수한다. 사용자 Windows 11 x64 실행은 `NOT_RUN`이다. 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
+- 상태: **게시된 0.36.0은 Visual C++ 런타임이 없는 PC에서 실행되지 않고, 화면 배율이 높으면 GUI 글자가 잘린다(`FAIL`).** 고친 [0.37.0](CLI-RELEASE.md#게시-대기-cli-0370)을 게시한 뒤 아래 절차로 인수한다. 사용자 Windows 11 x64 실행은 `NOT_RUN`이다. 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
 
 Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 이 문서에서 관리한다. 설치 파일의 빌드·출처 검증·서버 게시는 [CLI 릴리스](CLI-RELEASE.md)가 담당한다. 이전 후보의 [0.10.0 게시·다운로드 확인](releases/pilot-0.10.0-2026-11-15-deployment.json), [0.6.3 인수 절차](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md), [버전별 검증 기록](archive/results/WINDOWS-VALIDATION.md), [설치기 도입 기록](archive/cli/WINDOWS-INSTALLER.md)은 보관 이력이다. Windows Server CI와 과거 Windows PASS를 현재 후보의 Windows 11 통과로 옮기지 않는다.
 
@@ -240,6 +240,7 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 | 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-12-29, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.36.0 게시 기록](releases/miy-works-cli-official-0.36.0-2026-12-29.json). Windows에서 파일을 실행한 결과가 아님 |
 | Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-12-29, 24항목) | CI run `52435707471`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
 | 새로 설치한 Windows 11에서 CLI와 GUI 실행 | FAIL (2027-01-02, 패러렐즈 ARM64) | `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
+| 높은 화면 배율에서 GUI 글자와 버튼 | FAIL (2027-01-02, 게시된 0.36.0) | 사용자가 보낸 화면에서 제목·버튼·안내가 잘림. 고친 소스는 CI에서 배율을 흉내 낸 검사만 통과했고 실제 배율의 PC에서는 `NOT_RUN`. [기록](releases/windows-runtime-2027-01-02.md#설치-화면의-글자-잘림) |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |
 | 새 GUI 설치·같은 버전 재실행 | NOT_RUN | Before/AfterInstall, 버튼 상태, 새 셸 버전 |

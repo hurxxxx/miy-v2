@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
@@ -50,6 +51,36 @@ def archive(binary=None, cli_commit=CLI_COMMIT, extra=None):
         for name, data in sorted(entries.items()):
             writer.writestr(name, data)
     return output.getvalue()
+
+
+# Messages of script options that the installer window never uses.
+TERMINAL_ONLY = (
+    "Existing settings are preserved. Explicitly approve", "Enter a context name:", "That context already points",
+    "Unknown installer action.", "A local ZIP requires its expected SHA-256.", "Provide an explicit release version",
+    "The release checksum file is invalid.", "The release could not be downloaded", "No owned CLI is installed;",
+)
+
+
+class InstallerGuidanceTests(unittest.TestCase):
+    def test_every_script_failure_has_korean_guidance_in_the_window(self):
+        root = Path(__file__).resolve().parents[1]
+        messages = []
+        for name in ("ops/windows-installer/bridge.ps1", "scripts/windows-cli-common.ps1"):
+            # Windows PowerShell 5.1 reads these files with its ANSI code page.
+            source = (root / name).read_bytes().decode("ascii")
+            found = re.findall(r"Stop-MiyInstall \(?'([^']+)'", source)
+            self.assertEqual(len(found), len(re.findall(r"(?<!function )Stop-MiyInstall\b", source)), name)
+            messages += found + re.findall(r"Message = '([^']+)'", source)
+        window = (root / "ops/windows-installer/MiySetup.cs").read_text(encoding="utf-8")
+        table = window[window.index("string[][] Entries = {"):window.index("internal static string For(string message")]
+        strings = re.findall(r'"((?:[^"\\]|\\.)*)"', table)
+        known = [text for text in strings if text.isascii()]
+        self.assertEqual(len(known), len(set(known)))
+        for message in messages:
+            matches = [text for text in known if message.startswith(text)]
+            self.assertEqual(len(matches), 0 if message.startswith(TERMINAL_ONLY) else 1, message)
+        for text in (*known, *TERMINAL_ONLY):
+            self.assertTrue(any(message.startswith(text) for message in messages), text)
 
 
 class InstallerPackageTests(unittest.TestCase):
