@@ -34,7 +34,7 @@ Windows PowerShell
 & ([scriptblock]::Create((Invoke-RestMethod -Uri @MIY_WINDOWS_URL@)))
 ```
 
-The Windows CLI includes its C runtime from 0.36.1, so do not install a Visual C++ package for it. If the installer says Windows could not run the CLI, stop and give the user the code it prints.
+The Windows CLI includes its C runtime from 0.37.0, so do not install a Visual C++ package for it. If the installer says Windows could not run the CLI, stop and give the user the code it prints.
 
 Check `miy context list --output json`. In data.contexts, select the name whose origin is @MIY_ORIGIN@. If several contexts match, use the one for the intended account. If one is missing, choose an unused name and run:
 

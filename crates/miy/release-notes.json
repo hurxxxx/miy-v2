@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "releases": [
     {
-      "cliVersion": "0.36.1",
+      "cliVersion": "0.37.0",
       "bundleVersion": "0.24.0",
       "rustSdkVersion": "0.13.0",
       "date": "2027-01-02",
       "ko": {
-        "change": "Windows CLI가 Visual C++ 런타임 없이 실행됩니다. 이전 버전은 이 런타임이 없는 PC에서 시작하지 못했고 설치도 되지 않았습니다. CLI를 실행할 수 없으면 설치기가 Windows 오류 코드와 다음에 할 일을 안내합니다.",
-        "action": "Windows에서 설치하지 못했다면 새 설치 파일로 다시 설치하세요. 이미 사용 중인 CLI와 앱은 바꿀 것이 없습니다."
+        "change": "miy auth login을 실행하면 기본 브라우저에 승인 화면이 열립니다. 승인하면 명령이 스스로 끝나며 코드를 옮겨 적지 않습니다. 브라우저를 열 수 없는 환경에서는 기존처럼 코드를 입력합니다. Windows CLI는 Visual C++ 런타임 없이 실행됩니다. 이전 버전은 이 런타임이 없는 PC에서 시작하지 못했고 설치도 되지 않았습니다.",
+        "action": "CLI를 업데이트하고 기존 프로젝트에서 전역 miy app setup을 실행한 뒤 프로젝트 MCP를 다시 시작하세요. 이미 로그인한 PC는 다시 로그인할 필요가 없습니다. Windows에서 설치하지 못했다면 새 설치 파일로 다시 설치하세요."
       },
       "en": {
-        "change": "The Windows CLI runs without the Visual C++ runtime. Earlier versions could not start or install on PCs without it. If Windows cannot run the CLI, the installer shows the Windows status and the next step.",
-        "action": "If installation failed on Windows, install again with the new package. Working installations and existing apps need no change."
+        "change": "miy auth login opens the approval page in your default browser and finishes on its own after you approve, with no code to copy. Where a browser cannot open, it still uses a code. The Windows CLI runs without the Visual C++ runtime. Earlier versions could not start or install on PCs without it.",
+        "action": "Update the CLI, run the global miy app setup in existing projects and restart the project MCP. Signed-in computers stay signed in. If installation failed on Windows, install again with the new package."
       }
     },
     {

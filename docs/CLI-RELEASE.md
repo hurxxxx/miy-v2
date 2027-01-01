@@ -4,9 +4,11 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. CLI 로그인 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
-## 게시 대기: CLI 0.36.1
+## 게시 대기: CLI 0.37.0
 
-게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.36.1은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. 소스만 준비했고 CI 후보 빌드와 게시는 하지 않았다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.36.1로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+[브라우저 승인 로그인](RUNNING.md#cli-로그인)과 아래 Windows 수정을 담는다. 로그인은 core schema 60이 필요하므로 코어를 먼저 반영하고 CLI를 게시한다. 지침은 1.14.0으로 올렸고 번들 0.24.0과 Rust SDK 0.13.0은 그대로다. 0.36.1은 후보 빌드만 했고 게시하지 않았다. [로그인 구현과 검증](releases/cli-browser-login-2027-01-02.md)
+
+게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.37.0은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.37.0으로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
 
 ## miy.works 개인 CLI 0.36.0
 
