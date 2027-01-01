@@ -86,7 +86,7 @@ curl --fail --silent --show-error https://dev.miy.works/api/health
 
 Cargo·pnpm은 OS 사용자 `miy`로 실행한다. 검증 웹 빌드는 별도 outDir를 지정한다. 실제 화면을 바꾸려면 기존 정적 파일·서버 바이너리를 먼저 보관하고 사용자에게 요청받은 반영 범위에서 교체·재시작한다. 초기 설치는 빈 DB였으며 기존 서버의 데이터·계정·릴리스를 복사하지 않았다.
 
-최초 설치 검사에서 `pilot-69697002` 앱을 서버 빌드·앱 dev 배포·HTTPS 프레임까지 확인한 뒤 중지했다. DB·앱 기록은 보존했다. 예시 계정 `developer`·`alice`·`bob`은 Core와 Keycloak 양쪽에서 비활성화했다.
+최초 설치 검사에서 `pilot-69697002` 앱을 서버 빌드·앱 dev 배포·HTTPS 프레임까지 확인한 뒤 중지했다. DB·앱 기록은 보존했다. 예시 계정 `developer`·`alice`·`bob`은 이후 Core와 Keycloak 양쪽에서 삭제했다. 이 설치에서 `seed`를 다시 실행하면 예시 계정이 Core에 재등록된다. 로그인 설정을 갱신할 때는 예시 계정 없이 동작하는 최신 [설정 동기화 스크립트](../scripts/configure-identity.py)를 사용하며 `seed`는 실행하지 않는다.
 
 주소 변경은 `/srv/miy-backups/prod-20261116T052653Z`의 전체 백업을 별도 PostgreSQL에 복원하고 프레임 이전 SQL을 리허설한 뒤 수행했다. 기존 프레임 주소는 예약을 남기고 연결만 해제했다. 당시 실행 중이던 `pilot-69697002`의 dev 설치는 같은 서버 빌드 이미지로 컨테이너를 재생성해 `MIY_CORE_ORIGIN`도 새 포털로 변경했으며, 설치·릴리스·DB ID와 스키마는 유지했다. Keycloak의 realm·사용자 subject·활성 상태·클라이언트 내부 ID와 비밀도 보존했다. 실제 OIDC·CLI device 승인·MCP OAuth/도구 호출·프레임 실행 검사는 [주소 전환 기록](releases/miy-works-address-move-2026-11-16.json)에 있다.
 

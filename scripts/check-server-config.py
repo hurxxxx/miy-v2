@@ -478,7 +478,8 @@ PROTECTIONS = ['bruteForceProtected', 'permanentLockout', 'failureFactor', 'wait
                'supportedLocales', 'defaultLocale']
 
 
-def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_only=False, installed=True):
+def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_only=False, installed=True,
+                  developer=None, expect_offline_grant=False):
     """operator_policy: realm settings an operator already chose; they must survive."""
     realm = json.loads((state / 'realm.json').read_text())
     current_clients = [{**client, 'id': str(index)} for index, client in enumerate(realm['clients'])]
@@ -529,6 +530,8 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
                     data = {'id': 'accounts-service', 'username': 'service-account-miy-accounts'}
                 elif self.path.endswith('/clients/management/roles/manage-users'):
                     data = {'id': 'manage-users-role', 'name': 'manage-users'}
+                elif self.path.endswith('/users?username=developer&exact=true'):
+                    data = [developer] if developer is not None else []
                 elif self.path.endswith('/users/profile'):
                     data = profile
                 elif self.path.endswith('/client-scopes'):
@@ -605,6 +608,14 @@ def identity_sync(state, previous_origin=None, operator_policy=None, *, theme_on
     require(not any(method in ['PUT', 'DELETE'] and '/users/' in path and not path.endswith('/users/profile')
                     for method, path, _ in requests),
             'Identity synchronization replaced existing user subjects')
+    offline_grants = [(path, json.loads(body)) for method, path, body in requests
+                      if method == 'POST' and path.endswith('/role-mappings/realm')]
+    original_grant = ('/identity/admin/realms/miy/users/00000000-0000-4000-8000-000000000002/role-mappings/realm',
+                      [{'id': 'offline', 'name': 'offline_access'}])
+    require(offline_grants == ([original_grant] if expect_offline_grant else []),
+            'Only the active original validation developer can receive offline access')
+    require(not any(method == 'POST' and path.endswith('/users') for method, path, _ in requests),
+            'Identity synchronization recreated a retired account')
     # Account links: one realm role for the service account, and no profile field
     # that would stop an invited person's first sign-in.
     accounts = next(client for client in realm['clients'] if client['clientId']=='miy-accounts')
@@ -800,7 +811,13 @@ with tempfile.TemporaryDirectory(prefix='miy-server-config-') as temporary:
                         str(state / 'miy-v2-worker.service')],
                        env=ENV, check=True, capture_output=True, timeout=15)
     print('PASS HTTP Nginx and systemd rendering without live changes')
+    sample = next(user for user in realm['users'] if user['username'] == 'developer')
+    developer = {key: sample[key] for key in ('id', 'username', 'enabled')}
+    identity_sync(state, developer=developer, expect_offline_grant=True)
+    identity_sync(state, developer={**developer, 'enabled': False})
+    identity_sync(state, developer={**developer, 'id': 'another-subject'})
     identity_sync(state)
+    print('PASS identity sync with the original, disabled, replaced and missing validation developer')
     identity_sync(state, 'http://old.example:8080')
     for chosen in (None, 'keycloak.v2', 'miy', 'custom'):
         identity_sync(state, operator_policy={'loginTheme': chosen}, theme_only=True)

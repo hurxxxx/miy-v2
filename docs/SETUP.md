@@ -338,7 +338,7 @@ python3 scripts/bootstrap.py "${MIY_SETUP_BOOTSTRAP[@]}" "${MIY_SETUP_CA_ARGS[@]
 
 마지막 bootstrap 재실행이 `compose.env`와 `realm.json`을 선택한 암호로 맞춘다. **컨테이너를 먼저 시작한 뒤 이 파일을 고쳐도 기존 계정 암호는 바뀌지 않는다.** 초기 realm import는 빈 DB에서만 적용된다. 이후 암호 변경은 Keycloak에서 한다. `credentials.json`·`runtime.env`·`compose.env`·`realm.json`·`init.sql`에는 비밀이 있으므로 출력·Git 추가·상담 첨부를 하지 않는다. `docker compose config`도 펼친 비밀을 출력하므로 쓰지 않는다.
 
-bootstrap/seed는 고정 ID의 `admin`, `developer`, `alice`, `bob`을 만든다. 나머지 세 계정은 무작위 암호이며 공유 개발 로그인은 꺼져 있다. 설정 동기화가 developer ID를 참조하므로 삭제하지 않는다. §8의 첫 로그인 뒤 miy 콘솔에서 세 예시 계정을 **사용 중지**하고, 아래 계정 관리 절차로 Keycloak에서도 비활성화한다. 실제 직원은 별도로 등록한다.
+bootstrap/seed는 고정 ID의 `admin`, `developer`, `alice`, `bob`을 만든다. 나머지 세 계정은 무작위 암호이며 공유 개발 로그인은 꺼져 있다. 로그인 설정 동기화는 최초의 `developer` ID와 이름이 일치하고 계정이 활성 상태일 때만 예시 계정에 `offline_access`를 부여한다. 삭제한 계정을 다시 만들지 않으며 같은 이름으로 새로 만든 계정에는 이 권한을 부여하지 않는다. 기존 설치에서 `seed`를 다시 실행하면 삭제한 예시 계정이 Core에 다시 등록되므로 최초 설치에서만 실행한다. §8의 첫 로그인 뒤 miy 콘솔에서 세 예시 계정을 **사용 중지**하고, 아래 계정 관리 절차로 Keycloak에서도 비활성화한다. 실제 직원은 별도로 등록한다.
 
 ## 6. PostgreSQL·Keycloak 초기화
 

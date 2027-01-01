@@ -118,7 +118,12 @@ roles={r['name']:r for r in call('/roles')}
 if 'offline_access' not in roles:call('/roles','POST',{'name':'offline_access'})
 offline=call('/roles/offline_access')
 call('/client-scopes/'+scopes['offline_access']+'/scope-mappings/realm','POST',[offline])
-call('/users/00000000-0000-4000-8000-000000000002/role-mappings/realm','POST',[offline])
+# The original validation account can be retired. A later account using
+# the same name must never inherit its offline access.
+developer_id='00000000-0000-4000-8000-000000000002'
+developers=call('/users?username=developer&exact=true')
+if any(u.get('id')==developer_id and u.get('username')=='developer' and u.get('enabled') is True for u in developers):
+ call(f'/users/{developer_id}/role-mappings/realm','POST',[offline])
 for client in realm['clients']:
  old=existing_clients.get(client['clientId'])
  if old:call('/clients/'+old['id'],'PUT',{**client,'id':old['id']})
