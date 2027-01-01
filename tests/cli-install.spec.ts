@@ -96,9 +96,9 @@ test("public installation guide uses server configuration and copies exact comma
   await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
   expect(new URL(page.url()).origin).not.toBe(serverUrl);
   const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
-  await expect(contents.getByRole("link").first()).toHaveText("코딩 에이전트 연결");
-  await expect(contents.locator('a[aria-current="page"]')).toHaveText("코딩 에이전트 연결");
-  await expect(page.getByRole("article")).toHaveAccessibleName("코딩 에이전트 연결");
+  await expect(contents.getByRole("link").first()).toHaveText("AI 코딩 도구 연결");
+  await expect(contents.locator('a[aria-current="page"]')).toHaveText("AI 코딩 도구 연결");
+  await expect(page.getByRole("article")).toHaveAccessibleName("AI 코딩 도구 연결");
   await expect(page.getByLabel("Windows 설치 명령", { exact: true })).toHaveCount(0);
   const agentUrl = serverUrl + "/api/v1/cli/agent-setup";
   await expect(page.getByRole("link", { name: "에이전트용 원본 안내문 열기" })).toHaveAttribute("href", agentUrl);

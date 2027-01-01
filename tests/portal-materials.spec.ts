@@ -446,7 +446,7 @@ test("prompt tutorial starts with agent setup, previews examples and keeps the m
   await at(page, "register");
   await expect(page).toHaveTitle("MIY Portal · 튜토리얼");
   await expect(main(page)).toContainText("Codex에게");
-  await expect(page.locator(".walk-mode [aria-current=page]")).toHaveText("코딩 에이전트");
+  await expect(page.locator(".walk-mode [aria-current=page]")).toHaveText("AI 코딩 도구");
   await expect(main(page).locator(".walk-instruction")).toHaveCount(1);
   await expect(main(page).locator("pre")).toContainText(new URL(page.url()).origin + "/api/v1/cli/agent-setup");
   await expect(main(page)).not.toContainText(/miy auth|miy app|curl |PowerShell|--agent|웹 Codex/);
@@ -479,7 +479,7 @@ test("prompt tutorial starts with agent setup, previews examples and keeps the m
   await expect(page.locator(".walk-mode [aria-current=page]")).toHaveText("수동 설정");
   await page.getByRole("button", { name: /Codex CLI로 시작/ }).click();
   await at(page, "install");
-  await page.locator(".walk-mode").getByRole("link", { name: "코딩 에이전트" }).click();
+  await page.locator(".walk-mode").getByRole("link", { name: "AI 코딩 도구" }).click();
   await at(page, "register");
   await expect(main(page).locator("pre")).toContainText("Claude Code에서");
   await expect(main(page).locator("pre")).toContainText(key);
