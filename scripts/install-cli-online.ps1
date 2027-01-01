@@ -21,6 +21,7 @@
         $Binary = Join-Path $Extract 'miy.exe'
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $Binary).Hash.ToLowerInvariant() -ne $BinarySha256) { throw 'CLI binary checksum mismatch; nothing installed.' }
         $ActualVersion = & $Binary --version
+        if ($LASTEXITCODE -lt 0) { throw ('Windows could not run the CLI (0x{0:X8}); nothing installed. Give this code to your administrator.' -f $LASTEXITCODE) }
         if ($LASTEXITCODE -ne 0 -or $ActualVersion -ne "miy $Version") { throw 'CLI version mismatch or incompatible system.' }
         $InstallResult = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Extract 'install-cli.ps1') -ArchivePath $Archive -Sha256 $ExpectedSha256 -Server $Server -NonInteractive -AddToPath
         if ($LASTEXITCODE -ne 0) { throw 'CLI installation or server registration failed.' }

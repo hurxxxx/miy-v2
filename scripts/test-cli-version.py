@@ -68,7 +68,7 @@ class CliVersionGate(unittest.TestCase):
         self.assertEqual(self.check()["status"], "PASS")
 
     def test_shared_module_or_embedded_template_change_requires_a_new_version(self):
-        for path in ("crates/miy/src/cli_remote.rs", "templates/rust-react/AGENTS.md", "Cargo.lock"):
+        for path in ("crates/miy/src/cli_remote.rs", "templates/rust-react/AGENTS.md", "Cargo.lock", ".cargo/config.toml"):
             with self.subTest(path=path):
                 self.write(path, "changed " + path + "\n")
                 self.commit("0.7.0")

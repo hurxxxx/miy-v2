@@ -42,7 +42,16 @@ namespace Miy.Setup
         internal int Code;
         internal Dictionary<string, object> Envelope;
         internal Dictionary<string, object> Data { get { return Json.Object(Envelope, "data"); } }
-        internal string Error { get { return Json.Text(Json.Object(Envelope, "error"), "message"); } }
+        internal string Error
+        {
+            get
+            {
+                Dictionary<string, object> error = Json.Object(Envelope, "error");
+                string status = Json.Text(error, "clientStartStatus");
+                if (status.Length == 0) return Json.Text(error, "message");
+                return "이 PC에서 MIY CLI를 실행하지 못했습니다. (오류 코드 " + status + ")\r\n기존 서버 설정은 보존했습니다. 설치 파일을 새로 받아 다시 실행하세요.\r\n계속 실패하면 오류 코드를 관리자에게 알려 주세요.";
+            }
+        }
     }
 
     // All scripts and the native CLI are extracted into a fresh, private directory.

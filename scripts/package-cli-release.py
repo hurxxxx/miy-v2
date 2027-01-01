@@ -34,6 +34,9 @@ REQUIRED_EVIDENCE = (
     "claude-linux", "claude-macos", "claude-windows",
 )
 MAX_BINARY = 512 * 1024 * 1024
+# Installed by the Visual C++ Redistributable, not by Windows. CI runners have these DLLs,
+# so running miy.exe there cannot reveal that a user's PC would refuse to start it.
+REDISTRIBUTABLE_DLL = re.compile(r"(?:(?:vcruntime|msvcp|msvcr|vccorlib|concrt|vcomp|mfc|atl)\d.*|ucrtbased)\.dll", re.IGNORECASE)
 
 
 def require(condition, message):
@@ -66,6 +69,45 @@ def validate_binary(data, target):
     require(actual == machine, "binary CPU does not match the release target")
 
 
+def imported_dlls(data):
+    """DLL names in the load-time and delay-load import tables of a PE32+ executable."""
+    try:
+        header = struct.unpack_from("<I", data, 60)[0]
+        section_count = struct.unpack_from("<H", data, header + 6)[0]
+        optional = header + 24
+        sections = optional + struct.unpack_from("<H", data, header + 20)[0]
+        require(struct.unpack_from("<H", data, optional)[0] == 0x20B, "expected a PE32+ executable")
+        directories = struct.unpack_from("<I", data, optional + 108)[0]
+
+        def position(address):
+            for index in range(section_count):
+                size, start, _, raw = struct.unpack_from("<4I", data, sections + 40 * index + 8)
+                if start <= address < start + size:
+                    return raw + address - start
+            raise ValueError("invalid PE import address")
+
+        names = []
+        # (data directory, descriptor size, offset of the DLL name address)
+        for directory, size, name_field in ((1, 20, 12), (13, 32, 4)):
+            address = struct.unpack_from("<I", data, optional + 112 + 8 * directory)[0] if directory < directories else 0
+            if not address:
+                continue
+            entry = position(address)
+            while name_address := struct.unpack_from("<I", data, entry + name_field)[0]:
+                name = position(name_address)
+                names.append(data[name:data.index(b"\0", name)].decode("ascii"))
+                entry += size
+    except struct.error:
+        raise ValueError("invalid PE import table") from None
+    require(names, "expected a Windows import table")
+    return names
+
+
+def require_bundled_runtime(data):
+    missing = sorted({name for name in imported_dlls(data) if REDISTRIBUTABLE_DLL.fullmatch(name)})
+    require(not missing, f"miy.exe needs the Visual C++ Redistributable ({', '.join(missing)}); build it with crt-static")
+
+
 def metadata_bytes(metadata):
     return (json.dumps(metadata, ensure_ascii=True, sort_keys=True, indent=2) + "\n").encode()
 
@@ -80,6 +122,8 @@ def package(binary, target, output):
     binary = binary.resolve(strict=True)
     data = binary.read_bytes()
     validate_binary(data, target)
+    if TARGETS[target][2] == "pe":
+        require_bundled_runtime(data)
     result = subprocess.run([str(binary), "--version"], check=False, capture_output=True, text=True, timeout=30)
     require(result.returncode == 0 and result.stdout.strip() == f"miy {version}", "native executable version check failed")
     metadata = {"schemaVersion": 1, "version": version, "target": target, "commit": commit, "binarySha256": digest(data)}

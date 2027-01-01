@@ -2,7 +2,7 @@
 
 - 작성일: 2026-11-03 · 정리일: 2026-12-29
 - 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.36.0** / SDK 번들 **0.24.0**, source `05e4fbe2455205fbaa79ac85566f1a13acca45f8`
-- 상태: **절차·검사기 준비 완료. 사용자 Windows 11 실행은 `NOT_RUN`.** 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
+- 상태: **게시된 0.36.0은 Visual C++ 런타임이 없는 PC에서 실행되지 않는다(`FAIL`).** 고친 [0.36.1](CLI-RELEASE.md#게시-대기-cli-0361)을 게시한 뒤 아래 절차로 인수한다. 사용자 Windows 11 x64 실행은 `NOT_RUN`이다. 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
 
 Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 이 문서에서 관리한다. 설치 파일의 빌드·출처 검증·서버 게시는 [CLI 릴리스](CLI-RELEASE.md)가 담당한다. 이전 후보의 [0.10.0 게시·다운로드 확인](releases/pilot-0.10.0-2026-11-15-deployment.json), [0.6.3 인수 절차](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md), [버전별 검증 기록](archive/results/WINDOWS-VALIDATION.md), [설치기 도입 기록](archive/cli/WINDOWS-INSTALLER.md)은 보관 이력이다. Windows Server CI와 과거 Windows PASS를 현재 후보의 Windows 11 통과로 옮기지 않는다.
 
@@ -54,7 +54,7 @@ if ($LASTEXITCODE -ne 0) { throw "Uninstall failed: $LASTEXITCODE" }
 
 사용자 PATH 항목도 제거하려면 제거 명령에 `-RemoveFromPath`를 명시한다. 사용자 지정 설치 경로는 갱신·제거에서도 같은 `-InstallDir`를 전달한다. 명시적인 `-Version VERSION`을 사용하면 신뢰한 기존 설치기가 명시 버전의 ZIP과 체크섬을 GitHub Releases에서 받아 검증한다. `latest`를 자동 선택하지 않는다. 공개 릴리스가 아직 없으면 이 원격 경로는 사용할 수 없다.
 
-설치기는 SHA-256, ZIP 경로, PE x64 header, 내부 binary hash, 실제 `--version`을 먼저 검사한다. 실행 중인 CLI/MCP 때문에 파일을 교체할 수 없으면 종료 코드 6으로 거부한다. 프로세스를 강제로 종료하거나 실행 중인 CLI가 자기 파일을 덮어쓰게 하지 않는다. 실행 파일 교체와 제거는 설치 디렉터리의 소유한 `miy.exe`와 metadata를 대상으로 한다. `-Server`를 전달한 설치는 사용자 설정이 없을 때만 기본 연결을 추가하며, 기존 설정·인증·프로젝트·앱 데이터와 사용자 파일은 보존한다. 이전 버전 backup도 남긴다.
+설치기는 SHA-256, ZIP 경로, PE x64 header, 내부 binary hash, 실제 `--version`을 먼저 검사한다. Windows가 CLI를 실행하지 못하면 0.36.1부터 `0xC0000135` 같은 오류 코드를 보여 주고 종료 코드 7로 끝낸다. 이때 기존 파일과 설정은 그대로 둔다. 실행 중인 CLI/MCP 때문에 파일을 교체할 수 없으면 종료 코드 6으로 거부한다. 프로세스를 강제로 종료하거나 실행 중인 CLI가 자기 파일을 덮어쓰게 하지 않는다. 실행 파일 교체와 제거는 설치 디렉터리의 소유한 `miy.exe`와 metadata를 대상으로 한다. `-Server`를 전달한 설치는 사용자 설정이 없을 때만 기본 연결을 추가하며, 기존 설정·인증·프로젝트·앱 데이터와 사용자 파일은 보존한다. 이전 버전 backup도 남긴다.
 
 중단 기록은 `.miy-install-journal.json`, backup은 `.miy-backups/ID/`에 있다. 다음 외부 설치/갱신/제거가 기록을 확인해 회복한다. 다른 프로세스의 파일 잠금이나 사용자 수정·backup 변조로 복구가 불가능하면 journal과 backup을 유지하고 오류를 반환한다. 그 경우 설치 디렉터리를 지우지 말고 원인을 해결한 뒤 재실행한다. PowerShell 5.1은 native 명령의 실패만으로 자동 중단하지 않으므로 각 명령 직후 `$LASTEXITCODE`를 검사한다.
 
@@ -239,6 +239,7 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 |---|---|---|
 | 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2026-12-29, Linux에서 읽기만) | [후보와 출처](#후보와-출처), [0.36.0 게시 기록](releases/miy-works-cli-official-0.36.0-2026-12-29.json). Windows에서 파일을 실행한 결과가 아님 |
 | Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2026-12-29, 24항목) | CI run `52435707471`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
+| 새로 설치한 Windows 11에서 CLI와 GUI 실행 | FAIL (2027-01-02, 패러렐즈 ARM64) | `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |
 | 새 GUI 설치·같은 버전 재실행 | NOT_RUN | Before/AfterInstall, 버튼 상태, 새 셸 버전 |

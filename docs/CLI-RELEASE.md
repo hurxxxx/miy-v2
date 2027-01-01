@@ -4,6 +4,10 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 서버의 현재 [실행·인증 계약](APP-BOUNDARIES.md#확정-결정)은 prod 포털·dev 포털·관리/로그인 콘솔의 세 출처다. CLI 로그인 승인은 콘솔에서만 처리하고 legacy 시작·승인·교환은 410 `cli_upgrade_required`로 종료했다. 호스트별 게시 CLI의 실제 연결 인수·현재 배포는 [운영 안내](SERVER-OPERATIONS.md)를, 경계 인수의 범위는 [경계 인수](APP-BOUNDARIES.md#경계-인수)를 따른다. 개발 단계의 구 형식 호환은 강제하지 않지만 게시 파일·해시는 불변이다. 후보 생성·서버 다운로드 게시·정식 공개는 서로 다른 단계다.
 
+## 게시 대기: CLI 0.36.1
+
+게시된 Windows CLI 0.36.0은 `VCRUNTIME140.dll`을 불러온다. 이 파일은 Windows에 들어 있지 않아서 Visual C++ 런타임이 없는 PC에서는 CLI가 `0xC0000135`로 끝나고 설치도 되지 않는다. 0.36.1은 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 따로 설치할 것이 없다. 소스만 준비했고 CI 후보 빌드와 게시는 하지 않았다. 코어는 같은 버전의 CLI만 제공하므로 게시할 때 코어도 0.36.1로 함께 바꾼다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+
 ## miy.works 개인 CLI 0.36.0
 
 [miy.works 서버 0.36.0](releases/miy-works-cli-official-0.36.0-2026-12-29.md)은 dev에 더 낮은 버전을 배포할 때 현재 버전과 요청 버전을 비교하고 승인 여부를 확인한다. CLI·HTTP MCP의 [검토 절차](RUNNING.md)를 함께 적용한다. 게시된 이전 서버에는 이 보호가 없을 수 있다. 서버 0.36.0은 같은 버전의 다른 이미지도 접수 전에 거부한다.
@@ -184,6 +188,8 @@ SDK 번들 0.12.0은 표시 설정 전달과 미리보기 토큰을 추가했다
 runner 명칭과 CPU 구분은 [GitHub 공식 목록](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)을 따른다. Windows Server runner의 검사와 실제 Windows 11/Docker Desktop 인수를 구분한다.
 
 각 runner는 Rust 1.99.1로 fmt/check/Clippy/unit/build, 실제 실행 파일의 출력 계약·번들/Git 왕복을 검사한다. Windows runner는 일반 설치·업데이트, 체크섬 거부, 사용 중 파일 거부, 변조된 backup 거부, 중단 후 복구, 제거 시 사용자 파일 보존을 PowerShell 5.1/7에서 검사한다. 다섯 번들의 hash와 source commit을 비교한 뒤 후보 artifact를 만든다.
+
+Windows runner에는 Visual C++ 런타임이 이미 있어 실행 검사만으로는 이 런타임이 필요한지 알 수 없다. 포장 단계(`package-cli-release.py package`)가 `miy.exe`의 가져오기 표를 읽어 `VCRUNTIME140.dll` 같은 재배포 패키지 DLL이 있으면 거부한다. 두 설치기 검사는 DLL 하나를 찾을 수 없게 바꾼 CLI로 안내 문구와 기존 파일 보존을 확인한다.
 
 아카이브 이름은 `miy-VERSION-TARGET.tar.gz` 또는 `miy-VERSION-x86_64-pc-windows-msvc.zip`이다. 각각의 `.sha256`, 전체 `SHA256SUMS`, `release-index.json`과 target별 provenance를 함께 보존한다. 아카이브 내부 `release.json`에는 CLI 버전·target·source commit·바이너리 SHA-256이 있다. 이 metadata는 코드 서명이나 서명된 attestation과 동일하지 않다.
 

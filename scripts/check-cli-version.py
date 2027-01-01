@@ -18,8 +18,8 @@ import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # Everything the client build reads: the crate (sources, build.rs, embedded guidance,
-# bundles and Dockerfile), the template that build.rs embeds, and the lock/toolchain.
-CLIENT_INPUTS = ("crates/miy/", "templates/", "Cargo.lock", "Cargo.toml", "rust-toolchain.toml")
+# bundles and Dockerfile), the template that build.rs embeds, and the lock/toolchain/flags.
+CLIENT_INPUTS = ("crates/miy/", "templates/", "Cargo.lock", "Cargo.toml", "rust-toolchain.toml", ".cargo/")
 SERVER_GATE = re.compile(r'\s*#\[cfg\((?:feature = "server"|all\(test, feature = "server"\))\)\]')
 MODULE = re.compile(r"\s*(?:pub(?:\([a-z]+\))?\s+)?mod\s+(\w+);")
 
