@@ -222,7 +222,7 @@
       "manualLink": "Installation guide",
       "verifyAccount": "Check your sign-in",
       "labelOpt": "Show {{agent}} on the approval screen",
-      "device": "Enter the code from your terminal on the MIY approval page that you opened. Check that it shows the same account as this portal, approve and return to your terminal. Keep the code out of agent chats.",
+      "device": "When your browser opens, check that it shows the same account as this portal and approve. If the terminal shows an address and a code, open that address and enter the code. Keep the code out of agent chats.",
       "labelInfo": "You can include a name with CLI 0.29.0 or later. Clear the checkbox for an earlier version. You can continue with either choice.",
       "lastSignIn": "Latest personal CLI sign-in · {{time}} · {{label}}",
       "noLabel": "No tool specified",
@@ -770,9 +770,11 @@
     "result": "Check result: {{code}}"
   },
   "cliAuthorize": {
-    "title": "Unsupported CLI sign-in",
-    "retired": "This sign-in request uses the method of CLIs before 0.5 and is no longer approved. If you did not start this request, close this window.",
-    "upgrade": "Upgrade to the latest CLI, then run <code>miy auth login</code> again in your terminal. The new sign-in is approved by entering the code shown in the terminal in this console."
+    "verify": "Check that you just started this sign-in from a terminal or coding tool on this computer. If you did not, or someone sent you this link, deny it.",
+    "connecting": "Approved. The CLI is finishing the connection.",
+    "connected": "The CLI is connected. Close this window and return to your terminal or coding tool.",
+    "unconfirmed": "You approved the request, but the CLI did not finish connecting. Check the message in your terminal or coding tool.",
+    "newRequest": "If you need a new request, run the command below in your terminal or ask your coding tool to sign in again."
   },
   "cliAppRegistration": {
     "title": "Register a development app for the personal CLI",
@@ -833,7 +835,7 @@
     "loginTitle": "2. Sign in with the CLI",
     "loginRegisters": "The command above registers this server address as a connection. The CLI has no default IP or domain. Your existing connections and credentials are kept.",
     "httpWarning": "This server uses an internal HTTP setup, so traffic is not encrypted.",
-    "loginWhen": "Run this the first time you authenticate or when an error says you need to authenticate again. In the browser that opens, check the account and verification code, then approve the connection.",
+    "loginWhen": "Run this the first time you authenticate or when an error says you need to authenticate again. Check the server and account in the browser that opens, then approve. The command finishes by itself. Over SSH or in a container, approve with the address and code it shows.",
     "loginCommand": "CLI sign-in command",
     "contextList": "If you already have connections, check the server to sign in to with <code>miy context list</code> first.",
     "sections": "Setup guide contents",
@@ -849,7 +851,7 @@
     "agentRequest": "Request for {{agent}}",
     "agentConnection": "Read the MIY guide below and connect {{agent}} to this platform.\n{{url}}",
     "agentPrompt": "Check the CLI version and selected server, and install the CLI if needed. Ask me to approve any sign-in in my browser. For an existing MIY project use miy app setup. For a new app, confirm its location and name with me. Tell me if I need to reopen the agent in the same folder, then verify the connection by calling get_contract on miy_app.",
-    "verifyAgent": "If sign-in is needed, check the account and code in your browser and approve the connection yourself. After setup, reopen the agent in the app folder and ask it to call <code>miy_app</code>’s <code>get_contract</code> and show the SDK contract and platform bundle version. The returned <code>platformBundleVersion</code> confirms it reached the server.",
+    "verifyAgent": "If sign-in is needed, your usual browser opens. Check the server and account and approve the connection yourself. If the agent gives you an address and a code, open that address and enter the code. After setup, reopen the agent in the app folder and ask it to call <code>miy_app</code>’s <code>get_contract</code> and show the SDK contract and platform bundle version. The returned <code>platformBundleVersion</code> confirms it reached the server.",
     "signupLead": "New to this platform? Request an account, then use the link from your administrator to set your password before signing in with the CLI.",
     "usageTitle": "Using the CLI",
     "referenceTitle": "CLI reference",
@@ -963,7 +965,7 @@
   },
   "cliDeviceApproval": {
     "developmentAccess": "A development login cannot authorize changes to personal production deployment access. Sign in to the console through your organization’s identity provider and approve a new CLI login before changing this access.",
-    "deployAccess": "To change production deployment access for a user from the CLI, you need to have signed in to the console within the last 10 minutes. If more time has passed, sign in again before entering the code.",
+    "deployAccess": "To change production deployment access for a user from the CLI, you need to have signed in to the console within the last 10 minutes. If more time has passed, sign in again before approving.",
     "signInAgain": "Sign in again",
     "loadFailed": "Could not load the request. Check your connection and try again.",
     "approved": "CLI connection approved. Return to your terminal.",

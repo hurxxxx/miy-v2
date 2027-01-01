@@ -102,7 +102,7 @@ async fn main() -> anyhow::Result<()> {
 const loopback = ["localhost", "127.0.0.1"].includes(new URL(origin).hostname);
 async function cliLogin(browser: Browser, account: string, dir: string) {
   if (loopback) return cli(["auth", "login", "--account", account, "--url", origin], dir);
-  const pending = cli(["auth", "login", "--url", origin], dir) as { loginId: string; userCode: string; verificationUrl: string };
+  const pending = cli(["auth", "login", "--device-code", "--url", origin], dir) as { loginId: string; userCode: string; verificationUrl: string };
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.goto(pending.verificationUrl);

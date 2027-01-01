@@ -518,7 +518,7 @@ DB·파일 복구 지점은 변경 위험과 복구 정책에 맞춰 준비한�
 miy context add work --url https://miy.example.com
 miy context use work
 miy auth login
-# 비TTY/--no-input이면 public pending 결과의 URL/code를 승인한 다음:
+# 열린 브라우저에서 승인하면 끝난다. SSH·컨테이너 등에서 pending이 나오면 URL/code를 승인한 다음:
 miy auth wait LOGIN_UUID
 miy doctor --for operate
 miy --context work app init purchase-app --id purchase --name '구매 관리'
@@ -539,7 +539,7 @@ miy app accept --input @acceptance.json
 miy --context work --app purchase --yes app promote --environment prod --release RELEASE_UUID
 ```
 
-비TTY 로그인은 브라우저를 자동 실행하지 않고 pending을 반환한다. `--account developer`는 명시적으로 켠 HTTP loopback 개발 프로필에 한해 같은 device 승인 흐름을 자동 진행하는 검사 예외다. Access token은 최대 15분, 회전 refresh 세션은 최대 30일이며 origin/user별 보호 저장소에 보관한다. 갱신 응답 유실은 재로그인으로 복구한다. Core 사용자 활성 상태와 상위 IdP 비활성화의 전파·지연을 구분한다.
+로그인은 비TTY에서도 기본 브라우저를 열고 승인 결과를 이 컴퓨터의 로컬 주소로 받는다. 브라우저가 이 컴퓨터에 없거나 열 수 없으면 기기 코드로 바꾸고 비TTY에서는 pending을 반환한다([CLI 로그인](RUNNING.md#cli-로그인)). `--account developer`는 명시적으로 켠 HTTP loopback 개발 프로필에 한해 기기 코드를 자동 승인하는 검사 예외다. Access token은 최대 15분, 회전 refresh 세션은 최대 30일이며 origin/user별 보호 저장소에 보관한다. 갱신 응답 유실은 재로그인으로 복구한다. Core 사용자 활성 상태와 상위 IdP 비활성화의 전파·지연을 구분한다.
 
 빌드는 깨끗이 커밋된 소스를 서버로 보내 서버가 검사하고 불변 Linux 이미지를 만든다(CLI 0.11.0부터 로컬 배포용 빌드와 이미지 업로드는 없다). 서버는 자신이 빌드한 이미지만 dev에 배포하고 prod로 승격하며, 그렇지 않은 이미지는 `server_build_required`로 거부한다. 로컬 테스트는 `app dev`로 하고 그 결과물은 배포하지 않는다. Dry-run은 expected-state와 변경 계획을 조회하며 runtime job을 생성하지 않는다.
 

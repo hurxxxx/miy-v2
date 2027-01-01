@@ -894,7 +894,8 @@ async fn serve_preview(
             })
             .into_future();
         if !no_open {
-            let _ = crate::platform::open_browser(&url);
+            let url = url.clone();
+            tokio::task::spawn_blocking(move || crate::platform::open_browser(&url));
         }
         let server = axum::serve(listener, app)
             .with_graceful_shutdown(async move {

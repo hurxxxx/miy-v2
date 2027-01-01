@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use uuid::Uuid;
 
+mod browser;
+
 struct Browser {
     user: String,
     cookie: String,
@@ -255,19 +257,14 @@ impl Harness<'_> {
     }
 }
 
-// Use the real approval handler and the same session lookup as the browser.
-// The fixture controls the original IdP timestamp, never the CLI timestamp.
-async fn verified_approval(
+// A console session signed in at the identity provider 11 minutes ago. The
+// fixture controls the original IdP timestamp, never the CLI timestamp.
+async fn console_sign_in(
     h: &Harness<'_>,
     browser: &Browser,
-    device: &Device,
-) -> Result<DateTime<Utc>> {
+) -> Result<(DateTime<Utc>, axum::http::HeaderMap, auth::Principal)> {
     use auth::{BrowserPurpose, BrowserSource, Principal};
-    use axum::{
-        Extension, Json,
-        extract::{Path, State},
-        http::{HeaderMap, header::COOKIE},
-    };
+    use axum::http::{HeaderMap, header::COOKIE};
 
     let session = auth::random();
     let csrf = auth::random();
@@ -286,10 +283,10 @@ async fn verified_approval(
     let mut headers = HeaderMap::new();
     let key = h.state.auth.cookie_name(BrowserPurpose::Console, "session");
     headers.insert(COOKIE, format!("{key}={session}").parse()?);
-    let mut principal = Principal {
+    let principal = Principal {
         id: browser.user.clone(),
         browser_source: Some(BrowserSource::Direct),
-        browser_purpose: Some(BrowserPurpose::Portal),
+        browser_purpose: Some(BrowserPurpose::Console),
         preview_login: None,
         cli_session_id: None,
         delegation_id: None,
@@ -297,6 +294,23 @@ async fn verified_approval(
         csrf: Some(csrf),
         development: false,
     };
+    Ok((signed_in, headers, principal))
+}
+
+// Use the real approval handler and the same session lookup as the browser.
+async fn verified_approval(
+    h: &Harness<'_>,
+    browser: &Browser,
+    device: &Device,
+) -> Result<DateTime<Utc>> {
+    use auth::BrowserPurpose;
+    use axum::{
+        Extension, Json,
+        extract::{Path, State},
+    };
+
+    let (signed_in, headers, mut principal) = console_sign_in(h, browser).await?;
+    principal.browser_purpose = Some(BrowserPurpose::Portal);
     let submit = |p| -> Result<_> {
         let request = serde_json::from_value(json!({"decision":"approve","userCode":device.code}))?;
         Ok(crate::auth_sessions::approve(
@@ -326,8 +340,8 @@ async fn verified_approval(
         copied == Some(signed_in),
         "approval lost the original console sign-in"
     );
-    sqlx::query("DELETE FROM sessions WHERE id_hash=$1")
-        .bind(hash(&session))
+    sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+        .bind(&browser.user)
         .execute(&h.state.pool)
         .await?;
     Ok(signed_in)
@@ -1051,7 +1065,7 @@ async fn rate_and_capacity(h: &Harness<'_>, passed: &mut Vec<String>) -> Result<
             == "pending",
         "rate-limited actor approved a request"
     );
-    let live:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM cli_device_authorizations WHERE expires_at>now())+(SELECT count(*) FROM cli_authorizations WHERE expires_at>now())")
+    let live:i64=sqlx::query_scalar("SELECT (SELECT count(*) FROM cli_device_authorizations WHERE expires_at>now())+(SELECT count(*) FROM cli_browser_authorizations WHERE expires_at>now())+(SELECT count(*) FROM cli_authorizations WHERE expires_at>now())")
         .fetch_one(&h.state.pool).await?;
     ensure!(
         (0..=100).contains(&live),
@@ -1066,13 +1080,20 @@ async fn rate_and_capacity(h: &Harness<'_>, passed: &mut Vec<String>) -> Result<
         .json(&json!({"clientId":Uuid::new_v4()}))
         .send()
         .await;
+    let browser_limited = h
+        .request(Method::POST, "/auth/cli/authorize")
+        .json(&json!({"clientId":Uuid::new_v4(),"redirectUri":"http://127.0.0.1:49152/callback",
+            "state":auth::random(),"codeChallenge":crate::identity::code_challenge(&auth::random())}))
+        .send()
+        .await;
     // Remove only capacity rows, even when the HTTP assertion fails.
     sqlx::query("DELETE FROM cli_device_authorizations WHERE client_id=$1")
         .bind(capacity_client)
         .execute(&h.state.pool)
         .await?;
     error(limited?, 503, "too_many_pending_logins").await?;
-    passed.push("per-client creation, per-actor code guessing and shared legacy/device global capacity are bounded".into());
+    error(browser_limited?, 503, "too_many_pending_logins").await?;
+    passed.push("per-client creation, per-actor code guessing and shared legacy/device/browser global capacity are bounded".into());
     Ok(())
 }
 
@@ -1216,6 +1237,9 @@ pub async fn run(state: &State, client: &Client, base: &str) -> Result<Vec<Strin
     permission_and_disable(&h, &mut passed)
         .await
         .context("Core enabled-state regression")?;
+    browser::run(&h, &mut passed)
+        .await
+        .context("browser login regression")?;
     rate_and_capacity(&h, &mut passed)
         .await
         .context("auth rate and capacity regression")?;

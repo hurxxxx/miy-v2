@@ -161,6 +161,8 @@ pub fn command(program: &str, args: &[&str]) -> Result<Command> {
     Ok(command)
 }
 
+/// Ask the OS to open the user's default browser, and fail if it refuses. This
+/// can block for up to three seconds.
 pub fn open_browser(url: &str) -> Result<()> {
     let parsed = url::Url::parse(url)?;
     ensure!(
@@ -178,11 +180,21 @@ pub fn open_browser(url: &str) -> Result<()> {
         } else {
             "xdg-open"
         };
-        Command::new(opener)
+        let mut launcher = Command::new(opener)
             .arg(url)
+            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()?;
+        // A launcher that cannot hand over the address (no desktop session, no
+        // browser, a sandbox) exits at once. Some become the browser and stay.
+        for _ in 0..60 {
+            if let Some(status) = launcher.try_wait()? {
+                ensure!(status.success(), "browser_launch_failed: {status}");
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         Ok(())
     }
 }

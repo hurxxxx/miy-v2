@@ -7,6 +7,7 @@ use crate::{
     api_error::{ApiError, ApiResult},
     auth::{self, Principal},
     contract::hash,
+    identity::code_challenge,
 };
 use axum::{
     Extension, Json,
@@ -19,10 +20,11 @@ use chrono::{DateTime, Duration, Utc};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sqlx::{PgConnection, PgPool, Row};
+use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction, postgres::PgRow};
 use uuid::Uuid;
 
 const DEVICE_PREFIX: &str = "miy_device_";
+const CODE_PREFIX: &str = "miy_code_";
 const ACCESS_PREFIX: &str = "miy_access_";
 const REFRESH_PREFIX: &str = "miy_refresh_";
 const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -184,31 +186,29 @@ pub struct DeviceStart {
     client_name: Option<String>,
 }
 
-pub async fn start(
-    S(state): S<State>,
-    headers: HeaderMap,
-    Json(request): Json<DeviceStart>,
-) -> ApiResult<Response> {
-    public_client(&headers)?;
-    if request.client_id.is_nil() {
+/// Shared admission for both login kinds: one request budget, one cleanup and
+/// one cap on unfinished requests. Returns the transaction that holds the lock.
+async fn admit(pool: &PgPool, client: Uuid) -> ApiResult<Transaction<'static, Postgres>> {
+    if client.is_nil() {
         return Err(ApiError::bad("invalid_client_id"));
     }
-    let name = client_name(request.client_name.as_deref())?;
-    let client = request.client_id.to_string();
     limits(
-        &state.pool,
+        pool,
         &[
             ("start_global", "global", 120),
-            ("start_client", &client, 5),
+            ("start_client", &client.to_string(), 5),
         ],
     )
     .await?;
-    let mut tx = state.pool.begin().await?;
+    let mut tx = pool.begin().await?;
     sqlx::query("SELECT pg_advisory_xact_lock($1)")
         .bind(crate::advisory_lock::Lock::DeviceAdmission as i64)
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM cli_device_authorizations WHERE expires_at<=now()")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM cli_browser_authorizations WHERE expires_at<=now()")
         .execute(&mut *tx)
         .await?;
     sqlx::query("DELETE FROM cli_authorizations WHERE expires_at<=now()")
@@ -221,11 +221,22 @@ pub async fn start(
     // lifetime. Only an expired family may lose its refresh history.
     sqlx::query("DELETE FROM cli_refresh_tokens r USING cli_sessions s WHERE r.session_id=s.id AND s.expires_at<=now()")
         .execute(&mut *tx).await?;
-    let count: i64 = sqlx::query_scalar("SELECT (SELECT count(*) FROM cli_device_authorizations)+(SELECT count(*) FROM cli_authorizations)")
+    let count: i64 = sqlx::query_scalar("SELECT (SELECT count(*) FROM cli_device_authorizations)+(SELECT count(*) FROM cli_browser_authorizations)+(SELECT count(*) FROM cli_authorizations)")
         .fetch_one(&mut *tx).await?;
     if count >= 100 {
         return Err(ApiError::unavailable("too_many_pending_logins"));
     }
+    Ok(tx)
+}
+
+pub async fn start(
+    S(state): S<State>,
+    headers: HeaderMap,
+    Json(request): Json<DeviceStart>,
+) -> ApiResult<Response> {
+    public_client(&headers)?;
+    let name = client_name(request.client_name.as_deref())?;
+    let mut tx = admit(&state.pool, request.client_id).await?;
     let id = Uuid::new_v4();
     let device = format!("{DEVICE_PREFIX}{}", auth::random());
     let code = user_code();
@@ -239,20 +250,122 @@ pub async fn start(
     ))
 }
 
+/// PKCE is always S256. There is no method field that could ask for less.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BrowserStart {
+    client_id: Uuid,
+    client_name: Option<String>,
+    redirect_uri: String,
+    state: String,
+    code_challenge: String,
+}
+
+/// 32 random bytes in unpadded base64url, the only form the CLI produces.
+fn random_value(value: &str) -> bool {
+    value.len() == 43
+        && URL_SAFE_NO_PAD
+            .decode(value)
+            .is_ok_and(|bytes| bytes.len() == 32)
+}
+
+/// The approval result may only go to the computer running the approving
+/// browser. Names (including localhost), other hosts, paths, queries, user info
+/// and privileged ports are refused, and the text must already be canonical.
+fn loopback_redirect(value: &str) -> bool {
+    ["http://127.0.0.1:", "http://[::1]:"]
+        .iter()
+        .find_map(|prefix| value.strip_prefix(prefix))
+        .and_then(|rest| rest.strip_suffix("/callback"))
+        .and_then(|port| Some((port, port.parse::<u16>().ok()?)))
+        .is_some_and(|(text, port)| port >= 1024 && text == port.to_string())
+}
+
+/// Start a login that finishes in the browser on the CLI's own computer. The
+/// response holds no secret: knowing it does not help to collect the session.
+pub async fn start_browser(
+    S(state): S<State>,
+    headers: HeaderMap,
+    Json(request): Json<BrowserStart>,
+) -> ApiResult<Response> {
+    public_client(&headers)?;
+    let name = client_name(request.client_name.as_deref())?;
+    if !loopback_redirect(&request.redirect_uri) {
+        return Err(ApiError::bad("invalid_redirect_uri"));
+    }
+    if !random_value(&request.state) || !random_value(&request.code_challenge) {
+        return Err(ApiError::bad("invalid_login_binding"));
+    }
+    let mut tx = admit(&state.pool, request.client_id).await?;
+    let id = Uuid::new_v4();
+    sqlx::query("INSERT INTO cli_browser_authorizations(id,client_id,client_name,redirect_uri,state,code_challenge) VALUES($1,$2,$3,$4,$5,$6)")
+        .bind(id)
+        .bind(request.client_id)
+        .bind(name)
+        .bind(&request.redirect_uri)
+        .bind(&request.state)
+        .bind(&request.code_challenge)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(private_json(
+        json!({"id":id,"authorizationPath":format!("/cli/authorize/{id}"),"expiresIn":300}),
+    ))
+}
+
+/// Approval pages belong to the console. Portal and dev portal sessions, and
+/// any bearer credential, cannot read or decide a login request.
+fn console_session(principal: &Principal) -> ApiResult<()> {
+    if principal.csrf.is_none()
+        || principal.browser_purpose != Some(crate::auth::BrowserPurpose::Console)
+    {
+        return Err(ApiError::forbidden());
+    }
+    Ok(())
+}
+
 /// Browser-only public request metadata. Never expose either approval secret.
 pub async fn device_status(
     S(state): S<State>,
     Extension(principal): Extension<Principal>,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Response> {
-    if principal.csrf.is_none()
-        || principal.browser_purpose != Some(crate::auth::BrowserPurpose::Console)
-    {
-        return Err(ApiError::forbidden());
-    }
+    request_status(
+        &state,
+        &principal,
+        id,
+        "SELECT client_name,status,user_id,expires_at,GREATEST(0,EXTRACT(EPOCH FROM (expires_at-clock_timestamp()))::bigint) AS remaining FROM cli_device_authorizations WHERE id=$1",
+    )
+    .await
+}
+
+pub async fn browser_status(
+    S(state): S<State>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Response> {
+    request_status(
+        &state,
+        &principal,
+        id,
+        "SELECT client_name,status,user_id,expires_at,GREATEST(0,EXTRACT(EPOCH FROM (expires_at-clock_timestamp()))::bigint) AS remaining FROM cli_browser_authorizations WHERE id=$1",
+    )
+    .await
+}
+
+async fn request_status(
+    state: &State,
+    principal: &Principal,
+    id: Uuid,
+    query: &'static str,
+) -> ApiResult<Response> {
+    console_session(principal)?;
     ensure_active(&state.pool, &principal.id).await?;
-    let row = sqlx::query("SELECT client_name,status,user_id,expires_at,GREATEST(0,EXTRACT(EPOCH FROM (expires_at-clock_timestamp()))::bigint) AS remaining FROM cli_device_authorizations WHERE id=$1")
-        .bind(id).fetch_optional(&state.pool).await?.ok_or_else(ApiError::not_found)?;
+    let row = sqlx::query(query)
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     let owner: Option<String> = row.get("user_id");
     if owner.as_deref().is_some_and(|owner| owner != principal.id) {
         return Err(ApiError::not_found());
@@ -273,6 +386,43 @@ pub enum Decision {
     Deny,
 }
 
+impl Decision {
+    fn status(&self) -> &'static str {
+        match self {
+            Self::Approve => "approved",
+            Self::Deny => "denied",
+        }
+    }
+}
+
+/// Every decision, whichever login kind it is for, needs an active person in a
+/// console session and counts against the same budget.
+async fn decision_allowed(state: &State, principal: &Principal) -> ApiResult<()> {
+    console_session(principal)?;
+    ensure_active(&state.pool, &principal.id).await?;
+    limits(
+        &state.pool,
+        &[
+            ("approval_global", "global", 120),
+            ("approval_actor", &principal.id, 10),
+        ],
+    )
+    .await
+}
+
+/// Approval and token issuance do not prove a fresh sign-in. Only a direct
+/// console session can pass the identity provider's original auth_time on.
+fn verified_console(state: &State, principal: &Principal, headers: &HeaderMap) -> Option<String> {
+    principal
+        .verified_browser()
+        .then(|| {
+            state
+                .auth
+                .session_hash(headers, auth::BrowserPurpose::Console)
+        })
+        .flatten()
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Approval {
@@ -287,41 +437,16 @@ pub async fn approve(
     headers: HeaderMap,
     Json(request): Json<Approval>,
 ) -> ApiResult<Response> {
-    if principal.csrf.is_none()
-        || principal.browser_purpose != Some(crate::auth::BrowserPurpose::Console)
-    {
-        return Err(ApiError::forbidden());
-    }
-    ensure_active(&state.pool, &principal.id).await?;
-    limits(
-        &state.pool,
-        &[
-            ("approval_global", "global", 120),
-            ("approval_actor", &principal.id, 10),
-        ],
-    )
-    .await?;
+    decision_allowed(&state, &principal).await?;
     let code =
         normalized_code(&request.user_code).ok_or_else(|| ApiError::bad("invalid_user_code"))?;
     let mut tx = state.pool.begin().await?;
     active_locked(&mut tx, &principal.id).await?;
-    let status = match request.decision {
-        Decision::Approve => "approved",
-        Decision::Deny => "denied",
-    };
+    let status = request.decision.status();
     sqlx::query("SELECT id FROM cli_device_authorizations WHERE id=$1 FOR UPDATE")
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?;
-    // Approval and token issuance do not prove a fresh sign-in. Only a direct
-    // console session can pass the identity provider's original auth_time on.
-    let console = if principal.verified_browser() {
-        state
-            .auth
-            .session_hash(&headers, auth::BrowserPurpose::Console)
-    } else {
-        None
-    };
     let changed = sqlx::query(
         "UPDATE cli_device_authorizations SET status=$3,user_id=$4,
            verified_at=CASE WHEN $3='approved' THEN (
@@ -334,7 +459,7 @@ pub async fn approve(
     .bind(code_hash(id, &code))
     .bind(status)
     .bind(&principal.id)
-    .bind(console)
+    .bind(verified_console(&state, &principal, &headers))
     .execute(&mut *tx)
     .await?
     .rows_affected();
@@ -346,8 +471,73 @@ pub async fn approve(
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserApproval {
+    decision: Decision,
+}
+
+/// Approve or refuse a browser login. The one-time code is handed only to the
+/// approving browser, inside the loopback address fixed when the login started.
+/// The process that started it learns nothing from the server about a decision.
+pub async fn decide_browser(
+    S(state): S<State>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<Uuid>,
+    headers: HeaderMap,
+    Json(request): Json<BrowserApproval>,
+) -> ApiResult<Response> {
+    decision_allowed(&state, &principal).await?;
+    let status = request.decision.status();
+    let code = matches!(request.decision, Decision::Approve)
+        .then(|| format!("{CODE_PREFIX}{}", auth::random()));
+    let mut tx = state.pool.begin().await?;
+    active_locked(&mut tx, &principal.id).await?;
+    sqlx::query("SELECT id FROM cli_browser_authorizations WHERE id=$1 FOR UPDATE")
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let (redirect, binding): (String, String) = sqlx::query_as(
+        "UPDATE cli_browser_authorizations SET status=$2,user_id=$3,code_hash=$4,
+           expires_at=CASE WHEN $2='approved'
+             THEN LEAST(expires_at,clock_timestamp()+interval '1 minute') ELSE expires_at END,
+           verified_at=CASE WHEN $2='approved' THEN (
+             SELECT verified_at FROM sessions WHERE id_hash=$5 AND user_id=$3
+             AND browser_purpose='console' AND impersonator_user_id IS NULL
+           ) END
+         WHERE id=$1 AND status='pending' AND expires_at>clock_timestamp()
+         RETURNING redirect_uri,state",
+    )
+    .bind(id)
+    .bind(status)
+    .bind(&principal.id)
+    .bind(code.as_ref().map(hash))
+    .bind(verified_console(&state, &principal, &headers))
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| ApiError::conflict("login_request_expired_or_decided"))?;
+    let result = match &code {
+        Some(code) => ("code", code.as_str()),
+        None => ("error", "access_denied"),
+    };
+    let redirect = url::Url::parse_with_params(&redirect, [result, ("state", &binding)])
+        .map_err(|_| ApiError::conflict("login_request_expired_or_decided"))?;
+    tx.commit().await?;
+    Ok(private_json(
+        json!({"id":id,"status":status,"redirectUrl":redirect.as_str()}),
+    ))
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "grantType", deny_unknown_fields)]
 pub enum TokenRequest {
+    #[serde(rename = "authorization_code", rename_all = "camelCase")]
+    Code {
+        id: Uuid,
+        client_id: Uuid,
+        redirect_uri: String,
+        code: String,
+        code_verifier: String,
+    },
     #[serde(rename = "device_code")]
     Device {
         id: Uuid,
@@ -369,11 +559,109 @@ pub async fn token(
     public_client(&headers)?;
     limits(&state.pool, &[("token_global", "global", 12000)]).await?;
     match request {
+        TokenRequest::Code {
+            id,
+            client_id,
+            redirect_uri,
+            code,
+            code_verifier,
+        } => {
+            exchange_code(
+                &state.pool,
+                id,
+                &code,
+                (client_id, &redirect_uri, &code_verifier),
+            )
+            .await
+        }
         TokenRequest::Device { id, device_code } => {
             exchange_device(&state.pool, id, &device_code).await
         }
         TokenRequest::Refresh { refresh_token } => rotate(&state.pool, &refresh_token).await,
     }
+}
+
+/// Exchange a one-time code. It counts only together with the login request,
+/// client, loopback address and PKCE verifier of the process that started it.
+/// Presenting a real code without them burns it.
+async fn exchange_code(
+    pool: &PgPool,
+    id: Uuid,
+    code: &str,
+    (client, redirect, verifier): (Uuid, &str, &str),
+) -> ApiResult<Response> {
+    let invalid = || error(StatusCode::BAD_REQUEST, "invalid_grant");
+    if !valid_secret(code, CODE_PREFIX) {
+        return Err(invalid());
+    }
+    let digest = hash(code);
+    let approved: Option<String> = sqlx::query_scalar(
+        "SELECT user_id FROM cli_browser_authorizations WHERE id=$1 AND code_hash=$2",
+    )
+    .bind(id)
+    .bind(&digest)
+    .fetch_optional(pool)
+    .await?
+    .flatten();
+    let user = approved.ok_or_else(invalid)?;
+    let mut tx = pool.begin().await?;
+    // Match the disable trigger's user -> credential lock order.
+    active_locked(&mut tx, &user).await?;
+    let row = sqlx::query(
+        "SELECT * FROM cli_browser_authorizations WHERE id=$1 AND code_hash=$2 FOR UPDATE",
+    )
+    .bind(id)
+    .bind(&digest)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(invalid)?;
+    let checked_at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *tx)
+        .await?;
+    if row.get::<String, _>("status") != "approved" {
+        return Err(invalid());
+    }
+    if row.get::<DateTime<Utc>, _>("expires_at") <= checked_at {
+        return Err(error(StatusCode::BAD_REQUEST, "expired_token"));
+    }
+    let bound = row.get::<Uuid, _>("client_id") == client
+        && row.get::<String, _>("redirect_uri") == redirect
+        && random_value(verifier)
+        && row.get::<String, _>("code_challenge") == code_challenge(verifier);
+    sqlx::query("UPDATE cli_browser_authorizations SET status=$2 WHERE id=$1")
+        .bind(id)
+        .bind(if bound { "consumed" } else { "denied" })
+        .execute(&mut *tx)
+        .await?;
+    if !bound {
+        tx.commit().await?; // Returning Err before commit would keep the code usable.
+        return Err(invalid());
+    }
+    let tokens = open_session(&mut tx, &user, &row).await?;
+    tx.commit().await?;
+    Ok(private_json(tokens))
+}
+
+/// Create the session family for an approved request of either kind. The console
+/// sign-in time comes from the approval, never from the client.
+async fn open_session(
+    connection: &mut PgConnection,
+    user: &str,
+    request: &PgRow,
+) -> ApiResult<Value> {
+    let session = Uuid::new_v4();
+    let expires: DateTime<Utc> = sqlx::query_scalar(
+        "INSERT INTO cli_sessions(id,user_id,client_id,client_name,verified_at)
+         VALUES($1,$2,$3,$4,$5) RETURNING expires_at",
+    )
+    .bind(session)
+    .bind(user)
+    .bind(request.get::<Uuid, _>("client_id"))
+    .bind(request.get::<String, _>("client_name"))
+    .bind(request.get::<Option<DateTime<Utc>>, _>("verified_at"))
+    .fetch_one(&mut *connection)
+    .await?;
+    issue(connection, session, user, expires).await
 }
 
 async fn exchange_device(pool: &PgPool, id: Uuid, secret: &str) -> ApiResult<Response> {
@@ -437,20 +725,7 @@ async fn exchange_device(pool: &PgPool, id: Uuid, secret: &str) -> ApiResult<Res
             json!({"status":"pending","interval":interval}),
         ));
     }
-    let user = user.unwrap();
-    let session = Uuid::new_v4();
-    let expires: DateTime<Utc> = sqlx::query_scalar(
-        "INSERT INTO cli_sessions(id,user_id,client_id,client_name,verified_at)
-         VALUES($1,$2,$3,$4,$5) RETURNING expires_at",
-    )
-    .bind(session)
-    .bind(&user)
-    .bind(row.get::<Uuid, _>("client_id"))
-    .bind(row.get::<String, _>("client_name"))
-    .bind(row.get::<Option<DateTime<Utc>>, _>("verified_at"))
-    .fetch_one(&mut *tx)
-    .await?;
-    let tokens = issue(&mut tx, session, &user, expires).await?;
+    let tokens = open_session(&mut tx, &user.unwrap(), &row).await?;
     sqlx::query("UPDATE cli_device_authorizations SET status='consumed' WHERE id=$1")
         .bind(id)
         .execute(&mut *tx)
@@ -774,6 +1049,62 @@ mod tests {
     }
 
     #[test]
+    fn approval_results_go_only_to_a_canonical_loopback_callback() {
+        for allowed in [
+            "http://127.0.0.1:49152/callback",
+            "http://[::1]:1024/callback",
+            "http://127.0.0.1:65535/callback",
+        ] {
+            assert!(loopback_redirect(allowed), "{allowed}");
+        }
+        for refused in [
+            "https://127.0.0.1:49152/callback",
+            "http://localhost:49152/callback",
+            "http://127.0.0.2:49152/callback",
+            "http://127.1:49152/callback",
+            "http://0.0.0.0:49152/callback",
+            "http://192.168.0.10:49152/callback",
+            "http://attacker.example:49152/callback",
+            "http://127.0.0.1:49152@attacker.example:80/callback",
+            "http://attacker.example/127.0.0.1:49152/callback",
+            "http://127.0.0.1.attacker.example:49152/callback",
+            "http://127.0.0.1/callback",
+            "http://127.0.0.1:80/callback",
+            "http://127.0.0.1:049152/callback",
+            "http://127.0.0.1:+49152/callback",
+            "http://127.0.0.1:65536/callback",
+            "http://127.0.0.1:49152/callback/",
+            "http://127.0.0.1:49152/other/callback",
+            "http://127.0.0.1:49152/callback?next=1",
+            "http://127.0.0.1:49152/callback#x",
+            "http://127.0.0.1:49152/Callback",
+            " http://127.0.0.1:49152/callback",
+            "",
+        ] {
+            assert!(!loopback_redirect(refused), "{refused}");
+        }
+    }
+
+    #[test]
+    fn code_challenge_is_rfc7636_s256() {
+        // RFC 7636 appendix B.
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        assert_eq!(code_challenge(verifier), challenge);
+        assert!(random_value(verifier) && random_value(challenge));
+        assert!(random_value(&auth::random()));
+        for weak in [
+            "",
+            "short",
+            &"a".repeat(42),
+            &"+".repeat(43),
+            &"a".repeat(128),
+        ] {
+            assert!(!random_value(weak));
+        }
+    }
+
+    #[test]
     fn credentials_cannot_be_confused_with_other_token_kinds() {
         let raw = auth::random();
         assert!(valid_secret(
@@ -821,6 +1152,18 @@ mod tests {
             )
             .is_err()
         );
+        let code = json!({"grantType":"authorization_code","id":Uuid::new_v4(),"clientId":Uuid::new_v4(),
+            "redirectUri":"http://127.0.0.1:49152/callback","code":"code","codeVerifier":"verifier"});
+        assert!(serde_json::from_value::<TokenRequest>(code.clone()).is_ok());
+        for field in ["clientId", "redirectUri", "codeVerifier"] {
+            let mut partial = code.clone();
+            partial.as_object_mut().unwrap().remove(field);
+            assert!(serde_json::from_value::<TokenRequest>(partial).is_err());
+        }
+        // There is no way to ask for a plain challenge.
+        let plain = json!({"clientId":Uuid::new_v4(),"redirectUri":"http://127.0.0.1:49152/callback",
+            "state":"state","codeChallenge":"verifier","codeChallengeMethod":"plain"});
+        assert!(serde_json::from_value::<BrowserStart>(plain).is_err());
         assert!(
             serde_json::from_value::<Approval>(
                 json!({"userCode":"code","decision":"approve","userId":"other"})

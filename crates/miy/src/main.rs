@@ -68,6 +68,7 @@ mod cli_input;
 mod cli_install;
 mod cli_journal;
 mod cli_login;
+mod cli_loopback;
 mod cli_output;
 mod cli_permissions;
 #[cfg(all(test, feature = "server"))]

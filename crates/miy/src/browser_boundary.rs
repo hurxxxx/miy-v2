@@ -61,6 +61,7 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/auth/logout"
         | "/auth/switch"
         | "/auth/cli/device"
+        | "/auth/cli/authorize"
         | "/auth/cli/token"
         | "/auth/cli/revoke"
         | "/auth/cli/start"
@@ -149,6 +150,8 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         | "/cli/logout"
         | "/cli/devices/{id}"
         | "/cli/devices/{id}/decision"
+        | "/cli/authorizations/{id}"
+        | "/cli/authorizations/{id}/decision"
         | "/cli/sessions"
         | "/cli/sessions/{id}"
         | "/cli/legacy-sessions"
@@ -324,6 +327,7 @@ mod tests {
         let ordinary = [
             // Signing in and out, and ending the person's own sessions.
             "/auth/cli/device",
+            "/auth/cli/authorize",
             "/auth/cli/token",
             "/auth/cli/revoke",
             "/auth/cli/start",
@@ -333,6 +337,7 @@ mod tests {
             "/auth/switch",
             "/cli-authorizations/{id}/approve",
             "/cli/devices/{id}/decision",
+            "/cli/authorizations/{id}/decision",
             "/cli/logout",
             "/cli/sessions/{id}",
             "/cli/legacy-sessions/{id}",
@@ -443,6 +448,7 @@ mod tests {
         for route in [
             "/api/v1/users",
             "/api/v1/cli/devices/{id}/decision",
+            "/api/v1/cli/authorizations/{id}/decision",
             "/api/v1/cli-authorizations/{id}/approve",
             "/api/v1/delegations",
         ] {

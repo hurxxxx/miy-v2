@@ -663,11 +663,11 @@ export PATH="$HOME/.local/bin:$PATH"
 miy --version
 miy context add new-server --url "$MIY_SETUP_PORTAL" "${MIY_SETUP_CA_ARGS[@]}"
 miy context use new-server
-miy auth login --no-open
+miy auth login --device-code
 miy auth status
 ```
 
-SSH에서는 CLI가 표시한 승인 주소를 사용자 PC 브라우저에서 연다. 관리자 `admin`으로 로그인해 요청 코드를 대조하고 승인한다. Unix 설치기에는 `--ca-file` 옵션이 없으므로 context에 지정한다. 이 CA 파일은 CLI가 계속 읽을 수 있는 절대 경로에 보관한다. 이미 `new-server` context가 있다면 다른 이름을 쓰고 그 이름을 선택한다.
+서버에 SSH로 접속한 상태이므로 기기 코드를 쓴다. CLI가 표시한 승인 주소를 사용자 PC 브라우저에서 연다. 관리자 `admin`으로 로그인해 요청 코드를 대조하고 승인한다. Unix 설치기에는 `--ca-file` 옵션이 없으므로 context에 지정한다. 이 CA 파일은 CLI가 계속 읽을 수 있는 절대 경로에 보관한다. 이미 `new-server` context가 있다면 다른 이름을 쓰고 그 이름을 선택한다.
 
 파이프/비대화형 환경에서 로그인 결과가 `pending`이면 승인 뒤 출력된 login ID로 `miy auth wait LOGIN_ID`를 실행하고 `auth status`를 다시 확인한다.
 

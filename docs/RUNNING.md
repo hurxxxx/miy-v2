@@ -121,7 +121,7 @@ miy context use work
 miy context list
 miy context show
 miy auth login
-# pending이면 표시된 URL에서 로그인하고 userCode를 대조·승인한 뒤:
+# 열린 브라우저에서 승인하면 명령이 끝난다. pending이 나온 경우에만 표시된 URL에서 코드를 입력해 승인한 뒤:
 miy auth wait LOGIN_UUID
 miy auth status
 miy doctor --for operate
@@ -137,7 +137,18 @@ macOS zsh에서 별도로 지정한 `ZDOTDIR`에 일부 한글 등이 있으면 
 
 CLI 0.29.0부터 `miy auth login --agent codex` 또는 `miy auth login --agent claude-code`로 사용할 도구 이름을 선택할 수 있다. `pi`, `hermes`, `opencode`, `kilo`, `cline`도 지원한다. 이름은 승인할 때와 [관리자 튜토리얼](PORTAL-MATERIALS.md)에 표시한다. 직접 입력한 값이므로 도구의 접속 여부나 권한을 판단하는 데 사용하지 않는다. 일반 `miy auth login`과 기존 개인 CLI 인증도 실습을 진행할 수 있다. 이 PC의 로그인 상태는 `miy auth status`로 확인한다.
 
-로그인 요청은 5분 동안 유효하다. 공개 출력은 URL·userCode·login ID뿐이며 device secret·access/refresh token은 출력하지 않는다. 비TTY, `--no-input`, `--no-wait` 로그인은 pending을 즉시 반환한다. 대화형 기본은 브라우저를 열고 기다릴 수 있고, `--device-code`·`--no-open`은 자동 브라우저 실행을 생략한다. `auth wait`는 서버의 poll 간격과 slow-down을 따르며 Ctrl-C 시 남은 요청을 보존한다.
+#### CLI 로그인
+
+`miy auth login`은 기본 브라우저를 열고 최대 5분 동안 기다린다. 코딩 에이전트처럼 터미널이 없는 실행도 같다. 사용자는 콘솔의 승인 화면에서 서버·계정·도구 이름을 확인하고 승인 버튼을 누른다. 코드는 입력하지 않는다. 승인 결과는 이 컴퓨터의 로컬 주소(`127.0.0.1`의 임의 포트)로 돌아오고 명령이 스스로 끝난다. 이 방식은 CLI 0.36 다음 버전부터 쓴다(게시 전).
+
+- 직접 시작하지 않은 요청이나 다른 사람이 보낸 링크는 거절한다. 다른 사람의 링크를 승인해도 보낸 쪽은 로그인되지 않지만, 승인 뒤 주소창에 남은 주소를 다른 사람에게 보내면 안 된다.
+- 도구에 내장된 브라우저가 아니라 평소 쓰는 브라우저에서 승인한다. 에이전트가 대신 승인하거나 비밀번호를 묻지 않는다.
+- 에이전트는 명령 제한 시간을 6분 이상으로 잡거나 백그라운드로 실행한다. 기다리는 동안 stderr에 안내 JSON 한 줄(`approvalUrl`, `expiresIn`, `say`, `rules`)을 쓰고, 끝나면 stdout에 결과 하나를 쓴다. `say`는 사용자에게 전할 말이고 `next`는 다음 명령이다.
+- 거절하면 `login_denied`로 끝난다. 사용자가 원할 때만 다시 시작한다. 시간이 지나면 `login_expired`, Ctrl-C는 `login_interrupted`이며 둘 다 이어서 기다릴 수 없고 새로 시작한다.
+
+이 컴퓨터의 브라우저가 CLI로 돌아올 수 없으면 기기 코드를 쓴다. SSH, 컨테이너, WSL, 화면 없는 Linux, 브라우저나 로컬 수신이 막힌 샌드박스, 이 기능이 없는 서버는 자동으로 판단하고 이유를 `deviceCodeReason`에 적는다. 브라우저가 다른 컴퓨터에 있으면 `--device-code`로 직접 고른다. `--no-open`과 `--no-wait`도 기기 코드를 쓴다. 터미널이 없으면 `pending`을 바로 반환하므로 사용자에게 주소와 코드를 보여 준 뒤 `auth wait`를 실행한다. `auth wait`는 서버의 poll 간격과 slow-down을 따르며 Ctrl-C 시 남은 요청을 보존한다.
+
+어느 방식이든 요청은 5분 동안 유효하다. device secret, 승인 결과 코드, access/refresh token은 출력하지 않는다. 설계와 남는 위험은 [앱 경계 설계](APP-BOUNDARIES.md#cli-로그인-승인)에 있다.
 
 설정 루트는 `MIY_CONFIG_DIR`를 우선하고, Unix는 `$XDG_CONFIG_HOME/miy` 또는 `~/.config/miy`, Windows는 `%APPDATA%\miy`를 사용한다. Windows와 WSL의 자격증명을 자동 공유하지 않는다. 프로젝트에는 연결 이름만 기록하고 토큰을 두지 않는다.
 
@@ -162,7 +173,7 @@ miy --yes context remove work
 
 관리 콘솔은 사람별 운영 배포 권한을 주거나 거둘 때와 설치별 요청 권한을 바꿀 때 최근 10분 안에 인증했는지 확인한다. 코어 0.36.0(schema 59)이 개인 CLI 요청에 적용하는 10분 검사는 사람별 운영 배포 권한의 부여·회수에 적용한다. 서버는 현재 관리자 권한도 다시 확인한다.
 
-`cli_reauthentication_required`가 나오면 변경은 저장되지 않았다. `miy context list`로 업무 포털을 확인하고 같은 연결에서 `miy auth login`을 실행한다. 기기 승인 화면에서 **다시 로그인**으로 관리자 본인 인증을 마치고 새 요청을 승인한다. 계정·앱·환경·받는 사람을 다시 확인한 뒤 필요한 변경만 제출한다. 승인 버튼을 누른 시각이나 CLI가 갱신된 시각으로 기한을 계산하지 않는다. 기준 시각이 없는 예전 세션도 이 변경에는 새 로그인이 필요하다.
+`cli_reauthentication_required`가 나오면 변경은 저장되지 않았다. `miy context list`로 업무 포털을 확인하고 같은 연결에서 `miy auth login`을 실행한다. 승인 화면에서 **다시 로그인**으로 관리자 본인 인증을 마치고 새 요청을 승인한다. 계정·앱·환경·받는 사람을 다시 확인한 뒤 필요한 변경만 제출한다. 승인 버튼을 누른 시각이나 CLI가 갱신된 시각으로 기한을 계산하지 않는다. 기준 시각이 없는 예전 세션도 이 변경에는 새 로그인이 필요하다.
 
 관리 작업은 관리자 본인이 통제하는 계정과 단말에서 수행한다. 대상 서버와 계정을 확인한 뒤 작업을 마치면 `miy auth logout`으로 원격 철회 결과까지 확인한다. 다른 기기의 세션은 `miy auth sessions list --limit 20`에서 확인한다. 응답의 `nextCursor`가 있으면 같은 명령에 `--cursor NEXT_CURSOR`를 붙여 다음 목록을 확인한다. `miy --yes auth sessions revoke SESSION_UUID`로 대상 세션만 철회한다. `--local-only`로 로그아웃하거나 로컬 연결만 지우면 원격 세션이 남을 수 있다.
 
@@ -170,7 +181,7 @@ miy --yes context remove work
 
 `wrong_login_surface`가 나오면 `miy context list`에서 dev 포털을 선택했는지 확인하고 업무 포털로 연결을 바꾼 뒤 새로 승인한다. 설치별 주소를 추측하지 않는다.
 
-CLI context·API의 대표 주소는 prod 포털이며 device의 브라우저 승인만 콘솔 세션으로 처리한다. 게시 CLI가 받는 상대 `verificationPath`는 서버가 설정된 콘솔의 승인 페이지로 고정 리디렉션한다. 임의 목적지나 토큰을 URL에 넣지 않는다. device 시작·poll·refresh는 비브라우저 경로로 제공한다. 0.5 이전 CLI의 legacy 로그인은 종료했으므로(410 `cli_upgrade_required`) 업그레이드 후 `miy auth login`을 다시 실행한다. `miy-web` OIDC client에는 prod/dev/console 세 출처의 정확한 callback/logout URI를 등록한다. 개발 단계의 후속 변경에 구 형식 호환을 요구하지 않는다. 게시 버전과 후보 출처는 [CLI 릴리스](CLI-RELEASE.md)를 따른다.
+CLI context·API의 대표 주소는 prod 포털이며 로그인 승인만 콘솔 세션으로 처리한다. CLI가 여는 `/cli/authorize/{id}`와 `/cli/device/{id}`는 서버가 설정된 콘솔의 승인 페이지로 고정 리디렉션한다. 임의 목적지나 토큰을 URL에 넣지 않는다. 로그인 시작·교환·갱신은 비브라우저 경로로 제공한다. 0.5 이전 CLI의 legacy 로그인은 종료했으므로(410 `cli_upgrade_required`) 업그레이드 후 `miy auth login`을 다시 실행한다. `miy-web` OIDC client에는 prod/dev/console 세 출처의 정확한 callback/logout URI를 등록한다. 개발 단계의 후속 변경에 구 형식 호환을 요구하지 않는다. 게시 버전과 후보 출처는 [CLI 릴리스](CLI-RELEASE.md)를 따른다.
 
 ## 기존 앱에 빈 프로젝트 연결
 
@@ -622,7 +633,7 @@ python3 scripts/bootstrap.py --state-dir /srv/miy-dev --no-shared-development-lo
 
 각 변경 후에는 해당 개발 서버의 서비스 재시작 절차를 따른다. 초기 구성에는 정확한 `--origin`·`--console-origin`을 함께 지정한다. 환경변수 `MIY_SHARED_DEVELOPMENT_LOGIN=1` 또는 `0`으로도 설정할 수 있으며 명령줄 옵션이 우선한다. 선택은 `server.json`의 `sharedDevelopmentLogin`에 저장되어 같은 대표 주소로 재실행하면 유지된다. 대표 주소를 바꾸면 공유 로그인이 꺼지므로 새 주소에서도 사용할 때는 옵션을 다시 명시한다. 활성화 시 런타임에는 `MIY_DEV_LOGIN=shared`, `MIY_DEV_ORIGIN=MIY_ORIGIN`이 기록된다.
 
-CLI에서는 평소처럼 `miy auth login`을 실행한다. 열린 브라우저에서 개발 계정 버튼을 누르고 CLI 승인 화면의 코드를 대조·승인하면 해당 계정으로 인증된다. 이후 `miy auth status`로 확인한다. 실제 OAuth·기업 SSO 인수는 해당 로그인 경로로 별도 확인한다.
+CLI에서는 평소처럼 `miy auth login`을 실행한다. 열린 브라우저에서 개발 계정 버튼을 누르고 CLI 승인 화면에서 승인하면 해당 계정으로 인증된다. 이후 `miy auth status`로 확인한다. 실제 OAuth·기업 SSO 인수는 해당 로그인 경로로 별도 확인한다.
 
 ## 로컬 플랫폼 보조 도구와 검증
 

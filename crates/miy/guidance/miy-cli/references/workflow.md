@@ -14,8 +14,9 @@ repository validation records for actual OS, server and end-to-end evidence.
 miy context init
 miy auth status
 # Keep an authenticated session. Only if the CLI reports that sign-in is required:
+# The user approves in the browser that opens; the command then finishes by itself.
 miy auth login
-# When login returned pending, approve its URL/code, then:
+# Only when login returned pending: the user approves its URL and code, then:
 miy auth wait LOGIN_UUID
 miy auth status
 miy doctor --for operate
@@ -43,19 +44,35 @@ is explicit `--context`, then `MIY_CONTEXT`, project binding, then active contex
 server when explicit context selection fails. `context remove NAME` removes the
 local context; it does not revoke remote sessions or delete app data.
 
-`auth login` creates a five-minute device approval request. Only the verification
-URL, user code and login ID are public. Non-TTY, `--no-input` or `--no-wait` returns
-pending immediately. Interactive login may open the browser and wait; `--device-code`
-or `--no-open` suppresses automatic browser opening. `auth wait ID` polls the saved
-flow, respects slow-down and preserves a pending request on Ctrl-C. If Ctrl-C
-interrupts account verification after approval, the CLI attempts to close the
-new connection and leaves the previous login in place. Use the new login
-command for the original context. If a temporary request limit
-is reached, wait a minute and follow the returned recovery command. Only a
-pending, unexpired approval supports `auth wait`. An approval that has already
-been exchanged or an uncertain renewal requires a new login. The explicitly requested
+`auth login` opens the default browser on this computer and waits up to five
+minutes, also without a TTY. Allow the tool at least six minutes or run it in
+the background. The user checks the server, account and tool name and approves
+without typing a code. The browser returns the result to this CLI on a loopback
+address, and the command finishes by itself. Relay `data.say` and run `data.next`.
+
+- Only the user signs in and approves, in their usual browser and not in one built
+  into the coding tool. Never ask for a password, a token or the returned address.
+- On `login_denied`, stop. Start another login only if the user asks.
+- On `login_expired` or `login_interrupted`, that login cannot be resumed. Start a
+  new one if it is still wanted.
+
+A device code is used when a browser here cannot return to the CLI: SSH,
+containers, WSL, Linux without a display, a sandbox that blocks the loopback
+address or the browser, or an older server. `--device-code` chooses it directly,
+for example when the user's browser is on another computer. `--no-open` and
+`--no-wait` also use it. Non-TTY or `--no-input` then returns `pending` with
+`say`, `rules` and `deviceCodeReason`. Only the verification URL, user code and
+login ID are public. Show the user the URL and code before running `auth wait ID`,
+which polls the saved request, respects slow-down and keeps a pending request on
+Ctrl-C. Only a pending, unexpired approval supports `auth wait`.
+
+If Ctrl-C interrupts account verification after approval, the CLI attempts to
+close the new connection and leaves the previous login in place. An approval that
+has already been used or an uncertain renewal requires a new login in the
+original context. If a temporary request limit is reached, wait a minute and
+follow the returned recovery command. The explicitly requested
 `auth login --account developer` shortcut only works on an enabled HTTP loopback
-development server; it approves the same device flow and waits even without a TTY.
+development server; it approves its own device code and waits even without a TTY.
 
 Access tokens last up to 15 minutes and refresh sessions up to 30 days. Credentials
 are bound to server origin and user, stored through the platform credential store
@@ -93,7 +110,7 @@ Both `changed` and `updated` are false if it already matched the request.
 Check `canUse`, `canManage` and role-based portal use (`canUseAllActiveApps`)
 in `access`. These describe permissions at that moment, even if the app is offline.
 Check `appDisabled`, `installed` and `runtimeStatus` separately before opening it.
-Use the current device login to change grants. Retired login credentials cannot
+Use the current CLI login to change grants. Retired login credentials cannot
 authorize these changes.
 
 Granting prod deploy on a registered app allows
@@ -103,7 +120,7 @@ apply. Check the user, app and scope before granting or revoking. An administrat
 must sign in to the console through the identity provider within 10 minutes of
 either change. On `cli_reauthentication_required`, verify the server, run
 `miy --context CONTEXT auth login` for that same context and choose **Sign in again**
-before entering the code. Review the change before submitting it again. Renewing
+before approving. Review the change before submitting it again. Renewing
 a CLI session or approving a new one with an old login cannot extend this window.
 
 ## Scoped user delegation

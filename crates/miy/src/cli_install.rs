@@ -815,7 +815,6 @@ mod tests {
             [
                 "context add",
                 "auth login",
-                "auth wait",
                 "app init",
                 "component sync",
                 "app check",

@@ -3,7 +3,9 @@ use crate::{
     app_cli::Session,
     cli_config,
     cli_error::{Category, CliError},
+    cli_loopback::{self, DeviceCodeReason, Loopback},
     credential_store,
+    identity::{code_challenge, random},
 };
 use anyhow::Result;
 use clap::Subcommand;
@@ -19,6 +21,13 @@ use uuid::Uuid;
 const HTTP_SECONDS: u64 = 20;
 const REFRESH_MARGIN: i64 = 30;
 const BODY_LIMIT: usize = 128 * 1024;
+
+/// What a coding agent must keep to while a person approves a login.
+const APPROVAL_RULES: [&str; 3] = [
+    "Only the user signs in and approves. Never do either on their behalf.",
+    "The user approves in their usual browser, not in a browser built into the coding tool.",
+    "Never ask for or repeat a password, a token or the address the browser returns to.",
+];
 
 /// Optional, self-declared device label. Never use it as proof of a client or a grant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, clap::ValueEnum, Serialize)]
@@ -57,21 +66,21 @@ impl LoginAgent {
 
 #[derive(Subcommand)]
 pub enum AuthCommand {
-    /// Start device approval; noninteractive mode returns public instructions for auth wait.
+    /// Open the default browser for approval and finish by itself. Uses a device code where that cannot work.
     Login {
-        /// Optional label shown at device approval and in the tutorial. Does not verify the tool or grant access.
+        /// Optional label shown at approval and in the tutorial. Does not verify the tool or grant access.
         #[arg(long, value_enum)]
         agent: Option<LoginAgent>,
-        /// Display the device code without automatically opening a browser.
+        /// Approve with a code in a browser on any computer. Chosen automatically for SSH, containers and sandboxes.
         #[arg(long)]
         device_code: bool,
-        /// Return the pending login immediately.
+        /// Use a device code and return the pending login immediately.
         #[arg(long)]
         no_wait: bool,
-        /// Do not open a browser.
+        /// Use a device code without opening a browser.
         #[arg(long)]
         no_open: bool,
-        /// Explicit HTTP loopback development shortcut; approves and waits even without a TTY.
+        /// Explicit HTTP loopback development shortcut; approves a device code and waits even without a TTY.
         #[arg(long)]
         account: Option<String>,
     },
@@ -182,6 +191,14 @@ struct Started {
     verification_path: String,
     expires_in: i64,
     interval: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BrowserStarted {
+    id: Uuid,
+    authorization_path: String,
+    expires_in: i64,
 }
 
 #[derive(Deserialize)]
@@ -750,12 +767,16 @@ fn valid_user_code(value: &str) -> bool {
             .all(|(index, byte)| index == 5 || b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789".contains(&byte))
 }
 
-fn pending(flow: &Flow) -> Value {
-    json!({"status":"pending","loginId":flow.id,"context":flow.context,
-        "verificationUrl":format!("{}/cli/device/{}",flow.origin,flow.id),"userCode":flow.user_code,
-        "expiresAt":flow.expires_at,"expiresIn":(flow.expires_at-now()).max(0),"interval":flow.interval,
+fn pending(flow: &Flow, reason: DeviceCodeReason) -> Value {
+    let url = format!("{}/cli/device/{}", flow.origin, flow.id);
+    let seconds = (flow.expires_at - now()).max(0);
+    json!({"status":"pending","loginId":flow.id,"context":flow.context,"deviceCodeReason":reason,
+        "verificationUrl":url,"userCode":flow.user_code,
+        "expiresAt":flow.expires_at,"expiresIn":seconds,"interval":flow.interval,
+        "say":format!("Open {url} in your usual browser, sign in to your MIY account and enter the code {}. Approve only if you started this request. It expires in {seconds} seconds. Tell me when you have approved it.", flow.user_code),
+        "rules":APPROVAL_RULES,
         "restart":{"executable":"miy","args":["--context",flow.context,"auth","login"]},
-        "recovery":{"executable":"miy","args":["--context",flow.context,"auth","wait",flow.id.to_string()]}})
+        "next":[{"program":"miy","args":["--context",flow.context,"auth","wait",flow.id.to_string()]}]})
 }
 
 fn clean_flow(root: &Path, flow: &Flow) -> bool {
@@ -786,7 +807,7 @@ async fn login(
         return Err(CliError::new(
             Category::Environment,
             "unsupported_capability",
-            "Upgrade the server before using device and refresh-session login.",
+            "Upgrade the server before signing in with this CLI.",
         )
         .into());
     }
@@ -815,11 +836,26 @@ async fn login(
     if let Some(account) = account.as_deref() {
         validate_development(&context.origin, account)?;
     }
+    let client_name = agent.map_or("miy CLI", LoginAgent::client_name);
+    let reason = if device_code || no_wait || no_open || account.is_some() {
+        DeviceCodeReason::Requested
+    } else if !features.is_some_and(|items| items.iter().any(|item| item == "auth.browser.v1")) {
+        DeviceCodeReason::ServerUnsupported
+    } else if let Some(reason) = cli_loopback::environment() {
+        reason
+    } else if let Some(loopback) = Loopback::bind().await {
+        match browser_login(&name, &context, client_name, loopback).await? {
+            Some(result) => return Ok(result),
+            None => DeviceCodeReason::BrowserUnavailable,
+        }
+    } else {
+        DeviceCodeReason::LoopbackUnavailable
+    };
     let started: Started = serde_json::from_value(
         public_post(
             &context,
             "/auth/cli/device",
-            json!({"clientId":cli_config::client_id()?,"clientName":agent.map_or("miy CLI", LoginAgent::client_name)}),
+            json!({"clientId":cli_config::client_id()?,"clientName":client_name}),
         )
         .await?,
     )
@@ -859,8 +895,8 @@ async fn login(
         development_approve(&context, &flow, &account).await?;
         return wait(flow.id).await;
     }
-    if !cli_config::interactive() || !std::io::stdout().is_terminal() || no_wait {
-        return Ok(pending(&flow));
+    if no_wait || !at_terminal() {
+        return Ok(pending(&flow, reason));
     }
     let url = format!("{}{}", context.origin, started.verification_path);
     eprintln!(
@@ -873,19 +909,144 @@ async fn login(
         (flow.expires_at - now()).max(0),
         flow.context
     );
-    if !device_code && !no_open {
-        let _ = crate::platform::open_browser(&url);
-    }
     wait(flow.id).await
 }
 
-/// All failures after an approval was exchanged require a fresh device flow.
+/// A person reads this terminal. Otherwise a coding agent or script runs the CLI.
+fn at_terminal() -> bool {
+    cli_config::interactive() && std::io::stdout().is_terminal()
+}
+
+/// Sign in through the default browser on this computer. The approval result
+/// comes back to `loopback` only, so a link approved on another computer never
+/// reaches this process. `None` means that no browser could be opened.
+async fn browser_login(
+    name: &str,
+    context: &cli_config::Context,
+    client_name: &str,
+    loopback: Loopback,
+) -> Result<Option<Value>> {
+    let root = cli_config::ensure_root()?;
+    let client_id = cli_config::client_id()?;
+    let redirect_uri = loopback.redirect_uri();
+    // Kept in memory only. Another process cannot finish or resume this login.
+    let (state, verifier) = (random(), random());
+    let started: BrowserStarted = serde_json::from_value(
+        public_post(
+            context,
+            "/auth/cli/authorize",
+            json!({"clientId":client_id,"clientName":client_name,"redirectUri":redirect_uri,
+                "state":state,"codeChallenge":code_challenge(&verifier)}),
+        )
+        .await?,
+    )
+    .map_err(|_| invalid_response())?;
+    if started.id.is_nil()
+        || started.authorization_path != format!("/cli/authorize/{}", started.id)
+        || !(1..=300).contains(&started.expires_in)
+    {
+        return Err(invalid_response().into());
+    }
+    let url = format!("{}{}", context.origin, started.authorization_path);
+    let expiry = tokio::time::sleep(Duration::from_secs(started.expires_in as u64));
+    tokio::pin!(expiry);
+    let interrupt = tokio::signal::ctrl_c();
+    tokio::pin!(interrupt);
+    let open = url.clone();
+    let opened = tokio::task::spawn_blocking(move || crate::platform::open_browser(&open));
+    if !opened.await.is_ok_and(|result| result.is_ok()) {
+        return Ok(None);
+    }
+    eprintln!("{}", browser_notice(name, &url, started.expires_in));
+    let (decision, browser) = tokio::select! {
+        biased;
+        _ = &mut interrupt => return Err(CliError::new(
+            Category::Interrupted,
+            "login_interrupted",
+            "Stopped waiting for approval. This login cannot be resumed; start a new one if it is still wanted.",
+        ).with_recovery("miy", &["--context", name, "auth", "login"]).into()),
+        received = loopback.decision(&state) => received,
+        _ = &mut expiry => return Err(auth_error(
+            "login_expired",
+            "No approval reached this computer in time. Start a new login if it is still wanted. If the approving browser runs on another computer, add --device-code.",
+        ).with_recovery("miy", &["--context", name, "auth", "login"]).into()),
+    };
+    let cli_loopback::Decision::Approved(code) = decision else {
+        browser.return_to(&url).await;
+        // No recovery command: a refusal must not start another login by itself.
+        return Err(CliError::new(
+            Category::Auth,
+            "login_denied",
+            "The request was declined in the browser. Start another login only if the user asks for it.",
+        )
+        .into());
+    };
+    // From here the code is being used, so finish even if Ctrl-C arrives.
+    let issued = public_post(
+        context,
+        "/auth/cli/token",
+        json!({"grantType":"authorization_code","id":started.id,"clientId":client_id,
+            "redirectUri":redirect_uri,"code":code,"codeVerifier":verifier}),
+    )
+    .await
+    .and_then(|reply| credential_from_reply(reply, &context.origin));
+    let result = match issued {
+        Ok(credential) => connect(&root, name, context, credential, interrupt.as_mut()).await,
+        Err(error) => {
+            let mut safe = crate::cli_error::classify(&error);
+            if matches!(
+                safe.code.as_str(),
+                "access_denied" | "expired_token" | "invalid_grant"
+            ) {
+                safe = CliError::new(
+                    Category::Auth,
+                    "login_not_approved",
+                    "The approval expired, was already used or was withdrawn. Start a new login.",
+                );
+            } else {
+                safe.message = "The sign-in could not be confirmed after approval. Check the connection and start a new login. If this repeats, check your CLI connections in the console for an incomplete sign-in.".into();
+            }
+            Err(safe.into())
+        }
+    };
+    match result {
+        Ok(result) => {
+            browser.return_to(&url).await;
+            Ok(Some(result))
+        }
+        Err(failure) => {
+            browser.failed().await;
+            Err(after_approval(name, "after_browser_approval", *failure).into())
+        }
+    }
+}
+
+/// Shown while the command waits. An agent gets one JSON line on stderr, so that
+/// stdout still carries exactly one result.
+fn browser_notice(name: &str, url: &str, seconds: i64) -> String {
+    if at_terminal() {
+        return format!(
+            "Your browser is opening {url}\nApprove the sign-in there within {} minutes. This command then finishes by itself.\nIs your browser on another computer? Press Ctrl-C and run: miy --context {name} auth login --device-code",
+            seconds / 60
+        );
+    }
+    json!({"event":"login_waiting","context":name,"approvalUrl":url,"expiresIn":seconds,
+        "say":format!("Approve the MIY sign-in in the browser window that just opened. If you do not see it, open {url} in your usual browser on this computer. It expires in {seconds} seconds. I will continue as soon as you approve."),
+        "rules":APPROVAL_RULES})
+    .to_string()
+}
+
+/// All failures after an approval was exchanged require a fresh login.
 /// Keep the intended server even when the CLI default context is different.
-fn after_exchange(flow: &Flow, removed: bool, mut failure: CliError) -> CliError {
+fn after_approval(context: &str, phase: &str, mut failure: CliError) -> CliError {
     failure.retryable = false;
+    failure.details["phase"] = json!(phase);
+    failure.with_recovery("miy", &["--context", context, "auth", "login"])
+}
+
+fn after_exchange(flow: &Flow, removed: bool, mut failure: CliError) -> CliError {
     failure.details["loginFlowRemoved"] = json!(removed);
-    failure.details["phase"] = json!("after_device_exchange");
-    failure.with_recovery("miy", &["--context", &flow.context, "auth", "login"])
+    after_approval(&flow.context, "after_device_exchange", failure)
 }
 
 fn invalid_approval(flow: &Flow, removed: bool) -> CliError {
@@ -1029,99 +1190,134 @@ async fn wait(id: Uuid) -> Result<Value> {
                 let cleanup = clean_flow(&root, &flow);
                 let credential = credential_from_token(parsed, &flow.origin)
                     .map_err(|_| invalid_approval(&flow, cleanup))?;
-                let key = credential_key(&context, &credential.user_id);
-                let prepare = async {
-                    verify_identity(&context, &credential).await?;
-                    let guard = lock(&root, &key).await?;
-                    let current = cli_config::named(&flow.context)?;
-                    if current.origin != flow.origin {
-                        return Err(auth_error(
-                            "login_context_changed",
-                            "The context server changed during login; start a new login.",
-                        )
-                        .into());
+                return match connect(
+                    &root,
+                    &flow.context,
+                    &context,
+                    credential,
+                    interrupt.as_mut(),
+                )
+                .await
+                {
+                    Ok(mut result) => {
+                        result["loginFlowRemoved"] = json!(cleanup);
+                        Ok(result)
                     }
-                    let previous = vault_get(&root, &key)?;
-                    Ok::<_, anyhow::Error>((guard, previous))
+                    Err(failure) => Err(after_exchange(&flow, cleanup, *failure).into()),
                 };
-                // Ctrl-C while checking the account can still leave the old
-                // login untouched. Once the local commit starts, finish it.
-                let prepared = tokio::select! {
-                    _ = &mut interrupt => Err(CliError::new(
-                        Category::Interrupted,
-                        "login_verification_interrupted",
-                        "Stopped after approval. Start a new login to connect.",
-                    ).into()),
-                    result = prepare => result,
-                };
-                let (_credential_lock, previous) = match prepared {
-                    Ok(prepared) => prepared,
-                    Err(error) => {
-                        // The device exchange issued a session even if we could
-                        // not verify its identity or prepare local storage.
-                        let revoked = revoke_issued(&context, &credential).await;
-                        let mut safe = crate::cli_error::classify(&error);
-                        if safe.category == Category::Network {
-                            safe.message = if safe.code == "rate_limited" {
-                                "Too many authentication requests. Wait a minute, then start a new login. This approval has already been used."
-                            } else {
-                                "Could not verify the account after approval. Check the connection and start a new login."
-                            }.into();
-                        }
-                        safe.details["remoteSessionRevoked"] = json!(revoked);
-                        return Err(after_exchange(&flow, cleanup, safe).into());
-                    }
-                };
-                if let Err(error) = persist(&root, &context, &credential) {
-                    let revoked = revoke_issued(&context, &credential).await;
-                    let mut details = crate::cli_error::classify(&error).details;
-                    details["credentialStored"] = json!(false);
-                    details["remoteSessionRevoked"] = json!(revoked);
-                    let failure = CliError::new(
-                        Category::Environment,
-                        "login_credential_not_saved",
-                        "The issued session could not be saved. Repair credential storage and start a new login.",
-                    ).with_details(details);
-                    return Err(after_exchange(&flow, cleanup, failure).into());
-                }
-                let Ok(switched) =
-                    cli_config::set_user(&flow.context, Some(credential.user_id.clone()))
-                else {
-                    let restored = match previous {
-                        Some(previous) => vault_set(&root, &key, &previous).is_ok(),
-                        None => vault_remove(&root, &key).is_ok(),
-                    };
-                    let revoked = revoke_issued(&context, &credential).await;
-                    let failure = CliError::new(
-                        Category::Environment,
-                        "login_context_update_failed",
-                        "The context could not be updated. Local rollback and remote revocation were attempted; repair the context and start a new login.",
-                    ).with_details(json!({
-                        "contextUpdated":false,
-                        "previousCredentialRestored":restored,
-                        "remoteSessionRevoked":revoked
-                    }));
-                    return Err(after_exchange(&flow, cleanup, failure).into());
-                };
-                let mut result = json!({"status":"authenticated","context":flow.context,"userId":credential.user_id,
-                    "sessionId":credential.session_id,"expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at,"loginFlowRemoved":cleanup});
-                if switched {
-                    result["accountChanged"] = json!(true);
-                    result["previousAccountNotice"] = json!(
-                        "You switched accounts. This does not sign out the previous account. The previous user can review and close CLI connections in their portal settings."
-                    );
-                }
-                // The replacement is now durable. Never revoke the previous
-                // session on a failed save or while rollback may still need it.
-                if let Some(previous) = previous {
-                    result["previousSession"] =
-                        retire_replaced_session(&context, &flow.context, &credential, &previous)
-                            .await;
-                }
-                return Ok(result);
             }
         }
     }
+}
+
+/// Verify an issued credential, store it and select its account. On failure the
+/// previous login stays in place and the new session is closed.
+async fn connect(
+    root: &Path,
+    name: &str,
+    context: &cli_config::Context,
+    credential: Credential,
+    mut interrupt: std::pin::Pin<&mut impl Future<Output = std::io::Result<()>>>,
+) -> Result<Value, Box<CliError>> {
+    let key = credential_key(context, &credential.user_id);
+    let prepare = async {
+        let me = verify_identity(context, &credential).await?;
+        let guard = lock(root, &key).await?;
+        let current = cli_config::named(name)?;
+        if current.origin != context.origin {
+            return Err(auth_error(
+                "login_context_changed",
+                "The context server changed during login; start a new login.",
+            )
+            .into());
+        }
+        let previous = vault_get(root, &key)?;
+        Ok::<_, anyhow::Error>((me, guard, previous))
+    };
+    // Ctrl-C while checking the account can still leave the old login untouched.
+    // Once the local commit starts, finish it.
+    let prepared = tokio::select! {
+        _ = &mut interrupt => Err(CliError::new(
+            Category::Interrupted,
+            "login_verification_interrupted",
+            "Stopped after approval. Start a new login to connect.",
+        ).into()),
+        result = prepare => result,
+    };
+    let (me, _credential_lock, previous) = match prepared {
+        Ok(prepared) => prepared,
+        Err(error) => {
+            // The exchange issued a session even if we could not verify its
+            // identity or prepare local storage.
+            let revoked = revoke_issued(context, &credential).await;
+            let mut safe = crate::cli_error::classify(&error);
+            if safe.category == Category::Network {
+                safe.message = if safe.code == "rate_limited" {
+                    "Too many authentication requests. Wait a minute, then start a new login. This approval has already been used."
+                } else {
+                    "Could not verify the account after approval. Check the connection and start a new login."
+                }
+                .into();
+            }
+            safe.details["remoteSessionRevoked"] = json!(revoked);
+            return Err(safe.into());
+        }
+    };
+    if let Err(error) = persist(root, context, &credential) {
+        let revoked = revoke_issued(context, &credential).await;
+        let mut details = crate::cli_error::classify(&error).details;
+        details["credentialStored"] = json!(false);
+        details["remoteSessionRevoked"] = json!(revoked);
+        return Err(CliError::new(
+            Category::Environment,
+            "login_credential_not_saved",
+            "The issued session could not be saved. Repair credential storage and start a new login.",
+        )
+        .with_details(details)
+        .into());
+    }
+    let Ok(switched) = cli_config::set_user(name, Some(credential.user_id.clone())) else {
+        let restored = match previous {
+            Some(previous) => vault_set(root, &key, &previous).is_ok(),
+            None => vault_remove(root, &key).is_ok(),
+        };
+        let revoked = revoke_issued(context, &credential).await;
+        return Err(CliError::new(
+            Category::Environment,
+            "login_context_update_failed",
+            "The context could not be updated. Local rollback and remote revocation were attempted; repair the context and start a new login.",
+        )
+        .with_details(json!({
+            "contextUpdated":false,
+            "previousCredentialRestored":restored,
+            "remoteSessionRevoked":revoked
+        }))
+        .into());
+    };
+    let mut result = json!({"status":"authenticated","context":name,"userId":credential.user_id,
+        "sessionId":credential.session_id,"expiresAt":credential.expires_at,"refreshExpiresAt":credential.refresh_expires_at,
+        "say":format!("Signed in to {} as {}. This connection appears under My CLI connections in the console, where you can end it.", context.origin, display_name(&me, &credential)),
+        "next":[{"program":"miy","args":["--context",name,"doctor","--for","operate"]}]});
+    if switched {
+        result["accountChanged"] = json!(true);
+        result["previousAccountNotice"] = json!(
+            "You switched accounts. This does not sign out the previous account. The previous user can review and close CLI connections in their portal settings."
+        );
+    }
+    // The replacement is now durable. Never revoke the previous session on a
+    // failed save or while rollback may still need it.
+    if let Some(previous) = previous {
+        result["previousSession"] =
+            retire_replaced_session(context, name, &credential, &previous).await;
+    }
+    Ok(result)
+}
+
+fn display_name<'a>(me: &'a Value, credential: &'a Credential) -> &'a str {
+    me["name"]
+        .as_str()
+        .filter(|name| valid_user(name))
+        .unwrap_or(&credential.user_id)
 }
 
 fn restart_login(flow: &Flow, code: &str, message: &str) -> CliError {
@@ -1694,8 +1890,9 @@ mod tests {
             interval: 5,
             next_poll_at: 0,
         };
-        let value = pending(&flow);
-        assert_eq!(value["recovery"]["args"][0], "--context");
+        let value = pending(&flow, DeviceCodeReason::NoDisplay);
+        assert_eq!(value["next"][0]["args"][0], "--context");
+        assert_eq!(value["deviceCodeReason"], "no_display");
         assert_eq!(value["userCode"], "ABCDE-FGHJK");
         for forbidden in [
             "deviceCode",

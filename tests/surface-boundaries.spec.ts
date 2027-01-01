@@ -521,22 +521,6 @@ test("console lists and revokes both device and legacy CLI connections with the 
   ]);
 });
 
-test("retired legacy CLI approval shows an upgrade notice and never posts an approval", async ({
-  page,
-}) => {
-  await setup(page, "console");
-  const approvals: string[] = [];
-  await page.route("**/api/v1/cli-authorizations/**", (route) => {
-    approvals.push(route.request().url());
-    return route.fulfill({ status: 410, json: { error: { code: "cli_upgrade_required" } } });
-  });
-  await page.goto("/cli/authorize/request-id");
-  await expect(page.getByRole("alert")).toContainText("더 이상 승인하지 않습니다");
-  await expect(page.getByText("miy auth login", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: /승인/ })).toHaveCount(0);
-  expect(approvals).toEqual([]);
-});
-
 test("portal root offers only authorized workspaces and keeps the scoped console distinct", async ({ page }) => {
   await setup(page, "portal");
   await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));

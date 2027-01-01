@@ -13,6 +13,11 @@ pub fn random() -> String {
     OsRng.fill_bytes(&mut b);
     URL_SAFE_NO_PAD.encode(b)
 }
+/// PKCE S256 (RFC 7636) for a verifier made by `random`.
+pub fn code_challenge(verifier: &str) -> String {
+    use sha2::{Digest, Sha256};
+    URL_SAFE_NO_PAD.encode(Sha256::digest(verifier))
+}
 pub fn cookie(headers: &HeaderMap, name: &str) -> Option<String> {
     // Cookie scope does not include ports. Reject ambiguous authentication
     // values rather than choosing whichever host/path cookie arrived first.

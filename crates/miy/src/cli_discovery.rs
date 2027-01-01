@@ -571,6 +571,10 @@ fn data_schema(command: &str) -> Value {
         }
         "auth login" | "auth wait" => {
             json!({"type":"object","required":["status","context"],"properties":{"status":{"enum":["pending","authenticated"]},"context":{"type":"string"},
+                "say":{"type":"string","description":"Tell the user this in their language."},
+                "next":{"type":"array","items":{"type":"object","required":["program","args"]},"description":"Commands to run next. After pending, run them once the user has approved."},
+                "rules":{"type":"array","items":{"type":"string"},"description":"With pending: what the agent must keep to during approval."},
+                "deviceCodeReason":{"enum":["requested","remote_session","isolated_environment","no_display","loopback_unavailable","browser_unavailable","server_unsupported"],"description":"With pending: why this login uses a device code."},
                 "previousSession":{"type":"object","required":["status"],"properties":{
                     "status":{"enum":["revoked","unchanged","unconfirmed"]},
                     "message":{"type":"string"},"recovery":{"type":"object"}},
@@ -656,7 +660,7 @@ fn behavior(command: &str) -> Value {
             "selection":"Does not use --context, MIY_CONTEXT or project bindings to select a server.",
             "network":"Offline: does not contact the server or log in."}),
         "auth login" => {
-            json!({"serverSetup":"Fresh interactive login requests a server URL if none is configured. Noninteractive login requires an explicitly registered context; existing configuration is preserved.","noninteractive":"Returns pending public instructions after context validation; auth wait LOGIN_ID completes approval.","noWait":"Returns pending immediately.","deviceCode":"Suppresses automatic browser opening.","developmentAccount":"Explicit enabled HTTP loopback shortcut auto-approves and waits even without a TTY.","deviceApprovalSeconds":300,"accessTokenMaxSeconds":900,"refreshSessionMaxDays":30})
+            json!({"serverSetup":"Fresh interactive login requests a server URL if none is configured. Noninteractive login requires an explicitly registered context; existing configuration is preserved.","browser":"Opens the default browser and waits up to 300 seconds on a loopback address of this computer, also without a TTY. The command finishes by itself after the user approves or declines. Allow the tool at least 360 seconds or run it in the background.","waitingNotice":"Without a terminal, one JSON line on stderr gives approvalUrl, expiresIn, say and rules while stdout stays empty until the result.","deviceCode":"Chosen automatically for SSH, containers, WSL, Linux without a display, and when the loopback address, the browser or the server cannot complete a browser login. --device-code chooses it directly. Without a TTY it returns pending; auth wait LOGIN_ID completes it.","noWait":"Uses a device code and returns pending immediately.","noOpen":"Uses a device code without opening a browser.","denied":"login_denied has no recovery command. Start another login only if the user asks.","developmentAccount":"Explicit enabled HTTP loopback shortcut auto-approves a device code and waits even without a TTY.","approvalSeconds":300,"accessTokenMaxSeconds":900,"refreshSessionMaxDays":30})
         }
         "auth wait" => {
             json!({"interruption":"Exit 130 preserves the flow until expiry; no token or private device code is printed."})
@@ -730,7 +734,7 @@ fn examples(command: &str, path: &[String]) -> Value {
             "--url",
             "https://platform.example",
         ],
-        "auth login" => &["auth", "login", "--device-code", "--no-wait"],
+        "auth login" => &["auth", "login"],
         "auth wait" => &["auth", "wait", "<LOGIN_UUID>"],
         "app init" => &[
             "--context",
@@ -1038,10 +1042,10 @@ fn policy(command: &str, group: bool) -> Policy {
         "app login" | "auth login" | "auth wait" => {
             policy.source = "crates/miy/src/cli_login.rs";
             policy.local_effects = &[
-                "Stores private flow/session credentials and public recovery metadata; updates the context's user binding. Only interactive auth login may open a browser.",
+                "Stores private flow/session credentials and public recovery metadata; updates the context's user binding. auth login opens the default browser and listens on a loopback address until the decision, unless it uses a device code.",
             ];
             policy.remote_effects = &[
-                "Creates or completes device approval and issues a user session. Explicit --account uses an enabled HTTP loopback development session to approve the same flow.",
+                "Creates or completes a browser or device approval and issues a user session. Explicit --account uses an enabled HTTP loopback development session to approve its own device code.",
             ];
         }
         "app logout" | "auth logout" => {

@@ -16,9 +16,12 @@ use uuid::Uuid;
 
 /// The pre-0.5 browser-approval login (`start` -> click approve -> `exchange`)
 /// is retired: a single click on a console page could hand a CLI credential to
-/// whoever started the request. Supported CLIs use the device flow, which needs
-/// the code shown in the user's own terminal. Already issued legacy credentials
-/// keep working until they expire and stay listable/revocable below.
+/// whoever started the request, because the starter collected it by polling.
+/// Supported CLIs either receive a one-time code at a loopback address on the
+/// approving browser's own computer, or use the device flow, which needs the
+/// code shown in the user's own terminal (see `auth_sessions`). Already issued
+/// legacy credentials keep working until they expire and stay listable/revocable
+/// below.
 const LEGACY_LOGIN_RETIRED: &str = "cli_upgrade_required";
 
 pub async fn start() -> ApiResult<Json<Value>> {

@@ -7,7 +7,9 @@ This is a native CLI contract check, not Windows PowerShell or Docker Desktop E2
 """
 
 import argparse
+import base64
 from contextlib import contextmanager
+import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import hashlib
@@ -115,6 +117,11 @@ class Fixture:
         self.exchange_limited = False
         self.revoke_status = 200
         self.replaced_sessions = []
+        self.browser_supported = True
+        self.authorization = None
+        self.code = "miy_code_" + "c" * 43
+        self.code_used = False
+        self.code_refused = False
 
     def reply(self, status, body, request_id="fixture-request-123"):
         self.status = status
@@ -244,7 +251,7 @@ def fixture_server():
                 self.send_json(200, {"schemaVersion": 1, "cliContractVersion": 1,
                                      "browserOrigins": {"dev": state.portal_origin, "prod": "https://portal.example"},
                                      "features": ["auth.device.v1", "auth.sessions.v1"]})
-            elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[state.runtime_preflight,"app.instances.v1","auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
+            elif path=="/api/v1/capabilities":self.send_json(200,{"schemaVersion":1,"cliContractVersion":1,"runtimePlatform":"linux/amd64","features":[*(["auth.browser.v1"] if state.browser_supported else []),state.runtime_preflight,"app.instances.v1","auth.sessions.v1","auth.device.v1","runtime.jobs.v1","runtime.events.v1","runtime.retry.v1","images.idempotency.v1","runtime.logs.v1","lists.pagination.v1"]})
             elif path==f"/api/v1/runtime/jobs/{state.job_id}":
                 self.send_json(200,self.job())
             elif path==f"/api/v1/runtime/jobs/{state.job_id}/events":
@@ -302,6 +309,23 @@ def fixture_server():
                 if state.fail_refresh:
                     self.close_connection=True
                     return
+            if self.path == "/auth/cli/authorize":
+                state.authorization = request_body
+                state.code_used = False
+                self.send_json(200, {"id": state.login_id, "authorizationPath": f"/cli/authorize/{state.login_id}",
+                                     "expiresIn": state.login_seconds})
+                return
+            if self.path == "/auth/cli/token" and request_body.get("grantType") == "authorization_code":
+                start = state.authorization
+                challenge = base64.urlsafe_b64encode(hashlib.sha256(request_body["codeVerifier"].encode()).digest())
+                bound = (request_body["id"] == state.login_id and request_body["code"] == state.code
+                         and request_body["clientId"] == start["clientId"]
+                         and request_body["redirectUri"] == start["redirectUri"]
+                         and challenge.rstrip(b"=").decode() == start["codeChallenge"])
+                if state.code_refused or state.code_used or not bound:
+                    self.send_json(400, {"error": {"code": "invalid_grant"}})
+                    return
+                state.code_used = True
             if self.path=="/auth/cli/device":self.send_json(200,{"id":state.login_id,"deviceCode":"miy_device_"+"a"*48,"userCode":"ABCDE-FGHJK","verificationPath":f"/cli/device/{state.login_id}","expiresIn":state.login_seconds,"interval":1})
             elif self.path == "/auth/cli/token" and state.device_reply == "incomplete":
                 self.send_json(200, {"status": "approved"})
@@ -313,6 +337,187 @@ def fixture_server():
 
     with surface_servers(Handler, state) as fixture:
         yield fixture
+
+
+class BrowserLogin:
+    """A waiting `auth login`, the address it opened and a stand-in for the browser."""
+
+    def __init__(self, cli, state, cwd, env, temporary):
+        self.state = state
+        self.opened = temporary / f"opened-{uuid.uuid4()}"
+        self.child = subprocess.Popen(
+            [str(cli), "--output", "json", "--no-input", "auth", "login"], cwd=cwd,
+            env={**env, "MIY_FIXTURE_OPENED": str(self.opened)}, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+        )
+        # The notice is one line on stderr, written once the browser is open.
+        self.notice = self.child.stderr.readline().decode("utf-8")
+
+    def address(self):
+        return urlsplit(self.state.authorization["redirectUri"])
+
+    def visit(self, query, path="/callback", host=None):
+        address = self.address()
+        connection = http.client.HTTPConnection(address.hostname, address.port, timeout=10)
+        try:
+            connection.request("GET", f"{path}?{query}", headers={"Host": host or address.netloc})
+            reply = connection.getresponse()
+            return reply.status, reply.getheader("Location"), reply.read().decode("utf-8")
+        finally:
+            connection.close()
+
+    def finish(self, expected):
+        stdout, stderr = self.child.communicate(timeout=20)
+        result = subprocess.CompletedProcess([], self.child.returncode, stdout, stderr)
+        secrets = [self.state.code, self.state.authorization["state"], self.state.authorization["codeChallenge"]]
+        require(not any(secret in text for secret in secrets for text in (self.notice, stdout.decode(), stderr.decode())),
+                "Browser login printed a value that binds the approval")
+        return envelope(result, expected, "auth login")
+
+    def close(self):
+        if self.child.poll() is None:
+            self.child.kill()
+        self.child.communicate(timeout=5)
+
+
+def check_browser_login(cli, state, cwd, base, run, ok):
+    """Default login: a stub replaces the OS browser launcher, and this script acts as the browser."""
+    with tempfile.TemporaryDirectory(prefix="miy-cli-browser-") as directory:
+        temporary = Path(directory).resolve()
+        launcher = temporary / ("open" if sys.platform == "darwin" else "xdg-open")
+        launcher.write_text('#!/bin/sh\nprintf "%s" "$1" > "$MIY_FIXTURE_OPENED"\nexit "${MIY_FIXTURE_OPEN_EXIT:-0}"\n')
+        launcher.chmod(0o755)
+        env = {key: value for key, value in base.items() if key not in {
+            "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "CODESPACES", "REMOTE_CONTAINERS", "GITPOD_WORKSPACE_ID",
+            "KUBERNETES_SERVICE_HOST", "WSL_DISTRO_NAME", "container"}}
+        env |= {"PATH": str(temporary) + os.pathsep + env["PATH"], "DISPLAY": ":fixture"}
+        approval = f"{state.portal_origin}/cli/authorize/{state.login_id}"
+        saved_id = run(["auth", "status"], cwd=cwd)["data"]["sessionId"]
+
+        @contextmanager
+        def login():
+            attempt = BrowserLogin(cli, state, cwd, env, temporary)
+            try:
+                yield attempt
+            finally:
+                attempt.close()
+
+        def exchanges():
+            return state.requests.count(("POST", "/auth/cli/token"))
+
+        def unchanged(message):
+            require(run(["auth", "status"], cwd=cwd)["data"]["sessionId"] == saved_id, message)
+
+        state.session_id = str(uuid.uuid4())
+        state.replaced_sessions.clear()
+        before = exchanges()
+        with login() as attempt:
+            notice = json.loads(attempt.notice)
+            require(attempt.opened.read_text() == notice["approvalUrl"] == approval and notice["event"] == "login_waiting"
+                    and approval in notice["say"] and notice["rules"] and notice["expiresIn"] == 300,
+                    "Waiting notice did not tell the agent what to show the user")
+            address, start = attempt.address(), state.authorization
+            require(address.scheme == "http" and address.hostname in ("127.0.0.1", "::1") and address.path == "/callback",
+                    "The result address is not this computer's loopback")
+            require(start.keys() == {"clientId", "clientName", "redirectUri", "state", "codeChallenge"},
+                    "Login start sent unexpected fields")
+            granted = f"code={state.code}&state={start['state']}"
+            for refused, options in [
+                (f"code={state.code}&state={'x' * 43}", {}),
+                (f"code={state.code}", {}),
+                (f"error=access_denied&state={'x' * 43}", {}),
+                (granted, {"host": f"attacker.example:{address.port}"}),
+                (granted, {"path": "/other"}),
+            ]:
+                status, location, body = attempt.visit(refused, **options)
+                require(status in (400, 404) and location is None and state.code not in body,
+                        "A foreign result was accepted")
+            require(attempt.child.poll() is None and exchanges() == before, "A foreign result ended or used the login")
+            status, location, _ = attempt.visit(granted)
+            require(status == 303 and location == approval, "The browser did not return to the approval page")
+            data = attempt.finish(0)["data"]
+        require(data["status"] == "authenticated" and data["sessionId"] == state.session_id
+                and state.portal_origin in data["say"] and "한글 사용자" in data["say"]
+                and data["next"] == [{"program": "miy", "args": ["--context", "fixture", "doctor", "--for", "operate"]}]
+                and data["previousSession"]["status"] == "revoked" and exchanges() == before + 1,
+                "Browser login result is incomplete")
+        require(run(["auth", "status"], cwd=cwd)["data"]["sessionId"] == state.session_id, "Browser login was not saved")
+        ok("browser login waits without a TTY, refuses foreign results and finishes by itself after approval")
+        saved_id = state.session_id
+        state.session_id = str(uuid.uuid4())
+        state.replaced_sessions.clear()
+
+        before = exchanges()
+        with login() as attempt:
+            status, location, _ = attempt.visit(f"error=access_denied&state={state.authorization['state']}")
+            require(status == 303 and location == approval, "The browser did not return after a refusal")
+            failure = attempt.finish(3)["error"]
+        require(failure["code"] == "login_denied" and not failure["retryable"] and failure.get("recovery") is None,
+                "A refusal must not suggest another login")
+        with login() as attempt:
+            address = attempt.address()
+            attempt.child.send_signal(signal.SIGINT)
+            failure = attempt.finish(130)["error"]
+            try:
+                attempt.visit(f"code={state.code}&state={state.authorization['state']}")
+                raise AssertionError("An interrupted login still received results")
+            except OSError:
+                pass
+        require(failure["code"] == "login_interrupted" and failure["recovery"]["args"] == ["--context", "fixture", "auth", "login"],
+                "Interrupted login lost its restart command")
+        state.login_seconds = 1
+        with login() as attempt:
+            failure = attempt.finish(3)["error"]
+        state.login_seconds = 300
+        require(failure["code"] == "login_expired" and "--device-code" in failure["message"], "Expired browser login is unexplained")
+        require(exchanges() == before, "A login without an approval contacted the token endpoint")
+        unchanged("A login without an approval displaced the saved one")
+        ok("refused, interrupted and expired browser logins end without an exchange and keep the saved login")
+
+        for setting, error_code, exit_code in [("code_refused", "login_not_approved", 3), ("me_available", "auth_service_unavailable", 8)]:
+            setattr(state, setting, setting == "code_refused")
+            revoked = state.requests.count(("POST", "/auth/cli/revoke"))
+            with login() as attempt:
+                status, location, body = attempt.visit(f"code={state.code}&state={state.authorization['state']}")
+                failure = attempt.finish(exit_code)["error"]
+            setattr(state, setting, setting != "code_refused")
+            require(status == 200 and location is None and "연결을 마치지 못했습니다" in body, "The browser claimed success")
+            require(failure["code"] == error_code and failure["details"]["phase"] == "after_browser_approval" and not failure["retryable"]
+                    and failure["recovery"]["args"] == ["--context", "fixture", "auth", "login"],
+                    "A failed browser login needs a fresh start in its context")
+            require(state.requests.count(("POST", "/auth/cli/revoke")) - revoked == (setting == "me_available"),
+                    "Only an issued session must be closed after a failure")
+        unchanged("A failed browser login displaced the saved one")
+        ok("failures after browser approval close the issued session and keep the saved login")
+
+        def fallback(expected, *flags, browser=False, **changes):
+            opened = temporary / f"fallback-{uuid.uuid4()}"
+            result = subprocess.run(
+                [str(cli), "--output", "json", "--no-input", "auth", "login", *flags], cwd=cwd,
+                env={**env, **changes, "MIY_FIXTURE_OPENED": str(opened)}, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, check=False)
+            pending = envelope(result, 0, "auth login")["data"]
+            require(pending["status"] == "pending" and pending["deviceCodeReason"] == expected
+                    and pending["userCode"] in pending["say"] and pending["verificationUrl"] in pending["say"]
+                    and pending["rules"] and pending["next"][0]["args"][-3:] == ["auth", "wait", state.login_id],
+                    "Device code fallback is missing its instructions")
+            require(opened.exists() == browser, "Device code fallback opened a browser")
+            return pending
+
+        fallback("requested", "--device-code")
+        fallback("requested", "--no-open")
+        fallback("remote_session", SSH_CONNECTION="192.0.2.1 50000 192.0.2.2 22")
+        fallback("isolated_environment", container="fixture")
+        if sys.platform.startswith("linux"):
+            fallback("no_display", DISPLAY="")
+        state.browser_supported = False
+        fallback("server_unsupported")
+        state.browser_supported = True
+        pending = fallback("browser_unavailable", browser=True, MIY_FIXTURE_OPEN_EXIT="1")
+        data = run(["auth", "wait", pending["loginId"]], cwd=cwd)["data"]
+        require(data["sessionId"] == state.session_id and data["loginFlowRemoved"] and data["next"],
+                "The fallback did not complete with auth wait")
+        ok("SSH, containers, missing browsers, older servers and --device-code fall back to a device code")
 
 
 def check(cli):
@@ -654,7 +859,7 @@ def check(cli):
             state.exchange_limited = True
             failure = run(request, cwd=remote, expected=8)["error"]
             state.exchange_limited = False
-            require(failure["retryable"] and failure["recovery"] == pending["recovery"] and
+            require(failure["retryable"] and failure["recovery"]["args"] == pending["next"][0]["args"] and
                     "Wait a minute" in failure["message"] and "auth wait" in failure["message"],
                     "A pending approval must retain its original wait command")
             state.me_limited = True
@@ -732,6 +937,11 @@ def check(cli):
                         failure["details"]["remoteSessionRevoked"], "Interrupt left the issued connection active")
                 check_consumed(failure, pending)
                 ok("Ctrl+C during account lookup leaves the original login and requires a fresh approval")
+
+            if os.name == "posix" and not any(Path(path).exists() for path in ("/.dockerenv", "/run/.containerenv")):
+                check_browser_login(cli, state, remote, env, run, ok)
+            else:
+                print("NOT_RUN browser login: no replaceable browser launcher on this system", flush=True)
 
             state.access_seconds = 1
             state.session_id = str(uuid.uuid4())

@@ -1,5 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { delimiter, join, resolve } from "node:path";
 import { openNewTab } from "./new-tab";
 
 // UI-5: the new shell against the real core server (current source) and a
@@ -235,6 +238,94 @@ test("CLI device approval completes end to end through the new shell", async ({ 
   expect(exchange.status()).toBe(200);
   expect((await exchange.json()).status).toBe("approved");
   await client.dispose();
+});
+
+// The real CLI of this source. Only the OS browser launcher is replaced: it
+// writes down the address, which the test opens in its own browser.
+async function startCli(dir: string, origin: string) {
+  mkdirSync(dir, { recursive: true });
+  const opened = join(dir, "opened");
+  for (const name of ["open", "xdg-open"]) {
+    writeFileSync(join(dir, name), '#!/bin/sh\nprintf "%s" "$1" > "$MIY_FIXTURE_OPENED"\n');
+    chmodSync(join(dir, name), 0o755);
+  }
+  const env: NodeJS.ProcessEnv = {
+    ...process.env, PATH: dir + delimiter + process.env.PATH, DISPLAY: ":fixture", MIY_FIXTURE_OPENED: opened,
+    MIY_CONFIG_DIR: join(dir, "config"), MIY_CREDENTIAL_BACKEND: "file",
+  };
+  for (const name of ["MIY_CONTEXT", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"]) delete env[name];
+  function run(...args: string[]) {
+    const child = spawn(process.env.MIY_CLI_BINARY ?? resolve("target/debug/miy"), ["--output", "json", "--no-input", ...args],
+      { cwd: dir, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    child.stdout.on("data", chunk => stdout += chunk);
+    const done = new Promise<{ exit: number | null; data: any; error: any }>(finish =>
+      child.on("close", exit => finish({ exit, ...(stdout ? JSON.parse(stdout) : { data: null, error: null }) })));
+    return { child, done, output: () => stdout };
+  }
+  expect((await run("context", "init", "--url", origin).done).exit).toBe(0);
+  const login = run("auth", "login", "--agent", "codex");
+  await expect.poll(() => existsSync(opened) && readFileSync(opened, "utf8")).toBeTruthy();
+  return { run, login, address: readFileSync(opened, "utf8") };
+}
+
+test("the real CLI finishes by itself after one browser approval or refusal", async ({ page, baseURL }, info) => {
+  test.skip(process.platform === "win32" || existsSync("/.dockerenv"), "needs a replaceable browser launcher");
+  const cli = await startCli(info.outputPath("approved"), baseURL!);
+  await page.goto(cli.address);
+  await page.getByRole("button", { name: /사용자 A/ }).click();
+  await expect(page.getByRole("heading", { name: "CLI 로그인 승인" })).toBeVisible();
+  const panel = page.locator(".cli-approval");
+  await expect(panel).toContainText(baseURL!);
+  await expect(panel).toContainText("alice");
+  await expect(panel).toContainText("miy CLI (Codex)");
+  await expect(panel.getByRole("textbox")).toHaveCount(0);
+  expect(cli.login.output()).toBe("");
+  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await expect(page.getByRole("status")).toContainText("CLI를 연결했습니다");
+  await expect(page).toHaveURL(new RegExp("/cli/authorize/[0-9a-f-]{36}$"));
+  const result = await cli.login.done;
+  expect(result).toMatchObject({ exit: 0, data: { status: "authenticated" } });
+  expect(result.data.say).toMatch(new RegExp(`${baseURL} as alice`));
+  expect((await cli.run("auth", "status").done).data).toMatchObject({ authenticated: true, sessionId: result.data.sessionId });
+
+  const refused = await startCli(info.outputPath("refused"), baseURL!);
+  await page.goto(refused.address);
+  await page.getByRole("button", { name: "거절", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("거절한 요청입니다");
+  expect(await refused.login.done).toMatchObject({ exit: 3, error: { code: "login_denied" } });
+});
+
+test("approving a login link from another computer gives its sender nothing", async ({ page, baseURL }, info) => {
+  test.skip(process.platform === "win32" || existsSync("/.dockerenv"), "needs a replaceable browser launcher");
+  // The sender's CLI waits on the sender's own loopback address. The victim's
+  // browser resolves 127.0.0.1 to the victim's computer, where nothing listens.
+  const sender = await startCli(info.outputPath("sender"), baseURL!);
+  const results: string[] = [];
+  await page.route(/^http:\/\/127\.0\.0\.1:\d+\/callback\?/, route => {
+    results.push(route.request().url());
+    return route.abort("connectionrefused");
+  });
+  await page.goto(sender.address);
+  await page.getByRole("button", { name: /사용자 B/ }).click();
+  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await expect.poll(() => results.length).toBe(1);
+  const code = new URL(results[0]!).searchParams.get("code");
+  expect(code).toMatch(/^miy_code_/);
+  // The server approved it, yet the sender's CLI is still waiting with nothing.
+  const origins = await (await page.request.get(baseURL + "/auth/options")).json();
+  const path = new URL(sender.address).pathname.replace("/cli/authorize/", "/api/v1/cli/authorizations/");
+  expect((await (await page.request.get(origins.consoleOrigin + path)).json()).status).toBe("approved");
+  await new Promise(done => setTimeout(done, 1500));
+  expect(sender.login.child.exitCode).toBeNull();
+  expect(sender.login.output()).toBe("");
+  sender.login.child.kill("SIGINT");
+  const result = await sender.login.done;
+  expect(result).toMatchObject({ exit: 130, error: { code: "login_interrupted" } });
+  expect(JSON.stringify(result)).not.toContain(code!);
+  expect((await sender.run("auth", "status").done).exit).toBe(3);
+  const sessions = await (await page.request.get(origins.consoleOrigin + "/api/v1/cli/sessions")).json();
+  expect(sessions.sessions).toEqual([]);
 });
 
 test("logout ends the server session and returns to the login screen", async ({ page }) => {

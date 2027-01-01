@@ -330,6 +330,14 @@ fn routes(
             axum::routing::post(crate::auth_sessions::approve),
         )
         .route(
+            "/cli/authorizations/{id}",
+            axum::routing::get(crate::auth_sessions::browser_status),
+        )
+        .route(
+            "/cli/authorizations/{id}/decision",
+            axum::routing::post(crate::auth_sessions::decide_browser),
+        )
+        .route(
             "/cli/sessions",
             axum::routing::get(crate::auth_sessions::list_sessions),
         )
@@ -570,6 +578,10 @@ fn routes(
         .route(
             "/auth/cli/device",
             axum::routing::post(crate::auth_sessions::start),
+        )
+        .route(
+            "/auth/cli/authorize",
+            axum::routing::post(crate::auth_sessions::start_browser),
         )
         .route(
             "/auth/cli/token",
@@ -1141,6 +1153,7 @@ async fn capabilities(S(s): S<State>) -> Json<Value> {
         "preview.browser.v1",
         "auth.sessions.v1",
         "auth.device.v1",
+        "auth.browser.v1",
         "runtime.jobs.v1",
         "dev.jobs.cancel.v1",
         "runtime.events.v1",

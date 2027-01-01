@@ -20,11 +20,20 @@ export function LoginRecovery() {
 }
 
 type User = { name: string; csrf: string; admin: boolean; development?: boolean };
-type DeviceRequest = {
+type CliRequest = {
   clientName?: string;
   status: "pending" | "approved" | "denied" | "consumed" | "expired";
   expiresIn: number;
 };
+
+function endedMessage(status: CliRequest["status"], browser: boolean) {
+  if (status === "denied") return "cliDeviceApproval.deniedRequest";
+  if (status === "consumed" && browser) return "cliAuthorize.connected";
+  if (status === "approved" && browser) return "cliAuthorize.unconfirmed";
+  return status === "approved" || status === "consumed"
+    ? "cliDeviceApproval.alreadyApproved"
+    : "cliDeviceApproval.expired";
+}
 
 // A name inside a translated sentence. Trans replaces a component's children, so
 // the name is a prop: it stays plain text and is never parsed as markup.
@@ -32,21 +41,34 @@ function Name({ value }: { value?: string }) {
   return <strong>{value}</strong>;
 }
 
-export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
+/**
+ * Approve a CLI login started on this computer (`browser`) or anywhere else with
+ * a device code. A browser login needs no code: its result goes only to the
+ * loopback address of the computer that runs this browser, so whoever sent this
+ * link from elsewhere gets nothing.
+ */
+export function CliApproval({
+  user,
+  browser = false,
+}: {
+  user: User | null | undefined;
+  browser?: boolean;
+}) {
   const { t } = useTranslation("portal");
   const { portalOrigin, consoleOrigin, developmentLogin } = useSurface();
   const location = useLocation();
   const id = location.pathname.split("/").at(-1);
+  const endpoint = `/api/v1/cli/${browser ? "authorizations" : "devices"}/${id}`;
   const [code, setCode] = useState("");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [metadata, setMetadata] = useState<DeviceRequest>();
+  const [metadata, setMetadata] = useState<CliRequest>();
   const [deadline, setDeadline] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [reload, setReload] = useState(0);
 
-  function updateMetadata(value: DeviceRequest) {
+  function updateMetadata(value: CliRequest) {
     if (
       !Number.isFinite(value.expiresIn) ||
       value.expiresIn < 0 ||
@@ -69,7 +91,7 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
     setCode("");
     setResult("");
     setError("");
-    request<DeviceRequest>(`/api/v1/cli/devices/${id}`, undefined, {
+    request<CliRequest>(endpoint, undefined, {
       signal: controller.signal,
     })
       .then(updateMetadata)
@@ -81,7 +103,7 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
           setError(t("cliDeviceApproval.loadFailed"));
       });
     return () => controller.abort();
-  }, [user?.csrf, id, reload]);
+  }, [user?.csrf, endpoint, reload]);
 
   useEffect(() => {
     if (!deadline || metadata?.status !== "pending") return;
@@ -98,13 +120,23 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
     setBusy(true);
     setError("");
     try {
-      await request(`/api/v1/cli/devices/${id}/decision`, user.csrf, {
-        method: "POST",
-        body: JSON.stringify({ userCode: code, decision }),
-      });
-      setResult(
-        t(decision === "approve" ? "cliDeviceApproval.approved" : "cliDeviceApproval.denied"),
+      const decided = await request<{ redirectUrl?: string }>(
+        `${endpoint}/decision`,
+        user.csrf,
+        {
+          method: "POST",
+          body: JSON.stringify(browser ? { decision } : { userCode: code, decision }),
+        },
       );
+      if (browser) {
+        setResult(t(decision === "approve" ? "cliAuthorize.connecting" : "cliDeviceApproval.denied"));
+        // The waiting CLI sends the browser back here to show the final state.
+        window.location.assign(decided.redirectUrl!);
+      } else {
+        setResult(
+          t(decision === "approve" ? "cliDeviceApproval.approved" : "cliDeviceApproval.denied"),
+        );
+      }
     } catch (failure) {
       if (
         failure instanceof Error &&
@@ -112,7 +144,7 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
       ) {
         try {
           updateMetadata(
-            await request<DeviceRequest>(`/api/v1/cli/devices/${id}`),
+            await request<CliRequest>(endpoint),
           );
         } catch (readFailure) {
           if (
@@ -125,7 +157,7 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
             return;
           }
         }
-        setError(t("cliDeviceApproval.alreadyDecided"));
+        setError(t(browser ? "cliDeviceApproval.approveFailed" : "cliDeviceApproval.alreadyDecided"));
       } else if (failure instanceof Error && failure.message === "invalid_user_code") {
         setError(t("cliDeviceApproval.invalidCode"));
       } else {
@@ -148,7 +180,8 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
         </p>
         {metadata?.clientName && metadata.status === "pending" &&
           <p>{t("cliDeviceApproval.label")} <strong><bdi>{metadata.clientName}</bdi></strong></p>}
-        <p>{t("cliDeviceApproval.verify")}</p>
+        {(!browser || !ended) &&
+          <p>{t(browser ? "cliAuthorize.verify" : "cliDeviceApproval.verify")}</p>}
         <p>
           {t("cliDeviceApproval.requestId")} <code>{id}</code>
         </p>
@@ -156,23 +189,16 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
           <p role="status">{result}</p>
         ) : ended ? (
           <div role="status">
-            <p>
-              {t(
-                metadata?.status === "approved" ||
-                  metadata?.status === "consumed"
-                  ? "cliDeviceApproval.alreadyApproved"
-                  : metadata?.status === "denied"
-                    ? "cliDeviceApproval.deniedRequest"
-                    : "cliDeviceApproval.expired",
-              )}
-            </p>
-            <p>
-              {t("cliDeviceApproval.newRequest")}
-            </p>
-            <pre>miy auth login</pre>
-            <p>
-              <Trans t={t} i18nKey="cliDeviceApproval.multipleServers" components={{ code: <code /> }} />
-            </p>
+            <p>{t(endedMessage(metadata.status, browser))}</p>
+            {!(browser && metadata.status === "consumed") && (
+              <>
+                <p>{t(browser ? "cliAuthorize.newRequest" : "cliDeviceApproval.newRequest")}</p>
+                <pre>miy auth login</pre>
+                <p>
+                  <Trans t={t} i18nKey="cliDeviceApproval.multipleServers" components={{ code: <code /> }} />
+                </p>
+              </>
+            )}
           </div>
         ) : metadata ? (
           <form
@@ -201,7 +227,7 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
                 </Button>
               </div>
             ))}
-            <label>
+            {!browser && <label>
               {t("cliDeviceApproval.code")}{" "}
               <input
                 name="userCode"
@@ -212,14 +238,14 @@ export function CliDeviceApproval({ user }: { user: User | null | undefined }) {
                 maxLength={32}
                 required
               />
-            </label>
+            </label>}
             <div className="cli-approval-actions">
-              <Button type="submit" disabled={busy || !code.trim()}>
+              <Button type="submit" disabled={busy || (!browser && !code.trim())}>
                 {t("cliDeviceApproval.approve")}
               </Button>
               <Button
                 type="button"
-                disabled={busy || !code.trim()}
+                disabled={busy || (!browser && !code.trim())}
                 onClick={() => void decide("deny")}
               >
                 {t("cliDeviceApproval.deny")}

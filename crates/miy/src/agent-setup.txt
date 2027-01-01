@@ -48,32 +48,27 @@ If macOS zsh skips a startup file under a custom ZDOTDIR, use the printed full p
 
 Use develop for development deployment. Only prod accepts a new deploy grant. An administrator can revoke an existing dev deploy grant. Check changed, the recipient and access after each grant change. canUseAllActiveApps describes role-based portal use across apps. Direct permissions, effective access and business permissions inside an app are different. Never switch an environment automatically.
 
-Changing a person's production deployment access from the CLI requires an administrator and a console sign-in within the last 10 minutes. A refresh or another device approval under the same old login does not restart that window. A development login cannot authorize this change. A production deployment grant on a registered app allows deployment of that app and use of every dev and prod app, including private apps. Business permissions still apply. On cli_reauthentication_required, have the administrator check the context and start a new device login with `miy --context CONTEXT auth login` for the same server, choose Sign in again on the approval page, then review the requested change. Never replay a change automatically.
+Changing a person's production deployment access from the CLI requires an administrator and a console sign-in within the last 10 minutes. A refresh or another approval under the same old login does not restart that window. A development login cannot authorize this change. A production deployment grant on a registered app allows deployment of that app and use of every dev and prod app, including private apps. Business permissions still apply. On cli_reauthentication_required, have the administrator check the context and start a new login with `miy --context CONTEXT auth login` for the same server, choose Sign in again on the approval page, then review the requested change. Never replay a change automatically.
 
-Run `miy --context CONTEXT --output json --no-input auth status`. If `data.authenticated` is true and the context and account match, keep the session. For `error.code = login_required` or a CLI error explicitly requiring sign-in, start device login:
-
-```text
-miy --context CONTEXT --output json --no-input auth login --device-code --no-open --no-wait
-```
-
-When `data.status = pending`, keep `data.loginId` and the selected context. Make your next action a user-visible assistant message containing the actual `data.verificationUrl`, `data.userCode` and time remaining from `data.expiresIn`. Tool results and terminal output can be hidden from the user. For example, in the user's language: “Open {verificationUrl}, sign in to your MIY account and approve code {userCode}. It expires in {expiresIn} seconds. Tell me when you have approved so I can continue.” A new user can request an account at @MIY_ORIGIN@/signup; an administrator approves the request. Passwords and tokens belong in the browser and the CLI's protected store. Never request them or read credential files.
-
-In a print-mode client, or whenever you cannot confirm the user can see an intermediate assistant message, **end this turn with the approval instructions**. Keep the context and loginId for the next turn; resume when the user confirms approval. If the client supports immediate user-visible messages, send the instructions first, then start the wait. The user must have the URL and code before a blocking wait starts.
-
-On resuming, wait on that same login and inspect its JSON result:
+Run `miy --context CONTEXT --output json --no-input auth status`. If `data.authenticated` is true and the context and account match, keep the session. For `error.code = login_required` or a CLI error explicitly requiring sign-in, first tell the user in a visible message that their browser will open and that they should approve there. Then run:
 
 ```text
-miy --context CONTEXT --output json --no-input auth wait LOGIN_ID
+miy --context CONTEXT --output json --no-input auth login
 ```
 
-- On `data.status = authenticated`, verify `auth status` again in the same context and run `miy --context CONTEXT --output json --no-input doctor --for operate`.
+This opens the user's default browser and finishes by itself once the user decides, within 5 minutes. Set the tool timeout to at least 6 minutes or run the command in the background. Only the user signs in and approves. Do not open the approval page in a browser built into your tool, and never request passwords, tokens or the address the browser returns to. A new user can request an account at @MIY_ORIGIN@/signup; an administrator approves the request.
+
+- On `data.status = authenticated`, relay `data.say` in the user's language and run the commands in `data.next`, normally `miy --context CONTEXT --output json --no-input doctor --for operate`.
+- On `data.status = pending`, this CLI cannot receive the browser result, for example over SSH, in a container or sandbox, or with CLI 0.36 and older. Send the user a visible message with the actual `data.verificationUrl`, `data.userCode` and remaining `data.expiresIn`. Tool output can be hidden from the user, so if you cannot confirm that they see the message, end this turn with it. After the user approves, run `miy --context CONTEXT --output json --no-input auth wait LOGIN_ID` with `data.loginId`.
+- If the user's browser is on another computer, add `--device-code` to the login command and follow the pending step.
+- On `login_denied`, stop. Start another login only if the user asks for it.
+- On `login_expired` or `login_interrupted`, start a new login if sign-in is still wanted. On `login_not_approved`, the code was denied, expired or already used. Ask whether to try again.
 - On `wrong_login_surface`, check the selected context. Use the business portal for CLI login, including development. Do not silently replace the user's project binding.
 - Switching accounts leaves the previous user signed in. On shared computers, sign out before switching. When `data.accountChanged` is true, relay `data.previousAccountNotice`.
 - With CLI 0.35.1, signing in again can leave the previous session active. CLI 0.36.0 attempts to close a replaced session for the same server and user after saving the new login. Check `data.previousSession.status`. Only `revoked` confirms closure. `unchanged` means the session ID stayed the same.
 - If the result is `unconfirmed` or a replacement has no status, keep the new connection and review `miy --context CONTEXT auth sessions list` with the user. Identify the previous session by its full ID before any authorized revocation.
-- If authentication requests are temporarily limited, wait a minute and use the returned recovery command. Only pending, unexpired approvals can resume with `auth wait`. Start a fresh login if the previous approval has been consumed or renewal is uncertain.
+- If authentication requests are temporarily limited, wait a minute and use the returned recovery command. Only a pending, unexpired device code can resume with `auth wait`. Start a fresh login if the previous approval has been used or renewal is uncertain.
 - On `login_wait_interrupted`, resume `auth wait` with the original loginId. On `login_verification_interrupted`, the approval was used. Start a new login in the original context. On `login_context_mismatch`, use the context that started the request.
-- On `login_expired`, issue a fresh request if sign-in is still wanted and send the new URL and code. On `login_not_approved`, the request may have been denied, expired or consumed. Recheck `auth status`; if sign-in is still needed, ask whether to try again. Stop on an explicit refusal.
 - On `credential_storage_unavailable` or `login_credential_not_saved`, report the safe diagnostic and resolve local credential storage before starting another login. For other failures, inspect the CLI's error code and recovery instructions.
 
 ## 3. Prepare the app and prove the MCP connection
