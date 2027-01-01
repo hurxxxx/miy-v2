@@ -15,7 +15,7 @@
 | 개발 도구 | [개인 CLI와 웹 Codex 전용 CLI](CLI-RELEASE.md#miyworks-개인-cli-0360) 0.36.0 `05e4fbe` · 개발 지침 1.13.0. 번들 0.24.0, Rust SDK 0.13.0, 기본 UI 2.1.2. [5개 패키지와 Windows GUI 설치기](https://portal.miy.works/cli/install#cli-setup) |
 | 공식 앱 | 2026-12-30 기준 개발 6개와 운영 3개가 실행 중이다. 게시판·드라이브·플래너는 개발에만, 문서·PMS·화이트보드는 개발과 운영에 [최신 등록 버전](releases/miy-works-cli-official-0.36.0-2026-12-29.md)을 적용했다. 메신저는 두 환경에서 제거했고 공식 PLM은 미설치 상태다. 두 앱 모두 회사 사용을 중지하고 보호되는 카탈로그 등록은 유지한다. 드라이브 개발판의 디렉터리 조회 권한은 미승인 상태다. |
 | 업무 포털 | `https://portal.miy.works` |
-| 관리자 튜토리얼 | [코딩 에이전트](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
+| 관리자 튜토리얼 | [AI 코딩 도구](https://portal.miy.works/materials) · [수동 설정](https://portal.miy.works/materials?mode=manual) · [참고 자료](https://portal.miy.works/materials?mode=all) · `/srv/miy-prod/portal-materials` · [사용과 관리](PORTAL-MATERIALS.md) · [프롬프트 실습과 탭 제목 반영·검증·복구](releases/portal-agent-tutorial-2026-12-20.md) · [개인 인증과 수동 실습](releases/portal-first-app-2026-12-19.md) · [자료 최초 등록](releases/portal-materials-2026-12-19.md) |
 | 랜딩 | `https://miy.works`. 독립 저장소는 `/projects/miy-v2/miy-landing`이고 Nginx는 `/var/www/miy.works/current`에서 정적 파일을 제공한다. |
 | 관리·CLI 승인·IdP | [관리 개요](https://console.miy.works/) · [운영 배포](https://console.miy.works/admin/deployments) · [기능 안내](RUNNING.md#관리자-콘솔에서-작업-찾기) |
 | 웹 Codex 개발 콘솔 | [codex.miy.works](https://codex.miy.works) · [접근·배포·복구 절차](CODEX-CONSOLE.md) · [기존 MIY 로그인 확인과 배포 기록](releases/miy-works-codex-sso-2026-12-20.md) |
@@ -23,7 +23,7 @@
 | 설치별 앱 프레임 | `https://app-<32자리 키>.miy.works` |
 | 서비스·계정 | `miy-prod-serve`, `miy-prod-worker`, OS 사용자 `miy` |
 | 상태·바이너리 | `/srv/miy-prod`(0700), `/srv/miy-prod/bin/miy-server` |
-| 통합 설치·HTTP MCP | [코딩 에이전트 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. [코어·워커 복구](releases/miy-works-removed-installations-2026-12-30.md#복구)와 [포털·CLI·프레임·로그인 테마 복구](releases/miy-works-cli-official-0.36.0-2026-12-29.md#복구-위치) 절차를 구분한다. |
+| 통합 설치·HTTP MCP | [AI 코딩 도구 연결](https://portal.miy.works/cli/install), [CLI 명령 문서](https://portal.miy.works/cli/install#cli-reference), [MCP 설치와 연결](https://portal.miy.works/cli/install#mcp-setup). HTTP MCP 주소는 `https://portal.miy.works/mcp`다. [코어·워커 복구](releases/miy-works-removed-installations-2026-12-30.md#복구)와 [포털·CLI·프레임·로그인 테마 복구](releases/miy-works-cli-official-0.36.0-2026-12-29.md#복구-위치) 절차를 구분한다. |
 | 업무 연결 | [앱·권한](https://console.miy.works/admin/apps)에서 제공 앱 → 설치 및 릴리스 → 환경 → 이 앱의 데이터를 쓰는 곳을 연다. [개인 도구와 앱 간 연계 지침](BUSINESS-DATA.md)을 따른다. 포털의 `/mcp/business`와 `/api/v1/business`는 각각 별도의 OAuth 리소스다. |
 | 에이전트 앱 개발 안내 | [코딩 에이전트가 읽는 공개 원문](https://portal.miy.works/api/v1/cli/agent-setup), [버전별 변경·적용 안내 JSON](https://portal.miy.works/api/v1/cli/release-notes), [Codex·Claude Code의 개별 앱 dev 게시 검증](releases/miy-works-agent-guide-2026-11-25.md) |
 | 사용자 CLI | `/home/miy/.local/bin/miy` 0.36.0. `default` context → 업무 포털 |
