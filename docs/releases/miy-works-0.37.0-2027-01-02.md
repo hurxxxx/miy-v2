@@ -38,6 +38,7 @@ CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows �
 | `check-cli-downloads.py`와 공개 설치기 해시 | PASS · CLI 파일 7개와 EXE 1개 |
 | 공개 주소로 설치 | PASS · 격리된 홈에서 macOS ARM64 새 설치, Linux x64의 0.36.0 → 0.37.0 갱신 |
 | 운영 서버의 로그인 시작 | PASS · 브라우저 주소 전달, 포털에서 콘솔로 이동, 로그인 화면, 로컬 주소 대기, Ctrl-C 취소. CLI 0.36.0의 기기 로그인 시작도 확인 |
+| 실제 계정의 운영 로그인 | PASS · 2027-01-02 00:38 UTC. 사용자의 Mac에서 공개 설치 명령으로 0.29.1을 0.37.0으로 갱신하고 `miy auth login`을 실행했다. 사용자가 기본 브라우저에서 로그인하고 승인하자 코드 입력 없이 명령이 끝났다. 세션의 `verified_at`이 승인과 같고 이전 세션은 종료됐다. `doctor --for operate`와 `app list`도 통과했다 |
 
 ### 실패와 재실행
 
@@ -47,7 +48,6 @@ CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows �
 
 ### 미실행
 
-- **실제 계정의 운영 로그인과 승인: NOT_RUN.** 비밀번호 입력과 승인은 사용자가 한다.
 - 실제 Windows 11, 실제 배율의 설치 화면: NOT_RUN. [인수 절차](../WINDOWS-ACCEPTANCE.md)
 - 설치기 커밋이 CLI와 다른 경우를 받도록 고친 Windows 인수 검사기: NOT_RUN. PowerShell이 없어 실행하지 못했다.
 - Safari·Firefox, 실제 SSH·컨테이너·WSL·샌드박스, macOS 공증, GitHub 정식 릴리스, 운영 되돌리기: NOT_RUN.

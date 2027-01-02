@@ -140,10 +140,10 @@
     "publicDownloads": "PASS, 7 CLI files and the Windows installer",
     "publicInstall": "PASS, new on macOS ARM64 and 0.36.0 -> 0.37.0 on Linux x64 in isolated homes",
     "liveLogin": "PASS up to the console sign-in page: start, portal to console redirect, loopback listener, Ctrl-C",
-    "previousCliLogin": "PASS, CLI 0.36.0 still starts the device login"
+    "previousCliLogin": "PASS, CLI 0.36.0 still starts the device login",
+    "liveApproval": "PASS 2027-01-02T00:38Z, one person on macOS ARM64 after updating 0.29.1 -> 0.37.0; doctor --for operate and app list passed"
   },
   "notRun": [
-    "live sign-in and approval by a person",
     "Windows 11 end-user acceptance",
     "Windows acceptance checker after its change for a separate installer commit",
     "Safari and Firefox",
