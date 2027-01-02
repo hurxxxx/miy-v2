@@ -10,11 +10,11 @@ CLI·Windows 설치기의 후보 빌드, 서버 다운로드 게시, 정식 GitH
 
 - `miy auth login`은 [브라우저에서 승인](RUNNING.md#cli-로그인)하면 스스로 끝난다. core schema 60이 없는 서버에서는 기기 코드를 쓴다. [구현과 검증](releases/cli-browser-login-2027-01-02.md)
 - Windows CLI는 [빌드 설정](../.cargo/config.toml)에서 C 런타임을 실행 파일에 넣어 Visual C++ 런타임 없이 실행된다. 0.36.0은 이 런타임이 없는 PC에서 `0xC0000135`로 끝났다.
-- Windows GUI 설치기는 화면 배율을 높여도 글자가 잘리지 않고 오류를 한국어로 안내한다. 설치기 소스는 `009f8d9`로 CLI와 다르다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
+- Windows GUI 설치기는 화면 배율을 높여도 글자가 잘리지 않고 오류를 한국어로 안내한다. 2027-01-02 01:03 UTC에 서버 주소를 찾는 곳과 주소가 틀린 이유를 안내하는 설치기로 바꿨다. 설치기 소스는 `d2980b9`로 CLI와 다르다. [원인과 검사 기록](releases/windows-runtime-2027-01-02.md)
 
 Windows 11 실기 인수와 정식 GitHub Release는 별개다.
 
-[CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/53215180074) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/53217207093) · [배포와 검증 결과](releases/miy-works-0.37.0-2027-01-02.md) · [파일과 SHA-256](releases/miy-works-0.37.0-2027-01-02.json)
+[CLI 5종과 DB 연결 도구](https://github.com/hurxxxx/miy-v2/actions/runs/53215180074) · [Windows 설치기](https://github.com/hurxxxx/miy-v2/actions/runs/53226194233) · [배포와 검증 결과](releases/miy-works-0.37.0-2027-01-02.md) · [파일과 SHA-256](releases/miy-works-0.37.0-2027-01-02.json)
 
 ## miy.works 개인 CLI 0.36.0
 

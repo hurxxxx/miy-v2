@@ -1,8 +1,8 @@
 # Windows 설치와 사용자 인수
 
 - 작성일: 2026-11-03 · 정리일: 2027-01-02
-- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.37.0** / SDK 번들 **0.24.0**, CLI source `caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2`, 설치기 source `009f8d9e13e7a4293353c672969767646ae46fa9`
-- 상태: 0.36.0에서 실패한 두 가지(Visual C++ 런타임이 없는 PC의 실행, 높은 화면 배율의 글자 잘림)를 고친 [0.37.0](CLI-RELEASE.md#miyworks-개인-cli-0370)을 게시했다. 아래 절차로 인수한다. Windows 11 ARM64 가상 머신에서는 [새 설치와 실행을 확인했다](releases/windows-runtime-2027-01-02.md#windows-11에서-0370-설치). **사용자 Windows 11 x64 실행은 `NOT_RUN`이다.** 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
+- 대상: [후보 파일](releases/windows-candidate.json)에 고정한 현재 게시 후보. 지금은 CLI **0.37.0** / SDK 번들 **0.24.0**, CLI source `caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2`, 설치기 source `d2980b92485ad315d856dd680f107c2ad9db9069`
+- 상태: 0.36.0에서 실패한 두 가지(Visual C++ 런타임이 없는 PC의 실행, 높은 화면 배율의 글자 잘림)를 고친 [0.37.0](CLI-RELEASE.md#miyworks-개인-cli-0370)을 게시했다. 아래 절차로 인수한다. Windows 11 ARM64 가상 머신에서는 바로 전 설치기(`009f8d9`)로 [새 설치와 실행을 확인했다](releases/windows-runtime-2027-01-02.md#windows-11에서-0370-설치). 지금 설치기는 Windows 11에서 아직 실행하지 않았다. **사용자 Windows 11 x64 실행은 `NOT_RUN`이다.** 사용자가 실행한 뒤 실행별 기록은 `docs/releases/`에 남기고 아래 결과표의 현재 상태를 갱신한다.
 
 Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 이 문서에서 관리한다. 설치 파일의 빌드·출처 검증·서버 게시는 [CLI 릴리스](CLI-RELEASE.md)가 담당한다. 이전 후보의 [0.10.0 게시·다운로드 확인](releases/pilot-0.10.0-2026-11-15-deployment.json), [0.6.3 인수 절차](archive/results/WINDOWS-0.6.3-ACCEPTANCE.md), [버전별 검증 기록](archive/results/WINDOWS-VALIDATION.md), [설치기 도입 기록](archive/cli/WINDOWS-INSTALLER.md)은 보관 이력이다. Windows Server CI와 과거 Windows PASS를 현재 후보의 Windows 11 통과로 옮기지 않는다.
 
@@ -13,7 +13,7 @@ Windows 사용자의 GUI·수동 설치, 갱신·제거와 실제 PC 인수는 �
 일반 사용자는 [설치 화면](https://portal.miy.works/cli/install#cli-setup)에서 직접 다운로드 목록을 열고 Windows x64 GUI 설치 파일을 받는다. 설치 파일에는 CLI와 설치 스크립트가 포함되어 있어 설치 중 GitHub에서 다시 받을 필요가 없다. 서버 주소는 파일에 내장하지 않으므로 같은 검증 파일을 여러 회사가 배포할 수 있다. Windows에 포함된 .NET Framework를 사용하는 GUI이며, 현재 후보는 Authenticode 미서명 상태다. 출처·해시를 확인하고 조직 정책에 따라 실행한다.
 
 1. 아래 [후보와 출처](#후보와-출처)를 대조한 파일을 연다. 사용자 인수 결과를 남길 때는 [공개 파일 준비](#공개-파일-준비-두-powershell에서-각각-실행)를 먼저 수행한다.
-2. 회사의 **prod 포털** HTTPS 주소를 입력하고 연결을 확인한다. 주소는 포털 설치 페이지의 ‘설치에 입력할 서버 주소’에 나온다. 기본 도메인·IP는 없으며 [HTTPS 확인 항목](#세-https-출처의-windows-확인-항목)의 사설 CA·IP SAN 조건을 따른다.
+2. 회사의 **prod 포털** HTTPS 주소를 입력하고 연결을 확인한다. 주소는 포털 설치 페이지의 **Windows 설치 파일 다운로드** 버튼 바로 아래에 복사 버튼과 함께 나온다. 기본 도메인·IP는 없으며 [HTTPS 확인 항목](#세-https-출처의-windows-확인-항목)의 사설 CA·IP SAN 조건을 따른다.
 3. **설치**를 누른다. GUI는 `%LOCALAPPDATA%\Programs\miy\bin`과 사용자 PATH를 관리한다. 폴더·연결 이름·PATH 선택란은 제공하지 않는다.
 4. 설치 후 같은 버전의 설치 버튼은 비활성화되고 **CLI 제거**가 활성화된다. 새 버전 파일에서는 갱신할 수 있다.
 5. 새 PowerShell에서 `miy auth login`을 실행해 브라우저에서 승인하고 `miy auth status`로 확인한다. GUI에는 로그인 버튼이 없다. 앱 개발은 [실행 안내](RUNNING.md)를 따른다.
@@ -83,12 +83,12 @@ miy --context internal auth login
 
 | 항목 | 후보 파일 값 | 출처 |
 | --- | --- | --- |
-| 설치 파일 | `MiySetup-0.37.0-windows-x64.exe`, 8,670,208 bytes, SHA-256 `791d169823432984980e8aa46695beb26d0353c46e7e504d266e0d858dd881a5` | Windows 설치 파일 CI run `53217207093` |
+| 설치 파일 | `MiySetup-0.37.0-windows-x64.exe`, 8,673,280 bytes, SHA-256 `bb96cb0fb6b18b747323e52ec5c7ccf315bb5ec20b1f05e258c8e5a0a160bdfc` | Windows 설치 파일 CI run `53226194233` |
 | CLI ZIP | `miy-0.37.0-x86_64-pc-windows-msvc.zip`, SHA-256 `ecedba4de4a0a6bc173b06a859bc99ab360d10d190fcc3f5bad3f60deb54b779` | CLI 후보 CI run `53215180074` |
 | ZIP 안 `miy.exe` | SHA-256 `b7538c3f0e78576f9e82fb43bd9893b78f83665ebbeeb59ffa394917fb7a0123` | 같은 run |
-| 기록 | [0.37.0 배포 기록](releases/miy-works-0.37.0-2027-01-02.json) | 2027-01-01 UTC 다운로드 서버 게시 |
+| 기록 | [0.37.0 배포 기록](releases/miy-works-0.37.0-2027-01-02.json) | CLI는 2027-01-01 UTC, 지금 설치기는 2027-01-02 UTC에 다운로드 서버 게시 |
 
-2027-01-02에 macOS에서 포털의 공개 API, EXE·ZIP과 각 `.sha256`을 내려받아 버전·출처·해시를 대조했다. Windows Server 2022 CI는 설치·갱신·보존·제거·화면 배율 등 26항목을 통과했다(PowerShell 5.1.20348.6016). Windows 11 사용자 인수는 `NOT_RUN`이다.
+2027-01-02에 macOS에서 포털의 공개 API, EXE·ZIP과 각 `.sha256`을 내려받아 버전·출처·해시를 대조했다. Windows Server 2022 CI는 설치·갱신·보존·제거·주소 오류 구분·화면 배율 등 27항목을 통과했다(PowerShell 5.1.20348.6016). Windows 11 사용자 인수는 `NOT_RUN`이다.
 
 검사기는 실행할 때마다 API를 다시 읽고 다음을 모두 확인한다. API가 다른 후보로 바뀌었거나 후보 파일과 다르면 중단한다.
 
@@ -238,9 +238,9 @@ if ($LASTEXITCODE -ne 0) { throw 'AfterRemove failed; retain evidence.' }
 | 항목 | 현재 상태 | 근거 |
 |---|---|---|
 | 현재 후보 공개 API·파일·CI 고정 해시 대조 | PASS (2027-01-02, macOS에서 읽기만) | [후보와 출처](#후보와-출처), [0.37.0 게시 기록](releases/miy-works-0.37.0-2027-01-02.json). Windows에서 파일을 실행한 결과가 아님 |
-| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2027-01-02, 26항목) | CI run `53217207093`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
-| 새로 설치한 Windows 11에서 CLI와 GUI 실행 | 0.37.0 ARM64 PASS, x64 NOT_RUN. 0.36.0 ARM64 FAIL (2027-01-02, 패러렐즈) | 0.37.0은 Visual C++ 런타임 없이 설치되고 새 명령 창에서 실행됨. 0.36.0은 `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
-| 높은 화면 배율에서 GUI 글자와 버튼 | 0.37.0 200% PASS, 125%·150% NOT_RUN. 0.36.0 FAIL (2027-01-02) | 0.36.0은 사용자가 보낸 화면에서 제목·버튼·안내가 잘림. 0.37.0은 같은 PC의 200% 화면에서 잘림이 없고, 다른 배율은 CI에서 흉내 낸 검사만 통과함. [기록](releases/windows-runtime-2027-01-02.md#설치-화면의-글자-잘림) |
+| Windows Server 2022 CI 설치·보존·제거·화면 검사 | PASS (2027-01-02, 27항목) | CI run `53226194233`, PowerShell 5.1.20348.6016. Windows 11 사용자 인수와 별도 |
+| 새로 설치한 Windows 11에서 CLI와 GUI 실행 | 0.37.0 ARM64 PASS, x64 NOT_RUN. 0.36.0 ARM64 FAIL (2027-01-02, 패러렐즈) | 0.37.0은 바로 전 설치기(`009f8d9`)로 Visual C++ 런타임 없이 설치되고 새 명령 창에서 실행됨. 0.36.0은 `miy.exe`가 `0xC0000135`로 끝나고 GUI의 설치 버튼이 켜지지 않음. ARM64는 인수 대상이 아니지만 원인은 x64 실행 파일에 있음. [기록](releases/windows-runtime-2027-01-02.md) |
+| 높은 화면 배율에서 GUI 글자와 버튼 | 0.37.0 200% PASS, 125%·150% NOT_RUN. 0.36.0 FAIL (2027-01-02) | 0.36.0은 사용자가 보낸 화면에서 제목·버튼·안내가 잘림. 0.37.0은 바로 전 설치기가 같은 PC의 200% 화면에서 잘림이 없었음. 지금 설치기는 CI에서 배율을 흉내 낸 검사만 통과함. [기록](releases/windows-runtime-2027-01-02.md#설치-화면의-글자-잘림) |
 | Windows 11 PS5.1 다운로드·출처 검사 | NOT_RUN | run/step, PS·OS build, exit code |
 | Windows 11 PS7 다운로드·출처 검사 | NOT_RUN | 별도 run/step |
 | 새 GUI 설치·같은 버전 재실행 | NOT_RUN | Before/AfterInstall, 버튼 상태, 새 셸 버전 |

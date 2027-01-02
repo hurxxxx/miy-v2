@@ -151,5 +151,34 @@
     "macOS notarization",
     "GitHub release and tag",
     "production rollback"
-  ]
+  ],
+  "installerUpdate": {
+    "publishedAtUtc": "2027-01-02T01:03:23Z",
+    "windowsInstallerRun": 53226194233,
+    "windowsInstallerSource": "d2980b92485ad315d856dd680f107c2ad9db9069",
+    "mainCommit": "b4eb0d2",
+    "file": "MiySetup-0.37.0-windows-x64.exe",
+    "bytes": 8673280,
+    "sha256": "bb96cb0fb6b18b747323e52ec5c7ccf315bb5ec20b1f05e258c8e5a0a160bdfc",
+    "installerIndexSha256": "8ebf2aadecd70b2d33cf0dd016ca6607aab3ac8d2bfd4e4c4966d2a1fba145d0",
+    "previousInstallerIndexSha256": "8f34a167f62b94c54f3e90c0b03de26d5545a34a2976b6b7475e4be0b3d8e6cf",
+    "previousInstallerSource": "009f8d9e13e7a4293353c672969767646ae46fa9",
+    "powershell": "5.1.20348.6016",
+    "tests": 27,
+    "scaleCaptures": 48,
+    "unchanged": [
+      "CLI 0.37.0 files",
+      "earlier installers",
+      "server binary",
+      "portal web",
+      "services not restarted"
+    ],
+    "publicDownloads": "PASS, 7 CLI files, the new installer and the 0.37.0, 0.36.0 and 0.35.1 installers published before it",
+    "backup": "/srv/miy-backups/platform/installer-d2980b9-20270102T0102Z",
+    "evidence": "/srv/miy-prod/evidence/installer-d2980b9-20270102T0102Z",
+    "notRun": [
+      "new installer on Windows 11",
+      "production rollback"
+    ]
+  }
 }

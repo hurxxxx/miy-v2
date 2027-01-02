@@ -17,6 +17,15 @@
 - 새 웹 파일 11개와 CLI·설치기 파일을 기존 파일 옆에 추가했다. 0.36.0 패키지 8개의 해시는 그대로다.
 - [CLI 빌드 53215180074](https://github.com/hurxxxx/miy-v2/actions/runs/53215180074) · [Windows 설치기 빌드 53217207093](https://github.com/hurxxxx/miy-v2/actions/runs/53217207093)
 
+## Windows 설치기 갱신
+
+2027-01-02 01:03 UTC에 Windows 설치기만 소스 `d2980b9`로 바꿨다. 서버 주소를 찾는 곳과 주소가 틀린 이유를 설치 창에서 안내한다. [바꾼 내용과 검사](windows-runtime-2027-01-02.md#고친-것)
+
+- 파일은 `MiySetup-0.37.0-windows-x64.exe`, 8,673,280 bytes, SHA-256 `bb96cb0fb6b18b747323e52ec5c7ccf315bb5ec20b1f05e258c8e5a0a160bdfc`다. 이름은 전과 같고 폴더와 해시가 다르다. [빌드 53226194233](https://github.com/hurxxxx/miy-v2/actions/runs/53226194233)
+- 새 폴더를 추가하고 `installer-index.json`만 교체했다. 서비스는 재시작하지 않았다. CLI·이전 설치기 파일, 서버 실행 파일과 포털 웹은 반영 전과 같다.
+- 공개 주소에서 CLI 파일 7개, 새 설치기, 이전 0.37.0·0.36.0·0.35.1 설치기를 내려받아 해시를 대조했다. 모두 PASS다.
+- Windows 11에서 새 설치기를 실행하는 것과 운영 되돌리기는 NOT_RUN이다.
+
 ## 검사
 
 CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows 설치기, 그 검사와 문서만 바뀌었다.
@@ -56,4 +65,5 @@ CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows �
 
 - 반영 전 백업은 `/srv/miy-backups/online/20270101T234552Z`다. 다음 변경 전 백업이 성공하면 교체된다. 직전 계정 정리의 복구점 `20270101T212040Z`에는 지워지지 않도록 `.keep`을 두었다. 필요 없어지면 이 파일을 지운다.
 - 이전 서버·CLI·인덱스·웹·브랜딩과 중지 덤프는 `/srv/miy-backups/platform/login-0370-20270101T2318Z`에 있다.
-- 되돌리기는 `/srv/miy-prod/evidence/login-0370-20270101T2318Z`에서 `python3 -B rollout.py rollback`이다. 서버·워커·포털·CLI 인덱스와 서버 계정의 CLI를 0.36.0으로 함께 되돌린다. schema 60은 표 하나만 추가했으므로 그대로 둔다. 먼저 같은 폴더의 `RECOVERY.md`를 읽는다.
+- 되돌리기는 `/srv/miy-prod/evidence/login-0370-20270101T2318Z`에서 `python3 -B rollout.py rollback`이다. 서버·워커·포털·CLI 인덱스와 서버 계정의 CLI를 0.36.0으로 함께 되돌린다. schema 60은 표 하나만 추가했으므로 그대로 둔다. 먼저 같은 폴더의 `RECOVERY.md`를 읽는다. 이 도구는 `installer-index.json`이 반영 때와 다르면 멈추므로, Windows 설치기를 갱신한 지금은 아래 방법으로 설치기를 먼저 되돌려야 한다.
+- Windows 설치기만 되돌리려면 `/srv/miy-backups/platform/installer-d2980b9-20270102T0102Z`의 `installer-index.json`을 복원한다. 명령은 `/srv/miy-prod/evidence/installer-d2980b9-20270102T0102Z/RECOVERY.md`에 있다. 새 설치기 폴더는 지우지 않는다.

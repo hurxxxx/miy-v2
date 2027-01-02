@@ -5,9 +5,9 @@
   "sourceCommit": "caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2",
   "installer": {
     "file": "MiySetup-0.37.0-windows-x64.exe",
-    "bytes": 8670208,
-    "sha256": "791d169823432984980e8aa46695beb26d0353c46e7e504d266e0d858dd881a5",
-    "commit": "009f8d9e13e7a4293353c672969767646ae46fa9"
+    "bytes": 8673280,
+    "sha256": "bb96cb0fb6b18b747323e52ec5c7ccf315bb5ec20b1f05e258c8e5a0a160bdfc",
+    "commit": "d2980b92485ad315d856dd680f107c2ad9db9069"
   },
   "archive": {
     "file": "miy-0.37.0-x86_64-pc-windows-msvc.zip",
@@ -16,7 +16,7 @@
   },
   "provenance": {
     "cliReleaseRun": 53215180074,
-    "windowsInstallerRun": 53217207093,
+    "windowsInstallerRun": 53226194233,
     "record": "miy-works-0.37.0-2027-01-02.json"
   }
 }
