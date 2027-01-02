@@ -180,5 +180,35 @@
       "new installer on Windows 11",
       "production rollback"
     ]
+  },
+  "portalUpdate": {
+    "releasedAtUtc": "2027-01-02T02:06:31Z",
+    "portalSource": "bb04d5f3adce547cbe3dbffb15669603f880e721",
+    "portalIndexSha256": "61bd16407b1b39a0857ba0690325fad58b610428c9b3297f7fc91c05c71680fd",
+    "previousPortalIndexSha256": "0e9d683a5e194b802aa9a18744e23df367f48298a1b77d37baa82aaeb07cf422",
+    "previousPortalSource": "caf7968417fdcf8b7e6d8f1130cdbd8c72ae36f2",
+    "newPortalAssets": 7,
+    "portalFiles": 114,
+    "reproduced": "PASS, the same build of the previous source equals the 114 live files byte for byte",
+    "contentDifference": "one visible label on the CLI install page; six other files differ only in the main file name they import",
+    "browser": {
+      "sharedUi": 65,
+      "portal": 374,
+      "cli": 42,
+      "surfaceBoundaries": 38,
+      "httpUi": 1
+    },
+    "publicFiles": "PASS, 114 files on the portal, dev and console origins",
+    "unchanged": [
+      "server binary",
+      "services not restarted",
+      "CLI and installers",
+      "core schema"
+    ],
+    "backup": "/srv/miy-backups/platform/portal-address-20270102T0206Z",
+    "evidence": "/srv/miy-prod/evidence/portal-address-20270102T0206Z",
+    "notRun": [
+      "production rollback"
+    ]
   }
 }
