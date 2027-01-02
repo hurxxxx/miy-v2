@@ -88,6 +88,10 @@ try {
     stage = "identity logo " + locale;
     const selector = locale === "ko-KR" ? ".site-day" : ".site-night";
     await page.locator("#kc-header-wrapper img" + selector).waitFor();
+    stage = "identity theme versions " + locale;
+    const files = await page.evaluate(() => performance.getEntriesByType("resource").map(entry => entry.name));
+    for (const file of ["css/brand.css", "css/login.css", "js/login.js", "js/brand.js"])
+      assert(files.some(name => name.includes("/login/miy/" + file + "?v=")), file);
     assert(await page.locator("#username").isVisible());
     assert(await page.locator("#password").isVisible());
     assert(await page.locator("#kc-login").isEnabled());

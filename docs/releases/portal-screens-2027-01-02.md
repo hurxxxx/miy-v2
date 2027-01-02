@@ -43,6 +43,7 @@ macOS(Apple silicon)에서 실행했다.
 - FAIL 1건은 `tests/runtime-health.spec.ts`의 기기 승인 시험이다. 승인 화면의 서버 주소가 콘솔 주소 대신 CLI가 쓰는 포털 주소로 바뀌었는데 시험이 예전 주소를 찾았다. 시험을 고친 뒤 이 파일 35개는 개발 서버에서 PASS했다. 전체 381개를 다시 돌리지는 않았다.
 - `surface-boundaries`의 첫 실행은 다른 미리보기 서버가 포트를 쓰고 있어 FAIL했고, 서버를 끄고 다시 실행해 PASS했다.
 - `test-site-brand.py`의 앞선 실행은 이 맥에 Nginx가 없고 기본 Python이 3.9라서 FAIL했다. Python 3.14와 `nginx:1.28-alpine` 컨테이너로 대신 실행해 PASS했다. 컨테이너에 맞춰 생성된 Nginx 설정의 listen·upstream 주소만 바꿨으므로 호스트에 설치한 Nginx 검사는 아니다.
+- 반영 준비 중에 로그인 테마 파일이 브라우저에 30일 동안 남는 것을 확인했다. 주소에 내용별 버전(`?v=`)을 붙이고 맞는지 보는 `packages/site-brand/tests/theme.test.mjs`를 추가했다. `packages/site-brand` 시험 6개와 `test-site-brand.py`, `--existing`을 다시 실행해 PASS했다.
 
 NOT_RUN
 

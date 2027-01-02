@@ -31,7 +31,7 @@ const ready = document.readyState !== "loading" ? Promise.resolve()
 })().catch(() => { /* The form works without these links. */ });
 
 (async () => {
-  const { loadBrand, applyDocumentBrand, loginMessage } = await import("./brand.js");
+  const { loadBrand, applyDocumentBrand, loginMessage } = await import("./brand.js?v=d575b8e4");
   const brand = await loadBrand(new AbortController().signal);
   if (!brand) return;
   await ready;
