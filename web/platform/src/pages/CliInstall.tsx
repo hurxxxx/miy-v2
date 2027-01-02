@@ -121,7 +121,7 @@ function Connect({ guide, purpose, connected, guest }: {
       </ConnectStep>
       <ConnectStep number={2} title={t("cliInstall.copyRequest")}>
         <details className="connect-request">
-          <summary><span>{prompt.split("\n")[0]}</span> <b>{t("cliInstall.showAll")}</b></summary>
+          <summary><span>{(task ?? prompt).split("\n")[0]}</span> <b>{t("cliInstall.showAll")}</b></summary>
           <pre role="group" aria-label={label}><code>{prompt}</code></pre>
           <a href={url}>{t("cliInstall.agentGuide")}</a>
         </details>

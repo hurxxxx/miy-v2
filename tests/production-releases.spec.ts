@@ -2142,3 +2142,17 @@ test("a changed approval invalidates an in-progress production decision", async 
   await expect(page.getByText(/검토한 앱 또는 운영 상태가 바뀌었습니다/)).toBeVisible();
   expect(state.writes).toHaveLength(0);
 });
+
+test("the review names the owner once and keeps both app links together", async ({ page }) => {
+  const { state } = await mock(page);
+  const account = "a7c33b51-05bc-4932-ba93-75863963914f";
+  Object.assign(state.dev, { ownerSubject: account, ownerName: "김하늘", promotionRequest: null });
+  for (const row of [state.dev, state.prod!]) Object.assign(row, { canOpen: true, canInspect: true, inspectionOnly: false });
+  await page.setViewportSize({ width: 1141, height: 960 });
+  await page.goto(detail);
+  const head = page.locator(".release-detail-head");
+  await expect(head).toContainText("김하늘");
+  await expect(head).not.toContainText(account);
+  const [dev, live] = await Promise.all(["테스트 앱", "운영 앱"].map(name => head.getByRole("link", { name }).boundingBox()));
+  expect(live!.y).toBe(dev!.y);
+});

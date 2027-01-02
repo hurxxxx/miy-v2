@@ -195,6 +195,8 @@ test("the page notices the connection by itself and keeps the steps a person is 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("새 앱 만들기");
   await expect(page.locator(".connect-steps > li")).toHaveCount(3);
   await expect(page.getByLabel("Codex에 보낼 요청문", { exact: true })).toContainText("새 앱을 만들고 싶어");
+  // The folded text starts with what the person is asking for, not with the connection.
+  await expect(page.locator(".connect-request summary")).toHaveText(/^새 앱을 만들고 싶어/);
 });
 
 test("an unknown connection is not reported as missing", async ({ page }) => {

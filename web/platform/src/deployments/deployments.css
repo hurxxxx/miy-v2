@@ -260,7 +260,14 @@
 }
 
 .release-detail-head > div:first-of-type {
-  flex: 1;
+  flex: 1 1 280px;
+}
+
+/* Both apps stay together, beside the title or below it. */
+.release-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
 }
 
 .release-detail-head h1 {

@@ -245,13 +245,15 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
       <div>
         <ReviewHeading name={t("reviewTitle", { name: dev.name, version: dev.version })} />
         <p>{[
-          item ? item.actorName ?? item.actor : dev.ownerSubject && personLabel(dev.ownerSubject, dev.ownerName),
+          item ? item.actorName ?? item.actor : dev.ownerName ?? dev.ownerSubject,
           item && formatDateTime(item.submittedAt, { dateStyle: "medium", timeStyle: "short" }),
           prod ? t("fromVersion", { version: prod.version }) : t("first"),
         ].filter(Boolean).join(", ")}</p>
       </div>
-      <PortalAppLinks release app={dev} ready={running(dev)} label={t("openDev")} primaryClass="ui-button ui-button-secondary" />
-      {prod && <PortalAppLinks release app={prod} ready={running(prod)} label={t("openProd")} primaryClass="ui-button ui-button-secondary" />}
+      <div className="release-apps">
+        <PortalAppLinks release app={dev} ready={running(dev)} label={t("openDev")} primaryClass="ui-button ui-button-secondary" />
+        {prod && <PortalAppLinks release app={prod} ready={running(prod)} label={t("openProd")} primaryClass="ui-button ui-button-secondary" />}
+      </div>
     </header>
     <div className="release-columns">
       <div className="release-column">
