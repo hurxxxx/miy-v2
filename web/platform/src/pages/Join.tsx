@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { LoginBrand } from "../data/site-brand";
+import { FocusPage } from "../layout/FocusPage";
 import type { TFunction } from "i18next";
 import { request } from "@miy/sdk";
 import { Button, Field, Loading } from "../ui";
@@ -174,123 +174,120 @@ export function Join() {
   }
 
   return (
-    <main className="login-page">
-      <div className="login-card account-link-card">
-        <LoginBrand />
-        {phase.status === "loading" && <Loading>{t("join.checking")}</Loading>}
-        {phase.status === "invalid" && (
-          <>
-            <h1>{t("join.invalidTitle")}</h1>
-            <p className="login-lead">
-              {t("join.invalidLead")}
-            </p>
-          </>
-        )}
-        {phase.status === "resetUnknown" && (
-          <>
-            <h1>{t("join.resetUnknownTitle")}</h1>
-            <p className="login-lead" role="status">
-              {t("join.resetUnknownLead")}
-            </p>
-          </>
-        )}
-        {phase.status === "error" && (
-          <>
-            <h1>{t("join.errorTitle")}</h1>
-            <p role="alert">{phase.message}</p>
-            <Button variant="primary" onClick={() => setAttempt(attempt + 1)}>
-              {t("join.retry")}
-            </Button>
-          </>
-        )}
-        {phase.status === "ready" && (
-          <form className="account-link-form" onSubmit={submit}>
-            {phase.link.kind === "invitation" ? (
-              <>
-                <h1>{t("join.createTitle")}</h1>
-                <p className="login-lead">{t("join.createLead")}</p>
-                <Field label={t("join.username")} hint={t("join.usernameHint")}>
-                  <input
-                    name="username"
-                    required
-                    pattern={USERNAME}
-                    maxLength={32}
-                    autoComplete="username"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                  />
-                </Field>
-                <Field label={t("join.name")} hint={t("join.nameHint")}>
-                  <input name="name" required maxLength={120} defaultValue={phase.link.name ?? ""} autoComplete="name" />
-                </Field>
-                <Field label={t("join.email")}>
-                  <input name="email" defaultValue={phase.link.email ?? ""} readOnly={!!phase.link.email} type="email" required maxLength={254} autoComplete="email" />
-                </Field>
-              </>
-            ) : (
-              <>
-                <h1>{t("join.resetTitle")}</h1>
-                <p className="login-lead">
-                  {phase.link.name ? (
-                    <Trans t={t} i18nKey="join.resetFor" components={{ name: <Name value={phase.link.name} /> }} />
-                  ) : (
-                    t("join.resetLead")
-                  )}
-                </p>
-              </>
+    <FocusPage className="account-link-card">
+      {phase.status === "loading" && <Loading>{t("join.checking")}</Loading>}
+      {phase.status === "invalid" && (
+        <>
+          <h1>{t("join.invalidTitle")}</h1>
+          <p className="login-lead">
+            {t("join.invalidLead")}
+          </p>
+        </>
+      )}
+      {phase.status === "resetUnknown" && (
+        <>
+          <h1>{t("join.resetUnknownTitle")}</h1>
+          <p className="login-lead" role="status">
+            {t("join.resetUnknownLead")}
+          </p>
+        </>
+      )}
+      {phase.status === "error" && (
+        <>
+          <h1>{t("join.errorTitle")}</h1>
+          <p role="alert">{phase.message}</p>
+          <Button variant="primary" onClick={() => setAttempt(attempt + 1)}>
+            {t("join.retry")}
+          </Button>
+        </>
+      )}
+      {phase.status === "ready" && (
+        <form className="account-link-form" onSubmit={submit}>
+          {phase.link.kind === "invitation" ? (
+            <>
+              <h1>{t("join.createTitle")}</h1>
+              <p className="login-lead">{t("join.createLead")}</p>
+              <Field label={t("join.username")} hint={t("join.usernameHint")}>
+                <input
+                  name="username"
+                  required
+                  pattern={USERNAME}
+                  maxLength={32}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+              </Field>
+              <Field label={t("join.name")} hint={t("join.nameHint")}>
+                <input name="name" required maxLength={120} defaultValue={phase.link.name ?? ""} autoComplete="name" />
+              </Field>
+              <Field label={t("join.email")}>
+                <input name="email" defaultValue={phase.link.email ?? ""} readOnly={!!phase.link.email} type="email" required maxLength={254} autoComplete="email" />
+              </Field>
+            </>
+          ) : (
+            <>
+              <h1>{t("join.resetTitle")}</h1>
+              <p className="login-lead">
+                {phase.link.name ? (
+                  <Trans t={t} i18nKey="join.resetFor" components={{ name: <Name value={phase.link.name} /> }} />
+                ) : (
+                  t("join.resetLead")
+                )}
+              </p>
+            </>
+          )}
+          <Field
+            label={t(phase.link.kind === "invitation" ? "join.password" : "join.newPassword")}
+            hint={t("join.passwordHint", { min: phase.link.passwordMinLength })}
+          >
+            <input
+              name="password"
+              type="password"
+              required
+              minLength={phase.link.passwordMinLength}
+              maxLength={256}
+              autoComplete="new-password"
+            />
+          </Field>
+          <Field label={t("join.confirmPassword")}>
+            <input
+              name="confirm"
+              type="password"
+              required
+              minLength={phase.link.passwordMinLength}
+              maxLength={256}
+              autoComplete="new-password"
+            />
+          </Field>
+          {error && <p role="alert">{error}</p>}
+          <Button type="submit" variant="primary" disabled={busy} className="account-link-submit">
+            {t(busy ? "join.busy" : phase.link.kind === "invitation" ? "join.createSubmit" : "join.changePassword")}
+          </Button>
+          <p className="account-link-expiry">
+            {t("join.expiry", {
+              date: new Date(phase.link.expiresAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }),
+            })}
+          </p>
+        </form>
+      )}
+      {phase.status === "done" && (
+        <>
+          <h1>{t(phase.endingSessions ? "join.doneEnding" : phase.kind === "invitation" ? "join.doneCreated" : "join.doneReset")}</h1>
+          <p className="login-lead" role="status">
+            {t(
+              phase.endingSessions
+                ? "join.doneEndingLead"
+                : phase.kind === "invitation"
+                  ? "join.doneCreatedLead"
+                  : "join.doneResetLead",
             )}
-            <Field
-              label={t(phase.link.kind === "invitation" ? "join.password" : "join.newPassword")}
-              hint={t("join.passwordHint", { min: phase.link.passwordMinLength })}
-            >
-              <input
-                name="password"
-                type="password"
-                required
-                minLength={phase.link.passwordMinLength}
-                maxLength={256}
-                autoComplete="new-password"
-              />
-            </Field>
-            <Field label={t("join.confirmPassword")}>
-              <input
-                name="confirm"
-                type="password"
-                required
-                minLength={phase.link.passwordMinLength}
-                maxLength={256}
-                autoComplete="new-password"
-              />
-            </Field>
-            {error && <p role="alert">{error}</p>}
-            <Button type="submit" variant="primary" disabled={busy} className="account-link-submit">
-              {t(busy ? "join.busy" : phase.link.kind === "invitation" ? "join.createSubmit" : "join.changePassword")}
-            </Button>
-            <p className="account-link-expiry">
-              {t("join.expiry", {
-                date: new Date(phase.link.expiresAt).toLocaleString(i18n.language, { dateStyle: "medium", timeStyle: "short" }),
-              })}
-            </p>
-          </form>
-        )}
-        {phase.status === "done" && (
-          <>
-            <h1>{t(phase.endingSessions ? "join.doneEnding" : phase.kind === "invitation" ? "join.doneCreated" : "join.doneReset")}</h1>
-            <p className="login-lead" role="status">
-              {t(
-                phase.endingSessions
-                  ? "join.doneEndingLead"
-                  : phase.kind === "invitation"
-                    ? "join.doneCreatedLead"
-                    : "join.doneResetLead",
-              )}
-            </p>
-            <a className="login-primary" href={phase.loginUrl}>
-              {t("join.goToLogin")}
-            </a>
-          </>
-        )}
-      </div>
-    </main>
+          </p>
+          <a className="login-primary" href={phase.loginUrl}>
+            {t("join.goToLogin")}
+          </a>
+        </>
+      )}
+    </FocusPage>
   );
 }

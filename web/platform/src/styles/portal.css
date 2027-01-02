@@ -1,6 +1,5 @@
 /* Shared desktop chrome. Only the two business portals open app frames. */
-.shell, .open-app-menu {
-  --portal-green: color-mix(in srgb, var(--ui-color-chart-2) 88%, var(--ui-color-ink));
+.shell, .open-app-menu, .login-page, .cli-install-public {
   --portal-pale: color-mix(in srgb, var(--portal-green) 9%, var(--ui-color-surface));
   --portal-muted: color-mix(in srgb, var(--ui-color-ink-subtle) 74%, var(--ui-color-ink));
   --portal-ink: color-mix(in srgb, var(--ui-color-ink) 84%, var(--ui-color-chart-7));
@@ -57,6 +56,23 @@
   .app-header-tabs { flex: none; }
   .panel-shortcuts { max-width: min(12vw, 180px); }
   &.has-side-panel .panel-shortcuts { max-width: 90px; }
+}
+/* The portal's own pages: a rail with names, and the search first in the header. */
+.portal-labelled {
+  --shell-rail-width: 96px;
+  .shell-header { padding-inline: 40px; }
+  .portal-search-trigger { flex-basis: 420px; margin-inline: 0 auto; font-size: 14px; }
+  .rail { gap: 0; height: 100dvh; padding: 4px 0 8px; }
+  .rail-brand { width: 80px; height: 54px; }
+  .rail-main { gap: 6px; flex: none; }
+  .rail-apps { gap: 6px; margin-top: 10px; }
+  .rail-apps:has(.rail-links > *) { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--ui-color-static-white) 14%, transparent); }
+  .rail-item { width: 80px; min-height: 62px; justify-content: center; gap: 5px; padding: 8px 4px; border-radius: 10px; }
+  .rail-item[aria-current="page"] { background: color-mix(in srgb, var(--ui-color-chart-2) 48%, var(--portal-navy)); }
+  .rail-item[aria-current="page"]::before { content: none; }
+  .rail-icon { width: auto; height: 24px; }
+  .rail-icon .app-mark { width: 26px; height: 26px; border-radius: 7px; }
+  .rail-label { max-width: 74px; font-size: 12px; font-weight: 650; }
 }
 .portal-page-nav {
   display: flex;
@@ -180,7 +196,6 @@
 @media (max-width: 1260px) {
   .portal-overview .shell-header { gap: 8px; padding-inline: 24px; }
   .portal-page-nav { margin-left: 8px; gap: 18px; }
-  .portal-menu.workspace-switcher .portal-menu-button span,
   .portal-menu .account-name { display: none; }
   .portal-desktop .header-account { gap: 5px; }
 }
@@ -258,7 +273,7 @@
     stroke: var(--ui-color-warning-text);
   }
 }
-.portal-desktop:not([data-app-layout="standard"], .console-desk) {
+.portal-desktop:not([data-app-layout="standard"], .console-desk, .portal-labelled) {
   --shell-rail-width: 48px;
   .rail { height: 100dvh; gap: 0; padding: 4px 0; }
   .rail-apps { gap: 6px; padding-top: 4px; }

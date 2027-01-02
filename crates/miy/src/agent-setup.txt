@@ -4,7 +4,7 @@
 
 You are setting up or developing an independent MIY app in the user's workspace. Run the commands yourself. Reuse the user's installation, account and project when they match this platform. A connection request finishes after the live MCP check in section 3. For app development or publication, continue only through the environment the user requested. Hand browser sign-in, project trust and administrator decisions to the appropriate person, then resume the same task.
 
-- Human setup page with install commands and copyable agent requests: @MIY_ORIGIN@/cli/install
+- Human setup page with copyable requests for AI coding tools: @MIY_ORIGIN@/cli/install (manual install commands: @MIY_ORIGIN@/cli/install#cli-setup)
 - Platform and CLI context origin: @MIY_ORIGIN@
 - Published CLI versions, target archives, hashes and installer commands: @MIY_ORIGIN@/api/v1/cli/install
 - Compare the CLI you actually run (global or project-local) with cliVersion at the selected portal's /api/v1/cli/install. Starting with CLI 0.25.0, ordinary commands include meta.cliVersionNotice in JSON when the versions differ. For older CLIs, check the public installer before concluding a command is unavailable. Use its installation page for updates, then refresh a compatible project CLI with the new global miy app setup.

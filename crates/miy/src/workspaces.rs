@@ -94,3 +94,40 @@ pub async fn list(
         json!({"dev": row.get::<bool,_>("dev"), "console": console, "codexOrigin": codex}),
     ))
 }
+
+/// What the signed-in person is making: their own registered apps and whether a CLI
+/// is connected. It reads only this person's record and grants nothing: the dev
+/// portal and the console decide access again when a link is followed.
+pub async fn making(
+    S(state): S<State>,
+    Extension(p): Extension<Principal>,
+) -> ApiResult<Json<Value>> {
+    if p.browser_purpose != Some(BrowserPurpose::Portal) || p.delegation_id.is_some() {
+        return Err(ApiError::forbidden());
+    }
+    crate::auth_sessions::ensure_active(&state.pool, &p.id).await?;
+    let connected: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM cli_sessions
+           WHERE user_id=$1 AND revoked_at IS NULL AND expires_at>now())",
+    )
+    .bind(&p.id)
+    .fetch_one(&state.pool)
+    .await?;
+    let apps: Vec<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+            'appId',a.id,'appInstanceId',a.app_instance_id,'appKey',a.app_key,'name',a.name,
+            'iconKey',a.dev_icon_key,
+            'testable',coalesce(dev.runtime_status='running',false) AND NOT coalesce(c.disabled,false),
+            'inReview',EXISTS(SELECT FROM promotion_requests q WHERE q.app_id=a.id AND q.decision IS NULL),
+            'inUse',coalesce(prod.runtime_status='running',false) AND NOT coalesce(c.disabled,false))
+         FROM apps a
+         LEFT JOIN installations dev ON dev.app_id=a.id AND dev.environment='dev'
+         LEFT JOIN installations prod ON prod.app_id=a.id AND prod.environment='prod'
+         LEFT JOIN app_controls c ON c.app_id=a.id
+         WHERE a.owner_subject=$1 ORDER BY a.name,a.id",
+    )
+    .bind(&p.id)
+    .fetch_all(&state.pool)
+    .await?;
+    Ok(Json(json!({"connected": connected, "apps": apps})))
+}

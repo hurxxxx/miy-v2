@@ -29,6 +29,12 @@ export function AdminDirectoryPicker({ provider, labels, ...props }: ComponentPr
   const waiting = typed !== answered;
   return <div className="contents" onChange={event => {
     if (event.target instanceof HTMLInputElement) setTyped(event.target.value.trim());
+  }} onClick={({ target }) => {
+    // The list opens on focus. A click must reopen it while the field keeps focus.
+    if (target instanceof HTMLInputElement && target.getAttribute("aria-expanded") === "false") {
+      target.blur();
+      target.focus();
+    }
   }}>
     <DirectoryPicker {...props} provider={current} labels={denied
       ? { ...labels, unavailable: t("paths.denied") } : waiting

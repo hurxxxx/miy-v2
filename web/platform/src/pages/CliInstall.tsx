@@ -1,8 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
+import { Check, CircleCheck, Clock, Copy } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import { request } from "@miy/sdk";
-import { useTitleBrand } from "../data/site-brand";
+import { useMaking } from "../data/making";
+import { useSession } from "../data/session";
 import { NewTabLink } from "../components/NewTabLink";
 import { Button } from "../ui";
 import { agentSetupRequest } from "../lib/agent-setup";
@@ -18,8 +20,8 @@ type InstallGuide = {
   windowsInstaller?: { file: string; sha256: string; url: string; checksumUrl: string };
 };
 
+/** Reference chapters, behind the short connection page. */
 const chapters = [
-  ["agent-setup", "agentSection"],
   ["cli-setup", "cliSection"],
   ["cli-usage", "usageTitle"],
   ["cli-reference", "referenceTitle"],
@@ -67,35 +69,81 @@ function Step({ title, body, command }: { title: string; body: string; command: 
 }
 
 const agents = [
-  { name: "Codex", steps: "codexSteps", url: "https://developers.openai.com/codex/quickstart/" },
-  { name: "Claude Code", steps: "claudeSteps", url: "https://code.claude.com/docs/en/quickstart" },
-  { name: "Pi", steps: "piSteps", url: "https://docs.pi.dev/latest/quickstart" },
-  { name: "Hermes", steps: "hermesSteps", url: "https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/" },
+  { name: "Codex", url: "https://developers.openai.com/codex/quickstart/" },
+  { name: "Claude Code", url: "https://code.claude.com/docs/en/quickstart" },
+  { name: "Pi", url: "https://docs.pi.dev/latest/quickstart" },
+  { name: "Hermes", url: "https://hermes-agent.nousresearch.com/docs/getting-started/quickstart/" },
 ] as const;
+const FIRST_AGENTS = 2;
 
-function AgentSetup({ guide }: { guide: InstallGuide }) {
+/** `change` is opened from an app the person made; the others follow the connection. */
+type Purpose = "connect" | "create" | "change";
+
+function ConnectStep({ number, done, title, children }: { number: number; done?: boolean; title: string; children?: ReactNode }) {
+  return <li className={done ? "is-done" : undefined}>
+    <span className="step-mark" aria-hidden>{done ? <Check size={16} /> : number}</span>
+    <div><h2>{title}</h2>{children}</div>
+  </li>;
+}
+
+function Connect({ guide, purpose, connected, guest }: {
+  guide: InstallGuide; purpose: Purpose; connected: boolean; guest: boolean;
+}) {
   const { t } = useTranslation("portal");
   const [selected, setSelected] = useState<typeof agents[number]>(agents[0]);
+  const [others, setOthers] = useState(false);
+  const [message, setMessage] = useState("");
   const agent = selected.name;
-  const { url: agentUrl, prompt } = agentSetupRequest(t, guide.serverUrl, agent);
+  // The task never names an app: instructions are not built from stored names.
+  const task = purpose === "connect" ? undefined : t(`cliInstall.tasks.${purpose}`);
+  const { url, prompt } = agentSetupRequest(t, guide.serverUrl, agent, task);
+  const label = t("cliInstall.agentRequest", { agent });
+  const choose = (item: typeof agents[number]) => { setSelected(item); setMessage(""); };
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setMessage(t("cliInstall.copied"));
+    } catch {
+      setMessage(t("cliInstall.copyManually"));
+    }
+  }
+  const choice = (item: typeof agents[number]) => <button key={item.name} type="button" aria-pressed={selected === item}
+    onClick={() => choose(item)}>{selected === item && <Check size={17} aria-hidden />}{item.name}</button>;
   return <>
-    <p>{t("cliInstall.agentIntro")}</p>
-    <div className="setup-agent-picker" role="group" aria-label={t("cliInstall.agentChoice")}>
-      {agents.map((item) => <Button key={item.name} aria-pressed={selected === item}
-        variant={selected === item ? "primary" : "secondary"} onClick={() => setSelected(item)}>{item.name}</Button>)}
+    <ol className="connect-steps">
+      <ConnectStep number={1} title={t("cliInstall.agentChoice")}>
+        <div className="connect-agents" role="group" aria-label={t("cliInstall.agentChoice")}>
+          {agents.slice(0, FIRST_AGENTS).map(choice)}
+          {others ? agents.slice(FIRST_AGENTS).map(choice)
+            : <button type="button" onClick={() => setOthers(true)}>{t("cliInstall.otherAgents")}</button>}
+        </div>
+        <a href={selected.url}>{t("cliInstall.agentInstall", { agent })}</a>
+      </ConnectStep>
+      <ConnectStep number={2} title={t("cliInstall.copyRequest")}>
+        <details className="connect-request">
+          <summary><span>{prompt.split("\n")[0]}</span> <b>{t("cliInstall.showAll")}</b></summary>
+          <pre role="group" aria-label={label}><code>{prompt}</code></pre>
+          <a href={url}>{t("cliInstall.agentGuide")}</a>
+        </details>
+        <div className="connect-copy">
+          <Button type="button" variant="primary" aria-label={t("cliInstall.copyLabel", { label })} onClick={copy}>
+            <Copy size={17} aria-hidden />{t("cliInstall.copy")}
+          </Button>
+          {message && <p role="status">{message}</p>}
+        </div>
+      </ConnectStep>
+      <ConnectStep number={3} title={t("cliInstall.pasteRequest", { agent })}>
+        <p>{t(purpose === "change" ? "cliInstall.appFolder" : "cliInstall.newFolder")}</p>
+      </ConnectStep>
+      {purpose === "connect" && <ConnectStep number={4} done={connected} title={t("cliInstall.approveInBrowser")}>
+        <p>{t("cliInstall.passwordInBrowser")}</p>
+      </ConnectStep>}
+    </ol>
+    <div className="connect-links">
+      <Link to="/cli/install" hash="maintenance">{t("cliInstall.trouble")}</Link>
+      <Link to="/cli/install" hash="cli-setup">{t("cliInstall.manual")}</Link>
+      {guest && <a href={new URL("/signup", guide.serverUrl).href}>{t("login.signup")}</a>}
     </div>
-    <h3>{t("cliInstall.agentOpen", { agent })}</h3>
-    <p><Trans t={t} i18nKey={"cliInstall." + selected.steps} components={markup} />{" "}
-      <a href={selected.url}>{t("cliInstall.agentInstall", { agent })}</a>
-    </p>
-    <h3>{t("cliInstall.agentRequest", { agent })}</h3>
-    <Command key={agent} label={t("cliInstall.agentRequest", { agent })}
-      command={prompt} />
-    <p><a href={agentUrl}>{t("cliInstall.agentGuide")}</a> · <GuideLink chapter="maintenance" /></p>
-    <h3>{t("cliInstall.agentConfirm")}</h3>
-    <p><Trans t={t} i18nKey="cliInstall.verifyAgent" components={markup} /></p>
-    <p>{t("cliInstall.agentNext")} <GuideLink chapter="mcp-setup" /></p>
-    <p>{t("cliInstall.signupLead")} <a href={new URL("/signup", guide.serverUrl).href}>{t("signup.title")}</a></p>
   </>;
 }
 
@@ -365,11 +413,7 @@ function ReleaseNotes({ guide }: { guide: InstallGuide }) {
   </>;
 }
 
-export function CliInstall() {
-  const site = useTitleBrand();
-  const { t } = useTranslation("portal");
-  const hash = useLocation({ select: (location) => location.hash });
-  const [chapter, titleKey] = chapters.find(([id]) => id === hash) ?? chapters[0];
+function useInstallGuide() {
   const [guide, setGuide] = useState<InstallGuide>();
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -379,20 +423,48 @@ export function CliInstall() {
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
   }, []);
+  return { guide, error };
+}
+
+function ConnectPage({ change, ...state }: { change: boolean } & ReturnType<typeof useInstallGuide>) {
+  const { t } = useTranslation("portal");
+  const { state: session } = useSession();
+  const signedIn = session.status === "ready";
+  const making = useMaking(signedIn, 5000);
+  // Keep the page a person started with: connecting only marks its last step.
+  const first = useRef<boolean>(undefined);
+  if (first.current === undefined && making !== undefined) first.current = !!making?.connected;
+  const purpose: Purpose = change ? "change" : first.current ? "create" : "connect";
+  const ready = state.guide && making !== undefined;
+  return <section className="cli-install connect-page" aria-labelledby="cli-install-title">
+    <header>
+      <h1 id="cli-install-title">{t(`cliInstall.titles.${purpose}`)}</h1>
+      {making && <p role="status" className={making.connected ? "is-connected" : undefined}>
+        {making.connected ? <CircleCheck size={17} aria-hidden /> : <Clock size={17} aria-hidden />}
+        {t(making.connected ? "cliInstall.connected" : "cliInstall.waiting")}
+      </p>}
+    </header>
+    {state.error && <p role="alert">{t("cliInstall.loadFailed")}</p>}
+    {!ready && !state.error && <p role="status">{t("cliInstall.loading")}</p>}
+    {ready && <Connect guide={state.guide!} purpose={purpose} connected={!!making?.connected} guest={!signedIn} />}
+  </section>;
+}
+
+function GuidePage({ chapter: [chapter, titleKey], guide, error }: { chapter: typeof chapters[number] } & ReturnType<typeof useInstallGuide>) {
+  const { t } = useTranslation("portal");
   return <section className="cli-install" aria-labelledby="cli-install-title">
     <h1 id="cli-install-title">{t("cliInstall.title")}</h1>
-    <p>{t("cliInstall.lead", { site })}</p>
     {error && <p role="alert">{t("cliInstall.loadFailed")}</p>}
     {!guide && !error && <p role="status">{t("cliInstall.loading")}</p>}
     {guide && <div className="setup-layout">
       <nav className="setup-sections" aria-label={t("cliInstall.sections")}>
+        <Link to="/cli/install" activeOptions={{ includeHash: true }} aria-current={undefined}>{t("cliInstall.titles.connect")}</Link>
         {chapters.map(([id, key]) => <Link key={id} to="/cli/install" hash={id} activeOptions={{ includeHash: true }}
           resetScroll={false} aria-current={id === chapter ? "page" : undefined}>{t(`cliInstall.${key}`)}</Link>)}
       </nav>
       <article className="setup-article" id={chapter} key={chapter} aria-labelledby="setup-chapter-title">
         <h2 id="setup-chapter-title">{t(`cliInstall.${titleKey}`)}</h2>
         <p className="setup-server">{t("cliInstall.server")} <strong data-testid="cli-install-server">{guide.serverUrl}</strong> · CLI {guide.cliVersion}</p>
-        {chapter === "agent-setup" && <AgentSetup guide={guide} />}
         {chapter === "cli-setup" && <Install guide={guide} />}
         {chapter === "cli-usage" && <Usage version={guide.cliVersion} />}
         {chapter === "cli-reference" && <Reference />}
@@ -402,4 +474,12 @@ export function CliInstall() {
       </article>
     </div>}
   </section>;
+}
+
+/** Connect an AI coding tool in four steps. A chapter in the hash opens the reference. */
+export function CliInstall() {
+  const hash = useLocation({ select: (location) => location.hash });
+  const state = useInstallGuide();
+  const chapter = chapters.find(([id]) => id === hash);
+  return chapter ? <GuidePage chapter={chapter} {...state} /> : <ConnectPage change={hash === "change-app"} {...state} />;
 }

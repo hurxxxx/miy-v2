@@ -80,7 +80,7 @@ test("direct links, the search form and the palette preserve numeric search text
   await expect.poll(() => queries).toEqual(["1e2"]);
 
   await field.fill("123");
-  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "검색", exact: true }).click();
   await expect.poll(() => queries).toEqual(["1e2", "123"]);
   await expect(field).toHaveValue("123");
 
@@ -123,6 +123,6 @@ test("submitting the current query retries an unavailable provider", async ({ pa
   const { queries } = await open(page);
   await page.goto("/search?q=회의");
   await expect(page.getByText("가져오지 못함")).toBeVisible();
-  await page.getByRole("button", { name: "검색", exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: "검색", exact: true }).click();
   await expect.poll(() => queries).toEqual(["회의", "회의"]);
 });

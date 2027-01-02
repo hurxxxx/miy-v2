@@ -34,7 +34,7 @@ test("anonymous visitors see the login screen backed by server options", async (
 test("admin signs in, sees an empty launcher, real directory data and survives reload", async ({ page }) => {
   await signIn(page, /관리자로 시작/);
   await expect(page.locator("header")).toContainText("admin");
-  await expect(page.getByText("이 실행 환경에서 사용할 수 있는 앱이 없습니다.")).toBeVisible();
+  await expect(page.getByText("아직 사용할 수 있는 앱이 없습니다.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   const rail = page.locator("#platform-navigation");
   const consolePage = await openNewTab(page, rail.getByRole("link", { name: "관리 콘솔", exact: true }));
@@ -117,6 +117,35 @@ test("a new owner registration is already approved and the catalog opens access 
   await expect(page).toHaveURL(consoleOrigin + "/admin/apps/" + registered.appInstanceId);
   await expect(page.getByRole("heading", { name: registered.name, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "앱 접근", exact: true })).toBeVisible();
+});
+
+test("the business portal tells each person only what they are making themselves", async ({ page, playwright }) => {
+  await signIn(page, /개발자/, "/", "console");
+  const { portalOrigin, devPortalOrigin, consoleOrigin } = await serverOrigins(page);
+  const name = "만드는 앱 " + Date.now();
+  const registration = await page.request.post(consoleOrigin + "/api/v1/app-registrations", {
+    headers: { origin: consoleOrigin, "x-miy-csrf": (await (await page.request.get(consoleOrigin + "/api/v1/me")).json()).csrf },
+    data: { appKey: "making-" + Date.now(), name },
+  });
+  expect(registration.ok()).toBe(true);
+  await signIn(page, /개발자/);
+  const mine = await (await page.request.get(portalOrigin + "/api/v1/me/making")).json();
+  expect(mine.apps.filter((app: { name: string }) => app.name === name))
+    .toMatchObject([{ testable: false, inReview: false, inUse: false }]);
+  await page.goto(portalOrigin + "/");
+  await expect(page.locator(".made-apps li").filter({ hasText: name })).toContainText("만드는 중");
+  // Another origin never answers, and nobody sees another person's app here, an administrator included.
+  await signIn(page, /개발자/, undefined, "dev_portal");
+  for (const origin of [devPortalOrigin, consoleOrigin])
+    expect((await page.request.get(origin + "/api/v1/me/making")).status()).toBe(403);
+  const other = await playwright.request.newContext();
+  expect((await other.get(portalOrigin + "/api/v1/me/making")).status()).toBe(401);
+  await other.dispose();
+  await page.context().clearCookies();
+  await signIn(page, /관리자로 시작/);
+  const theirs = await page.request.get(portalOrigin + "/api/v1/me/making");
+  expect(theirs.ok()).toBe(true);
+  expect(await theirs.text()).not.toContain(name);
 });
 
 test("a development admin cannot grant production deploy but can grant and revoke use", async ({ page }) => {
@@ -225,13 +254,13 @@ test("CLI device approval completes end to end through the new shell", async ({ 
   await page.goto(device.verificationPath);
   await page.getByRole("button", { name: /사용자 A/ }).click();
   await expect(page).toHaveURL(new RegExp(`${device.verificationPath}$`));
-  await expect(page.getByRole("heading", { name: "CLI 로그인 승인" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "CLI를 내 계정에 연결할까요?" })).toBeVisible();
   await expect(page.locator("main").getByText("alice", { exact: true })).toBeVisible();
-  const approve = page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" });
+  const approve = page.getByRole("button", { name: "승인", exact: true });
   await expect(approve).toBeDisabled();
   await page.getByLabel("인증 코드").fill(device.userCode);
   await approve.click();
-  await expect(page.getByRole("status")).toContainText("CLI 연결을 승인했습니다");
+  await expect(page.getByRole("status")).toContainText("승인했습니다");
   const exchange = await client.post("/auth/cli/token", {
     data: { grantType: "device_code", id: device.id, deviceCode: device.deviceCode },
   });
@@ -274,20 +303,39 @@ test("the real CLI finishes by itself after one browser approval or refusal", as
   const cli = await startCli(info.outputPath("approved"), baseURL!);
   await page.goto(cli.address);
   await page.getByRole("button", { name: /사용자 A/ }).click();
-  await expect(page.getByRole("heading", { name: "CLI 로그인 승인" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "이 PC를 내 계정에 연결할까요?" })).toBeVisible();
   const panel = page.locator(".cli-approval");
   await expect(panel).toContainText(baseURL!);
   await expect(panel).toContainText("alice");
   await expect(panel).toContainText("miy CLI (Codex)");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   expect(cli.login.output()).toBe("");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
-  await expect(page.getByRole("status")).toContainText("CLI를 연결했습니다");
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("연결했습니다");
   await expect(page).toHaveURL(new RegExp("/cli/authorize/[0-9a-f-]{36}$"));
   const result = await cli.login.done;
   expect(result).toMatchObject({ exit: 0, data: { status: "authenticated" } });
   expect(result.data.say).toMatch(new RegExp(`${baseURL} as alice`));
   expect((await cli.run("auth", "status").done).data).toMatchObject({ authenticated: true, sessionId: result.data.sessionId });
+
+  // The business portal notices the connection and the later sign-out.
+  const portal = await page.context().newPage();
+  await signIn(portal, /사용자 A/);
+  const { portalOrigin } = await serverOrigins(portal);
+  const connected = async () => (await (await portal.request.get(portalOrigin + "/api/v1/me/making")).json()).connected;
+  expect(await connected()).toBe(true);
+  expect((await cli.run("auth", "logout").done).exit).toBe(0);
+  // An earlier test left another connection of this person: end it in the console.
+  const { consoleOrigin } = await serverOrigins(page);
+  const headers = { origin: consoleOrigin, "x-miy-csrf": (await (await page.request.get(consoleOrigin + "/api/v1/me")).json()).csrf };
+  const list = await (await page.request.get(consoleOrigin + "/api/v1/cli/sessions")).json();
+  const active = list.sessions.filter((session: { revokedAt: string | null }) => !session.revokedAt);
+  expect(active.map((session: { id: string }) => session.id)).not.toContain(result.data.sessionId);
+  expect(await connected()).toBe(active.length > 0);
+  for (const session of active)
+    expect((await page.request.delete(consoleOrigin + "/api/v1/cli/sessions/" + session.id, { headers })).ok()).toBe(true);
+  expect(await connected()).toBe(false);
+  await portal.close();
 
   const refused = await startCli(info.outputPath("refused"), baseURL!);
   await page.goto(refused.address);
@@ -308,7 +356,7 @@ test("approving a login link from another computer gives its sender nothing", as
   });
   await page.goto(sender.address);
   await page.getByRole("button", { name: /사용자 B/ }).click();
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect.poll(() => results.length).toBe(1);
   const code = new URL(results[0]!).searchParams.get("code");
   expect(code).toMatch(/^miy_code_/);
@@ -342,8 +390,10 @@ test("logout ends the server session and returns to the login screen", async ({ 
 
 test("signed-in CLI install page reads the server guide", async ({ page, baseURL }) => {
   await signIn(page, /사용자 B/);
-  await page.locator("#platform-navigation").getByRole("link", { name: "통합 설치", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "통합 설치", exact: true })).toBeVisible();
+  await page.locator("#platform-navigation").getByRole("link", { name: "앱 만들기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "내 PC 연결하기", exact: true })).toBeVisible();
+  await expect(page.locator(".connect-request pre")).toContainText(baseURL + "/api/v1/cli/agent-setup");
+  await page.getByRole("link", { name: "직접 설치하기" }).click();
   await expect(page.getByTestId("cli-install-server")).toHaveText(baseURL!);
 });
 

@@ -143,7 +143,7 @@ test("a confirmed sign-out closes stale content and stops polling, transient fai
   }
   identity = { status: 401, json: {} };
   await page.clock.fastForward(3200);
-  await expect(page.getByRole("alert")).toContainText("세션이 종료");
+  await expect(page.getByRole("alert")).toContainText("세션이 끝났습니다");
   await expect(page.getByRole("link", { name: "로그인", exact: true })).toHaveAttribute("href", "/auth/login?prompt=login");
   await expect(page.locator("iframe.app-frame")).toHaveCount(0);
   await expect(page.getByText(user.name)).toHaveCount(0);
@@ -157,14 +157,14 @@ test("installation read failure is distinct from an empty list and can be retrie
   await mock(page, { me: () => ({ status: 200, json: user }), installations: () => installations });
   await page.goto("/environments/dev");
   await expect(page.getByRole("alert")).toContainText("앱 목록을 불러오지 못했습니다");
-  await expect(page.getByText("사용할 수 있는 앱이 없습니다")).toHaveCount(0);
+  await expect(page.getByText("아직 사용할 수 있는 앱이 없습니다.")).toHaveCount(0);
   installations = { status: 200, json: [] };
   await page.getByRole("button", { name: "다시 시도" }).click();
-  await expect(page.getByText("이 실행 환경에서 사용할 수 있는 앱이 없습니다")).toBeVisible();
+  await expect(page.getByText("아직 사용할 수 있는 앱이 없습니다.")).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
   installations = { status: 200, json: [app] };
-  await page.locator(".portal-page-nav").getByRole("link", { name: "홈", exact: true }).click();
+  await page.locator(".rail-main").getByRole("link", { name: "홈", exact: true }).click();
   await expect(page.getByRole("link", { name: "셸 검증 앱 열기", exact: true })).toBeVisible();
   installations = { status: 500, json: { error: { code: "internal_error" } } };
   await expect(page.getByRole("alert")).toContainText("최신 앱 상태를 확인하지 못했습니다");
@@ -244,12 +244,12 @@ test("one shared poll observes permission revocation across navigation", async (
     ).toBeVisible();
     await olderStarted;
     await page.locator(".portal-account .portal-menu-button").click();
-    await page.locator(".portal-account").getByRole("link", { name: "통합 설치", exact: true }).click();
-    await page.locator(".portal-page-nav").getByRole("link", { name: "홈", exact: true }).click();
+    await page.locator(".portal-account").getByRole("link", { name: "앱 만들기", exact: true }).click();
+    await page.locator(".rail-main").getByRole("link", { name: "홈", exact: true }).click();
     expect(reads).toBe(2);
     releaseOlder();
     await olderFinished;
-    await expect(page.getByText("이 실행 환경에서 사용할 수 있는 앱이 없습니다.")).toBeVisible();
+    await expect(page.getByText("아직 사용할 수 있는 앱이 없습니다.")).toBeVisible();
     await page.evaluate(
       () =>
         new Promise<void>((resolve) =>
@@ -260,7 +260,7 @@ test("one shared poll observes permission revocation across navigation", async (
       page.getByRole("link", { name: app.name + " 열기", exact: true }),
     ).toHaveCount(0);
     await expect(
-      page.getByText("이 실행 환경에서 사용할 수 있는 앱이 없습니다."),
+      page.getByText("아직 사용할 수 있는 앱이 없습니다."),
     ).toBeVisible();
   } finally {
     releaseOlder();

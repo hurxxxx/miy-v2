@@ -209,6 +209,10 @@ fn routes(
             axum::routing::get(crate::workspaces::list).layer(middleware::map_response(no_store)),
         )
         .route(
+            "/me/making",
+            axum::routing::get(crate::workspaces::making).layer(middleware::map_response(no_store)),
+        )
+        .route(
             "/me/inspections/{id}/{release}",
             axum::routing::post(crate::inspection::read)
                 .layer(axum::extract::DefaultBodyLimit::max(4096))

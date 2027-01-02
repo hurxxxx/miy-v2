@@ -769,11 +769,10 @@ test("the app layout persists locally but fullscreen ends on a portal navigation
   await page.locator(".app-header-nav").getByRole("link", { name: "홈" }).click();
   await expect(page.locator("#my-shortcuts")).toBeVisible();
   await expect(button("화면 넓게 쓰기")).toHaveCount(0);
-  await expect(button("앱·문서·업무 검색")).toBeVisible();
-  await expect(page.locator(".rail")).toHaveCSS("width", "48px");
-  await expect(page.locator(".rail .rail-launcher")).toBeVisible();
+  await expect(button("검색")).toBeVisible();
+  await expect(page.locator(".rail")).toHaveCSS("width", "96px");
+  await expect(page.locator(".rail .rail-main .rail-label")).toHaveText(["홈", "전체 앱", "앱 만들기", /관리|연결/]);
   await expect(page.locator(".rail-links .app-mark")).toHaveCount(2);
-  await expect(page.locator(".portal-page-nav")).toBeVisible();
 });
 
 test("window fullscreen keeps both main and panel drafts when browser fullscreen is unavailable", async ({ page }) => {
@@ -847,14 +846,17 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   const nodes = await links.elementHandles();
   const header = page.locator(".shell-header");
   const headerNode = await header.elementHandle();
-  const unchanged = async () => {
+  // Beside an app the rail is narrow and offers the launcher; the portal's own
+  // pages name their destinations instead. The app links stay the same nodes.
+  const unchanged = async (portalPage = false) => {
     expect(await headerNode!.evaluate(el => el.isConnected)).toBe(true);
     await expect(page.locator("main .open-app-switcher")).toHaveCount(0);
     await expect(header.locator(".open-app-select")).toBeVisible();
-    await expect(rail).toHaveCSS("width", "48px");
-    await expect(launcher).toBeVisible();
+    await expect(rail).toHaveCSS("width", portalPage ? "96px" : "48px");
+    await expect(launcher).toHaveCount(portalPage ? 0 : 1);
     await expect(rail.locator(".rail-links .app-mark")).toHaveCount(3);
-    expect(await positions()).toEqual(original);
+    if (portalPage) expect((await positions()).map(item => item.name)).toEqual(original.map(item => item.name));
+    else expect(await positions()).toEqual(original);
     for (const node of nodes) expect(await node.evaluate(el => el.isConnected)).toBe(true);
   };
   for (const name of ["문서", "화이트보드", "메신저"]) {
@@ -879,15 +881,11 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   await expect(page.locator("#my-shortcuts")).toBeVisible();
   await expect(tabs).toHaveCount(0);
   await expect(header.locator(".portal-search-trigger")).toBeVisible();
-  await unchanged();
-  await launcher.click();
-  await expect(page.getByRole("dialog", { name: "앱 런처" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(launcher).toBeFocused();
-  await page.locator(".portal-library-link").click();
+  await unchanged(true);
+  await page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true }).click();
   await expect(page.locator(".directory-filters")).toBeVisible();
   await expect(tabs).toHaveCount(0);
-  await unchanged();
+  await unchanged(true);
   await trigger.click();
   await menu.getByRole("menuitem", { name: /문서/ }).click();
   await expect(page).toHaveURL(/docs\/reports\?filter=recent#summary$/);
@@ -907,15 +905,15 @@ test("three open apps keep the same rail links and frames across tabs, the menu,
   await expect(links).toHaveCount(1);
   await expect(links).toHaveAttribute("aria-label", "메신저");
   await expect(header.locator(".open-app-switcher")).toHaveCount(0);
-  await expect(rail).toHaveCSS("width", "48px");
-  await expect(launcher).toBeVisible();
+  await expect(rail).toHaveCSS("width", "96px");
 });
 
 test("portal pages keep only the header menu and return from the install guide to an unsaved app", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 720 });
   const { launches } = await open(page);
   await page.route("**/api/v1/cli/install", route => route.fulfill({
-    json: { schemaVersion: 1, serverUrl: "https://portal.example.test", cliVersion: "1.0.0" },
+    json: { schemaVersion: 1, serverUrl: "https://portal.example.test", cliVersion: "1.0.0",
+      commands: { unix: "install", windows: "install", login: "miy auth login" } },
   }));
   const path = "/environments/prod/apps/ledger/reports?filter=open#summary";
   await page.goto(path);
@@ -931,11 +929,11 @@ test("portal pages keep only the header menu and return from the install guide t
     await expect(trigger).toBeInViewport({ ratio: 1 });
     await expect(page.locator(".open-app-tabs, main .open-app-switcher")).toHaveCount(0);
     await expect(page.locator("iframe.app-frame:visible")).toHaveCount(0);
-    await expect(rail).toHaveCSS("width", "48px");
+    await expect(rail).toHaveCSS("width", "96px");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   };
-  await rail.getByRole("link", { name: "통합 설치", exact: true }).click();
-  await expect(page.getByRole("article")).toBeVisible();
+  await rail.getByRole("link", { name: "앱 만들기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "내 PC 연결하기", exact: true })).toBeVisible();
   await checkPage();
   await header.locator(".portal-account .portal-menu-button").click();
   await header.getByRole("link", { name: "내 설정", exact: true }).click();
@@ -947,7 +945,8 @@ test("portal pages keep only the header menu and return from the install guide t
   await expect(page.getByRole("searchbox", { name: "검색어" })).toHaveValue("회의");
   await checkPage();
   await header.locator(".portal-account .portal-menu-button").click();
-  await header.getByRole("link", { name: "통합 설치", exact: true }).click();
+  await header.getByRole("link", { name: "앱 만들기", exact: true }).click();
+  await page.getByRole("link", { name: "직접 설치하기" }).click();
   await page.locator(".setup-sections").getByRole("link", { name: "CLI 명령 문서" }).click();
   await expect(page.locator(".setup-article")).toHaveAttribute("id", "cli-reference");
   await page.evaluate(() => window.scrollBy(0, 500));

@@ -28,7 +28,7 @@ test("a status network failure after a rejected code does not expire a live requ
   await page.goto(approvalPath);
   await expect(page.getByText("miy CLI (Claude Code)", { exact: true })).toBeVisible();
   await page.getByLabel("인증 코드").fill("WRONG-CODE");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "상태를 다시 확인하지 못했습니다",
   );
@@ -84,7 +84,7 @@ test("approval shows the server lifetime and submits the exact code with browser
     await route.fulfill({ json: { status: "approved" } });
   });
   await page.goto(approvalPath);
-  await expect(page.getByRole("timer")).toHaveText(/1분 5\d초|2분 0초/);
+  await expect(page.getByRole("timer")).toHaveText(/^(1:5\d|2:00)$/);
   await page.getByLabel("인증 코드").fill("ABCDE-FGHJK");
   expect(
     await page.evaluate(
@@ -95,7 +95,7 @@ test("approval shows the server lifetime and submits the exact code with browser
     path: info.outputPath("mobile-approval.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("승인했습니다");
   expect(submission).toEqual({ code: "ABCDE-FGHJK", csrf: "fixture-csrf" });
 });
@@ -148,7 +148,7 @@ test("console sign-in returns to a pending request and requires a new code entry
   await expect(page).toHaveURL(new RegExp(approvalPath + "$"));
   expect(decisions).toBe(0);
   await code.fill("ABCDE-FGHJK");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("승인했습니다");
   expect(decisions).toBe(1);
 });
@@ -194,7 +194,7 @@ test("console sign-in as another employee clears the administrator identity and 
   await expect(code).toHaveValue("");
   expect(decisions).toEqual([]);
   await code.fill("ABCDE-FGHJK");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("승인했습니다");
   expect(decisions).toEqual(["new-fixture-csrf"]);
 });
@@ -218,7 +218,7 @@ test("a device expiring during console sign-in cannot be approved on return", as
   await page.goto(approvalPath);
   await page.getByRole("button", { name: "다시 로그인", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "다시 로그인" }).click();
-  await expect(page.getByRole("status")).toContainText("만료됐거나");
+  await expect(page.getByRole("status")).toContainText("만료된 요청입니다");
   await expect(page).toHaveURL(new RegExp(approvalPath + "$"));
   await expect(page.getByLabel("인증 코드")).toHaveCount(0);
   expect(writes).toBe(0);
@@ -258,7 +258,7 @@ test("expired or missing requests show a fresh-login command and cannot approve"
     route.fulfill({ status: 404, json: { error: { code: "not_found" } } }),
   );
   await page.goto(approvalPath);
-  await expect(page.getByRole("status")).toContainText("만료됐거나");
+  await expect(page.getByRole("status")).toContainText("만료된 요청입니다");
   await expect(page.locator("pre")).toHaveText("miy auth login");
   await expect(page.getByLabel("인증 코드")).toHaveCount(0);
   expect(writes).toBe(0);
@@ -277,11 +277,11 @@ test("pending countdown disables an expired request without sending another appr
   );
   await page.goto(approvalPath);
   await expect(page.getByRole("timer")).toBeVisible();
-  await expect(page.getByRole("status")).toContainText("만료됐거나", {
+  await expect(page.getByRole("status")).toContainText("만료된 요청입니다", {
     timeout: 6000,
   });
   await expect(
-    page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }),
+    page.getByRole("button", { name: "승인", exact: true }),
   ).toHaveCount(0);
 });
 
@@ -293,8 +293,8 @@ test("a malformed approval code prompts correction without blaming sign-in", asy
     route.fulfill({ status: 400, json: { error: { code: "invalid_user_code" } } }));
   await page.goto(approvalPath);
   await page.getByLabel("인증 코드").fill("123");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
-  await expect(page.getByRole("alert")).toContainText("승인 코드 형식");
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("코드 형식");
   await expect(page.getByLabel("인증 코드")).toBeEditable();
 });
 
@@ -313,11 +313,11 @@ test("wrong code preserves a pending request so the user can correct it", async 
   );
   await page.goto(approvalPath);
   await page.getByLabel("인증 코드").fill("WRONG-CODE");
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
+  await page.getByRole("button", { name: "승인", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("최신 코드를 확인");
   await expect(page.getByLabel("인증 코드")).toHaveValue("WRONG-CODE");
   await expect(
-    page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }),
+    page.getByRole("button", { name: "승인", exact: true }),
   ).toBeEnabled();
 });
 
@@ -334,14 +334,14 @@ test("a failed metadata read can be retried without starting a new device reques
     ),
   );
   await page.goto(approvalPath);
-  await page.getByRole("button", { name: "요청 다시 확인" }).click();
+  await page.getByRole("button", { name: "다시 확인" }).click();
   await expect(page.getByRole("timer")).toBeVisible();
   expect(reads).toBe(2);
 });
 
 const browserPath = `/cli/authorize/${id}`;
 const browserStatus = `/api/v1/cli/authorizations/${id}`;
-const approve = (page: Page) => page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" });
+const approve = (page: Page) => page.getByRole("button", { name: "승인", exact: true });
 
 // Stands in for the waiting CLI: it takes the result on a loopback address and
 // sends the browser back to the approval page, as cli_loopback.rs does.
@@ -360,7 +360,7 @@ async function waitingCli(page: Page) {
 }
 
 for (const [decision, button, query, final, message] of [
-  ["approve", "이 계정으로 CLI 연결 승인", "code=fixture-code&state=s", "consumed", "CLI를 연결했습니다"],
+  ["approve", "승인", "code=fixture-code&state=s", "consumed", "연결했습니다"],
   ["deny", "거절", "error=access_denied&state=s", "denied", "거절한 요청입니다"],
 ] as const) {
   test(`a browser login needs one explicit ${decision} without a code and returns to the waiting CLI`, async ({ page }, info) => {
@@ -379,11 +379,11 @@ for (const [decision, button, query, final, message] of [
     });
     await page.goto(browserPath);
     const panel = page.locator(".cli-approval");
-    await expect(panel).toContainText("https://portal.example.test");
+    await expect(panel).toContainText("portal.example.test");
     await expect(panel).toContainText("검증 사용자");
     await expect(panel).toContainText("miy CLI (Codex)");
-    await expect(panel).toContainText("직접 시작한 로그인인지 확인하세요");
-    await expect(panel).toContainText("다른 사람이 보낸 링크라면 거절하세요");
+    await expect(panel).toContainText("직접 시작하지 않았거나 남이 보낸 링크라면 거절하세요");
+    await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(page.getByRole("timer")).toBeVisible();
     await expect(panel.getByRole("textbox")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -402,9 +402,9 @@ for (const [decision, button, query, final, message] of [
 
 for (const [status, message, command] of [
   ["approved", "연결을 마치지 못했습니다", true],
-  ["consumed", "CLI를 연결했습니다", false],
+  ["consumed", "연결했습니다", false],
   ["denied", "거절한 요청입니다", true],
-  ["expired", "만료됐거나", true],
+  ["expired", "만료된 요청입니다", true],
 ] as const) {
   test(`a browser login that is ${status} explains its state and cannot be decided`, async ({ page }) => {
     await setup(page);

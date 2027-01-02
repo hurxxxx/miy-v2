@@ -19,8 +19,9 @@
   grid-template-columns: clamp(165px, 15vw, 216px) minmax(0, 1fr);
   gap: clamp(18px, 2.4vw, 38px);
   .portal-count { font-size: 14px; }
-  .desktop-title { margin: 4px 0 16px; }
-  .desktop-title h1 { font-size: 23px; overflow-wrap: anywhere; }
+  .desktop-title { display: flex; align-items: center; gap: 14px; min-height: 36px; margin: 4px 0 16px; }
+  .desktop-title h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 23px; font-weight: 750; letter-spacing: -.045em; overflow-wrap: anywhere; }
+  .desktop-title .desktop-edit { margin-left: auto; }
   .desktop-edit { flex: none; }
   .shortcut-grid { gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr)); }
   .shortcut-tile-meta { font-size: 12px; }

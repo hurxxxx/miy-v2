@@ -110,9 +110,11 @@ async function signInPage(context: BrowserContext, user: string, surface: Surfac
   await page.goto(selectedOrigin + "/");
   const login = page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ });
   const account = page.getByRole("button", { name: /계정 메뉴$/ });
-  await expect(login.or(account)).toBeVisible();
+  // The portal opens the sign-in form by itself; it stops at its own page after a sign-out.
+  const form = page.locator("#username");
+  await expect(login.or(form).or(account)).toBeVisible();
   if (await login.isVisible()) await login.click();
-  await expect(page.locator("#username").or(account)).toBeVisible();
+  await expect(form.or(account)).toBeVisible();
   if (await page.locator("#username").isVisible()) {
     await page.locator("#username").fill(user);
     await page.locator("#password").fill(credentials[user]!);

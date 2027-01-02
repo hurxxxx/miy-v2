@@ -258,8 +258,8 @@ async function loginCli(account, user, origin) {
   requireThat(pending.status === "pending" && typeof pending.loginId === "string" && new URL(pending.verificationUrl).origin === origin, "invalid_device_login_target");
   await user.page.goto(pending.verificationUrl);
   await user.page.locator("input[name=userCode]").fill(pending.userCode);
-  await user.page.getByRole("button", { name: "이 계정으로 CLI 연결 승인", exact: true }).click();
-  await user.page.getByRole("status").filter({ hasText: "CLI 연결을 승인했습니다" }).waitFor();
+  await user.page.getByRole("button", { name: "승인", exact: true }).click();
+  await user.page.getByRole("status").filter({ hasText: "승인했습니다" }).waitFor();
   const authenticated = await cli(account, ["auth", "wait", pending.loginId], { project: false, cwd: root, timeout: 120000 });
   requireThat(authenticated.status === "authenticated", "device_login_not_authenticated");
   await cli(account, ["auth", "status"], { project: false, cwd: root, timeout: 60000 });

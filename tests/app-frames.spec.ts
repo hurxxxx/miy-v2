@@ -107,17 +107,18 @@ async function cliLogin(browser: Browser, account: string, dir: string) {
   const page = await context.newPage();
   await page.goto(pending.verificationUrl);
   const signIn = page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ });
-  await Promise.race([signIn.waitFor(), page.getByLabel("인증 코드").waitFor()]);
-  if (await signIn.isVisible()) {
-    await signIn.click();
+  const username = page.locator("#username");
+  await signIn.or(username).or(page.getByLabel("인증 코드")).waitFor();
+  if (await signIn.isVisible()) await signIn.click();
+  if (!await page.getByLabel("인증 코드").isVisible()) {
     await page.locator("#username").fill(account);
     await page.locator("#password").fill(credentials[account]!);
     await page.locator("#kc-login").click();
-    await expect(page.getByRole("heading", { name: "CLI 로그인 승인" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "CLI를 내 계정에 연결할까요?" })).toBeVisible();
   }
   await page.getByLabel("인증 코드").fill(pending.userCode);
-  await page.getByRole("button", { name: "이 계정으로 CLI 연결 승인" }).click();
-  await expect(page.getByRole("status")).toContainText("CLI 연결을 승인했습니다");
+  await page.getByRole("button", { name: "승인", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("승인했습니다");
   await context.close();
   return cli(["auth", "wait", pending.loginId], dir);
 }
@@ -190,7 +191,9 @@ async function signIn(browser: Browser, user: string): Promise<{ context: Browse
     if (m.type() === "error") console.log(`[${user}] console error (${new URL(m.location().url || "about:blank").origin}): ${frameDiagnostic(m.text()).slice(0, 300)}`);
   });
   await page.goto(devPortal + "/");
-  await page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ }).click();
+  const signIn = page.getByRole("link", { name: /^(OAuth로 로그인|로그인)$/ });
+  await signIn.or(page.locator("#username")).waitFor();
+  if (await signIn.isVisible()) await signIn.click();
   await page.locator("#username").waitFor({ state: "visible" });
   await page.locator("#username").fill(user);
   await page.locator("#password").fill(credentials[user]!);

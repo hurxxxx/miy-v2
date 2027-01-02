@@ -3,7 +3,7 @@ import { isApiError, request, type Installation, type RuntimeJob, type RuntimeJo
 import { useUser } from "../data/session";
 import { requestId } from "../lib/paths";
 import { currentPair, installationKey, instancePath, issue, type Pair } from "./releases";
-import { blocker, readReview, type Review } from "./review";
+import { allowGroups, blocker, readReview, type Review } from "./review";
 
 type Receipt = { appId: string; requestId: string; releaseId: string; jobId?: string };
 
@@ -96,15 +96,26 @@ export function usePromotion(pair: Pair, csrf: string, stale: boolean, refresh: 
   const { dev } = pair;
   const key = pairKey(pair);
   const tracker = useReceipt(dev, refresh);
-  return useDecision({
-    dev, key, csrf, stale, refresh, cancel, revision, tracker, stopped: blocker(pair),
-    read: async (signal, recheck) => {
-      if (!recheck) return readReview(pair, csrf, signal);
-      const latest = await currentPair(dev.appInstanceId!, signal);
-      if (pairKey(latest) !== key || blocker(latest)) throw new Error("state_changed");
-      return readReview(latest, csrf, signal);
-    },
+  const read = async (signal: AbortSignal, recheck: boolean) => {
+    if (!recheck) return readReview(pair, csrf, signal);
+    const latest = await currentPair(dev.appInstanceId!, signal);
+    if (pairKey(latest) !== key || blocker(latest)) throw new Error("state_changed");
+    return readReview(latest, csrf, signal);
+  };
+  const decision = useDecision({
+    dev, key, csrf, stale, refresh, cancel, revision, tracker, stopped: blocker(pair), read,
   });
+  /** Groups chosen with this decision get production use first, then the deployment starts. */
+  const promote = (confirm: () => Promise<boolean>, groups: string[]) =>
+    decision.promote(confirm, groups.length ? async (checked, signal) => {
+      await allowGroups(dev.appId, groups, csrf, signal);
+      const next = await read(signal, true);
+      // Only the added groups may differ from what was confirmed.
+      if (next.core !== checked.core || next.groups.join() !== [...new Set([...checked.groups, ...groups])].sort().join())
+        throw new Error("state_changed");
+      return next;
+    } : undefined);
+  return { ...decision, promote };
 }
 
 // Share the pinned submission and receipt recovery. The two readers have
@@ -147,16 +158,21 @@ export function useDecision<R extends Pick<Review, "plan" | "signature" | "block
     refresh();
   }
 
-  async function promote(confirm: () => Promise<boolean>) {
+  async function promote(confirm: () => Promise<boolean>, prepare?: (checked: R, signal: AbortSignal) => Promise<R>) {
     const run = active.current;
     if (!run || run.signal.aborted || !review || !ready || !dev.appInstanceId) return;
     setSending(true);
     let submitted: Receipt | undefined;
     try {
       if (!await confirm() || run.signal.aborted) return;
-      const checked = await load(run.signal, true);
+      let checked = await load(run.signal, true);
       if (!checked.plan.canSubmit || checked.blocked || checked.signature !== review.signature)
         throw new Error(checked.blocked ?? "state_changed");
+      if (run.signal.aborted) return;
+      if (prepare) {
+        checked = await prepare(checked, run.signal);
+        if (!checked.plan.canSubmit || checked.blocked) throw new Error(checked.blocked ?? "state_changed");
+      }
       if (run.signal.aborted) return;
       submitted = { appId: dev.appId, requestId: requestId(), releaseId: dev.releaseId };
       remember(tracker.key, submitted);
@@ -164,7 +180,7 @@ export function useDecision<R extends Pick<Review, "plan" | "signature" | "block
       const result = checkJob(await request<RuntimeJob>(instancePath(dev.appInstanceId) + "/runtime", csrf, {
         method: "POST", body: JSON.stringify({
           action: "promote", environment: "prod", releaseId: dev.releaseId, confirmed: true,
-          idempotencyKey: submitted.requestId, expectedState: review.plan.expectedState,
+          idempotencyKey: submitted.requestId, expectedState: checked.plan.expectedState,
         }),
       }), dev.appId, submitted);
       tracker.save({ ...submitted, jobId: result.id });

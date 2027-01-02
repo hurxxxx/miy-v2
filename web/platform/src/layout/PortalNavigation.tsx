@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
-import { BookOpen, ChevronDown, Ellipsis, Layers, LayoutGrid, LogOut, Search, Settings, SquareTerminal, UserRound } from "lucide-react";
+import { BookOpen, ChevronDown, Ellipsis, LayoutGrid, LogOut, Search, Plus, Settings, UserRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NewTabLink } from "../components/NewTabLink";
 import { useSurface, useUser } from "../data/session";
@@ -61,20 +61,14 @@ export function AccountMenu({ environment, compact, destinations, onSignOut, sig
   const workspaces = destinations.access || destinations.failed;
   const initial = Array.from(user.name.trim())[0]?.toUpperCase();
   return <>
-    {!compact && workspaces && (
-      <Disclosure label={t("workspaceLauncher.navLabel")} name="workspace-switcher"
-        button={<><Layers size={17} aria-hidden /><span>{t("workspaceLauncher.navLabel")}</span><ChevronDown size={14} aria-hidden /></>}>
-        <WorkspaceLauncher {...destinations} />
-      </Disclosure>
-    )}
     <Disclosure label={t("desktop.account", { name: user.name })} name="portal-account"
       button={compact ? <Ellipsis size={19} aria-hidden /> : <>
         <span className="portal-avatar" aria-hidden data-initial={initial}>{!initial && <UserRound size={15} />}</span>
         <span className="account-name">{user.name}</span><ChevronDown size={15} aria-hidden />
       </>}>
       <div className="portal-account-label">{user.name}</div>
-      {compact && workspaces && <WorkspaceLauncher {...destinations} />}
-      {compact && destinations.access?.console === "admin" && <Link to="/materials"><BookOpen aria-hidden />{t("materials.title")}</Link>}
+      {workspaces && <WorkspaceLauncher {...destinations} />}
+      {destinations.access?.console === "admin" && <Link to="/materials"><BookOpen aria-hidden />{t("materials.title")}</Link>}
       <Link to="/settings"><UserRound aria-hidden />{t("shell.mySettings")}</Link>
       {options.surface === "console" ? (
         <NewTabLink href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
@@ -84,7 +78,7 @@ export function AccountMenu({ environment, compact, destinations, onSignOut, sig
         aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}>
         <Settings aria-hidden />{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
       </NewTabLink>}
-      <Link to="/cli/install"><SquareTerminal aria-hidden />{t("shell.cliInstall")}</Link>
+      <Link to="/cli/install"><Plus aria-hidden />{t("shell.cliInstall")}</Link>
       <button type="button" disabled={signingOut} onClick={onSignOut}><LogOut aria-hidden />{t("shell.signOut")}</button>
     </Disclosure>
   </>;
@@ -98,9 +92,8 @@ export function LibraryLink({ environment, count, inApp = false }: { environment
   </Link>;
 }
 
-export function DesktopNavigation({ environment, count, home, badge, openPalette, materials }: {
-  materials: boolean;
-  environment: string; count: number; home: boolean; badge: ReactNode; openPalette: () => void;
+export function DesktopNavigation({ environment, home, badge, openPalette }: {
+  environment: string; home: boolean; badge: ReactNode; openPalette: () => void;
 }) {
   const { t } = useTranslation("portal");
   const { pathname } = useLocation();
@@ -110,21 +103,18 @@ export function DesktopNavigation({ environment, count, home, badge, openPalette
   const shortcut = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
   return <>
     {badge}
-    <nav aria-label={t(isConsole ? "shell.console" : environment === "prod" ? "surfaces.portal" : "surfaces.dev_portal")} className="portal-page-nav">
+    {isConsole && <nav aria-label={t("shell.console")} className="portal-page-nav">
       <Link to={environmentPath(environment) as "/"} activeOptions={{ exact: true }} aria-current={home ? "page" : undefined}>
         {t("shell.home")}
       </Link>
-      {isConsole ? <>
-        {admin && <Link to="/admin" aria-current={isAdminPath(pathname) ? "page" : undefined}>
-          {t("shell.administrationShort")}
-        </Link>}
-        <Link to="/cli/sessions">{t("shell.myCliSessions")}</Link>
-      </> : <LibraryLink environment={environment} count={count} />}
-      {materials && <Link to="/materials">{t("materials.title")}</Link>}
-    </nav>
+      {admin && <Link to="/admin" aria-current={isAdminPath(pathname) ? "page" : undefined}>
+        {t("shell.administrationShort")}
+      </Link>}
+      <Link to="/cli/sessions">{t("shell.myCliSessions")}</Link>
+    </nav>}
     <button type="button" className="portal-search-trigger" title={search + " " + shortcut} aria-keyshortcuts="Control+k Meta+k" onClick={openPalette}>
       <Search size={18} aria-hidden /><span>{search}</span>
-      <kbd aria-hidden>{shortcut}</kbd>
+      {isConsole && <kbd aria-hidden>{shortcut}</kbd>}
     </button>
   </>;
 }

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { InstallationsProvider, editorInterruption, installationsIn, runtimeAvailable, useInstallations } from "../data/installations";
 import { useSession, useSurface, type Preferences, type User } from "../data/session";
-import { LoginBrand, SiteMark, useBrowserTitle, useSiteName } from "../data/site-brand";
+import { SiteMark, useBrowserTitle, useSiteName } from "../data/site-brand";
 import { loginReturnPath, savedLoginReturn, saveLoginReturn, previewReturnPath, currentEnvironment, consoleEntryPath, environmentOrigin, environmentPath, libraryPath, isAccountLinkPath, isAdminPath, isCliApprovalPath, isConsolePath, isAppPath, pathEnvironment, portalEnvironment, surfaceUrl, type Environment } from "../lib/paths";
 import { ReviewReturn, ReviewTitle } from "../deployments/review-focus";
 import { ProductionNotices } from "../deployments/ProductionNotices";
@@ -17,6 +17,7 @@ import { PanelMenu } from "../components/panels/PanelMenu";
 import { PANEL_MEDIA, SidePanel, panelKey, type OpenPanel } from "../components/panels/SidePanel";
 import { leaveMessage, type FrameInput } from "../app/AppFrame";
 import { request, UI_CONTRACT } from "@miy/sdk";
+import { FocusPage } from "./FocusPage";
 import { PreviewLogin } from "../pages/PreviewLogin";
 import { Login } from "../pages/Login";
 import { Signup } from "../pages/Signup";
@@ -24,8 +25,8 @@ import { CliInstall } from "../pages/CliInstall";
 import { Join } from "../pages/Join";
 import { SwitchUser } from "../pages/SwitchUser";
 import { AppMark, Badge, Button, Loading, Notice, Panel } from "../ui";
-import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon, TerminalIcon } from "../ui/icons";
-import { ShieldCheck, Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Search, Shrink } from "lucide-react";
+import { CloseIcon, HomeIcon, MenuIcon, SettingsIcon } from "../ui/icons";
+import { ShieldCheck, Expand, KeyRound, LayoutGrid, Minimize2, Maximize2, PanelLeftClose, PanelLeftOpen, Plus, Search, Shrink } from "lucide-react";
 import { useAppDisplay } from "./useAppDisplay";
 import { AppBarEditor } from "./AppBarEditor";
 import { AppBarLauncherMenu, AppLauncherButton } from "./AppBarLauncherMenus";
@@ -52,11 +53,12 @@ export function Shell() {
   // SignedInLayout has the current user's app names. Login and other public
   // pages have no installation list and never put return URLs or codes in a tab.
   const path = location.pathname.replace(/\/+$/, "");
+  const approving = options?.surface === "console" && isCliApprovalPath(path);
   const publicTitle = path === "/signup" ? t("signup.title")
     : path === "/join" ? t("join.createTitle")
     : path === "/reset-password" ? t("join.resetTitle")
     : path === "/switch-user" || previewReturnPath(path) ? t("login.title")
-    : state.status === "ready" ? null
+    : state.status === "ready" ? (approving ? t("shell.titles.cliApproval") : null)
     : path === "/cli/install" ? t("shell.titles.cliInstall")
     : state.status === "anonymous" ? t("login.title") : "";
   useBrowserTitle(options?.surface, publicTitle);
@@ -122,14 +124,18 @@ export function Shell() {
     );
   if (state.status === "error")
     return (
-      <main className="login-page">
-        <div className="login-card">
-          <LoginBrand />
-          <LoadError message={t("shell.serverUnreachable")} onRetry={retry} />
-        </div>
-      </main>
+      <FocusPage>
+        <LoadError message={t("shell.serverUnreachable")} onRetry={retry} />
+      </FocusPage>
     );
-  if (state.status === "anonymous") return <Login ended={state.ended} checkSso={!state.ended && !!options?.checkSso && !options.developmentLogin && !checkedSso && !loginResult && window.top === window.self} />;
+  if (state.status === "anonymous") {
+    // Nobody is signed in at the identity provider either: open its form at once.
+    // A sign-out, an ended session or a failed sign-in stops at this page instead.
+    const automatic = !state.ended && !!options?.checkSso && !options.developmentLogin && window.top === window.self;
+    return <Login ended={state.ended} redirect={!automatic ? undefined : checkedSso ? "form" : loginResult ? undefined : "check"} />;
+  }
+  // A person decides on a CLI login here and nothing else.
+  if (approving) return <Outlet />;
   const preview = previewReturnPath(location.pathname);
   if (preview && options?.surface === "dev_portal") return <PreviewLogin key={preview + state.user.csrf} id={preview.split("/")[3]} csrf={state.user.csrf} />;
   const productionAdmin = options?.surface === "console" && (
@@ -295,7 +301,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   }), [launcher.categories.categories, launcher.t, appItems]);
   const directory: PortalDirectory = {
     ...catalog, library, pinned: launcher.pinnedItems, groups, categories: launcher.categories, opened, recent,
-    edit: launcher.onOpenEditor, browse: launcher.onOpenLauncher, refreshCategories: launcher.refreshCategories,
+    edit: launcher.onOpenEditor, refreshCategories: launcher.refreshCategories,
   };
   // Ctrl/⌘+K: go to an app or a platform page (frames forward the keys).
   const navigate = useNavigate();
@@ -449,6 +455,16 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const switcher = desktopPortal ? { host: tabHost, showTabs: !overview, menu: tabMenu } : undefined;
   const quickLauncher = <AppLauncherButton buttonRef={launcher.launcherButtonRef} onToggle={launcher.onToggleLauncher}
     open={launcher.state.launcherOpen} t={launcher.t} />;
+  // The portal's own pages name every destination; beside an app the rail is narrow.
+  const labelled = overview && !isConsole;
+  const homeLink = <RailLink to={environmentPath(environment)} label={t("shell.home")} icon={<HomeIcon />} active={homeActive} />;
+  const makeLink = <RailLink to="/cli/install" label={t("shell.cliInstall")} icon={<Plus size={22} aria-hidden />} active={pathname === "/cli/install"} />;
+  const manageName = t(user.canManageConsole ? "shell.console" : "shell.myCliSessions");
+  const manageLink = <NewTabLink className="rail-item" aria-label={manageName}
+    href={surfaceUrl(options.consoleOrigin, consoleEntryPath(user.canManageConsole, destinations.access?.console === "admin", environment))}>
+    <span className="rail-icon"><SettingsIcon /></span>
+    <span className="rail-label">{user.canManageConsole ? t("shell.administrationShort") : manageName}</span>
+  </NewTabLink>;
   const environmentBadge = <span className={hasEnvironmentSwitch ? "env-badge env-badge-mobile" : "env-badge"}>
     <Badge tone={environment === "prod" ? "warning" : "info"}>{t(`shell.environmentBadges.${environment}`)}</Badge>
   </span>;
@@ -463,7 +479,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
   const settingsActive = pathname === "/settings" || pathname.startsWith("/settings/");
   return (
     <Directory.Provider value={directory}>
-    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${display.desktop ? " portal-desktop" : ""}${isConsole ? " console-shell" : ""}${adminDesk ? " console-desk" : ""}${overview ? " portal-overview" : ""}${libraryActive ? " portal-library" : ""}`}
+    <div className={`shell env-is-${environment}${openPanel ? " has-side-panel" : ""}${display.desktop ? " portal-desktop" : ""}${isConsole ? " console-shell" : ""}${adminDesk ? " console-desk" : ""}${overview ? " portal-overview" : ""}${labelled ? " portal-labelled" : ""}${libraryActive ? " portal-library" : ""}`}
       inert={tabMenuOpen || (display.desktop && paletteOpen)}
       data-app-layout={display.full ? "full" : display.enabled ? display.layout : undefined}>
       <a className="skip-link" href="#platform-main">
@@ -484,14 +500,15 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           <SiteMark compact />
         </Link>
         {hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-drawer" />}
+        {labelled && <nav aria-label={t("shell.platform")} className="rail-section rail-main">
+          {homeLink}
+          <RailLink to={libraryPath(environment)} label={t("desktop.library")} icon={<LayoutGrid size={22} aria-hidden />} active={libraryActive} />
+          {makeLink}
+          {manageLink}
+        </nav>}
         <nav aria-label={t("shell.apps")} className="rail-section rail-apps">
-          <RailLink
-            to={environmentPath(environment)}
-            label={t("shell.home")}
-            icon={<HomeIcon />}
-            active={homeActive}
-          />
-          {!isConsole && !railHidden && quickLauncher}
+          {!labelled && homeLink}
+          {!isConsole && !labelled && !railHidden && quickLauncher}
           <div className="rail-links" ref={railList} onScroll={() => setTooltip(null)}>
             {railItems.map(item => (
               <RailLink
@@ -518,26 +535,17 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
             )}
           </div>
         </nav>
-        <nav aria-label={t("shell.platform")} className="rail-section rail-platform">
+        {!labelled && <nav aria-label={t("shell.platform")} className="rail-section rail-platform">
           {isConsole && user.admin && (
             <RailLink to="/admin" label={t("shell.administration")} short={t("shell.administrationShort")} icon={<SettingsIcon />} active={isAdminPath(pathname)} />
           )}
           {isConsole && <RailLink to="/cli/sessions" label={t("shell.myCliSessions")} icon={<KeyRound size={18} aria-hidden />} active={pathname === "/cli/sessions"} />}
-          {!isConsole && <NewTabLink className="rail-item" aria-label={t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}
-            href={surfaceUrl(options.consoleOrigin, consoleEntryPath(user.canManageConsole, destinations.access?.console === "admin", environment))}>
-            <span className="rail-icon"><SettingsIcon /></span><span className="rail-label">{t(user.canManageConsole ? "shell.console" : "shell.myCliSessions")}</span>
-          </NewTabLink>}
+          {!isConsole && manageLink}
           {isConsole && <NewTabLink className="rail-item" aria-label={t("shell.portal")} href={surfaceUrl(environmentOrigin(options, environment), environmentPath(environment))}>
             <span className="rail-icon"><LayoutGrid size={18} aria-hidden /></span><span className="rail-label">{t("shell.portal")}</span>
           </NewTabLink>}
-          <RailLink
-            to="/cli/install"
-            label={t("shell.cliInstall")}
-            short={t("shell.cliInstallShort")}
-            icon={<TerminalIcon />}
-            active={pathname === "/cli/install"}
-          />
-        </nav>
+          {makeLink}
+        </nav>}
         </>}
       </aside>
       {!overview && menuOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
@@ -582,8 +590,8 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
       <div className="workspace">
         <header className="shell-header">
           {overview && adminDesk ? <ConsoleHeader shortcut={paletteKey} open={openPalette} /> : overview ? <>
-            <DesktopNavigation environment={environment} count={appItems.length} home={homeActive} materials={materials}
-              badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environmentBadge}
+            <DesktopNavigation environment={environment} home={homeActive}
+              badge={hasEnvironmentSwitch ? <EnvironmentSwitch environment={environment} className="env-switch-header" /> : environment === "dev" && environmentBadge}
               openPalette={openPalette} />
             {switcherHost}
           </> : <>
@@ -607,7 +615,7 @@ function SignedInLayout({ user, environment }: { user: User; environment: Enviro
           <div className="header-context">
             {!adminDesk && hasEnvironmentSwitch && <EnvironmentSwitch environment={environment} className="env-switch-header" />}
             {desktopPortal && <LibraryLink environment={environment} count={appItems.length} inApp />}
-            {!adminDesk && environmentBadge}
+            {!adminDesk && (environment === "dev" || activeApp || isConsole) && environmentBadge}
             {switcherHost}
             <span className="header-title-group">
               <p className="header-title">{heading}</p>

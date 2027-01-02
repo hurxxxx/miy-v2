@@ -29,7 +29,7 @@ export function AppTile({ item, library = false }: { item: AppBarAppItem; librar
             <Link className="shortcut-tile-link shortcut-tile-name" to={href as "/"}
               aria-label={t("home.openApp", { name: item.title })} aria-describedby={detail}>{app.name}</Link>
           ) : <span className="shortcut-tile-name">{app.name}</span>}
-          <span className="shortcut-tile-meta" id={detail}>
+          <span className={!library && openable && !item.qualifier ? "visually-hidden" : "shortcut-tile-meta"} id={detail}>
             {readOnly ? t("inspection.only") : openable ? meta : t("shortcuts.unavailable")}
             {openable && meta !== item.distributionLabel && <span className="visually-hidden"> · {item.distributionLabel}</span>}
           </span>

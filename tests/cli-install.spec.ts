@@ -85,34 +85,59 @@ test("macOS commands have a named group and copy only the command", async ({ pag
   await expect(page.getByRole("group", { name, exact: true }).locator("code")).toHaveText(guide.commands.unix);
 });
 
-test("public installation guide uses server configuration and copies exact commands", async ({ page }, testInfo) => {
+test("the public page connects an AI coding tool in four steps with the server's own address", async ({ page }, testInfo) => {
   await setup(page);
   await mockClipboard(page);
-  await page.goto("/");
-  await page.getByRole("link", { name: "통합 설치" }).click();
-  await expect(page).toHaveURL(/\/cli\/install$/);
-  await expect(page).toHaveTitle("MIY Portal · 통합 설치");
-  await expect(page.getByRole("heading", { name: "통합 설치", exact: true })).toBeVisible();
-  await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
-  expect(new URL(page.url()).origin).not.toBe(serverUrl);
-  const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
-  await expect(contents.getByRole("link").first()).toHaveText("AI 코딩 도구 연결");
-  await expect(contents.locator('a[aria-current="page"]')).toHaveText("AI 코딩 도구 연결");
-  await expect(page.getByRole("article")).toHaveAccessibleName("AI 코딩 도구 연결");
+  await page.goto("/cli/install");
+  await expect(page).toHaveTitle("MIY Portal · 앱 만들기");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("내 PC 연결하기");
+  await expect(page.getByRole("heading", { level: 2 })).toHaveText(["AI 코딩 도구 고르기", "요청문 복사", "Codex에 붙여 넣기", "브라우저에서 승인"]);
+  // Nobody is signed in, so the page says nothing about a connection.
+  await expect(page.getByText(/연결됨|연결 대기 중/)).toHaveCount(0);
   await expect(page.getByLabel("Windows 설치 명령", { exact: true })).toHaveCount(0);
   const agentUrl = serverUrl + "/api/v1/cli/agent-setup";
-  await expect(page.getByRole("link", { name: "에이전트용 원본 안내문 열기" })).toHaveAttribute("href", agentUrl);
+  const details = page.locator(".connect-request");
+  await expect(details.locator("pre")).toBeHidden();
+  await details.locator("summary").click();
+  await expect(details.locator("pre")).toBeVisible();
+  await expect(details.getByRole("link")).toHaveAttribute("href", agentUrl);
+  const choice = page.getByRole("group", { name: "AI 코딩 도구 고르기" });
+  await expect(choice.getByRole("button")).toHaveText(["Codex", "Claude Code", "다른 도구"]);
+  await choice.getByRole("button", { name: "다른 도구" }).click();
+  await expect(choice.getByRole("button")).toHaveText(["Codex", "Claude Code", "Pi", "Hermes"]);
   for (const agent of ["Codex", "Claude Code", "Pi", "Hermes"]) {
-    await page.getByRole("button", { name: agent, exact: true }).click();
+    await choice.getByRole("button", { name: agent, exact: true }).click();
+    await expect(choice.getByRole("button", { name: agent, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("heading", { name: agent + "에 붙여 넣기" })).toBeVisible();
     const label = agent + "에 보낼 요청문";
     const prompt = await page.getByLabel(label, { exact: true }).innerText();
     expect(prompt).toContain(agentUrl);
     expect(prompt).toContain("get_contract");
+    expect(prompt).not.toContain(new URL(page.url()).origin);
     await page.getByRole("button", { name: label + " 복사" }).click();
     await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCommand?: string }).copiedCommand)).toBe(prompt);
   }
-  await contents.getByRole("link", { name: "CLI 설치와 로그인" }).click();
+  await expect(page.getByRole("link", { name: "가입 신청" })).toHaveAttribute("href", serverUrl + "/signup");
+  await page.screenshot({ path: testInfo.outputPath("cli-install-desktop.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("cli-install-mobile.png"), fullPage: true });
+  await page.getByRole("link", { name: "잘 안 될 때" }).click();
+  await expect(page.getByRole("article")).toHaveAccessibleName("업데이트와 연결 관리");
+});
+
+test("installing by hand uses the server configuration and copies exact commands", async ({ page }) => {
+  await setup(page);
+  await mockClipboard(page);
+  await page.goto("/cli/install");
+  await page.getByRole("link", { name: "직접 설치하기" }).click();
   await expect(page).toHaveURL(/#cli-setup$/);
+  await expect(page.getByRole("heading", { name: "설치 문서", exact: true })).toBeVisible();
+  await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
+  expect(new URL(page.url()).origin).not.toBe(serverUrl);
+  const contents = page.getByRole("navigation", { name: "설치 문서 목차" });
+  await expect(contents.getByRole("link").first()).toHaveText("내 PC 연결하기");
+  await expect(contents.locator('a[aria-current="page"]')).toHaveText("CLI 설치와 로그인");
   await expect(page.getByLabel("Linux·macOS 설치 명령", { exact: true })).toHaveText(guide.commands.unix);
   await expect(page.getByLabel("Windows 설치 명령", { exact: true })).toHaveText(guide.commands.windows);
   await expect(page.getByLabel("CLI 로그인 명령", { exact: true })).toHaveText("miy auth login");
@@ -123,23 +148,71 @@ test("public installation guide uses server configuration and copies exact comma
   await page.getByRole("button", { name: "CLI 로그인 명령 복사", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCommand?: string }).copiedCommand)).toBe(guide.commands.login);
   await expect(page.getByRole("link", { name: "회원가입 신청" })).toHaveAttribute("href", serverUrl + "/signup");
-  await page.screenshot({ path: testInfo.outputPath("cli-install-desktop.png"), fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath("cli-install-mobile.png"), fullPage: true });
-  await page.getByRole("link", { name: "플랫폼으로 돌아가기" }).click();
-  await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+  await contents.getByRole("link", { name: "내 PC 연결하기" }).click();
+  await expect(page.locator(".connect-steps")).toBeVisible();
 });
 
 test("signed-in users can open installation guidance from the platform menu", async ({ page }) => {
   await setup(page, true);
   await page.goto("/environments/dev");
   await page.locator(".portal-account .portal-menu-button").click();
-  await page.locator(".portal-account").getByRole("link", { name: "통합 설치", exact: true }).click();
+  await page.locator(".portal-account").getByRole("link", { name: "앱 만들기", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "내 PC 연결하기" })).toBeVisible();
+  await expect(page.locator("header.shell-header")).toContainText("설치 사용자");
+  await expect(page.getByRole("link", { name: "가입 신청" })).toHaveCount(0);
+  await page.getByRole("link", { name: "직접 설치하기" }).click();
   await expect(page.getByTestId("cli-install-server")).toHaveText(serverUrl);
-  await expect(page.locator("header")).toContainText("설치 사용자");
-  await page.getByRole("navigation", { name: "통합 설치 문서 목차" }).getByRole("link", { name: "CLI 명령 문서" }).click();
+  await page.getByRole("navigation", { name: "설치 문서 목차" }).getByRole("link", { name: "CLI 명령 문서" }).click();
   await expect(page.getByRole("article")).toContainText("docs/CLI-REFERENCE.md");
+});
+
+/** The signed-in person's own record: GET /api/v1/me/making. */
+async function making(page: Page, answer: () => { connected: boolean } | null) {
+  await page.route("**/api/v1/me/making", route => {
+    const value = answer();
+    return value ? route.fulfill({ json: { ...value, apps: [] } }) : route.fulfill({ status: 503, json: {} });
+  });
+}
+
+test("the page notices the connection by itself and keeps the steps a person is reading", async ({ page }) => {
+  await page.clock.install();
+  await setup(page, true);
+  let connected = false;
+  await making(page, () => ({ connected }));
+  await page.goto("/cli/install");
+  const state = page.locator(".connect-page header").getByRole("status");
+  await expect(state).toHaveText("연결 대기 중");
+  await expect(page.locator(".connect-steps > li")).toHaveCount(4);
+  await expect(page.locator(".connect-steps > .is-done")).toHaveCount(0);
+  connected = true;
+  await page.clock.fastForward(6000);
+  await expect(state).toHaveText("연결됨");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("내 PC 연결하기");
+  await expect(page.locator(".connect-steps > .is-done")).toHaveCount(1);
+  await expect(page.locator(".connect-steps > .is-done")).toContainText("브라우저에서 승인");
+  // The next visit starts from making an app.
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("새 앱 만들기");
+  await expect(page.locator(".connect-steps > li")).toHaveCount(3);
+  await expect(page.getByLabel("Codex에 보낼 요청문", { exact: true })).toContainText("새 앱을 만들고 싶어");
+});
+
+test("an unknown connection is not reported as missing", async ({ page }) => {
+  await setup(page, true);
+  await making(page, () => null);
+  await page.goto("/cli/install");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("내 PC 연결하기");
+  await expect(page.locator(".connect-steps > li")).toHaveCount(4);
+  await expect(page.getByText(/연결됨|연결 대기 중/)).toHaveCount(0);
+});
+
+test("changing an app asks the tool to open the existing folder", async ({ page }) => {
+  await setup(page, true);
+  await making(page, () => ({ connected: true }));
+  await page.goto("/cli/install#change-app");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("앱 고치기");
+  await expect(page.getByText("앱 폴더에서 여세요.")).toBeVisible();
+  await expect(page.getByLabel("Codex에 보낼 요청문", { exact: true })).toContainText("이미 만든 앱을 고치고 싶어");
 });
 
 for (const signedIn of [false, true]) {
@@ -148,7 +221,7 @@ for (const signedIn of [false, true]) {
     await setup(page, signedIn);
     await page.goto("/cli/install#cli-reference");
     const header = page.locator(signedIn ? ".shell-header" : ".public-bar");
-    const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
+    const contents = page.getByRole("navigation", { name: "설치 문서 목차" });
     await expect(header).toBeVisible();
     await expect(page.locator(".open-app-switcher")).toHaveCount(0);
     await expect(page.getByRole("article")).toHaveAccessibleName("CLI 명령 문서");
@@ -170,6 +243,7 @@ test("unavailable server guidance never falls back to a browser-derived installa
   await setup(page, false, true);
   await page.goto("/cli/install");
   await expect(page.getByRole("alert")).toContainText("CLI 설치 정보를 불러오지 못했습니다");
+  await expect(page.locator(".connect-steps, .connect-request")).toHaveCount(0);
   await expect(page.getByTestId("cli-install-server")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /복사/ })).toHaveCount(0);
 });
@@ -256,7 +330,7 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
   await mockClipboard(page);
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/cli/install#cli-usage");
-  const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
+  const contents = page.getByRole("navigation", { name: "설치 문서 목차" });
   const chapter = page.getByRole("article");
   await expect(chapter).toContainText("miy app init ./my-app");
   for (const [name, expected] of [
@@ -307,10 +381,12 @@ test("guide chapters support shared URLs, browser history and mobile navigation"
 test("English setup guide uses the same project and remote MCP workflow", async ({ page }) => {
   await setup(page);
   await page.addInitScript(() => localStorage.setItem("miy:display-settings", JSON.stringify({ locale: "en-US" })));
-  await page.goto("/cli/install#agent-setup");
-  const contents = page.getByRole("navigation", { name: "Setup guide contents" });
+  await page.goto("/cli/install");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect my computer");
+  await expect(page.getByLabel("Request for Codex", { exact: true })).toContainText("get_contract");
+  await page.getByRole("link", { name: "Install it yourself" }).click();
+  const contents = page.getByRole("navigation", { name: "Installation reference contents" });
   await expect(contents.getByRole("link")).toHaveCount(7);
-  await expect(page.getByRole("article")).toContainText("platformBundleVersion");
   await contents.getByRole("link", { name: "MCP setup" }).click();
   await expect(page.getByRole("article")).toContainText("get_cli_help");
   await expect(page.getByRole("article")).toContainText("Connect the project in Pi");
@@ -393,7 +469,7 @@ test("the release chapter keeps the published version visible and older instruct
   await page.getByRole("article").getByRole("link", { name: "릴리스 노트" }).click();
   await expect(page).toHaveURL(/\/cli\/install#release-notes$/);
   const chapter = page.getByRole("article", { name: "릴리스 노트" });
-  const contents = page.getByRole("navigation", { name: "통합 설치 문서 목차" });
+  const contents = page.getByRole("navigation", { name: "설치 문서 목차" });
   await expect(contents.locator('a[aria-current="page"]')).toHaveText("릴리스 노트");
   await expect(chapter.getByText(current.ko.change, { exact: true })).toBeVisible();
   await expect(chapter.getByText(current.ko.action, { exact: true })).toBeVisible();

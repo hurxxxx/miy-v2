@@ -221,7 +221,6 @@ export function useAppBarController({
     onSaveLayout: () => {
       void saveAppBarLayout(false);
     },
-    onOpenLauncher: () => dispatch({ type: "patch", patch: { launcherOpen: true, appBarEditorOpen: false } }),
     onToggleLauncher: () => dispatch({ type: "toggleLauncher" }),
     onTogglePinnedApp: (appId: string, checked: boolean) => {
       dispatch({ type: "toggleDraftPinned", appId, checked });

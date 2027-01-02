@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { Cable, Check, Database, KeyRound, UsersRound } from "lucide-react";
+import { Check, KeyRound, UsersRound } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { Installation } from "@miy/sdk";
 import { availablePermissions } from "../app/browser-permissions";
 import { permissionLabels } from "../components/PermissionApproval";
 import { SharedApiChanges } from "../components/SharedApiChanges";
 import { Badge, Loading, Notice, type Tone } from "../ui";
 import { productionPolicy, type Audience, type Review } from "./review";
-import type { Pair } from "./releases";
+import { running, type Pair } from "./releases";
 
 const tones: Record<Review["permissions"][number]["status"], Tone> = {
   automatic: "success", added: "warning", kept: "success", excluded: "neutral", removed: "neutral",
@@ -84,14 +85,14 @@ export function DatabaseImpact({ installed, value }: {
   installed: boolean; value: Review["plan"]["releaseImpact"]["pendingMigrations"];
 }) {
   const { t } = useTranslation("deployments");
-  return <p>{!installed ? t("firstImpact") : value == null ? t("unverifiedImpact") :
-    value.count === 0 ? t("noMigrationImpact") : t("updateImpact")}</p>;
+  return <>{!installed ? t("effect.dataNew") : value == null ? t("effect.dataUnknown") :
+    value.count === 0 ? t("effect.dataKept") : t("effect.dataChanged", { total: value.count })}</>;
 }
 
 export function MigrationFiles({ value }: { value: Review["plan"]["releaseImpact"]["pendingMigrations"] }) {
   const { t } = useTranslation("deployments");
   if (!value?.count) return null;
-  return <details className="release-migrations" open={value.count <= 5}>
+  return <details className="release-migrations">
     <summary>{t("migration.files", { total: value.count })}</summary>
     <ol>{value.files.map(file => (
       <li key={file.version}><code>{file.fileName || t("migration.version", { version: file.version })}</code></li>
@@ -101,46 +102,45 @@ export function MigrationFiles({ value }: { value: Review["plan"]["releaseImpact
   </details>;
 }
 
-export function ReleaseImpact({ review }: { review: Review }) {
+/** What changes for the people who use the app, one line each. */
+export function ReleaseImpact({ review, prod }: { review: Review; prod?: Installation }) {
   const { t } = useTranslation("deployments");
   const { sharedApi, pendingMigrations } = review.plan.releaseImpact;
+  const added = review.permissions.filter(item => item.status === "added");
+  // A difference is expected while changes wait; otherwise it needs a look.
+  const unsure = prod && (review.schema === "unknown" || (review.schema === "different" && !pendingMigrations?.count));
   return <section className="release-panel release-impact">
-    <h2>{t("impact")}</h2>
-    <div>
-      <Database size={17} aria-hidden="true" />
-      <div>
-        <h3>{t("dataTitle")}</h3>
-        <p>{t("schema." + review.schema)} {t("isolation")}</p>
-        <MigrationFiles value={pendingMigrations} />
-      </div>
-    </div>
-    <div>
-      <UsersRound size={17} aria-hidden="true" />
-      <div>
-        <h3>{t("audience")}</h3>
-        <AudienceSummary audience={review.audience} />
-      </div>
-    </div>
-    <div>
-      <KeyRound size={17} aria-hidden="true" />
-      <div>
-        <h3>{t("permissions")}</h3>
-        <p>{t(review.permissions.length ? "permissionHint" : "noPermissions")}</p>
-        {review.permissions.length > 0 && <ul>
-          {review.permissions.map(({ name, status }) => <li key={name}>
-            <PermissionName name={name} />
-            <Badge tone={tones[status]}>{t("permissionsState." + status)}</Badge>
-          </li>)}
-        </ul>}
-      </div>
-    </div>
-    {sharedApi && <div>
-      <Cable size={17} aria-hidden="true" />
-      <div>
-        <h3>{t("sharedApi.title")}</h3>
-        <SharedApiChanges value={sharedApi} />
-      </div>
-    </div>}
+    <h2>{t("effect.title")}</h2>
+    <dl className="release-facts">
+      <dt>{t("effect.data")}</dt>
+      <dd>
+        <DatabaseImpact installed={!!prod} value={pendingMigrations} />
+        {unsure && <p className="release-caution">{t("schema." + review.schema)}</p>}
+        {prod && <MigrationFiles value={pendingMigrations} />}
+      </dd>
+      <dt>{t("effect.stop")}</dt>
+      <dd>{t(!prod ? "effect.none" : running(prod) ? "effect.stopShort" : "effect.restart")}</dd>
+      <dt>{t("effect.permissions")}</dt>
+      <dd>
+        {added.length ? <>
+          {added.map(({ name }) => <span key={name} className="release-permission"><PermissionName name={name} /></span>)}
+          <p className="release-caution">{t("effect.approveAfter")}</p>
+        </> : t("effect.none")}
+        {review.permissions.length > added.length && <details>
+          <summary>{t("effect.allPermissions", { total: review.permissions.length })}</summary>
+          <ul>
+            {review.permissions.map(({ name, status }) => <li key={name}>
+              <PermissionName name={name} />
+              <Badge tone={tones[status]}>{t("permissionsState." + status)}</Badge>
+            </li>)}
+          </ul>
+        </details>}
+      </dd>
+      {sharedApi && <>
+        <dt>{t("sharedApi.title")}</dt>
+        <dd><SharedApiChanges value={sharedApi} /></dd>
+      </>}
+    </dl>
   </section>;
 }
 

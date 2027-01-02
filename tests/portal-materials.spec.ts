@@ -71,6 +71,7 @@ async function setup(page: Page, surface: "portal" | "console" | "dev_portal" = 
 test("only the admin workspace gets the materials menu, and a revoked session loses the viewer", async ({ page }) => {
   const state = await setup(page);
   await page.goto("/");
+  await page.locator(".portal-account .portal-menu-button").click();
   await page.getByRole("link", { name: "튜토리얼", exact: true }).click();
   await expect(page.getByRole("heading", { name: "첫 앱 만들기" })).toBeVisible();
   await page.getByRole("link", { name: /참고 자료/ }).click();

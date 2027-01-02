@@ -239,8 +239,8 @@ try {
   await page.goto(flow.verificationUrl);
   assert.equal(new URL(page.url()).origin,consoleOrigin);
   await page.locator('input[name="userCode"]').fill(flow.userCode);
-  await page.getByRole("button",{name:"이 계정으로 CLI 연결 승인"}).click();
-  await page.getByRole("status").filter({hasText:"CLI 연결을 승인했습니다"}).waitFor();
+  await page.getByRole("button",{name:"승인",exact:true}).click();
+  await page.getByRole("status").filter({hasText:"승인했습니다"}).waitFor();
   const accepted = command(["auth","wait",flow.loginId]);
   assert.equal(accepted.userId,expectedUser);
   const status = command(["auth","status"]);

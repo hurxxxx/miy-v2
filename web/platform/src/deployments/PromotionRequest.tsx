@@ -1,11 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Inbox } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, request, type Installation } from "@miy/sdk";
-import { formatDateTime } from "../platform/time/time-utils";
-import { Badge, Button, Notice, useConfirm } from "../ui";
+import { Button, Notice, useConfirm } from "../ui";
 import { useUser } from "../data/session";
-import { instancePath, issue, personLabel } from "./releases";
+import { instancePath, issue } from "./releases";
 import type { DataImpact } from "./review";
 import { reviewDraftKey, takeReviewDraft } from "../data/review-draft";
 
@@ -100,15 +98,9 @@ export function PromotionRequest({ dev, csrf, refresh, disabled, previousDraft, 
       else fail(issue(error) === "reauthentication_required" ? "issues.reauthentication_required" : "submission.failed");
     } finally { wait(false); }
   };
-  return <section className="release-panel release-submission">
+  return <div className="release-submission">
     {dialog}
-    <div className="release-line">
-      <h2><Inbox size={18} />{t("submission.title")}</h2>
-      {!rejecting && <Button ref={revise} size="sm" disabled={disabled || !dev.canPromote} onClick={() => start(true)}>{t("submission.revise")}</Button>}
-    </div>
-    <p className="release-muted">{item.actor && <>{personLabel(item.actor, item.actorName)} · </>}{formatDateTime(item.submittedAt, { dateStyle: "short", timeStyle: "short" })}</p>
-    <p className="release-note">{item.summary}</p>
-    {item.releaseId !== dev.releaseId && <Notice tone="warning">{t("submission.stale")} <code>{item.releaseId}</code></Notice>}
+    {!rejecting && <Button ref={revise} disabled={disabled || !dev.canPromote} onClick={() => start(true)}>{t("submission.revise")}</Button>}
     {rejecting && <form onSubmit={e => { e.preventDefault(); void reject(); }}>
       <label>{t("submission.reason")}
         <textarea ref={field} readOnly={busy} rows={3} required maxLength={1000} value={reason} onChange={e => {
@@ -122,6 +114,19 @@ export function PromotionRequest({ dev, csrf, refresh, disabled, previousDraft, 
         <Button type="submit" variant="primary" disabled={!reason.trim() || busy || disabled}>{t("submission.reject")}</Button>
       </div>
     </form>}
+  </div>;
+}
+
+/** What the person who made the app asked to release. */
+export function RequestSummary({ item, releaseId, update }: {
+  item: { summary: string; releaseId: string }; releaseId: string; update: boolean;
+}) {
+  const { t } = useTranslation("deployments");
+  const lines = item.summary.split(/\r?\n/).map(line => line.replace(/^\s*[-*•]\s+/, "").trim()).filter(Boolean);
+  return <section className="release-panel release-request">
+    <h2>{t(update ? "changesTitle" : "featuresTitle")}</h2>
+    {lines.length > 1 ? <ul>{lines.map((line, n) => <li key={n}>{line}</li>)}</ul> : <p className="release-note">{item.summary}</p>}
+    {item.releaseId !== releaseId && <Notice tone="warning">{t("submission.stale")}</Notice>}
   </section>;
 }
 

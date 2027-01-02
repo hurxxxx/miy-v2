@@ -23,7 +23,6 @@ export type PortalDirectory = ReturnType<typeof portalCatalog> & {
   opened: readonly string[];
   recent?: RecentWorkPage;
   edit: () => void;
-  browse: () => void;
   refreshCategories: () => void;
 };
 

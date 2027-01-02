@@ -1,8 +1,16 @@
 @import "@miy/tokens/tokens.css";
 
 :root {
+  --portal-green: color-mix(in srgb, var(--ui-color-chart-2) 88%, var(--ui-color-ink));
   --shell-radius-xl: 14px;
   --shell-space-8: 32px;
   --shell-rail-width: 64px;
   --shell-header-height: 64px;
+}
+
+/* The one primary color of the portal and console. A site accent replaces it. */
+:root:not([data-site-accent]) {
+  --ui-color-accent: var(--portal-green);
+  --ui-color-accent-hover: color-mix(in srgb, var(--portal-green) 86%, var(--ui-color-ink));
+  --ui-color-accent-fg: var(--ui-color-bg);
 }

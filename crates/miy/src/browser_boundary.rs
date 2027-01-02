@@ -73,7 +73,11 @@ pub fn access(route: &str, method: &Method) -> Option<Access> {
         // Each surface reads and changes only the signed-in person's own record.
         "/me" | "/me/preferences" | "/me/sessions" | "/me/sessions/{id}" => Access::Shared,
         "/me/memberships" if read => Access::Shared,
-        "/me/workspaces" | "/me/materials" | "/me/materials/{id}/{part}" | "/me/tutorial/{key}"
+        "/me/workspaces"
+        | "/me/making"
+        | "/me/materials"
+        | "/me/materials/{id}/{part}"
+        | "/me/tutorial/{key}"
             if read =>
         {
             Access::ProductionPortalBrowser
@@ -283,6 +287,16 @@ mod tests {
                 assert!(!allowed(rule, BrowserPurpose::DevPortal, bearer, false));
             }
         }
+    }
+
+    #[test]
+    fn a_makers_own_record_is_read_only_on_the_business_portal() {
+        let rule = access("/api/v1/me/making", &Method::GET).unwrap();
+        assert!(allowed(rule, BrowserPurpose::Portal, false, true));
+        assert!(!allowed(rule, BrowserPurpose::Portal, true, false));
+        assert!(!allowed(rule, BrowserPurpose::DevPortal, false, true));
+        assert!(!allowed(rule, BrowserPurpose::Console, false, true));
+        assert!(access("/api/v1/me/making", &Method::POST).is_none());
     }
 
     #[test]

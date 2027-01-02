@@ -1,52 +1,181 @@
-/* Only the installation's login realm uses this child theme. */
-:root[data-site-login] {
+/*
+ * Only the installation's login realm uses this child theme. It repeats the look of
+ * the portal's single-task pages (web/platform/src/layout/FocusPage.tsx).
+ */
+:root {
   --site-paper: #fff;
-  --site-text: #1e2430;
-  --site-bg: #f2f4f7;
+  --site-text: #111827;
+  --site-muted: #374151;
+  --site-bg: #f4f6f8;
+  --site-line: #d7dde5;
+  --site-field: #aeb8c5;
+  --login-tone: var(--site-tone, color-mix(in srgb, #0f766e 88%, #111827));
+  --login-hover: var(--site-hover, color-mix(in srgb, var(--login-tone) 86%, #111827));
+  --login-ink: var(--site-ink, #fff);
 }
-:root[data-site-login].pf-v5-theme-dark {
-  --site-paper: #23252a;
-  --site-text: #f5f6fa;
-  --site-bg: #181a1d;
+:root.pf-v5-theme-dark {
+  --site-paper: #2a2b2d;
+  --site-text: #e8eaed;
+  --site-muted: #b8bdc7;
+  --site-bg: #353638;
+  --site-line: #3d3e40;
+  --site-field: #4b4c4e;
+  --login-tone: var(--site-tone, color-mix(in srgb, #2dd4bf 88%, #e8eaed));
+  --login-hover: var(--site-hover, color-mix(in srgb, var(--login-tone) 86%, #e8eaed));
+  --login-ink: var(--site-ink, #1e1f21);
 }
-:root[data-site-login] body {
+:root body {
+  position: relative;
+  min-height: 100vh;
   background: var(--site-bg);
   color: var(--site-text);
+  word-break: keep-all;
 }
-:root[data-site-login] #kc-header-wrapper {
-  color: var(--site-text);
-  text-transform: none;
-  letter-spacing: -.03em;
-  text-align: center;
-  font-size: 25px;
-  font-weight: 750;
-  overflow-wrap: anywhere;
-  padding: 4px;
+/* Top bar: the installation's name or logo, and the language menu. */
+:root .pf-v5-c-login { display: block; min-height: 100vh; padding: 0; }
+:root .pf-v5-c-login__container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   width: 100%;
-  max-width: min(90vw, 34rem);
+  max-width: none;
+  min-height: 100vh;
+  padding: 0;
 }
-.login-site-name { display: flex; align-items: center; gap: 10px; justify-content: center; }
-.login-site-name img { max-height: 56px; max-width: min(75vw, 300px); object-fit: contain; }
-/* The parent theme sets the text color again on header descendants. */
-:root[data-site-login] #kc-header-wrapper .login-site-name bdi,
-:root[data-site-login] #kc-header-wrapper p { color: var(--site-text); }
-:root[data-site-login] #kc-header-wrapper p {
-  margin-top: 12px;
-  font-size: 15px;
-  line-height: 1.45;
-  letter-spacing: 0;
-  font-weight: 450;
-}
-:root[data-site-login] .pf-v5-c-login__main {
+:root .pf-v5-c-login__header {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  margin: 0;
+  padding: 8px 170px 8px clamp(16px, 3vw, 40px);
+  border-bottom: 1px solid var(--site-line);
   background: var(--site-paper);
-  overflow: hidden;
+}
+:root #kc-header-wrapper {
+  width: 100%;
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  color: var(--site-text) !important;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: start;
+  text-transform: none;
+}
+.login-site-name { display: flex; align-items: center; gap: 10px; }
+.login-site-name img { max-height: 34px; max-width: min(55vw, 300px); object-fit: contain; }
+/* The parent theme sets the text color again on header descendants. */
+:root #kc-header-wrapper .login-site-name bdi,
+:root #kc-header-wrapper p { color: var(--site-text); }
+:root #kc-header-wrapper p {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 450;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+:root .pf-v5-c-login__main-header-utilities {
+  position: absolute;
+  top: 12px;
+  right: clamp(16px, 3vw, 40px);
+  width: 130px;
+}
+/* The form */
+:root .pf-v5-c-login__main {
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  margin: auto;
+  padding: 34px clamp(20px, 4vw, 32px) 14px;
+  border: 1px solid var(--site-line);
   border-radius: 14px;
-  box-shadow: 0 8px 35px rgb(0 0 0 / 8%);
+  background: var(--site-paper);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 6%);
 }
-:root[data-site-accent] .pf-v5-c-login__main-header { border-top-color: var(--site-tone); }
-:root[data-site-accent] .pf-v5-c-button.pf-m-primary {
-  color: var(--site-ink);
-  background-color: var(--site-tone);
+:root .pf-v5-c-login__main-header { display: block; padding: 0 0 20px; border-top: 0; }
+:root .pf-v5-c-login__main-header .pf-v5-c-title {
+  color: var(--site-text);
+  font-size: 24px;
+  font-weight: 750;
+  letter-spacing: -.03em;
+  line-height: 1.35;
 }
-:root[data-site-accent] .pf-v5-c-button.pf-m-primary:hover { background-color: var(--site-hover); }
-:root[data-site-accent] a { color: var(--site-tone); }
+:root .pf-v5-c-login__main-body { padding: 0 0 14px; }
+:root .pf-v5-c-login__main-footer { padding: 0; }
+:root .pf-v5-c-form { --pf-v5-c-form--GridGap: 16px; }
+:root .pf-v5-c-form__label-text { color: var(--site-text); font-size: 14px; font-weight: 600; }
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control {
+  --pf-v5-c-form-control--before--BorderWidth: 0;
+  --pf-v5-c-form-control--after--BorderWidth: 0;
+  min-height: 46px;
+  border: 1px solid var(--site-field);
+  border-radius: 9px;
+  background: var(--site-paper);
+}
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control::before,
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control::after { border: 0; }
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control > input {
+  padding-inline: 13px;
+  border-radius: 9px;
+  color: var(--site-text);
+  font-size: 16px;
+  outline-offset: 0;
+}
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control:focus-within {
+  border-color: var(--login-tone);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--login-tone) 26%, transparent);
+}
+:root .pf-v5-c-login__main-body .pf-v5-c-form-control > input:focus-visible { outline: none; }
+:root .pf-v5-c-login__main-body .pf-v5-c-input-group { gap: 8px; }
+:root .pf-v5-c-button.pf-m-control {
+  min-width: 46px;
+  height: 46px;
+  border: 1px solid var(--site-field);
+  border-radius: 9px;
+  color: var(--site-muted);
+}
+:root .pf-v5-c-button.pf-m-control::after { border: 0; }
+:root .pf-v5-c-button.pf-m-primary {
+  min-height: 48px;
+  border-radius: 9px;
+  background-color: var(--login-tone);
+  color: var(--login-ink);
+  font-size: 15px;
+  font-weight: 650;
+}
+:root .pf-v5-c-button.pf-m-primary:hover { background-color: var(--login-hover); }
+:root .pf-v5-c-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--login-tone) 36%, transparent);
+}
+:root .pf-v5-c-login__main a { color: var(--login-tone); }
+/* Added by login.js below the sign-in form. */
+.login-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 20px;
+  margin-top: -4px;
+  color: var(--login-tone);
+  font-size: 14px;
+  font-weight: 600;
+}
+.login-links > a, .login-links summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+  text-decoration: none;
+}
+.login-links summary::-webkit-details-marker { display: none; }
+.login-links details[open] { flex-basis: 100%; }
+.login-links p { margin: 0 0 10px; color: var(--site-muted); font-weight: 450; }
+@media (max-width: 480px) {
+  :root .pf-v5-c-login__header { padding-right: 140px; }
+  :root .pf-v5-c-login__main-header-utilities { width: 112px; }
+}

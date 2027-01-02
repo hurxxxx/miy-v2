@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { LoginBrand } from "../data/site-brand";
+import { FocusPage } from "../layout/FocusPage";
 import { announceBrowserSessionChange } from "../data/session";
 import { Button, Notice } from "../ui";
 
@@ -54,29 +54,26 @@ export function SwitchUser() {
   }, []);
 
   return (
-    <main className="login-page">
-      <div className="login-card">
-        <LoginBrand />
-        {phase === "working" ? (
-          <p role="status">{t("switchUser.working")}</p>
-        ) : (
-          <Notice
-            role="alert"
-            tone={phase === "failed" ? "warning" : "danger"}
-            actions={
-              phase === "failed" && code.current ? (
-                <Button size="sm" onClick={exchange}>
-                  {t("common:actions.retry")}
-                </Button>
-              ) : (
-                <a href="/">{t("switchUser.home")}</a>
-              )
-            }
-          >
-            <p>{t(`switchUser.${phase}`)}</p>
-          </Notice>
-        )}
-      </div>
-    </main>
+    <FocusPage>
+      {phase === "working" ? (
+        <p role="status">{t("switchUser.working")}</p>
+      ) : (
+        <Notice
+          role="alert"
+          tone={phase === "failed" ? "warning" : "danger"}
+          actions={
+            phase === "failed" && code.current ? (
+              <Button size="sm" onClick={exchange}>
+                {t("common:actions.retry")}
+              </Button>
+            ) : (
+              <a href="/">{t("switchUser.home")}</a>
+            )
+          }
+        >
+          <p>{t(`switchUser.${phase}`)}</p>
+        </Notice>
+      )}
+    </FocusPage>
   );
 }

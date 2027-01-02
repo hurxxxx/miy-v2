@@ -66,6 +66,8 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
     corrupt: false, fail: "", preview: "available", revision: 2, schema: 3, loseReply: false,
     holdReply: undefined as Promise<void> | undefined, refuseReply: false,
     job: undefined as RuntimeJob | undefined, missingJob: false, devOffline: false, audience: "selected", groupId: "staff",
+    groups: [] as { id: string; name: string; active: boolean }[], grants: [] as unknown[], granted: [] as string[],
+    refuseGrant: false, afterGrant: undefined as (() => void) | undefined,
   };
   const installations = () => [dev, ...(state.prod ? [state.prod] : [])];
   const app = () => ({ id: dev.appId, name: dev.name, disabled: dev.appDisabled, appKey: dev.appKey,
@@ -115,10 +117,24 @@ async function mock(page: Page, options: { admin?: boolean; english?: boolean; f
       permissionReview: { installationId: dev.id, releaseId: dev.releaseId, revision: 3,
         requestedPermissions: ["platform:directory:read", "platform:files:write", "platform:files:read", "frame:microphone"] },
     });
-    if (path === "/api/v1/users" || path === "/api/v1/groups") return reply([]);
+    if (path === "/api/v1/users") return reply([]);
+    if (path === "/api/v1/groups") return reply(state.groups);
+    if (path === "/api/v1/group-grants") {
+      expect(req.method()).toBe("PUT");
+      expect(req.headers()["x-miy-csrf"]).toBe("fixture");
+      const grant = req.postDataJSON();
+      state.grants.push(grant);
+      if (state.refuseGrant) return reply({ error: { code: "forbidden" } }, 403);
+      state.granted.push(grant.groupId);
+      // The server's digest covers who may use production.
+      state.digest = "d".repeat(64);
+      state.afterGrant?.();
+      return reply({ updated: true });
+    }
     if (path === root + "/access" || path === "/api/v1/apps/" + dev.appId + "/access") return reply({
       appId: dev.appId, disabled: false, admission: { prod: state.audience, dev: "selected" },
-      userGrants: [], groupGrants: options.first ? [] : [{ groupId: state.groupId, environment: "prod", permission: "use" }] });
+      userGrants: [], groupGrants: [...(options.first ? [] : [state.groupId]), ...state.granted]
+        .map(groupId => ({ groupId, environment: "prod", permission: "use" })) });
     if (prod && path === "/api/v1/installations/" + prod.id + "/permissions") {
       expect(url.searchParams.get("releaseId")).toBe(prod.releaseId);
       if (prod.releaseId === dev.releaseId) return reply({ installationId: prod.id,
@@ -204,7 +220,7 @@ const snap = async (page: Page, name: string) => {
     await page.screenshot({ path: process.env.MIY_RELEASE_SCREENSHOTS + "/" + name + ".png", fullPage: true, animations: "disabled" });
 };
 
-const review = (page: Page) => page.getByRole("button", { name: "운영 배포 확인" });
+const review = (page: Page) => page.getByRole("button", { name: /^(배포|.+에 배포)$/ });
 const commit = (page: Page) => page.getByRole("dialog").getByRole("button", { name: "운영 배포 시작" });
 
 test("a downgrade warning remains visible in the final production confirmation", async ({ page }) => {
@@ -213,7 +229,7 @@ test("a downgrade warning remains visible in the final production confirmation",
   state.prod!.version = "1.10.0";
   await page.goto(detail);
   await review(page).click();
-  await expect(page.getByRole("dialog")).toContainText("개발 버전 번호가 운영과 같거나 낮습니다");
+  await expect(page.getByRole("dialog")).toContainText("버전 번호가 운영과 같거나 낮습니다");
   await page.keyboard.press("Escape");
   expect(state.writes).toHaveLength(0);
 });
@@ -249,7 +265,9 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(page.locator(".release-table tbody tr")).toHaveCount(1);
   await page.getByRole("link", { name: /구매 신청.*배포 검토/ }).click();
   await expect(review(page)).toBeEnabled();
-  await expect(page.getByText("플랫폼 파일 올리기", { exact: true })).toBeVisible();
+  const impact = page.locator(".release-impact");
+  await expect(impact.locator(".release-permission")).toHaveText(["플랫폼 파일 올리기"]);
+  await impact.getByText("전체 권한 5건", { exact: true }).click();
   await expect(page.locator(".console-breadcrumb .console-scope.is-prod")).toHaveText("운영 영역");
   await expect(page.locator(".console-breadcrumb .is-dev")).toHaveCount(0);
   await expect(page.getByText("새 요청", { exact: true })).toHaveCount(1);
@@ -258,7 +276,8 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await expect(page.getByText("마이크로 녹음", { exact: true })).toBeVisible();
   await expect(page.getByText("미승인", { exact: true })).toHaveCount(1);
   await expect(page.getByText("요청 종료", { exact: true })).toHaveCount(1);
-  await expect(page.getByText(/DB 변경 이력이 다릅니다/)).toBeVisible();
+  await expect(impact).toContainText("운영 데이터 유지, DB 변경 1건");
+  await impact.getByText("적용할 DB 변경 파일 1개", { exact: true }).click();
   await expect(page.getByText("0004_capacity.sql")).toBeVisible();
   await snap(page, "review");
   await page.getByRole("link", { name: "운영 배포 목록" }).click();
@@ -266,7 +285,8 @@ test("an administrator can find the exact app, compare versions, cancel or promo
   await page.getByRole("link", { name: /구매 신청.*배포 검토/ }).click();
   await review(page).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog).toContainText(state.dev.releaseId);
+  await expect(dialog).toContainText("1.2.0 → 1.3.0");
+  await expect(dialog).toContainText("minji");
   await expect(dialog.getByRole("button", { name: "취소" })).toBeFocused();
   await page.keyboard.press("Shift+Tab");
   await expect(commit(page)).toBeFocused();
@@ -289,7 +309,7 @@ test("an administrator can find the exact app, compare versions, cancel or promo
     confirmed: true, releaseId: state.dev.releaseId, expectedState: expected() }]);
   finish();
   await expect(page.getByText("1.3.0 운영 배포 완료")).toBeVisible();
-  await expect(page.getByRole("link", { name: "운영 앱 열기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "운영 앱", exact: true })).toHaveCount(0);
   await expect(review(page)).toHaveCount(0);
   await expect(page.getByRole("link", {name:"운영 권한 승인"})).toHaveAttribute("href", /installations.*environment=prod/);
   await expect(page.getByText(/검토가 필요한 권한이 1건/)).toBeVisible();
@@ -310,7 +330,7 @@ test("the review shows what changes for the apps and agents that use the shared 
   };
   await page.goto(detail);
   const panel = page.locator(".release-impact");
-  await expect(panel.getByRole("heading")).toHaveText(["운영 변경 사항", "데이터베이스와 파일", "운영 앱 사용 대상", "플랫폼 권한", "공유 API"]);
+  await expect(panel.locator("dt")).toHaveText(["데이터", "사용 중단", "추가 권한", "공유 API"]);
   await expect(panel.locator(".shared-api-changes li")).toHaveText([
     /GET \/common\/v1\/codes 품목 코드\s*삭제/, /PATCH \/shared\/v1\/orders\/\{id\}\s*변경/, /GET \/shared\/v2\/orders 월별 발주\s*추가/,
   ]);
@@ -374,8 +394,8 @@ test("records real checks for a first release without auto-deploying or granting
   const { state } = await mock(page, { first: true });
   state.dev.acceptance = null;
   await page.goto(detail);
-  await expect(page.getByText("최초 배포", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: /개발 앱 열기/ })).toHaveAttribute("href", "https://dev-portal.example.test/a/" + id(1));
+  await expect(page.getByText(/, 첫 배포$/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "테스트 앱" })).toHaveAttribute("href", "https://dev-portal.example.test/a/" + id(1));
   await page.getByRole("button", { name: "검증 기록하기" }).click();
   const dialog = page.getByRole("dialog");
   const save = dialog.getByRole("button", {name: "검증 기록 저장"});
@@ -397,16 +417,20 @@ test("records real checks for a first release without auto-deploying or granting
   await expect(save).toBeEnabled();
   await snap(page, "record");
   await save.click();
+  const accept = page.getByRole("checkbox", { name: "미확인 1건이 있어도 배포" });
+  await expect(accept).not.toBeChecked();
+  await expect(review(page)).toBeDisabled();
+  await accept.check();
   await expect(review(page)).toBeEnabled();
   expect(state.accepted).toEqual([{ releaseId: state.dev.releaseId, note: "구매 신청 저장과 회수를 확인했습니다.",
     checks: [{ scope: "신청서 저장", actor: "직원", result: "passed", evidence: "신청서를 작성하고 임시 저장 목록에서 다시 열었습니다." },
       { scope: "타 부서 승인", actor: "부서장", result: "not_run", evidence: "결재자 테스트 계정 준비 중" }] }]);
   expect(state.writes).toHaveLength(0);
-  await expect(page.getByText(/별도로 지정한 운영 사용자나 그룹이 없습니다/)).toBeVisible();
-  await expect(page.getByText(/새 운영 DB에 앱의 마이그레이션/)).toBeVisible();
-  await expect(page.getByText(/미실행 검사가 1건/)).toBeVisible();
+  await expect(page.locator(".release-impact")).toContainText("빈 상태로 시작, 테스트 자료는 옮기지 않음");
+  await expect(page.getByText("미확인 1건", { exact: true })).toBeVisible();
   await review(page).click();
-  await expect(page.getByRole("dialog")).toContainText("미실행 검사가 1건");
+  await expect(page.getByRole("dialog")).toContainText("확인하지 않은 항목이 1건 있습니다");
+  await expect(page.getByRole("dialog")).toContainText("아직 없음");
   await commit(page).click();
   await expect(page.getByText("운영 DB 준비 및 변경 적용 중")).toBeVisible();
   expect(state.writes[0].expectedState).toEqual({ target: { appId: state.dev.appId, environment: "prod" }, installation: null, database: null, review: {digest: state.digest, promotionRequestId: null} });
@@ -430,9 +454,8 @@ async function assigned(page: Page, first = true, migration: "pending" | "none" 
   if (migration === "invalid") return fixture;
   await expect(review(page)).toBeEnabled();
   await expect(page.getByText(dev.promotionRequest.summary)).toBeVisible();
-  await expect(page.getByText(/2건을 통과했고 1건/)).toBeVisible();
-  await expect(page.getByText(/신청 요약과 검증 건수/)).toBeVisible();
-  if (migration === "pending") await expect(page.getByText(/0004_capacity.sql/)).toBeVisible();
+  await expect(page.getByText("검사 2건 통과, 1건 미확인")).toBeVisible();
+  if (migration === "pending" && !first) await expect(page.getByText("적용할 DB 변경 파일 1개")).toBeVisible();
   await expect(page.getByText(/작성자|구매 요청과 승인 권한/)).toHaveCount(0);
   expect(reads).toEqual([]);
   return fixture;
@@ -442,8 +465,8 @@ for (const migration of ["pending", "none", "unknown"] as const) {
   test("assigned production update distinguishes migration evidence · " + migration, async ({ page }) => {
     await page.setViewportSize({ width: migration === "none" ? 1280 : 1440, height: 900 });
     const { state } = await assigned(page, false, migration);
-    const notice = migration === "pending" ? /기존 운영 DB에 마이그레이션을 적용/ :
-      migration === "none" ? /새로 적용할 마이그레이션이 없습니다/ : /마이그레이션을 확인하지 못했습니다/;
+    const notice = migration === "pending" ? "운영 데이터 유지, DB 변경 1건" :
+      migration === "none" ? "운영 데이터 그대로" : "DB 변경을 확인하지 못함";
     const impact = page.locator(".release-detail").getByText(notice);
     await expect(impact).toBeVisible();
     await expect.poll(async () => (await impact.boundingBox())?.width ?? 0).toBeGreaterThan(160);
@@ -462,7 +485,7 @@ test("lost access to an existing production installation never suggests a first 
   await page.route("**/api/v1/runtime/installations", route => route.fulfill({ json: [] }));
   await page.waitForResponse(r => r.url().endsWith("/runtime/installations"));
   await expect(page.getByText(/이 신청을 검토할 권한이 없습니다/)).toBeVisible();
-  await expect(page.getByText(/최초 배포|소모품 지급 요청 추가/)).toHaveCount(0);
+  await expect(page.getByText(/첫 배포|소모품 지급 요청 추가/)).toHaveCount(0);
   await expect(review(page)).toHaveCount(0);
   expect(state.writes).toEqual([]);
 });
@@ -645,7 +668,7 @@ test("assigned reviewer cannot approve an unknown production permission state", 
 test("an assigned reviewer must confirm the exact pending request even for the same release", async ({ page }) => {
   const { state } = await assigned(page);
   await expect(page.getByRole("list", { name: "현재 운영 권한" })).toContainText("새 요청");
-  const separate = /운영 배포를 승인해도 테스트에서 허용한 플랫폼 권한은 복사되지 않습니다/;
+  const separate = "추가 권한은 배포한 뒤 관리자가 승인해야 쓸 수 있습니다.";
   await expect(page.getByText(separate)).toBeVisible();
   await review(page).click();
   await expect(page.getByRole("dialog").getByText(separate)).toBeVisible();
@@ -814,7 +837,7 @@ test("the developer can record tests from managed apps and never sees an admin d
   await dialog.getByRole("combobox", { name: "결과" }).selectOption("passed");
   await dialog.getByLabel("검사 방법과 실제 결과").fill("저장 후 다시 열림");
   await dialog.getByRole("button", { name: "검증 기록 저장" }).click();
-  await expect(page.getByRole("button", { name: "검토 링크 복사" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "링크 복사" })).toBeVisible();
   expect(state.accepted).toHaveLength(1);
   await expect(page.getByRole("link", {name:/운영 배포|배포 검토/})).toHaveCount(0);
   await page.goto(detail);
@@ -933,7 +956,7 @@ test("a failed migration and recovery require a fresh review, never run an autom
   await expect(page.getByText("23514")).toBeVisible();
   await expect(page.getByText(/기존 데이터가 새 검사 조건/)).toBeVisible();
   await snap(page, "recovery");
-  await page.getByRole("button", { name: "배포 및 재가동 확인" }).click();
+  await page.getByRole("button", { name: "배포하고 다시 실행" }).click();
   await expect(page.getByRole("dialog")).toContainText("다시 실행");
   await page.keyboard.press("Escape");
   expect(state.writes).toHaveLength(1);
@@ -962,15 +985,16 @@ test("English review respects locale and desktop widths", async ({ page }) => {
   state.dev.acceptance!.checks = [];
   state.dev.acceptance!.structured = false;
   await page.goto(detail);
-  await expect(page.getByText(/Only a summary/)).toHaveCount(2);
-  await expect(page.getByText(/version is the same or lower/)).toBeVisible();
+  await expect(page.getByText("No individual checks were recorded.")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: "Deploy without individual checks" }).check();
+  await expect(page.getByText(/version is the same as or lower/)).toBeVisible();
   for (const width of [1024, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 810 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-      Array.from(document.querySelectorAll(".release-detail, .release-panel, .release-compare"))
+      Array.from(document.querySelectorAll(".release-detail, .release-panel"))
         .every(node => node.scrollWidth <= node.clientWidth + 1))).toBe(true);
   }
-  await page.getByRole("button", {name:"Confirm deployment"}).click();
+  await page.getByRole("button", {name:"Deploy", exact: true}).click();
   await expect(page.getByRole("dialog")).toContainText("Deploy to production");
   await page.keyboard.press("Escape");
   expect(state.writes).toHaveLength(0);
@@ -986,13 +1010,13 @@ test("developers can hand off a pinned review link with or without clipboard per
     } });
   });
   await page.goto("/environments/dev");
-  const share = page.getByRole("button", { name: "검토 링크 복사" });
+  const share = page.getByRole("button", { name: "링크 복사" });
   await share.click();
   const expected = new URL(detail + "?release=" + state.dev.releaseId, page.url()).href;
   await expect(page.locator("html")).toHaveAttribute("data-copied", expected);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { value: undefined }) && undefined);
   await page.getByRole("button", { name: "링크 복사됨" }).click();
-  await expect(page.getByRole("textbox", { name: "검토 링크 복사" })).toHaveValue(expected);
+  await expect(page.getByRole("textbox", { name: "링크 복사" })).toHaveValue(expected);
   await page.goto(expected);
   await expect(page.getByText(/대기 신청이 없거나 검토 권한이 없습니다/)).toBeVisible();
   await expect(review(page)).toHaveCount(0);
@@ -1028,7 +1052,7 @@ test("a new development deployment closes an open confirmation and requires a ne
 test("production audience links select production for both individual and group grants", async ({ page }) => {
   const { state } = await mock(page);
   await page.goto(detail);
-  await page.getByRole("link", { name: "운영 사용자 설정" }).click();
+  await page.getByRole("link", { name: "사용자 설정" }).click();
   const scopes = page.locator('.app-access-grant-form select[name="environment"]');
   await expect(scopes).toHaveCount(2);
   await expect(scopes.first()).toHaveValue("prod");
@@ -1043,11 +1067,95 @@ test("an all-user deployment shows the audience in both review and confirmation"
   const { state } = await mock(page);
   state.audience = "all";
   await page.goto(detail);
-  await expect(page.getByText(/활성 사용자 모두/)).toBeVisible();
+  await expect(page.locator(".release-audience")).toContainText("모든 사용자");
+  await expect(page.getByRole("combobox", { name: "그룹 추가" })).toHaveCount(0);
   await review(page).click();
-  await expect(page.getByRole("dialog")).toContainText("활성 사용자 모두");
+  await expect(page.getByRole("dialog")).toContainText("모든 사용자");
   await page.keyboard.press("Escape");
   expect(state.writes).toHaveLength(0);
+});
+
+const teams = [{ id: "staff", name: "구매팀", active: true }, { id: "sales", name: "영업팀", active: true }, { id: "old", name: "폐지팀", active: false }];
+async function pick(page: Page, name: string) {
+  await page.getByRole("combobox", { name: "그룹 추가" }).click();
+  await expect(page.getByRole("option", { name: "폐지팀" })).toHaveCount(0);
+  await page.getByRole("option", { name }).click();
+  await page.keyboard.press("Escape");
+}
+
+test("groups chosen with a deployment get use only after confirmation and before it starts", async ({ page }) => {
+  const { state, expected } = await mock(page, { first: true });
+  state.groups = teams;
+  await page.goto(detail);
+  await expect(page.getByRole("button", { name: "배포", exact: true })).toBeEnabled();
+  await pick(page, "영업팀");
+  const deploy = page.getByRole("button", { name: "영업팀에 배포" });
+  await deploy.click();
+  await expect(page.getByRole("dialog")).toContainText("영업팀");
+  expect(state.grants).toEqual([]);
+  await page.keyboard.press("Escape");
+  expect(state.grants).toEqual([]);
+  // Taking the group back leaves nobody.
+  await page.getByRole("button", { name: "영업팀 빼기" }).click();
+  await expect(page.getByRole("button", { name: "배포", exact: true })).toBeEnabled();
+  await pick(page, "영업팀");
+  await deploy.click();
+  const old = state.digest;
+  await commit(page).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.grants).toEqual([{ appId: state.dev.appId, groupId: "sales", environment: "prod", permission: "use", enabled: true }]);
+  // The deployment pins the state that already contains the new group.
+  expect(state.digest).not.toBe(old);
+  expect(state.writes[0]).toMatchObject({ expectedState: expected() });
+});
+
+test("an existing group stays and is removed only in the access settings", async ({ page }) => {
+  const { state } = await mock(page);
+  state.groups = teams;
+  await page.goto(detail);
+  await expect(page.getByRole("button", { name: "구매팀에 배포" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "구매팀 빼기" })).toHaveCount(0);
+  await pick(page, "영업팀");
+  await review(page).click();
+  await expect(page.getByRole("dialog")).toContainText("구매팀, 영업팀");
+  await commit(page).click();
+  await expect.poll(() => state.writes.length).toBe(1);
+  expect(state.grants).toHaveLength(1);
+});
+
+for (const change of ["refused", "another group", "permissions", "prod"] as const) {
+  test("adding a group never deploys over a change · " + change, async ({ page }) => {
+    const { state } = await mock(page);
+    state.groups = teams;
+    state.refuseGrant = change === "refused";
+    state.afterGrant = () => {
+      if (change === "another group") state.granted.push("old");
+      if (change === "permissions") state.revision++;
+      if (change === "prod") state.prod!.generation++;
+    };
+    await page.goto(detail);
+    await pick(page, "영업팀");
+    await review(page).click();
+    await commit(page).click();
+    await expect(page.locator(".release-action").getByRole("alert")).toBeVisible();
+    expect(state.grants).toHaveLength(1);
+    expect(state.writes).toEqual([]);
+  });
+}
+
+test("accepting unchecked items ends when the record changes", async ({ page }) => {
+  const { state } = await mock(page);
+  state.dev.acceptance!.checks[1].result = "not_run";
+  await page.goto(detail);
+  const accept = page.getByRole("checkbox", { name: "미확인 1건이 있어도 배포" });
+  await accept.check();
+  await expect(review(page)).toBeEnabled();
+  await page.getByText("부서별 열람 권한", { exact: true }).first().click();
+  await expect(page.locator(".release-missing")).toContainText("다른 부서 신청서의 상세 조회");
+  state.dev.acceptance!.checks[1].evidence = "계정을 아직 받지 못했습니다.";
+  await expect(page.locator(".release-missing")).toContainText("계정을 아직 받지 못했습니다.");
+  await expect(accept).not.toBeChecked();
+  await expect(review(page)).toBeDisabled();
 });
 
 test("retesting keeps the scope and role but requires new results and evidence", async ({ page }) => {
@@ -1083,7 +1191,7 @@ test("release review separates launch and administrator inspection for both envi
   await page.goto(detail);
   for (const [env, origin, row] of [["운영", "portal", state.prod!], ["개발", "dev-portal", state.dev]] as const) {
     const base = "https://" + origin + ".example.test";
-    await expect(page.getByRole("link", { name: env + " 앱 열기" })).toHaveAttribute("href", base + "/a/" + row.appInstanceId);
+    await expect(page.getByRole("link", { name: env === "운영" ? "운영 앱" : "테스트 앱", exact: true })).toHaveAttribute("href", base + "/a/" + row.appInstanceId);
     await expect(page.getByRole("link", { name: env + " 자료 조회" })).toHaveAttribute("href", base + "/inspect/" + row.id);
   }
   expect(state.writes).toHaveLength(0);
@@ -1095,7 +1203,7 @@ test("an inspection-only installation never offers a launch action", async ({ pa
   await page.goto(detail);
   const link = page.getByRole("link", { name: "운영 자료 조회" });
   await expect(link.first()).toHaveAttribute("href", "https://portal.example.test/inspect/" + state.prod!.id);
-  await expect(page.getByRole("link", { name: "운영 앱 열기" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "운영 앱", exact: true })).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
 });
 
@@ -1125,11 +1233,11 @@ for (const decision of ["rejected", "withdrawn"] as const) {
     await expect(page.locator(".release-filters")).not.toContainText("검토 대기");
     await row.getByRole("link").click();
     await expect(page.getByRole("status").filter({ hasText: label })).toBeVisible();
-    const direct = page.getByRole("button", { name: "신청 없이 운영 배포 확인", exact: true });
+    const direct = page.getByRole("button", { name: "신청 없이 배포", exact: true });
     await direct.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText(label);
-    await expect(dialog).toContainText("대기 중인 신청 없이");
+    await expect(dialog).toContainText("배포 신청 없이 직접 배포합니다");
     if (decision === "rejected") await expect(dialog).toContainText(state.dev.promotionRejection!);
     await page.keyboard.press("Escape");
     await expect(direct).toBeFocused();
@@ -1260,7 +1368,7 @@ test("an open deployment confirmation returns focus to the withdrawal without de
   state.dev.closedPromotionRequest = { id: item.id, releaseId: item.releaseId, decision: "withdrawn" };
   await expect(dialog).toHaveCount(0, { timeout: 12000 });
   await expect(page.getByRole("status").filter({ hasText: "신청자가 철회했습니다" })).toBeFocused();
-  await expect(page.getByRole("button", { name: "신청 없이 운영 배포 확인" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "신청 없이 배포" })).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(dialog).toHaveCount(0);
   expect(state.writes).toHaveLength(0);
@@ -1334,7 +1442,7 @@ test("a withdrawn request explains and retains an unsent reason only on this rev
   await expect(kept).toBeFocused();
   await expect(page.getByText(/신청자가 철회했습니다/)).toBeVisible();
   await expect(page.getByRole("button", { name: "사유와 함께 반려" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "신청 없이 운영 배포 확인" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "신청 없이 배포" })).toBeDisabled();
   state.dev.closedPromotionRequest = null;
   state.dev.promotionRequest = { ...item, id: id(850), summary: "재신청한 변경" };
   await expect(revise).toBeVisible({ timeout: 12000 });
@@ -1374,7 +1482,7 @@ for (const entry of ["pinned", "latest", "follow"] as const) for (const lost of 
       state.dev.version = "1.4.0";
       // A read replica or a poll ahead of the write can still show the old request.
       if (entry === "follow") state.dev.promotionRequest = original;
-      await page.locator(".release-detail-nav button").click();
+      await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
       await expect(page.getByText("이전 개발판의 반려 결과를 기다리고 있습니다.")).toBeVisible();
       if (entry === "follow") {
         await page.getByRole("link", { name: "새 버전 검토" }).click();
@@ -1422,7 +1530,7 @@ test("a closed request does not label submitted feedback as unsent while the rep
     state.dev.promotionRejection = "배포 대상 확인 필요";
     await expect(page.getByText("반려 결과를 기다리고 있습니다.")).toBeVisible({ timeout: 12000 });
     await expect(page.getByLabel("보내지 않은 수정 사항")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "신청 없이 운영 배포 확인" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "신청 없이 배포" })).toBeDisabled();
   } finally { resume(); }
   await expect(page.getByRole("status").filter({ hasText: "운영 배포 신청을 반려했습니다" })).toBeFocused();
   await expect(page.getByLabel("보내지 않은 수정 사항")).toHaveCount(0);
@@ -1460,7 +1568,7 @@ test("a closed request with no draft does not block a direct review", async ({ p
   await page.getByRole("button", { name: "수정 요청", exact: true }).press("Enter");
   state.dev.promotionRequest = null;
   state.dev.closedPromotionRequest = { id: item.id, releaseId: item.releaseId, decision: "withdrawn" };
-  await expect(page.getByRole("button", { name: "신청 없이 운영 배포 확인" })).toBeEnabled({ timeout: 12000 });
+  await expect(page.getByRole("button", { name: "신청 없이 배포" })).toBeEnabled({ timeout: 12000 });
   await expect(page.getByLabel("보내지 않은 수정 사항")).toHaveCount(0);
   await expect(page.locator(".release-detail-head")).toBeFocused();
   expect(state.writes).toHaveLength(0);
@@ -1505,11 +1613,11 @@ test("leaving review and returning does not reopen a stale edit or keep a hidden
   const text = page.getByLabel("신청자에게 전달할 수정 사항");
   await text.fill("임시 의견");
   state.dev.canPromote = false;
-  await page.locator(".release-detail-nav button").click();
+  await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
   await expect(text).toHaveCount(0);
   await expect(revise).toBeDisabled();
   state.dev.canPromote = true;
-  await page.locator(".release-detail-nav button").click();
+  await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
   await expect(review(page)).toBeEnabled();
   await revise.press("Enter");
   await expect(text).toHaveValue("");
@@ -1540,7 +1648,7 @@ for (const reply of ["success", "state changed", "unconfirmed"] as const) {
       await page.getByRole("dialog").getByRole("button", { name: "사유와 함께 반려" }).click();
       await expect.poll(() => state.resolutions.length).toBe(1);
       state.dev.promotionRequest = { ...item, id: id(850), summary: "출고 수량 보완" };
-      await page.locator(".release-detail-nav button").click();
+      await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
       await expect(page.getByText("출고 수량 보완", { exact: true })).toBeVisible();
       await expect(revise).toBeDisabled();
       await expect(waiting).toBeVisible();
@@ -1561,12 +1669,12 @@ for (const reply of ["success", "state changed", "unconfirmed"] as const) {
     await revise.press("Enter");
     await expect(text).toHaveValue("");
     await text.fill("다른 수량 확인");
-    await page.locator(".release-detail-nav button").click();
+    await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
     await expect(text).toHaveValue("다른 수량 확인");
     await expect(review(page)).toBeDisabled();
     await expect(page.getByText(/운영 배포 신청을 반려했습니다/)).toHaveCount(0);
     state.dev.promotionRequest = null;
-    await page.locator(".release-detail-nav button").click();
+    await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
     await expect(page.getByLabel("보내지 않은 수정 사항")).toHaveValue("다른 수량 확인");
     expect(state.resolutions).toEqual([{ decision: "rejected", reason: "재고 수량 조정을 확인하세요" }]);
     expect(state.writes).toHaveLength(0);
@@ -1590,7 +1698,7 @@ test("a failed rejection followed by a withdrawal keeps the unsent text", async 
   await expect(page.locator(".release-submission [role=alert]")).toBeVisible();
   state.dev.promotionRequest = null;
   state.dev.closedPromotionRequest = { id: item.id, releaseId: item.releaseId, decision: "withdrawn" };
-  await page.locator(".release-detail-nav button").click();
+  await page.locator(".release-detail-nav").getByRole("button", { name: "새로고침" }).click();
   await expect(page.getByLabel("보내지 않은 수정 사항")).toHaveValue("보완할 검수 내용");
   expect(state.writes).toHaveLength(0);
 });
@@ -1976,7 +2084,7 @@ test("a submitted request shows the missing acceptance and can be returned for c
   await page.getByRole("button", { name: "배포 신청 1" }).click();
   await expect(page.getByText("신청자 신청 직원 (writer)")).toBeVisible();
   await page.goto(detail);
-  await expect(page.getByText("신청 직원 (writer)", { exact: false })).toBeVisible();
+  await expect(page.getByText(/^신청 직원, /)).toBeVisible();
   await expect(page.getByText("입출고 내역 동기화 추가")).toBeVisible();
   await expect(page.getByText("현재 개발판의 실행 상태와 검증 근거를 확인하세요.", { exact: true })).toBeVisible();
   await expect(review(page)).toHaveCount(0);
@@ -2008,7 +2116,7 @@ test("production can take back an earlier release while the request for the next
   state.dev.promotionRequest = {id: id(845), actor: "writer", submittedAt: new Date().toISOString(),
     releaseId: id(777), summary: "다음 버전 신청"};
   await page.goto(detail);
-  await expect(page.getByText(/현재 개발판과 다른 버전의 신청입니다/)).toBeVisible();
+  await expect(page.getByText("지금 테스트 버전과 다른 버전의 신청입니다.")).toBeVisible();
   // A release that production never ran still needs its own request.
   await expect(page.getByText(/검토한 앱 또는 운영 상태가 바뀌었습니다/)).toBeVisible();
   await expect(review(page)).toHaveCount(0);

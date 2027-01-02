@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { LoginBrand } from "../data/site-brand";
+import { FocusPage } from "../layout/FocusPage";
 import { request } from "@miy/sdk";
 import { Button, Field } from "../ui";
 
@@ -27,8 +27,7 @@ export function Signup() {
       setState("ready");
     }
   }
-  return <main className="login-page"><div className="login-card account-link-card">
-    <LoginBrand />
+  return <FocusPage className="account-link-card">
     <h1>{t(state === "sent" ? "signup.received" : "signup.title")}</h1>
     {state === "sent" ? <p role="status">{t("signup.next")}</p> :
       <form className="account-link-form" onSubmit={submit}>
@@ -39,5 +38,5 @@ export function Signup() {
         <Button type="submit" variant="primary" disabled={state === "sending"}>{t("signup.submit")}</Button>
       </form>}
     <div className="login-footer"><a href="/">{t("join.goToLogin")}</a></div>
-  </div></main>;
+  </FocusPage>;
 }

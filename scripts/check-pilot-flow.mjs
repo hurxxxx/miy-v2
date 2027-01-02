@@ -102,8 +102,8 @@ async function deviceLogin(account, origins) {
   await session.page.goto(verification.href);
   requireThat(new URL(session.page.url()).origin === origins.console, "device_approval_did_not_reach_console");
   await session.page.locator("input[name=userCode]").fill(pending.userCode);
-  await session.page.getByRole("button", { name: "이 계정으로 CLI 연결 승인", exact: true }).click();
-  await session.page.getByRole("status").filter({ hasText: "CLI 연결을 승인했습니다" }).waitFor();
+  await session.page.getByRole("button", { name: "승인", exact: true }).click();
+  await session.page.getByRole("status").filter({ hasText: "승인했습니다" }).waitFor();
   const authenticated = await cli(account, ["auth", "wait", pending.loginId], { timeout: 120000 });
   requireThat(authenticated.status === "authenticated" && authenticated.userId === session.me.id, "cli_device_identity_mismatch");
   session.cli = true;

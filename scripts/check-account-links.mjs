@@ -144,7 +144,6 @@ try {
 
   stage = "first_sign_in";
   await guest.page.getByRole("link", { name: "로그인하러 가기" }).click();
-  await guest.page.locator("a.login-primary").click();
   await guest.page.locator("input[name=username]").waitFor();
   // A Korean browser gets the Korean sign-in page (the realm also offers English).
   result.signInPageLanguage = await guest.page.locator("html").getAttribute("lang");

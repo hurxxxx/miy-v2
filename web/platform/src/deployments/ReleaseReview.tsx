@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, CheckCircle2, ChevronLeft, FileCheck2, RefreshCw, Rocket } from "lucide-react";
+import { CheckCircle2, ChevronLeft, RefreshCw, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { isApiError, type AppDetail, type Installation } from "@miy/sdk";
 import { LoadError, StaleNotice } from "../components/LoadState";
@@ -11,15 +11,17 @@ import { useReviewFeedback } from "./useReviewFeedback";
 import { useAdminAppRead } from "../data/admin-apps";
 import { useUser } from "../data/session";
 import { formatDateTime } from "../platform/time/time-utils";
-import { AppMark, Badge, Button, EmptyState, Loading, Notice, useConfirm } from "../ui";
+import type { DirectoryOption } from "@miy/ui";
+import { AppMark, Button, EmptyState, Loading, Notice, useConfirm } from "../ui";
 import { PendingContext, PromotionHistory } from "./PromotionHistory";
 import { ReviewHeading, useReviewTitle } from "./review-focus";
 import { ReviewLink } from "./ReviewLink";
 import { RecordAcceptance } from "./Acceptance";
-import { AudienceSummary, DatabaseImpact, ReleaseImpact, PlanChecks, ProductionReadiness } from "./ReleaseImpact";
+import { ReleaseAudience, useAudience, useAudienceLabel } from "./ReleaseAudience";
+import { DatabaseImpact, ReleaseImpact, PlanChecks, ProductionReadiness } from "./ReleaseImpact";
 import { closedRequest, personLabel, instancePath, isLive, readPair, running, testable, type Pair } from "./releases";
 import { usePromotion } from "./usePromotion";
-import { ConnectionImpact, PromotionRequest, useRejection } from "./PromotionRequest";
+import { ConnectionImpact, PromotionRequest, RequestSummary, useRejection } from "./PromotionRequest";
 import { decidedRequest } from "./review";
 
 export function ReleaseReview({ uuid, csrf, back, requested }: {
@@ -42,7 +44,13 @@ export function ReleaseReview({ uuid, csrf, back, requested }: {
   return <section className="release-detail" id={feedback.region} tabIndex={-1}>
     <div className="release-detail-nav">
       <Link to="/admin/deployments" search={back}><ChevronLeft size={16} />{t("back")}</Link>
-      <Button size="sm" variant="ghost" onClick={() => { setRevision(n => n + 1); void read.refresh(); }}><RefreshCw size={14} />{t("refresh")}</Button>
+      <div>
+        {pair && !expired && <>
+          {pair.dev.canManage && <PromotionHistory key={uuid} uuid={uuid} name={pair.dev.name} stale={!!read.error} />}
+          <ReviewLink key={pair.dev.releaseId} uuid={uuid} releaseId={pair.dev.releaseId} />
+        </>}
+        <Button size="sm" variant="ghost" onClick={() => { setRevision(n => n + 1); void read.refresh(); }}><RefreshCw size={14} />{t("refresh")}</Button>
+      </div>
     </div>
     {read.error && (pair ? <StaleNotice updatedAt={read.updatedAt} onRetry={read.refresh} /> :
       <LoadError message={t("loadFailed")} onRetry={read.refresh} />)}
@@ -65,47 +73,40 @@ export function ReleaseReview({ uuid, csrf, back, requested }: {
   </section>;
 }
 
-function Version({ row, kind }: { row?: Installation; kind: "dev" | "prod" }) {
-  const { t } = useTranslation("deployments");
-  return <div className="release-version">
-    <div className="release-line">
-      <span>{t(kind === "dev" ? "candidate" : "live")}</span>
-      {row && <PortalAppLinks release app={row} ready={running(row)} label={t(kind === "dev" ? "openDev" : "openProd")} />}
-    </div>
-    {row ? <>
-      <div className="release-version-name">
-        <strong>{row.version}</strong>
-        {running(row) && row.health?.status === "healthy" ?
-          <Badge tone="success">{t("healthy")}</Badge> :
-          <Badge tone="warning">{t("runtime." + row.runtimeStatus, { defaultValue: t("checkRuntime") })}</Badge>}
-      </div>
-      <span className="release-release-id">{t("release")} <code>{row.releaseId}</code></span>
-    </> : <><strong>{t("first")}</strong><small>{t("newInstall")}</small></>}
-  </div>;
-}
-
 function Evidence({ dev, csrf, refresh, disabled, allowRecord }: {
   dev: Installation; csrf: string; refresh: () => void; disabled: boolean; allowRecord: boolean;
 }) {
   const { t } = useTranslation("deployments");
   const entry = dev.acceptance;
+  const passed = entry?.structured ? entry.checks.filter(check => check.result === "passed") : [];
+  const missing = entry?.structured ? entry.checks.filter(check => check.result !== "passed") : [];
+  const list = (checks: typeof passed) => <ul className="release-evidence">
+    {checks.map((check, index) => <li key={index}>
+      <strong>{check.scope}</strong> <span className="release-muted">· {check.actor}</span>
+      <p>{check.evidence}</p>
+    </li>)}
+  </ul>;
   return <section className="release-panel">
     <div className="release-line">
-      <h2><FileCheck2 size={18} />{t("evidence")}</h2>
+      <h2>{t("evidence")}</h2>
       {allowRecord && testable(dev) &&
         <RecordAcceptance dev={dev} csrf={csrf} refresh={refresh} disabled={disabled} />}
     </div>
-    {!entry ? <p className="release-muted">{t("testFirst")}</p> : <>
-      <p className="release-muted">{personLabel(entry.recordedBy, entry.recordedByName)} · {formatDateTime(entry.checkedAt, { dateStyle: "short", timeStyle: "short" })}</p>
-      <p className="release-note">{entry.note}</p>
-      {entry.structured ? <ul className="release-evidence">
-        {entry.checks.map((check, index) => <li key={index}>
-          <Badge tone={check.result === "passed" ? "success" : "warning"}>{t(check.result === "passed" ? "passed" : "notRun")}</Badge>
-          <div><strong>{check.scope}</strong> <span className="release-muted">· {check.actor}</span>
-            <p>{check.evidence}</p>
-          </div>
-        </li>)}
-      </ul> : <Notice tone="warning">{t("noteOnly")}</Notice>}
+    {!entry ? <p className="release-muted">{t("noRecord")}</p> : <>
+      {missing.length > 0 && <details className="release-missing">
+        <summary>
+          <TriangleAlert size={18} aria-hidden="true" />
+          <span><b>{t("checksMissing", { total: missing.length })}</b><span>{missing.map(check => check.scope).join(", ")}</span></span>
+        </summary>
+        {list(missing)}
+      </details>}
+      {!entry.structured && <Notice tone="warning">{t("noteOnly")}</Notice>}
+      {entry.structured ? <details>
+        <summary>{t("checksPassed", { total: passed.length })}</summary>
+        {list(passed)}
+        <p className="release-note">{entry.note}</p>
+        <p className="release-muted">{personLabel(entry.recordedBy, entry.recordedByName)} · {formatDateTime(entry.checkedAt, { dateStyle: "short", timeStyle: "short" })}</p>
+      </details> : <p className="release-note">{entry.note}</p>}
     </>}
   </section>;
 }
@@ -134,12 +135,18 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
   const { review, tracker, sending, error, ready, reload, stopped, promote } = usePromotion(pair, csrf, stale, refresh, cancel, revision);
   const uuid = dev.appInstanceId!;
   const reason = error || stopped || review?.blocked;
+  const [added, setAdded] = useState<DirectoryOption[]>([]);
+  const audience = useAudience(review, added);
+  const { label: people, name: onlyGroup } = useAudienceLabel(audience);
   const canView = !stale && !tracker.receipt;
   const retest = !dev.acceptance || !dev.acceptance.structured || review?.blocked === "release_not_accepted" ||
     dev.acceptance.checks.some(check => check.result === "not_run");
   const untested = dev.acceptance?.checks?.filter(check => check.result !== "passed").length ?? 0;
   const extra = !dev.acceptance?.structured || untested > 0;
-  const added = review?.permissions.filter(item => item.status === "added").length ?? 0;
+  // Deploying without every check is a choice about this exact record.
+  const record = JSON.stringify([dev.releaseId, dev.acceptance]);
+  const [accepted, accept] = useState("");
+  const requested = review?.permissions.filter(item => item.status === "added").length ?? 0;
   const restore = prod && !running(prod);
   const notNewer = prod && dev.version.localeCompare(prod.version, "en", { numeric: true }) <= 0 && dev.releaseId !== prod.releaseId;
   const healthy = isLive(pair);
@@ -154,7 +161,8 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
   const waiting = !pending && !healthy && tracker.job?.status === "succeeded" &&
     tracker.job.releaseId === dev.releaseId && !dev.appDisabled;
   const closed = closedRequest(dev);
-  const formId = dev.promotionRequest?.id;
+  const item = dev.promotionRequest;
+  const formId = item?.id;
   const openedFor = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (dialog) {
@@ -173,9 +181,10 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
       (status ?? root?.querySelector<HTMLElement>(".release-detail-head") ?? root)?.focus();
     }
   }, [dialog, feedback.form, feedback.region]);
-  const blocked = stale || pending || waiting || rejection.phase === "sending" || !ready ||
+  const clear = !!review && !reason && !failed;
+  const blocked = (extra && accepted !== record) || stale || pending || waiting || rejection.phase === "sending" || !ready ||
     feedback.editing || !!feedback.waiting || (!!feedback.recovery && !formId);
-  const actions = <div className="release-config">
+  const settings = <div className="release-config">
     <Link to="/admin/apps/$appId/$tab" params={{ appId: uuid, tab: "access" }} search={{ environment: "prod" }}>{t("access")}</Link>
     {prod && <Link to="/admin/apps/$appId/$tab" params={{ appId: uuid, tab: "installations" }} search={{ environment: "prod" }}>{t("approvals")}</Link>}
     <Link to="/admin/apps/$appId/$tab" params={{ appId: uuid, tab: "runtime" }}
@@ -202,21 +211,21 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
     const approved = await confirm({
       title: t(restore ? "confirmRestore" : "confirmTitle", { name: dev.name }),
       body: <div className="release-confirm">
-        <div className="release-confirm-target">
-          <span>{dev.appKey ?? dev.appId}{dev.ownerSubject && " · " + personLabel(dev.ownerSubject, dev.ownerName)}</span>
-          <strong>{t("production")} · {prod?.version ?? t("first")} → {dev.version}</strong>
-          <span>{t("release")} <code>{dev.releaseId}</code></span>
-        </div>
-        <DatabaseImpact installed={!!prod} value={review?.plan.releaseImpact.pendingMigrations} />
+        <dl className="release-facts">
+          <dt>{t("confirm.version")}</dt>
+          <dd>{prod ? prod.version + " → " + dev.version : dev.version}</dd>
+          <dt>{t("confirm.owner")}</dt>
+          <dd>{dev.ownerSubject ? personLabel(dev.ownerSubject, dev.ownerName) : dev.appKey ?? dev.appId}</dd>
+          <dt>{t("confirm.people")}</dt><dd>{people}</dd>
+          <dt>{t("effect.data")}</dt>
+          <dd><DatabaseImpact installed={!!prod} value={review?.plan.releaseImpact.pendingMigrations} /></dd>
+        </dl>
+        {!decided && <>
+          <LastDecision dev={dev} />
+          <p className="release-caution">{t(dev.promotionRequest ? "closed.otherRequest" : "closed.directNotice")}</p>
+        </>}
         {failed && <p className="release-caution">{t("repeatFailure")}</p>}
-        {review && ["different", "unknown"].includes(review.schema) && <p>{t("schema." + review.schema)}</p>}
-        {decided ? <p>{t("submission.by", { name: personLabel(decided.actor, decided.actorName) })} · {decided.summary}</p> :
-          <>
-            <LastDecision dev={dev} />
-            <p className="release-caution">{t(dev.promotionRequest ? "closed.otherRequest" : "closed.directNotice")}</p>
-          </>}
-        {review && <AudienceSummary audience={review.audience} />}
-        {added > 0 && <p>{t("additional", { count: added })}</p>}
+        {requested > 0 && <p>{t("additional", { count: requested })}</p>}
         {api && changesSharedApi(api) && <p>{t("sharedApi.summary", {
           added: api.added.length, changed: api.changed.length, removed: api.removed.length,
         })}</p>}
@@ -234,48 +243,48 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
     <header tabIndex={-1} className="release-detail-head">
       <AppMark iconKey={dev.iconKey} mark={Array.from(dev.name)[0] ?? "?"} size="lg" colorKey={dev.appId} />
       <div>
-        <ReviewHeading name={dev.name} />
-        <p>{dev.appKey ?? dev.appId}{dev.ownerSubject && " · " + personLabel(dev.ownerSubject, dev.ownerName)}</p>
+        <ReviewHeading name={t("reviewTitle", { name: dev.name, version: dev.version })} />
+        <p>{[
+          item ? item.actorName ?? item.actor : dev.ownerSubject && personLabel(dev.ownerSubject, dev.ownerName),
+          item && formatDateTime(item.submittedAt, { dateStyle: "medium", timeStyle: "short" }),
+          prod ? t("fromVersion", { version: prod.version }) : t("first"),
+        ].filter(Boolean).join(", ")}</p>
       </div>
-      <ReviewLink key={dev.releaseId} uuid={uuid} releaseId={dev.releaseId} />
+      <PortalAppLinks release app={dev} ready={running(dev)} label={t("openDev")} primaryClass="ui-button ui-button-secondary" />
+      {prod && <PortalAppLinks release app={prod} ready={running(prod)} label={t("openProd")} primaryClass="ui-button ui-button-secondary" />}
     </header>
-    <div className="release-compare">
-      <Version row={prod} kind="prod" />
-      <ArrowRight aria-hidden="true" size={20} />
-      <Version row={dev} kind="dev" />
-    </div>
     <div className="release-columns">
       <div className="release-column">
         {rejection.phase === "unknown" && <Notice role="alert" tone="warning">{t("assigned.unknownRejection")}</Notice>}
         {rejection.phase === "rejected" && <Notice data-review-result tabIndex={-1} role="status" tone="success">{t("assigned.rejected")}</Notice>}
         {rejection.phase === "sending" && !dev.promotionRequest && <p data-review-result tabIndex={-1} role="status">{t("assigned.rejecting")}</p>}
         {closed && <LastDecision dev={dev} live={healthy} />}
-        {dev.canManage && <PromotionHistory key={uuid} uuid={uuid} name={dev.name} stale={stale} />}
         {dev.canManage && canView && dev.promotionRequest && rejection.phase !== "rejected" &&
           <PendingContext key={"context-" + dev.promotionRequest.id} uuid={uuid} requestId={dev.promotionRequest.id} refresh={refresh} />}
         {!rejection.previousPhase && feedback.waiting}
         {feedback.recovery}
-        {formId && rejection.phase !== "rejected" && <PromotionRequest key={feedback.form} dev={dev} csrf={csrf} refresh={refresh}
-          disabled={stale || sending || pending || waiting || !!feedback.waiting}
-          previousDraft={!!feedback.recovery} onEdit={feedback.onEdit}
-          onRejection={(id, phase) => { feedback.onResult(id, phase); rejection.update(id, phase); }} />}
+        {item && rejection.phase !== "rejected" && <RequestSummary item={item} releaseId={dev.releaseId} update={!!prod} />}
         {review && !waiting && <ConnectionImpact value={review.plan.releaseImpact} />}
         <Evidence dev={dev} csrf={csrf} refresh={refresh} disabled={!canView || sending} allowRecord={retest && !healthy} />
-        {review && !waiting && <ReleaseImpact review={review} />}
+        {review && !waiting && <ReleaseImpact review={review} prod={prod} />}
         {healthy && !stale && !pending && <ProductionReadiness pair={pair} revision={revision} />}
         <details className="release-panel release-identifiers">
           <summary>{t("sources")}</summary>
           <dl>
             <dt>{t("instance")}</dt><dd><code>{uuid}</code></dd>
+            <dt>{t("appKey")}</dt><dd><code>{dev.appKey ?? dev.appId}</code></dd>
+            <dt>{t("release")}</dt><dd><code>{dev.releaseId}</code></dd>
             <dt>{t("candidateCommit")}</dt><dd><code>{dev.sourceCommit || "—"}</code></dd>
             <dt>{t("candidateImage")}</dt><dd><code>{dev.imageId || "—"}</code></dd>
             {prod && <><dt>{t("liveCommit")}</dt><dd><code>{prod.sourceCommit || "—"}</code></dd>
               <dt>{t("liveImage")}</dt><dd><code>{prod.imageId || "—"}</code></dd></>}
+            {activeJob && <><dt>{t("jobId")}</dt><dd><code>{activeJob.id}</code></dd></>}
           </dl>
+          {review && <PlanChecks review={review} />}
         </details>
       </div>
       <aside className="release-panel release-action" aria-label={t("review")}>
-        <h2><Rocket size={18} />{t("review")}</h2>
+        <h2>{t(clear && !tracker.error && !waiting && !pending && !healthy ? "who.title" : "review")}</h2>
         {stale ? <Notice tone="warning">{t("issues.state_changed")}</Notice> :
           tracker.error ? <>
             <Notice role="alert" tone="warning">{t("issues.unverified_job")}</Notice>
@@ -291,8 +300,6 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
             <div role="status" className="release-complete">
               <CheckCircle2 size={23} />
               <strong>{t(completed ? "deployed" : "current", { version: dev.version })}</strong>
-              <p>{t("next")}</p>
-              {prod?.canOpen && !prod.inspectionOnly && <span>{t("canOpenProd")}</span>}
             </div> :
             <>
               {failed && <Notice role="alert" tone="danger">
@@ -305,23 +312,27 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
                 {t("issues." + reason, { defaultValue: t("issues.unknown") })}
               </Notice>}
               {!reason && !review && <Loading>{t("checking")}</Loading>}
-              {review && <PlanChecks review={review} />}
               {review && !reason && <>
-                {extra && <Notice tone="warning">{t(dev.acceptance?.structured ? "skipped" : "noteOnly", { count: untested })}</Notice>}
+                <ReleaseAudience uuid={uuid} choice={audience} disabled={stale || sending} onChange={setAdded} />
                 {restore && <Notice tone="warning">{t("restore")}</Notice>}
                 {notNewer && <Notice tone="warning">{t("notNewer")}</Notice>}
-                {added > 0 && <p className="release-caution">{t("additional", { count: added })}</p>}
-                {review && <DatabaseImpact installed={!!prod} value={review.plan.releaseImpact.pendingMigrations} />}
                 {!formId && feedback.recovery && dev.canPromote && <p className="release-caution">{t("closed.discardFirst")}</p>}
+                {extra && <label className="release-accept">
+                  <input type="checkbox" checked={accepted === record} disabled={sending} onChange={event => accept(event.target.checked ? record : "")} />
+                  {t(dev.acceptance?.structured ? "acceptMissing" : "acceptNote", { total: untested })}
+                </label>}
                 <Button variant="primary" disabled={blocked} onClick={event => {
                   trigger.current = event.currentTarget;
-                  void promote(ask);
-                }}>{t(sending ? "confirming" : restore ? "reviewRestore" : closed ? "closed.direct" : "reviewFinal")}</Button>
+                  void promote(ask, audience.everyone ? [] : audience.added.map(group => group.id));
+                }}>{t(sending ? "confirming" : restore ? "reviewRestore" : closed ? "closed.direct" : onlyGroup ? "deployTo" : "reviewFinal", { name: onlyGroup })}</Button>
               </>}
               {(error || review?.blocked) && <Button onClick={reload} disabled={sending}>{t("recheck")}</Button>}
             </>}
-        {activeJob && <p className="release-job">{t("jobId")} <code>{activeJob.id}</code></p>}
-        {actions}
+        {formId && rejection.phase !== "rejected" && <PromotionRequest key={feedback.form} dev={dev} csrf={csrf} refresh={refresh}
+          disabled={stale || sending || pending || waiting || !!feedback.waiting}
+          previousDraft={!!feedback.recovery} onEdit={feedback.onEdit}
+          onRejection={(id, phase) => { feedback.onResult(id, phase); rejection.update(id, phase); }} />}
+        {(!clear || pending || waiting || healthy) && settings}
       </aside>
     </div>
     {dialog}

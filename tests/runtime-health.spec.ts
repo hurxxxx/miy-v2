@@ -687,14 +687,15 @@ test("device approval displays origin/account and sends the typed code with CSRF
     return route.fulfill({json:[]});
   });
   await page.goto(`/cli/device/${id}`);
-  await expect(page.getByRole("heading",{name:"CLI 로그인 승인"})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"CLI를 내 계정에 연결할까요?"})).toBeVisible();
   await expect(page.locator("main").getByText("승인할 계정",{exact:true})).toBeVisible();
-  await expect(page.getByText("http://127.0.0.1:18147",{exact:true})).toBeVisible();
-  const approve=page.getByRole("button",{name:"이 계정으로 CLI 연결 승인"});
+  // The address that the CLI uses, not the address of this console page.
+  await expect(page.getByText("portal.example.test",{exact:true})).toBeVisible();
+  const approve=page.getByRole("button",{name:"승인",exact:true});
   await expect(approve).toBeDisabled();
   await page.getByLabel("인증 코드").fill("ABCDE-FGHJK");
   await approve.click();
-  await expect(page.getByRole("status")).toContainText("CLI 연결을 승인했습니다");
+  await expect(page.getByRole("status")).toContainText("승인했습니다");
   expect(decisions).toEqual([{userCode:"ABCDE-FGHJK",decision:"approve"}]);
   await expect(approve).toHaveCount(0);
 });

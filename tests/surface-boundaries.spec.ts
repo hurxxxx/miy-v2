@@ -82,10 +82,10 @@ test("portal shows business apps without management controls or operational meta
   await expect(
     page.getByRole("heading", { name: "업무 홈", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
+  // Business pages name the environment only where it can be confused: the dev portal, the console and apps.
+  await expect(page.getByText("운영 · PROD", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
-  await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
-  const appLink = page.getByRole("dialog", { name: "앱 런처" }).getByRole("link", { name: app.name + " 기본 제공 앱 열기", exact: true });
+  const appLink = page.locator("#my-shortcuts").getByRole("link", { name: app.name + " 열기", exact: true });
   await expect(appLink).toBeVisible();
   // Same-origin app navigation stays in this tab; only other origins open a new tab.
   await expect(appLink).not.toHaveAttribute("target");
@@ -95,7 +95,6 @@ test("portal shows business apps without management controls or operational meta
   ).toHaveCount(0);
   await expect(page.getByText("DB ready", { exact: true })).toHaveCount(0);
   await expect(page.getByText("v9.8.7", { exact: true })).toHaveCount(0);
-  await page.keyboard.press("Escape");
   await page.locator(".portal-account .portal-menu-button").click();
   await expect(
     page.locator(".portal-account").getByRole("link", { name: "관리 콘솔", exact: true }),
@@ -112,7 +111,7 @@ test("portal shows business apps without management controls or operational meta
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "메뉴 열기" }).click();
   await expect(page.locator("#platform-navigation")).toBeVisible();
-  await expect(page.getByText("운영 · PROD", { exact: true })).toBeVisible();
+  await expect(page.locator("#platform-navigation").getByRole("link", { name: "관리 콘솔", exact: true })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "실행 환경", includeHidden: true })).toHaveCount(0);
 });
 
@@ -125,8 +124,8 @@ test("the app library identifies the distribution of each visible release", asyn
       { ...app, id: "local", appId: "local", name: "현장 점검", distribution: "organization" },
     ] }),
   );
-  await page.goto("/environments/prod");
-  await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
+  await page.goto("/environments/prod/apps/planner");
+  await page.getByRole("button", { name: "앱 런처" }).click();
   for (const [distribution,name] of [
     ["기본 제공 앱", "일정"], ["공식 업무 앱", "제품 설계"], ["조직 제작 앱", "현장 점검"],
   ]) {
@@ -528,8 +527,9 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: access }));
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("업무 홈");
-  const toggle = page.getByRole("button", { name: "업무공간", exact: true });
-  await toggle.click();
+  // The workspaces are inside the account menu.
+  const account = page.locator(".portal-account .portal-menu-button");
+  await account.click();
   const choices = page.getByRole("navigation", { name: "업무공간", exact: true });
   const destinations = choices.getByRole("link");
   await expect(destinations).toHaveText(["내 업무 앱", /개발 중인 앱 테스트/, /담당 앱 관리/]);
@@ -540,7 +540,7 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   await expect(choices.getByText("console.example.test", { exact: true })).toBeVisible();
   access = { dev: true, console: "admin", codexOrigin: "https://codex.example.test" };
   await page.reload();
-  await toggle.click();
+  await account.click();
   await expect(destinations).toHaveText(["내 업무 앱", /AI로 앱 만들기/, /개발 중인 앱 테스트/, /사용자·권한 관리/]);
   await expect(choices.getByRole("link", { name: /사용자·권한 관리/ })).toHaveAttribute("href", "https://console.example.test/admin/users");
   await expect(choices.getByRole("link", { name: /AI로 앱 만들기/ })).toHaveAttribute("href", "https://codex.example.test");
@@ -554,7 +554,9 @@ test("portal root offers only authorized workspaces and keeps the scoped console
   access = { dev: false, console: null, codexOrigin: null };
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "업무 홈", exact: true })).toBeVisible();
-  await expect(toggle).toHaveCount(0);
+  await account.click();
+  await expect(page.locator(".portal-account").getByRole("link", { name: "내 설정", exact: true })).toBeVisible();
+  await expect(choices).toHaveCount(0);
 });
 
 test("an empty category layout still groups the visible catalog, without changing personal pins", async ({ page }) => {
@@ -573,14 +575,14 @@ test("an empty category layout still groups the visible catalog, without changin
   let categories: unknown[] = [];
   await page.route("**/api/v1/launcher/categories", r => r.fulfill({ json: { categories } }));
   await page.goto("/");
-  await expect(page.locator("#shortcuts-list .shortcut-tile-name")).toHaveText(["MESSENGER"]);
-  await expect(page.locator(".home-split .shortcut-tile")).toHaveCount(5);
+  // The person's own shortcut comes first; the other apps follow.
+  await expect(page.locator("#shortcuts-list .shortcut-tile-name")).toHaveText(["MESSENGER", "WHITEBOARD", "DOCS", "PMS", "PLM"]);
+  await page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true }).click();
   const edit = page.locator(".desktop-edit");
   await edit.click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(edit).toBeFocused();
-  await page.locator(".portal-library-link").click();
   await expect(page.locator(".directory-group h2")).toHaveText([/소통·협업.*2/, /문서·자료.*1/, /기획·운영.*2/]);
   const side = page.locator(".directory-filters");
   await side.getByRole("button", { name: /기획·운영/ }).click();
@@ -596,32 +598,54 @@ test("an empty category layout still groups the visible catalog, without changin
   await expect(page.locator(".app-directory .shortcut-tile")).toHaveCount(5);
 });
 
-test("the start page opens recently used apps directly and falls back to shortcuts", async ({ page }) => {
+test("the start page lists shortcuts first, then the other running apps", async ({ page }) => {
   await setup(page, "portal");
   await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), workspaceLauncher: true } }));
   await page.route("**/api/v1/me/workspaces", r => r.fulfill({ json: { dev: true, console: null, codexOrigin: null } }));
   const stopped = { ...app, id: "stopped-installation", appId: "stopped", name: "Stopped", runtimeStatus: "stopped" };
   await page.route("**/api/v1/installations", r => r.fulfill({ json: [app, stopped] }));
   let pinnedApps: string[] = [];
-  let recent: string[] = [];
   await page.route("**/api/v1/me", r => r.fulfill({ json: browserUser(r, { ...user, preferences: { ...defaultPreferences, pinnedApps } }) }));
-  await page.route("**/api/v1/me/recent-work", r => r.fulfill({ json: { apps: recent, items: [], coveredHomeCards: [] } }));
+  await page.route("**/api/v1/me/recent-work", r => r.fulfill({ json: { apps: [stopped.id, app.id], items: [], coveredHomeCards: [] } }));
   await page.goto("/");
   const myApps = page.locator(".work-home");
-  await expect(myApps.getByRole("heading", { name: "사용할 수 있는 앱" })).toBeVisible();
-  await expect(myApps.locator(".recent-apps")).toHaveCount(0);
+  await expect(myApps.getByRole("heading", { name: "내 앱" })).toBeVisible();
   await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
   pinnedApps = ["stopped", "ledger"];
-  recent = [stopped.id];
   await page.reload();
-  await expect(myApps.getByRole("heading", { name: "내 바로가기" })).toBeVisible();
+  await expect(myApps.locator("#shortcuts-list .shortcut-tile-name")).toHaveText(["Stopped", app.name]);
   await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
-  recent = [stopped.id, app.id];
-  await page.reload();
-  await expect(myApps.getByRole("heading", { name: "최근 앱" })).toBeVisible();
-  await expect(myApps.getByRole("link", { name: /Stopped/ })).toHaveCount(0);
-  await myApps.locator(".recent-apps").getByRole("link", { name: app.name, exact: true }).click();
+  await myApps.getByRole("link", { name: app.name + " 열기", exact: true }).click();
   await expect(page).toHaveURL(/\/environments\/prod\/apps\/ledger$/);
+});
+
+test("the business home leads to making an app and lists the apps this person made", async ({ page }) => {
+  await setup(page, "portal");
+  let making: unknown = { connected: false, apps: [] };
+  await page.route("**/api/v1/me/making", r => making ? r.fulfill({ json: making }) : r.fulfill({ status: 503, json: {} }));
+  await page.goto("/");
+  const maker = page.locator(".make-app");
+  await expect(maker.getByRole("listitem")).toHaveCount(3);
+  await expect(maker.locator(".is-done")).toHaveCount(0);
+  await expect(maker.getByRole("link")).toHaveAttribute("href", "/cli/install");
+  await expect(page.locator(".made-apps")).toHaveCount(0);
+  const made = (id: string, state: object) => ({ appId: id, appInstanceId: null, appKey: null, name: "앱 " + id, iconKey: null, testable: false, inReview: false, inUse: false, ...state });
+  making = { connected: true, apps: [
+    made("draft", {}), made("testing", { testable: true }), made("review", { testable: true, inReview: true, inUse: true }), made("used", { testable: true, inUse: true }),
+  ] };
+  await page.reload();
+  await expect(maker.locator(".is-done")).toHaveCount(1);
+  const rows = page.locator(".made-apps li");
+  await expect(rows).toHaveText([/앱 draft만드는 중/, /앱 testing테스트 중/, /앱 review배포 검토 중/, /앱 used사용 중/]);
+  await expect(rows.nth(0).getByRole("link")).toHaveCount(1);
+  await expect(rows.nth(1).getByRole("link", { name: /테스트/ })).toHaveAttribute("href", "https://dev-portal.example.test/environments/dev/apps/testing");
+  await expect(rows.nth(1).getByRole("link", { name: /고치기/ })).toHaveAttribute("href", "/cli/install#change-app");
+  // A failed read hides what is unknown and keeps the way to make an app.
+  making = null;
+  await page.reload();
+  await expect(maker.getByRole("link")).toBeVisible();
+  await expect(maker.locator(".is-done")).toHaveCount(0);
+  await expect(page.locator(".made-apps")).toHaveCount(0);
 });
 
 test("a signed-out portal app link resumes with its query and fragment after sign-in", async ({ page }) => {
@@ -665,7 +689,7 @@ for (const [surface, target] of [
   });
 }
 
-test("a guest keeps the original page and can sign in after one silent check", async ({ page }) => {
+test("a guest goes straight to the sign-in form after one silent check and returns to the original page", async ({ page }) => {
   await setup(page, "portal");
   await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), checkSso: true } }));
   let checks = 0;
@@ -681,12 +705,24 @@ test("a guest keeps the original page and can sign in after one silent check", a
   });
   const target = "/environments/prod/apps/ledger/overview?view=open#today";
   await page.goto(target);
-  await expect(page.getByRole("link", { name: "회원가입 신청" })).toBeVisible();
-  await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
-  await page.getByRole("link", { name: "로그인", exact: true }).click();
+  await expect(page.locator(".shell")).toBeVisible();
   await expect(page).toHaveURL(url => url.pathname + url.search + url.hash === target);
   await expect(page.locator(".login-card")).toHaveCount(0);
   expect(checks).toBe(1);
+  expect(signedIn).toBe(true);
+});
+
+test("a sign-out or a failed sign-in stops at the login page instead of opening the form again", async ({ page }) => {
+  await setup(page, "portal");
+  await page.route("**/auth/options", r => r.fulfill({ json: { ...browserOptions(r), checkSso: true } }));
+  await page.route("**/api/v1/me", r => r.fulfill({ status: 401 }));
+  let redirects = 0;
+  await page.route("**/auth/login*", r => { redirects++; return r.abort(); });
+  for (const result of ["signed-out", "expired", "forbidden", "unavailable", "signing-out"]) {
+    await page.goto("/?login=" + result);
+    await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
+  }
+  expect(redirects).toBe(0);
 });
 
 test("my profile distinguishes active groups, a failed read and no assignments without saving edits", async ({ page }) => {
@@ -906,6 +942,7 @@ for (const admin of [true, false]) {
         cliVersion: "0.28.1", commands: { unix: "install", windows: "install", login: "miy auth login" } } }),
     );
     await page.goto("/cli/install#maintenance");
+    await expect(page.getByRole("article")).toHaveAccessibleName("업데이트와 연결 관리");
     const header = page.locator("header.shell-header");
     const rail = page.locator("#platform-navigation");
     const links = header.locator(".portal-page-nav");
@@ -928,7 +965,7 @@ for (const admin of [true, false]) {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("플랫폼 관리", { exact: true })).toHaveCount(admin ? 1 : 0);
-    await expect(dialog.getByText("통합 설치", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("앱 만들기", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     const account = header.locator(".portal-account");
     await account.getByRole("button").click();

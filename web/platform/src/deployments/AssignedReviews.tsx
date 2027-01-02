@@ -8,7 +8,7 @@ import { useAdminAppRead } from "../data/admin-apps";
 import { useManagedInstallations } from "../data/installations";
 import { formatDateTime } from "../platform/time/time-utils";
 import { Button, Loading, Notice, useConfirm } from "../ui";
-import { ConnectionImpact, PromotionRequest, useRejection, type OnRejection } from "./PromotionRequest";
+import { ConnectionImpact, PromotionRequest, RequestSummary, useRejection, type OnRejection } from "./PromotionRequest";
 import { DatabaseImpact, MigrationFiles, PermissionName } from "./ReleaseImpact";
 import { installationKey, instancePath, running } from "./releases";
 import { verifyPlan, type Plan } from "./review";
@@ -106,7 +106,7 @@ export function AssignedReview({ csrf }: { csrf: string }) {
   const retain = !read.error || (isApiError(read.error) &&
     (read.error.kind === "network" || (read.error.status ?? 0) >= 500));
   const feedback = useReviewFeedback(appId ?? "", typeof release === "string" ? release : undefined, row, retain);
-  return <div className="release-detail" id={feedback.region} tabIndex={-1}>
+  return <div className="release-detail assigned-review" id={feedback.region} tabIndex={-1}>
     {feedback.waiting}
     {feedback.recovery}
     <Link to="/environments/$environment" params={{ environment: "prod" }}>{t("assigned.back")}</Link>
@@ -217,13 +217,13 @@ function Decision({ item, prod, csrf, refresh, tracker, stale, previousDraft, on
   const notNewer = prod && item.releaseId !== prod.releaseId &&
     item.version.localeCompare(prod.version, "en", { numeric: true }) <= 0;
   const platform = Object.entries(item.productionPlatformPermissions);
+  const other = item.requestedPermissions.filter(name => !name.startsWith("platform:"));
   const change = <div className="release-confirm">
     {review ? <strong>{prod?.version ?? t("first")} → {item.version}</strong> :
       <strong>{t("assigned.candidate", { version: item.version })}</strong>}
     <p>{t("assigned.evidence", { passed: item.passed, skipped: item.notRun })}</p>
-    <p className="release-muted">{t("assigned.scope")}</p>
-    {review && <DatabaseImpact installed={!!prod} value={impact?.pendingMigrations} />}
-    <p>{t("assigned.permissions")} {item.requestedPermissions.join(", ") || t("assigned.none")}</p>
+    {review && <p><DatabaseImpact installed={!!prod} value={impact?.pendingMigrations} /></p>}
+    {(other.length > 0 || !platform.length) && <p>{t("assigned.permissions")} {other.join(", ") || t("assigned.none")}</p>}
     {platform.length > 0 && <>
       {review && <>
         <strong>{t("assigned.currentPermissions")}</strong>
@@ -238,17 +238,18 @@ function Decision({ item, prod, csrf, refresh, tracker, stale, previousDraft, on
     {item.requestedPermissions.some(name => name.startsWith("app:")) &&
       <p className="release-caution">{t("assigned.providerReview")}</p>}
     {notNewer && <p>{t("notNewer")}</p>}
-    {impact && <MigrationFiles value={impact.pendingMigrations} />}
+    {impact && prod && <MigrationFiles value={impact.pendingMigrations} />}
     {impact?.sharedApi && <p>{t("assigned.sharedApi", {
       added: impact.sharedApi.added.length, changed: impact.sharedApi.changed.length, removed: impact.sharedApi.removed.length,
     })}</p>}
   </div>;
   return <>
     {dialog}
-    <ReviewHeading name={item.name} />
+    <ReviewHeading name={t("reviewTitle", { name: item.name, version: item.version })} />
+    <RequestSummary item={item} releaseId={item.releaseId} update={!!prod} />
     <PromotionRequest dev={dev} csrf={csrf} refresh={refresh} previousDraft={previousDraft} disabled={stale || sending} onEdit={value => { edit(value !== null); onEdit(value); }} onRejection={onRejection} />
     <section className="release-panel release-impact">
-      <h2>{t("impact")}</h2>
+      <h2>{t("effect.title")}</h2>
       {change}
       <details className="release-identifiers">
         <summary>{t("assigned.identifiers")}</summary>
@@ -261,13 +262,13 @@ function Decision({ item, prod, csrf, refresh, tracker, stale, previousDraft, on
     {changed && <Notice id={changedId} role="status" tone="warning">{t("assigned.reviewChanged")}</Notice>}
     <div key="actions" className="release-line">
       {refreshButton}
-      <Button disabled={!ready || editing} aria-describedby={changed ? changedId : undefined}
+      <Button variant="primary" disabled={!ready || editing} aria-describedby={changed ? changedId : undefined}
         onClick={event => {
           setChanged(false);
           openedFor.current = key;
           trigger.current = event.currentTarget;
           void promote(() => confirm({
-            title: t("confirmTitle", { name: item.name }), body: <>{change}<p>{item.summary}</p></>,
+            title: t("confirmTitle", { name: item.name }), body: change,
             confirmLabel: t("start"), returnFocus: trigger.current,
           }));
         }}>{t(sending ? "confirming" : "reviewFinal")}</Button>

@@ -153,10 +153,9 @@ test("development account selection preserves ordinary CLI browser approval", as
     await page.getByRole("button", { name: /사용자 A/ }).click();
     await expect(page).toHaveURL(verificationUrl);
     await expect(
-      page.getByRole("heading", { name: "CLI 로그인 승인" }),
+      page.getByRole("heading", { name: "CLI를 내 계정에 연결할까요?" }),
     ).toBeVisible();
-    await expect(page.getByText(origin, { exact: true })).toBeVisible();
-    await expect(page.getByText(consoleOrigin, { exact: true })).toBeVisible();
+    await expect(page.getByText(origin.replace("https://", ""), { exact: true })).toBeVisible();
     const meResponse = await context.request.get(consoleOrigin + "/api/v1/me");
     expect(meResponse.status()).toBe(200);
     const me = await meResponse.json();
@@ -164,13 +163,14 @@ test("development account selection preserves ordinary CLI browser approval", as
     expect(me.admin).toBe(false);
     expect(me.development).toBe(true);
     const approve = page.getByRole("button", {
-      name: "이 계정으로 CLI 연결 승인",
+      name: "승인",
+      exact: true,
     });
     await expect(approve).toBeDisabled();
     await page.getByLabel("인증 코드").fill(device.userCode);
     await approve.click();
     await expect(page.getByRole("status")).toContainText(
-      "CLI 연결을 승인했습니다",
+      "승인했습니다",
     );
     await expect(approve).toHaveCount(0);
     const exchange = await client.post("/auth/cli/token", {

@@ -202,8 +202,9 @@ test("the sign-in page says how to get an account or a new password", async ({ p
   await mock(page, null);
   await page.goto("/");
   await expect(page.getByRole("link", { name: "로그인", exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "회원가입 신청" })).toBeVisible();
-  await expect(page.getByText("비밀번호를 잊었다면 관리자에게 재설정 링크를 요청하세요.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "가입 신청", exact: true })).toBeVisible();
+  await page.getByText("비밀번호를 잊었나요?").click();
+  await expect(page.getByText("관리자에게 재설정 링크를 요청하세요.")).toBeVisible();
 });
 
 test("a public signup requests approval before the applicant sets a password", async ({ page }) => {
@@ -214,7 +215,7 @@ test("a public signup requests approval before the applicant sets a password", a
     return route.fulfill({ status: 202, json: { status: "received" } });
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "회원가입 신청" }).click();
+  await page.getByRole("link", { name: "가입 신청", exact: true }).click();
   await expect(page).toHaveURL(/\/signup$/);
   await field(page, "name").fill("가입 신청자");
   await field(page, "email").fill("applicant@example.test");

@@ -70,8 +70,13 @@ export type Review = {
   schema: "new" | "different" | "same" | "unknown";
   audience: Audience;
   permissions: { name: string; status: "automatic" | "added" | "kept" | "excluded" | "removed" }[];
+  /** Who already has production use, by id. */
+  users: string[];
+  groups: string[];
   blocked?: string;
   signature: string;
+  /** Everything in the signature except the groups, which one decision may add to. */
+  core: string;
 };
 
 function matches(item: Snapshot | null, row?: Installation) {
@@ -177,6 +182,13 @@ export async function productionPolicy({ dev, prod }: Pair, signal?: AbortSignal
   return { audience, users, groups, approval };
 }
 
+/** Give groups use of the production app. The server requires an administrator. */
+export async function allowGroups(appId: string, groups: string[], csrf: string, signal: AbortSignal) {
+  for (const groupId of groups) await request("/api/v1/group-grants", csrf, {
+    method: "PUT", signal, body: JSON.stringify({ appId, groupId, environment: "prod", permission: "use", enabled: true }),
+  });
+}
+
 export async function readReview(pair: Pair, csrf: string, signal?: AbortSignal): Promise<Review> {
   const { dev, prod } = pair;
   const uuid = dev.appInstanceId!;
@@ -214,7 +226,11 @@ export async function readReview(pair: Pair, csrf: string, signal?: AbortSignal)
     !plan.canSubmit ? plan.checks.find(c => c.status === "failed")?.code ?? "preflight_failed" : undefined;
   // Compare only fields shown in the review or used in the decision. Never send
   // the dev approval, audience, secrets or a client-constructed snapshot to prod.
-  const signature = JSON.stringify([plan.expectedState, plan.releaseImpact, plan.changes, plan.checks, testDb,
-    permissions, approval?.revision, users, groups, audience]);
-  return { plan, schema, permissions, audience, blocked, signature };
+  // The server's digest also covers the groups, so the core leaves it out. Its
+  // other inputs are read here or compared with the pair before submission.
+  const { review: pin, ...target } = plan.expectedState;
+  const core = JSON.stringify([target, pin.promotionRequestId, plan.releaseImpact, plan.changes, plan.checks, testDb,
+    permissions, approval?.revision, users, audience.mode === "all"]);
+  const signature = JSON.stringify([core, pin, groups]);
+  return { plan, schema, permissions, audience, users, groups, blocked, signature, core };
 }

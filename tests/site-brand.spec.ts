@@ -69,8 +69,9 @@ test("the same public file supplies login, tab icon and install guide without se
   await expect(page.locator(".public-bar .site-wordmark")).toBeVisible();
   expect(await page.locator(".public-bar .site-wordmark").evaluate(el => el.clientWidth >= 100)).toBe(true);
   await expect(page.locator(".public-bar .brand")).toHaveAttribute("href", "/");
-  await expect(page.locator(".cli-install > p").first()).toContainText("Shared Workspace");
-  await expect(page.locator(".cli-install pre").first()).not.toContainText("Shared Workspace");
+  await expect(page).toHaveTitle(/^Shared Workspace .+ · 앱 만들기$/);
+  // The request that a person pastes into a tool never carries the site's own text.
+  await expect(page.locator(".connect-request pre")).not.toContainText("Shared Workspace");
 });
 
 test("a file swap updates an open tab on return; unavailable, invalid or external branding never blocks login", async ({ page }) => {

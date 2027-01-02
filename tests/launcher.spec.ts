@@ -86,9 +86,25 @@ async function homeShortcuts(page: Page) {
   return page.locator("#my-shortcuts .shortcut-tile-name").allTextContents();
 }
 
+/** The portal's own pages name every destination; the launcher sits beside an open app. */
+async function openLauncher(page: Page, app = "chat") {
+  await page.goto("/environments/dev/apps/" + app);
+  await page.getByRole("button", { name: "앱 런처" }).click();
+}
+
+/** Home and the library edit the shortcuts without the launcher. */
+async function editShortcuts(page: Page) {
+  await page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true }).click();
+  await page.getByRole("button", { name: "바로가기 편집", exact: true }).click();
+}
+
+async function goHome(page: Page) {
+  await page.locator("#platform-navigation").getByRole("link", { name: "홈", exact: true }).click();
+}
+
 test("the narrow library keeps categories, search, sort and view controls usable", async ({ page }) => {
   await openPortal(page);
-  await page.locator(".portal-library-link").click();
+  await page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true }).click();
   await expect(page.locator(".library-results .shortcut-tile")).toHaveCount(4);
   for (const width of [320, 390, 480]) {
     await page.setViewportSize({ width, height: 820 });
@@ -126,7 +142,7 @@ test("a hundred apps remain searchable and retain the list position across visit
       appIds: [...apps.slice(index * 10, index * 10 + 10).map(a => a.appId), "absent"], updatedAt,
     })),
   } }));
-  const library = page.locator(".portal-library-link");
+  const library = page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true });
   await library.click();
   await expect(page).toHaveURL(/\/environments\/dev\/library$/);
   await expect(page.locator(".directory-group")).toHaveCount(10);
@@ -156,7 +172,7 @@ test("a hundred apps remain searchable and retain the list position across visit
   await list.evaluate(node => { node.scrollTop = 1560; });
   await expect.poll(() => list.evaluate(node => node.scrollTop)).toBe(1560);
   await expect(search).toBeInViewport();
-  await page.locator(".portal-page-nav a").first().click();
+  await page.locator(".rail-main").getByRole("link", { name: "홈", exact: true }).click();
   await expect.poll(() => homeShortcuts(page)).toEqual(["화이트보드", "업무 도구 98"]);
   await library.click();
   await expect(page.locator(".library-results.rows")).toBeVisible();
@@ -172,9 +188,13 @@ test("a hundred apps remain searchable and retain the list position across visit
 test("an empty development home does not pin visible test installations", async ({ page }) => {
   const { categoryReads } = await openPortal(page);
   await expect.poll(() => homeShortcuts(page)).toEqual([]);
+  const main = page.locator("#platform-navigation .rail-main a");
+  await expect(main).toHaveCount(4);
+  expect(await main.evaluateAll(links => links.map(link => link.getAttribute("aria-label")))).toEqual(["홈", "전체 앱", "앱 만들기", "관리 콘솔"]);
+  for (const link of await main.all()) await expect(link.locator(".rail-label")).toBeVisible();
+  await expect(page.locator("#platform-navigation .rail-links a, .rail-launcher")).toHaveCount(0);
+  await page.goto("/environments/dev/apps/chat");
   await expect(page.locator("#platform-navigation")).toHaveCSS("width", "48px");
-  await expect.poll(() => railApps(page)).toEqual(["홈"]);
-  await expect(page.locator(".rail-apps .rail-launcher")).toBeVisible();
   // Categories are read when the launcher opens, not on every page.
   expect(categoryReads()).toBe(0);
   const launcher = page.getByRole("button", { name: "앱 런처" });
@@ -199,7 +219,7 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
 }) => {
   const { categoryReads } = await openPortal(page, { pinnedApps: ["wiki"] });
   const launcher = page.getByRole("button", { name: "앱 런처" });
-  await launcher.click();
+  await openLauncher(page);
   const menu = page.getByRole("dialog", { name: "앱 런처" });
   await expect(menu).toBeVisible();
   await expect(launcher).toHaveAttribute("aria-expanded", "true");
@@ -249,19 +269,19 @@ test("the launcher menu groups apps by category, keeps uncategorized apps, and c
 
 test("shortcuts cannot be overwritten while the installation list is unavailable", async ({ page }) => {
   const { patches } = await openPortal(page, { pinnedApps: ["ledger", "docs"], catalogUnavailable: true });
-  await page.getByRole("button", { name: "앱 런처" }).click();
-  await expect(page.getByRole("button", { name: "내 바로가기 편집" })).toBeDisabled();
+  await page.locator(".rail-main").getByRole("link", { name: "전체 앱", exact: true }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  const edit = page.getByRole("button", { name: "바로가기 편집", exact: true });
+  for (const button of await edit.all()) await expect(button).toBeDisabled();
   await page.evaluate(() => window.dispatchEvent(new Event("miy:edit-shortcuts")));
-  await expect(page.getByRole("dialog", { name: "내 바로가기 편집" })).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "앱 런처" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(patches).toHaveLength(0);
 });
 
 test("reordering visible shortcuts preserves a saved app absent from the catalog", async ({ page }) => {
   const original = ["ledger", "ghost", "docs"];
   const { patches } = await openPortal(page, { pinnedApps: original });
-  await page.getByRole("button", { name: "앱 런처" }).click();
-  await page.getByRole("button", { name: "내 바로가기 편집" }).click();
+  await editShortcuts(page);
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await expect(editor).toContainText("내 바로가기 2개");
   await editor.getByRole("button", { name: "문서 관리 위로 이동" }).click();
@@ -274,7 +294,7 @@ test("reordering visible shortcuts preserves a saved app absent from the catalog
 test("the editor pins, reorders and unpins, then saves the exact list with the CSRF header", async ({ page }) => {
   const { patches } = await openPortal(page, { pinnedApps: ["ledger", "docs"] });
   await expect.poll(() => homeShortcuts(page)).toEqual(["장부", "문서 관리"]);
-  await page.getByRole("button", { name: "앱 런처" }).click();
+  await openLauncher(page);
   await page.getByRole("dialog", { name: "앱 런처" }).getByRole("button", { name: "내 바로가기 편집" }).click();
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await expect(editor).toBeVisible();
@@ -295,15 +315,15 @@ test("the editor pins, reorders and unpins, then saves the exact list with the C
       csrf: "launcher-csrf",
     },
   ]);
-  await expect.poll(() => homeShortcuts(page)).toEqual(["장부", "사내 메신저"]);
   await expect(page.getByRole("button", { name: "앱 런처" })).toBeFocused();
+  await goHome(page);
+  await expect.poll(() => homeShortcuts(page)).toEqual(["장부", "사내 메신저"]);
 });
 
 test("unpinning the last shortcut persists across login reload", async ({ page }) => {
   const { patches } = await openPortal(page, { pinnedApps: ["wiki"] });
   await expect.poll(() => homeShortcuts(page)).toEqual(["위키"]);
-  await page.getByRole("button", { name: "앱 런처" }).click();
-  await page.getByRole("button", { name: "내 바로가기 편집" }).click();
+  await editShortcuts(page);
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await editor.getByRole("checkbox", { name: "위키 내 바로가기에 추가" }).first().uncheck();
   await editor.getByRole("button", { name: "저장", exact: true }).click();
@@ -311,6 +331,7 @@ test("unpinning the last shortcut persists across login reload", async ({ page }
   expect(patches).toEqual([
     { method: "PATCH", path: "/api/v1/me/preferences", body: { pinnedApps: [], expectedPinnedApps:["wiki"] }, csrf: "launcher-csrf" },
   ]);
+  await goHome(page);
   await expect.poll(() => homeShortcuts(page)).toEqual([]);
 });
 
@@ -323,15 +344,14 @@ test("find and pin an app among 50, return after reload, and keep six rail short
   }));
   await openPortal(page, { apps, pinnedApps: apps.slice(0, 6).map((app) => app.appId) });
   await mockFrames(page, () => apps, () => ({ json: { title: "저장된 제목" } }));
-  await page.locator("#my-shortcuts").getByRole("button", { name: "앱 추가", exact: true }).click();
+  await page.goto("/environments/dev/apps/catalog-0");
+  await page.getByRole("button", { name: "앱 런처" }).click();
   const menu = page.getByRole("dialog", { name: "앱 런처" });
   await menu.getByRole("searchbox").fill("Catalog 49");
   await menu.getByRole("button", { name: "Catalog 49 바로가기 추가", exact: true }).click();
   await expect(menu.getByRole("button", { name: "Catalog 49 바로가기 해제" })).toBeVisible();
-  await page.reload();
-  await expect(page.locator("#my-shortcuts .shortcut-tile")).toHaveCount(6);
-  await expect(page.locator("#my-shortcuts").getByText("Catalog 49")).toHaveCount(0);
-  await page.getByRole("button", { name: "1개 더 보기" }).click();
+  await page.goto("/environments/dev");
+  await expect(page.locator("#my-shortcuts .shortcut-tile")).toHaveCount(7);
   const tile = page.locator("#my-shortcuts .shortcut-tile").filter({ hasText: "Catalog 49" });
   await tile.getByRole("link", { name: "Catalog 49 열기" }).click();
   await expect(page).toHaveURL(/apps\/catalog-49/);
@@ -426,15 +446,15 @@ test("recent work replaces the summary card that lists the same visits", async (
 
 test("the editor restores the default shortcuts", async ({ page }) => {
   const { patches } = await openPortal(page, { pinnedApps: ["wiki", "chat"] });
-  await page.getByRole("button", { name: "앱 런처" }).click();
-  await page.getByRole("button", { name: "내 바로가기 편집" }).click();
+  await editShortcuts(page);
   const editor = page.getByRole("dialog", { name: "내 바로가기 편집" });
   await editor.getByRole("button", { name: "기본 바로가기로" }).click();
   await expect(editor).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "앱 런처" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "바로가기 편집", exact: true })).toBeFocused();
   expect(patches.map((patch) => patch.body)).toEqual([
     { resetAppShortcuts: true, expectedPinnedApps: ["wiki", "chat"] },
   ]);
+  await goHome(page);
   await expect.poll(() => homeShortcuts(page)).toEqual(["문서 관리"]);
 });
 
@@ -442,7 +462,7 @@ test("an owner can open settings from all dev apps before pinning", async ({ pag
   const owned = { ...base, appInstanceId: base.id };
   const other = { ...installations[1]!, appInstanceId: installations[1]!.id };
   await openPortal(page, { apps: [owned, other], developerSettingsApps: [owned.appInstanceId] });
-  await page.getByRole("button", { name: "앱 런처" }).click();
+  await openLauncher(page, "docs");
   const menu = page.getByRole("dialog", { name: "앱 런처" });
   const settings = menu.getByRole("link", { name: /장부 앱 설정/ });
   await expect(settings).toHaveAttribute("href", "https://console.example.test/developer/apps/" + owned.appInstanceId + "/settings");
@@ -669,6 +689,7 @@ test("the console category editor creates, renames, assigns, saves and deletes w
 
 test("the launcher and the category editor speak English when the saved language is English", async ({ page }) => {
   await openPortal(page, { locale: "en-US", pinnedApps: ["wiki"] });
+  await page.goto("/environments/dev/apps/chat");
   const launcher = page.getByRole("button", { name: "App launcher" });
   await expect(launcher).toContainText("All apps");
   await launcher.click();
@@ -706,7 +727,7 @@ test("a 100-app launcher keeps search and category controls available at the end
     await pending;
     await route.fulfill({ json: { categories: groups } });
   });
-  await page.getByRole("button", { name: "앱 런처" }).click();
+  await openLauncher(page, "catalog-0");
   const menu = page.getByRole("dialog", { name: "앱 런처" });
   const items = menu.getByRole("link");
   const field = menu.getByRole("searchbox");

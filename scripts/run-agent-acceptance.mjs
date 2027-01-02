@@ -79,8 +79,8 @@ async function loginCli(config, user) {
   check(pending.status === 'pending' && new URL(pending.verificationUrl).origin === origin, 'unexpected_device_target');
   await user.page.goto(pending.verificationUrl);
   await user.page.locator('input[name=userCode]').fill(pending.userCode);
-  await user.page.getByRole('button', { name: '이 계정으로 CLI 연결 승인', exact: true }).click();
-  await user.page.getByRole('status').filter({ hasText: 'CLI 연결을 승인했습니다' }).waitFor();
+  await user.page.getByRole('button', { name: '승인', exact: true }).click();
+  await user.page.getByRole('status').filter({ hasText: '승인했습니다' }).waitFor();
   const authenticated = await cli(config, ['auth', 'wait', pending.loginId]);
   check(authenticated.status === 'authenticated' && authenticated.userId === user.me.id, 'device_identity_mismatch');
   const key = digest('session\0' + origin + '\0' + user.me.id);
