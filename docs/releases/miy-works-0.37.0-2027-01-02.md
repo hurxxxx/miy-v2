@@ -74,6 +74,6 @@ CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows �
 
 - 반영 전 백업은 `/srv/miy-backups/online/20270101T234552Z`다. 다음 변경 전 백업이 성공하면 교체된다. 직전 계정 정리의 복구점 `20270101T212040Z`에는 지워지지 않도록 `.keep`을 두었다. 필요 없어지면 이 파일을 지운다.
 - 이전 서버·CLI·인덱스·웹·브랜딩과 중지 덤프는 `/srv/miy-backups/platform/login-0370-20270101T2318Z`에 있다.
-- 되돌리기는 `/srv/miy-prod/evidence/login-0370-20270101T2318Z`에서 `python3 -B rollout.py rollback`이다. 서버·워커·포털·CLI 인덱스와 서버 계정의 CLI를 0.36.0으로 함께 되돌린다. schema 60은 표 하나만 추가했으므로 그대로 둔다. 먼저 같은 폴더의 `RECOVERY.md`를 읽는다. 이 도구는 `installer-index.json`이나 포털 `index.html`이 반영 때와 다르면 멈추므로, 둘 다 갱신한 지금은 아래 방법으로 설치기와 포털을 먼저 되돌려야 한다.
+- 되돌리기는 `/srv/miy-prod/evidence/login-0370-20270101T2318Z`에서 `python3 -B rollout.py rollback`이다. 서버·워커·포털·CLI 인덱스와 서버 계정의 CLI를 0.36.0으로 함께 되돌린다. schema 60은 표 하나만 추가했으므로 그대로 둔다. 먼저 같은 폴더의 `RECOVERY.md`를 읽는다. 이 도구는 `installer-index.json`이나 포털 `index.html`이 반영 때와 다르면 멈추므로, 둘 다 갱신한 지금은 아래 방법으로 설치기와 포털을 먼저 되돌려야 한다. 그 뒤 [포털 화면 개편](portal-screens-2027-01-02.md#miyworks-반영)이 서버·포털·로그인 테마를 바꿨으므로 그 반영부터 되돌린다.
 - Windows 설치기만 되돌리려면 `/srv/miy-backups/platform/installer-d2980b9-20270102T0102Z`의 `installer-index.json`을 복원한다. 명령은 `/srv/miy-prod/evidence/installer-d2980b9-20270102T0102Z/RECOVERY.md`에 있다. 새 설치기 폴더는 지우지 않는다.
 - 포털 웹만 되돌리려면 `/srv/miy-backups/platform/portal-address-20270102T0206Z`의 `index.html`을 복원한다. 명령은 `/srv/miy-prod/evidence/portal-address-20270102T0206Z/RECOVERY.md`에 있다. 이전 파일이 그대로 있으므로 `index.html`만 바꾸면 된다.

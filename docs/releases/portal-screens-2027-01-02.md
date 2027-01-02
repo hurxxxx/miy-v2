@@ -1,6 +1,6 @@
 # 포털 화면 개편: 홈, 앱 만들기, 로그인, CLI 승인, 배포 검토 (2027-01-02)
 
-소개 영상을 찍으면서 처음 쓰는 사람이 막히는 화면 다섯 곳을 고쳤다. 설명 문장을 줄이고 제목·값·버튼만 남겼다. 소스 구현과 격리 검증까지 끝냈고 miy.works에는 아직 반영하지 않았다.
+소개 영상을 찍으면서 처음 쓰는 사람이 막히는 화면 다섯 곳을 고쳤다. 설명 문장을 줄이고 제목·값·버튼만 남겼다. 격리 검증을 마치고 2027-01-02 10:30 UTC(19:30 KST)에 [miy.works에 반영](#miyworks-반영)했다.
 
 ## 바꾼 것
 
@@ -20,10 +20,6 @@
 - 배포할 때 고른 그룹의 운영 사용 권한은 기존 `PUT /api/v1/group-grants`로 준다. 권한은 배포 확인값(digest)에 들어 있으므로 권한을 먼저 주고 상태를 다시 읽는다. 늘어난 것이 고른 그룹뿐이고 나머지가 그대로일 때만 새 확인값으로 배포를 요청한다. 권한 부여가 실패하거나 다른 내용이 바뀌면 배포하지 않는다. 그때까지 준 그룹 권한은 남는다.
 - 미확인 검사가 있으면 화면에서 따로 선택해야 배포할 수 있다. 서버의 판정은 그대로다.
 
-## 반영 순서
-
-새 포털 웹은 `/api/v1/me/making`이 없어도 동작하며 연결 상태와 내가 만든 앱만 보이지 않는다. 코어, 포털 웹, 로그인 테마를 함께 반영하면 된다. 게시된 CLI·SDK 번들은 바뀌지 않는다.
-
 ## 검사
 
 macOS(Apple silicon)에서 실행했다.
@@ -33,14 +29,14 @@ macOS(Apple silicon)에서 실행했다.
 | `cargo fmt --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS |
 | `cargo test --workspace --locked` | PASS 375, 제외 13. 뒤에 추가한 `a_makers_own_record_is_read_only_on_the_business_portal`은 `browser_boundary` 검사 8개로 따로 확인 |
 | 포털 `tsc --noEmit`, i18n, 색상, 명암비(52쌍), 토큰, 쓰기 판정, 문서 링크 | PASS |
-| `scripts/runtime-regression/ui.config.ts` | 380 PASS, 1 FAIL. 아래 참고 |
+| `scripts/runtime-regression/ui.config.ts` | 첫 실행 380 PASS, 1 FAIL. 시험을 고치고 전체를 다시 실행해 PASS 381 |
 | `tests/surface-boundaries.config.ts` | PASS 40 |
 | `tests/cli-experience.config.ts` | PASS 46 |
 | `scripts/runtime-regression/server-ui.config.ts`(실제 코어와 일회용 PostgreSQL) | PASS 13 |
 | `scripts/runtime-regression/http-ui.config.ts` · `packages/ui` | PASS 1 · PASS 65 |
 | `scripts/test-site-brand.py`, `--existing`(실제 Keycloak·PostgreSQL·Nginx) | PASS. 새 설치와 기존 설치의 테마 적용, 로그인, 로그아웃 |
 
-- FAIL 1건은 `tests/runtime-health.spec.ts`의 기기 승인 시험이다. 승인 화면의 서버 주소가 콘솔 주소 대신 CLI가 쓰는 포털 주소로 바뀌었는데 시험이 예전 주소를 찾았다. 시험을 고친 뒤 이 파일 35개는 개발 서버에서 PASS했다. 전체 381개를 다시 돌리지는 않았다.
+- FAIL 1건은 `tests/runtime-health.spec.ts`의 기기 승인 시험이다. 승인 화면의 서버 주소가 콘솔 주소 대신 CLI가 쓰는 포털 주소로 바뀌었는데 시험이 예전 주소를 찾았다. 시험을 고치고 전체 381개를 다시 실행해 PASS했다.
 - `surface-boundaries`의 첫 실행은 다른 미리보기 서버가 포트를 쓰고 있어 FAIL했고, 서버를 끄고 다시 실행해 PASS했다.
 - `test-site-brand.py`의 앞선 실행은 이 맥에 Nginx가 없고 기본 Python이 3.9라서 FAIL했다. Python 3.14와 `nginx:1.28-alpine` 컨테이너로 대신 실행해 PASS했다. 컨테이너에 맞춰 생성된 Nginx 설정의 listen·upstream 주소만 바꿨으므로 호스트에 설치한 Nginx 검사는 아니다.
 - 반영 준비 중에 로그인 테마 파일이 브라우저에 30일 동안 남는 것을 확인했다. 주소에 내용별 버전(`?v=`)을 붙이고 맞는지 보는 `packages/site-brand/tests/theme.test.mjs`를 추가했다. `packages/site-brand` 시험 6개와 `test-site-brand.py`, `--existing`을 다시 실행해 PASS했다.
@@ -48,4 +44,23 @@ macOS(Apple silicon)에서 실행했다.
 NOT_RUN
 
 - `tests/app-frames.spec.ts`, `tests/stack-ui.spec.ts`, `scripts/check-account-links.mjs`: 앱 프레임과 실제 로그인 서버를 갖춘 전체 스택이 필요하다. 바뀐 로그인 순서에 맞춰 코드만 고쳤다.
-- Windows 브라우저와 화면 낭독기, miy.works 반영 뒤 확인.
+- Linux에서의 Rust 시험, Windows 브라우저와 화면 낭독기.
+
+## miy.works 반영
+
+코어·워커, 포털 웹, 로그인 테마를 소스 `962454c`로 바꿨다. 버전은 0.37.0, DB는 schema 60 그대로다. CLI, 설치기, 앱 프레임, 공식 앱과 설정은 바꾸지 않았다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 포털 빌드 | PASS. 서버에서 만든 파일 113개가 시험에 쓴 빌드와 바이트까지 같다. 새 파일 12개를 추가하고 `index.html`을 교체했다 |
+| 전환 시간 | 코어·워커 0.88초, 로그인 서버 6.67초 |
+| 상태 | PASS. 세 포털, 로그인 서버, 실행 중인 앱 13개. 설치·권한·사용자·CLI 세션은 반영 전과 같다 |
+| 공개 파일 | PASS. 포털 파일 113개, 로그인 테마, 에이전트 안내(`agent-setup`). 설치 스크립트와 릴리스 노트는 반영 전과 같다 |
+| `GET /api/v1/me/making` | PASS. 로그인하지 않은 요청은 401 |
+| 로그인·앱 만들기 화면 | PASS. Chromium에서 PC, 휴대폰, 어두운 화면. 로그인은 영어도 확인 |
+| 로그인한 뒤의 홈, CLI 승인, 배포 검토 화면과 운영 되돌리기 | NOT_RUN |
+
+- 로그인 테마는 첫 반영에서 FAIL했다. 파일은 바뀌었지만 Keycloak이 컨테이너에 압축해 둔 이전 사본(`data/tmp/kc-gzip-cache`)을 재시작 뒤에도 브라우저에 보냈다. 반영 확인이 압축하지 않은 파일만 받아 이를 놓쳤고, 실제 화면을 열어 발견했다. 10:32 UTC에 사본을 새로 만들게 한 뒤 PASS했다. 그사이 로그인 화면을 연 것은 확인용 접속뿐이다. 반영 도구는 브라우저와 같은 압축 응답을 대조하고, 전환과 되돌리기에서 이전 사본을 치운다.
+- DB를 바꾸지 않아 DB 백업은 새로 만들지 않았다.
+
+**되돌리기.** 이전 서버·포털·테마 404개 파일은 `/srv/miy-backups/platform/screens-20270102T1026Z`에 있다. `/srv/miy-prod/evidence/screens-20270102T1026Z`의 `RECOVERY.md`를 읽고 `python3 -B rollout.py rollback`을 실행한다. 이후 서버나 포털을 다시 바꿨다면 이 도구는 멈춘다.
