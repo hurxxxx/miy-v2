@@ -48,7 +48,7 @@ CLI와 서버는 `caf7968`로 검사했다. 그 뒤 `009f8d9`까지는 Windows �
 
 ### 미실행
 
-- 실제 Windows 11, 실제 배율의 설치 화면: NOT_RUN. [인수 절차](../WINDOWS-ACCEPTANCE.md)
+- 실제 Windows 11, 실제 배율의 설치 화면: 게시할 때 NOT_RUN. 같은 날 [ARM64 가상 머신의 200% 화면에서 설치와 실행을 확인했다](windows-runtime-2027-01-02.md#windows-11에서-0370-설치). x64 PC는 NOT_RUN. [인수 절차](../WINDOWS-ACCEPTANCE.md)
 - 설치기 커밋이 CLI와 다른 경우를 받도록 고친 Windows 인수 검사기: NOT_RUN. PowerShell이 없어 실행하지 못했다.
 - Safari·Firefox, 실제 SSH·컨테이너·WSL·샌드박스, macOS 공증, GitHub 정식 릴리스, 운영 되돌리기: NOT_RUN.
 

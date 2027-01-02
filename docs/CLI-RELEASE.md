@@ -213,7 +213,7 @@ python3 scripts/package-cli-release.py package --binary target/x86_64-unknown-li
 
 [Windows installer workflow](../.github/workflows/windows-installer.yml)에 설치기 소스 `installer_commit`(40자리), 성공한 CLI 후보의 `cli_run_id`, `cli_version`, `cli_commit`(40자리), `cli_archive_sha256`, `cli_binary_sha256`을 명시한다. 검증한 Windows CLI ZIP을 내장하고 Windows 네이티브 설치 검사·화면 렌더 결과를 artifact로 남긴다. 이 workflow는 다운로드 서버나 GitHub Release에 자동 게시하지 않는다.
 
-CI 화면은 100% 배율뿐이므로 `test.ps1`이 설치기에 배율(100·125·150·200%)과 화면 크기를 넘겨 창을 그린다. 글자가 칸보다 크거나, 창이 화면을 벗어나거나, 컨트롤이 겹치면 실패한다. 배율별 캡처 `scale-*.png`도 artifact에 남으니 화면을 바꾼 뒤에는 직접 열어 본다. 스크립트 오류 문구를 추가하거나 바꾸면 `MiySetup.cs`의 `Guidance`에 한국어 안내를 넣는다. 빠지면 `scripts/test-windows-installer-package.py`가 실패한다.
+CI 화면은 100% 배율뿐이므로 `test.ps1`이 설치기에 배율(100·125·150·200%)과 화면 크기를 넘겨 창을 그린다. 글자가 칸보다 크거나, 창이 화면을 벗어나거나, 컨트롤이 겹치면 실패한다. 배율별 캡처 `scale-*.png`도 artifact에 남으니 화면을 바꾼 뒤에는 직접 열어 본다. 스크립트 오류 문구를 추가하거나 바꾸면 `MiySetup.cs`의 `Guidance`에 한국어 안내를 넣는다. 빠지면 `scripts/test-windows-installer-package.py`가 실패한다. 설치 창은 포털 설치 페이지의 ‘설치에 입력할 서버 주소’라는 이름을 인용하므로, 포털 문구를 바꾸면 설치기도 새로 만든다.
 
 Windows에서 같은 후보를 직접 빌드·검사할 때도 버전과 출처·해시를 명시한다. 값은 검증한 CLI `release.json`과 별도로 확인한 체크섬에서 가져온다.
 

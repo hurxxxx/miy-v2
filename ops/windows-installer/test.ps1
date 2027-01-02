@@ -30,6 +30,7 @@ $cases = New-Object Collections.Generic.List[object]
 $uiStates = [ordered]@{}
 $serverA = $null
 $serverB = $null
+$addressFailures = [ordered]@{}
 $failed = $false
 $sequence = 0
 
@@ -98,16 +99,21 @@ try {
 using System;
 using System.IO;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 public sealed class MiyInstallerFixture : IDisposable {
     readonly TcpListener listener;
     readonly Thread thread;
+    readonly X509Certificate2 certificate; // Serves HTTPS when present.
     volatile bool stopped;
     public volatile string Mode = "good";
     public readonly int Port;
-    public MiyInstallerFixture() {
+    public MiyInstallerFixture(X509Certificate2 certificate) {
+        this.certificate = certificate;
         listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
         Port = ((IPEndPoint)listener.LocalEndpoint).Port;
         thread = new Thread(Serve); thread.IsBackground = true; thread.Start();
@@ -117,12 +123,17 @@ public sealed class MiyInstallerFixture : IDisposable {
             try {
                 using (TcpClient client = listener.AcceptTcpClient()) {
                     client.ReceiveTimeout = 2000; client.SendTimeout = 2000;
-                    using (NetworkStream stream = client.GetStream()) {
+                    using (Stream stream = Open(client)) {
                         StringBuilder header = new StringBuilder();
                         while (header.Length < 16384) { int b = stream.ReadByte(); if (b < 0) break; header.Append((char)b); if (header.ToString().EndsWith("\r\n\r\n")) break; }
                         string body = "{\"schemaVersion\":1,\"cliContractVersion\":1,\"features\":[\"auth.device.v1\",\"auth.sessions.v1\"]}";
                         string status = "200 OK"; string extra = "";
                         if (Mode == "wrong") body = "{\"schemaVersion\":99}";
+                        if (Mode == "page") body = "<!doctype html><title>Company home page</title>";
+                        if (Mode == "missing") { status = "404 Not Found"; body = "<!doctype html><title>Not found</title>"; }
+                        if (Mode == "otherApi") body = "{\"status\":\"ok\"}";
+                        if (Mode == "unavailable") { status = "503 Service Unavailable"; body = ""; }
+                        if (Mode == "forbidden") { status = "403 Forbidden"; body = ""; }
                         if (Mode == "redirect") { status = "302 Found"; extra = "Location: https://foreign.invalid/\r\n"; body = ""; }
                         if (Mode == "large") body = new string('x', 140000);
                         byte[] payload = Encoding.UTF8.GetBytes(body);
@@ -132,6 +143,12 @@ public sealed class MiyInstallerFixture : IDisposable {
                 }
             } catch { if (stopped) return; }
         }
+    }
+    Stream Open(TcpClient client) {
+        if (certificate == null) return client.GetStream();
+        SslStream secure = new SslStream(client.GetStream(), false);
+        secure.AuthenticateAsServer(certificate, false, SslProtocols.Tls12, false);
+        return secure;
     }
     public void Dispose() { stopped = true; listener.Stop(); thread.Join(3000); }
 }
@@ -154,8 +171,8 @@ public sealed class MiyPackagedInstaller {
 }
 '@
     $packaged = New-Object MiyPackagedInstaller $installer
-    $serverA = New-Object MiyInstallerFixture
-    $serverB = New-Object MiyInstallerFixture
+    $serverA = [MiyInstallerFixture]::new($null)
+    $serverB = [MiyInstallerFixture]::new($null)
     $originA = 'http://127.0.0.1:' + $serverA.Port
     $originB = 'http://127.0.0.1:' + $serverB.Port
     $env:MIY_CONFIG_DIR = Join-Path $root 'settings'
@@ -198,6 +215,43 @@ public sealed class MiyPackagedInstaller {
         $shown = $packaged.ShownError('{"ok":false,"error":{"code":42,"message":"An unexpected English message"}}')
         Assert-True ($shown.Contains('42') -and -not $shown.Contains('English') -and $shown -match '[\uAC00-\uD7A3]') 'The GUI shows an unknown failure without Korean guidance or its code.'
     }
+    Case 'address_failures_are_told_apart' {
+        # A certificate that no PC trusts, kept in memory and never added to a certificate store.
+        $key = [Security.Cryptography.RSA]::Create(2048)
+        $request = [Security.Cryptography.X509Certificates.CertificateRequest]::new('CN=127.0.0.1', $key,
+            [Security.Cryptography.HashAlgorithmName]::SHA256, [Security.Cryptography.RSASignaturePadding]::Pkcs1)
+        $selfSigned = $request.CreateSelfSigned([DateTimeOffset]::UtcNow.AddDays(-1), [DateTimeOffset]::UtcNow.AddDays(1))
+        $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($selfSigned.Export('Pfx'))
+        $secure = [MiyInstallerFixture]::new($certificate)
+        $closed = [MiyInstallerFixture]::new($null)
+        $closed.Dispose()
+        $originSecure = 'https://127.0.0.1:' + $secure.Port
+        $notMiy = 'The address answered, but it is not a MIY server.'
+        $noConnection = 'Cannot connect to the server.'
+        try {
+            foreach ($check in @(
+                @('not-miy', 'missing', $originA, $notMiy), @('home-page', 'page', $originA, $notMiy),
+                @('other-api', 'otherApi', $originA, $notMiy), @('large-page', 'large', $originA, $notMiy),
+                @('incompatible', 'wrong', $originA, 'This address does not expose a compatible MIY server'),
+                @('redirect', 'redirect', $originA, 'The server did not return its capabilities directly.'),
+                @('unavailable', 'unavailable', $originA, 'The server answered with an error (HTTP 503).'),
+                @('forbidden', 'forbidden', $originA, 'The server answered with an error (HTTP 403).'),
+                @('certificate', 'good', $originSecure, 'This PC does not trust the server certificate.'),
+                @('no-connection', 'good', ('http://127.0.0.1:' + $closed.Port), $noConnection),
+                @('unknown-name', 'good', 'https://miy-installer-test.invalid', $noConnection),
+                @('https-to-http', 'good', ('https://127.0.0.1:' + $serverA.Port), $noConnection))) {
+                $serverA.Mode = $check[1]
+                $reply = Invoke-Bridge @{ action = 'probe'; server = $check[2] } 4
+                Assert-True ($reply.error.message.StartsWith($check[3])) ('The ' + $check[0] + ' address was reported as: ' + $reply.error.message)
+                $addressFailures[$check[0]] = $packaged.ShownError(($reply | ConvertTo-Json -Depth 4 -Compress))
+                Assert-True ($addressFailures[$check[0]] -match '[\uAC00-\uD7A3]') ('The ' + $check[0] + ' address is not explained in Korean.')
+            }
+        } finally { $serverA.Mode = 'good'; $secure.Dispose(); $certificate.Dispose(); $selfSigned.Dispose(); $key.Dispose() }
+        $shown = @('not-miy', 'incompatible', 'redirect', 'unavailable', 'certificate', 'no-connection' | ForEach-Object { $addressFailures[$_] })
+        Assert-True (@($shown | Select-Object -Unique).Count -eq $shown.Count) 'Different address failures show the same guidance.'
+        Assert-True ($addressFailures['unavailable'].Contains('HTTP 503')) 'The GUI hides the status that the server returned.'
+        Assert-True (-not [IO.Directory]::Exists($installDir) -and -not [IO.File]::Exists($config)) 'A failed address check changed files.'
+    }
     Case 'native_winforms_initial_state_is_simple_and_read_only' {
         $destination = Join-Path $evidence 'initial-form.png'
         $state = Read-UiState 'fresh' @{ installDir = $installDir; screenshot = $destination }
@@ -208,7 +262,7 @@ public sealed class MiyPackagedInstaller {
     }
     Case 'text_is_never_cut_off_at_any_display_scale' {
         # The window can show an operation, an installation and a settings failure together.
-        $failure = @('Cannot verify the MIY server.', 'The installed binary differs from its ownership record.', 'Windows could not run the bundled CLI (0xC0000135).' |
+        $failure = @('This PC does not trust the server certificate.', 'The installed binary differs from its ownership record.', 'Windows could not run the bundled CLI (0xC0000135).' |
             ForEach-Object { $packaged.ShownError((@{ ok = $false; error = @{ code = 7; message = $_ } } | ConvertTo-Json -Compress)) }) -join "`r`n`r`n"
         # 1920x1080 and a small laptop screen at each scale, less the taskbar and the part of the
         # enlarged title bar that this 100% desktop does not draw.
@@ -222,11 +276,12 @@ public sealed class MiyPackagedInstaller {
             # Windows does not let a window grow beyond the real screen, so CI needs a large one.
             if ($resize) { $null = Set-DisplayResolution -Width 1920 -Height 1080 -Force }
             foreach ($screen in $screens) {
-                foreach ($view in @('fresh', 'failed', 'busy')) {
+                foreach ($view in @('fresh', 'failed', 'busy', 'not-miy', 'certificate', 'no-connection')) {
                     $name = 'scale-{0}-{1}-{2}' -f $screen[0], $screen[1], $view
                     $request = @{ installDir = $installDir; scale = $screen[0]; areaWidth = $screen[2]; areaHeight = $screen[3]; screenshot = (Join-Path $evidence ($name + '.png')) }
                     if ($view -eq 'failed') { $request.failure = $failure }
                     if ($view -eq 'busy') { $request.busy = $true }
+                    if ($addressFailures.Contains($view)) { $request.failure = $addressFailures[$view] }
                     foreach ($problem in (Read-UiState $name $request).layoutProblems) { $problems.Add($name + ': ' + $problem) }
                 }
             }

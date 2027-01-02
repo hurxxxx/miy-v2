@@ -48,17 +48,25 @@ namespace Miy.Setup
         internal const string Damaged = "설치 파일이 손상되었습니다. 이미 설치된 파일은 바꾸지 않았습니다.\r\n설치 파일을 새로 내려받아 다시 실행하세요.";
         internal const string Windows = "이 설치 프로그램은 64비트(x64) Windows에서만 실행할 수 있습니다.\r\n다른 PC를 쓰거나 관리자에게 문의하세요.";
         internal const string Helper = "설치 상태를 읽지 못했습니다. 기존 서버 설정은 그대로 있습니다.\r\n이 창을 닫고 설치 파일을 다시 실행하세요. 계속 실패하면 보안 프로그램이 PowerShell을 막는지 관리자에게 확인하세요.";
+        // The label above the address on the portal's installation page (cliInstall.guiServerCommand).
+        internal const string AddressSource = "MIY 포털 설치 페이지의 ‘설치에 입력할 서버 주소’";
         private static readonly string[][] Entries = {
-            new[] { "서버 주소를 입력하세요. 주소를 모르면 관리자에게 물어보세요.",
+            new[] { "서버 주소를 입력하세요.\r\n" + AddressSource + "를 복사해 넣으세요. 찾을 수 없으면 관리자에게 물어보세요.",
                 "Enter your company server URL." },
             new[] { "서버 주소 형식이 올바르지 않습니다.\r\nhttp:// 또는 https://로 시작하는 주소만 입력하세요. 포트는 붙여도 되지만 그 뒤의 경로는 빼야 합니다.",
                 "Use a complete http:// or https:// server address" },
-            new[] { "이 주소는 다른 주소로 이동합니다.\r\n브라우저에서 이 주소를 연 뒤 주소창에 나오는 최종 서버 주소를 입력하세요.",
+            new[] { "이 주소는 다른 주소로 이동합니다. 바뀐 설정은 없습니다.\r\n" + AddressSource + "를 그대로 복사해 넣으세요. http://를 https://로 바꿔야 할 수도 있습니다.",
                 "The server did not return its capabilities directly." },
-            new[] { "이 주소에서 MIY 서버를 확인하지 못했습니다. 바뀐 설정은 없습니다.\r\n회사에서 안내한 주소인지 확인하세요. 주소가 맞으면 잠시 뒤 다시 시도하고, 계속 실패하면 관리자에게 알려 주세요.",
-                "The server capabilities response", "This address does not expose a compatible MIY server" },
-            new[] { "서버에 연결하지 못했습니다. 바뀐 설정은 없습니다.\r\n주소의 철자와 http·https 구분, 인터넷이나 사내망 연결을 확인하고 다시 시도하세요.\r\n주소가 맞는데도 실패하면 이 PC가 서버 인증서를 신뢰하는지 관리자에게 확인하세요.",
-                "Cannot verify the MIY server." },
+            new[] { "연결은 됐지만 MIY 서버가 아닌 주소입니다. 바뀐 설정은 없습니다.\r\n회사 홈페이지나 제품 소개 페이지가 아니라 MIY 포털의 주소가 필요합니다.\r\n" + AddressSource + "를 복사해 넣으세요. 찾을 수 없으면 관리자에게 물어보세요.",
+                "The address answered, but it is not a MIY server." },
+            new[] { "MIY 서버이지만 이 설치 파일과 버전이 맞지 않습니다. 바뀐 설정은 없습니다.\r\n연결할 서버의 포털 설치 페이지에서 설치 파일을 새로 내려받아 실행하세요. 계속 실패하면 관리자에게 알려 주세요.",
+                "This address does not expose a compatible MIY server" },
+            new[] { "서버가 요청을 처리하지 못했습니다. ({0}) 바뀐 설정은 없습니다.\r\n주소가 " + AddressSource + "와 같은지 확인하고 잠시 뒤 다시 시도하세요.\r\n계속 실패하면 괄호 안의 내용을 관리자에게 알려 주세요.",
+                "The server answered with an error" },
+            new[] { "서버의 인증서를 신뢰할 수 없어 연결하지 않았습니다. 바뀐 설정은 없습니다.\r\n주소가 " + AddressSource + "와 같은지, 이 PC의 날짜와 시간이 맞는지 확인하세요.\r\n둘 다 맞으면 관리자에게 이 PC에 회사 인증서를 등록해 달라고 요청하세요.",
+                "This PC does not trust the server certificate." },
+            new[] { "서버에 연결하지 못했습니다. 바뀐 설정은 없습니다.\r\n주소의 철자와 http·https 구분, 인터넷이나 사내망 연결을 확인하고 다시 시도하세요.\r\n계속 실패하면 관리자에게 서버가 켜져 있는지 확인하세요.",
+                "Cannot connect to the server." },
             new[] { "이 PC에서 MIY CLI를 실행하지 못했습니다. (오류 코드 {0})\r\n기존 서버 설정은 그대로 있습니다. 설치 파일을 새로 내려받아 다시 실행하세요.\r\n계속 실패하면 오류 코드를 관리자에게 알려 주세요.",
                 "Windows could not run the bundled CLI", "Windows could not run the staged CLI" },
             new[] { "MIY CLI가 제때 응답하지 않았습니다.\r\n터미널과 MIY를 쓰는 AI 도구를 모두 닫고 다시 시도하세요.",
@@ -285,12 +293,13 @@ namespace Miy.Setup
         private readonly Label addressLabel = new Label { Name = "AddressLabel", Text = "대상 서버 주소" };
         private readonly TextBox server = new TextBox { Name = "ServerUrl", MaxLength = 2048 };
         private readonly Button probe = new Button { Name = "Probe", Text = "연결 확인" };
-        private readonly Label addressHelp = new Label { Name = "AddressHelp", Text = "http://서버 IP:포트 또는 https://회사 도메인 주소를 입력하세요.", ForeColor = Color.DimGray };
+        private readonly Label addressHelp = new Label { Name = "AddressHelp", Text = "이 설치 파일을 받은 " + Guidance.AddressSource + "를 복사해 넣으세요.\r\n파일을 다른 곳에서 받았다면 관리자에게 주소를 물어보세요. 주소는 http:// 또는 https://로 시작합니다.", ForeColor = Color.DimGray };
         private readonly Label status = new Label { Name = "Status", Text = "CLI 설치 상태를 확인하고 있습니다…", BackColor = Color.FromArgb(242, 245, 249) };
         private readonly ProgressBar progress = new ProgressBar { Name = "Progress", Visible = false };
         private readonly Button install = new Button { Name = "Install", Text = "설치" };
         private readonly Button remove = new Button { Name = "Remove", Text = "CLI 제거" };
         private readonly Label notes = new Label { Name = "Notes", Text = "설치 후 새 터미널에서 miy auth login 으로 로그인하세요.\r\nCLI를 제거해도 서버 설정과 로그인 정보는 보존됩니다.", ForeColor = Color.DimGray };
+        private const string NoServer = "연결된 서버가 없습니다. 아래에 서버 주소를 입력하세요.";
         private Dictionary<string, object> settings;
         private Dictionary<string, object> installation;
         private bool busy;
@@ -433,7 +442,7 @@ namespace Miy.Setup
             configurationReady = snapshot.Settings.Success;
             settings = configurationReady ? snapshot.Settings.Reply.Data : null;
             string origin = Json.Text(settings, "activeOrigin");
-            existing.Text = !configurationReady ? "기존 서버 설정을 확인하지 못했습니다. CLI가 설치되어 있으면 제거할 수 있습니다." : origin.Length > 0 ? "현재 서버: " + origin : "회사에서 안내한 서버 주소를 입력하세요.";
+            existing.Text = !configurationReady ? "기존 서버 설정을 확인하지 못했습니다. CLI가 설치되어 있으면 제거할 수 있습니다." : origin.Length > 0 ? "현재 서버: " + origin : NoServer;
             if (prefillServer) server.Text = origin; // Only a real saved selection may prefill this field.
             UpdateControls();
             string error = snapshot.Installation.Error ?? "";
@@ -547,7 +556,7 @@ namespace Miy.Setup
         {
             settings = new Dictionary<string, object>(); installation = new Dictionary<string, object>();
             configurationReady = true; installationReady = true;
-            existing.Text = "회사에서 안내한 서버 주소를 입력하세요.";
+            existing.Text = NoServer;
             SetStatus(DefaultStatus(), false); UpdateControls();
             Capture(output);
             if (server.Text.Length != 0 || install.Enabled || remove.Enabled) throw new SetupError("A fresh installer must have a blank server field and disabled install/remove buttons.");

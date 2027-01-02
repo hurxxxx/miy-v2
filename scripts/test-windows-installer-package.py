@@ -82,6 +82,30 @@ class InstallerGuidanceTests(unittest.TestCase):
         for text in (*known, *TERMINAL_ONLY):
             self.assertTrue(any(message.startswith(text) for message in messages), text)
 
+    def test_address_failures_name_their_own_cause(self):
+        root = Path(__file__).resolve().parents[1]
+        bridge = (root / "ops/windows-installer/bridge.ps1").read_text(encoding="ascii")
+        window = (root / "ops/windows-installer/MiySetup.cs").read_text(encoding="utf-8")
+        for message, cause, others in (
+            ("The address answered, but it is not a MIY server.", "MIY 서버가 아닌 주소", ("철자", "인증서")),
+            ("This PC does not trust the server certificate.", "인증서를 신뢰할 수 없어", ("철자", "MIY 서버가 아닌")),
+            ("Cannot connect to the server.", "서버에 연결하지 못했습니다", ("인증서", "MIY 서버가 아닌")),
+        ):
+            self.assertIn(message, bridge)
+            entry = window[:window.index(f'"{message}"')].rsplit("new[] {", 1)[1]
+            self.assertIn(cause, entry)
+            for other in others:
+                self.assertNotIn(other, entry, message)
+
+    def test_window_tells_where_to_find_the_address_without_naming_a_site(self):
+        root = Path(__file__).resolve().parents[1]
+        window = (root / "ops/windows-installer/MiySetup.cs").read_text(encoding="utf-8")
+        page = json.loads((root / "web/platform/src/platform/i18n/locales/ko-KR/portal.json").read_text(encoding="utf-8"))
+        # The window quotes this label, so both have to change together.
+        self.assertIn(f"‘{page['cliInstall']['guiServerCommand']}’", window)
+        for name in ("MiySetup.cs", "bridge.ps1"):
+            self.assertNotIn("miy.works", (root / "ops/windows-installer" / name).read_text(encoding="utf-8"))
+
 
 class InstallerPackageTests(unittest.TestCase):
     def setUp(self):

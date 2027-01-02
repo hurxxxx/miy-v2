@@ -155,6 +155,29 @@ function Get-Origin([string]$Value) {
     return $uri.GetLeftPart([UriPartial]::Authority).TrimEnd('/')
 }
 
+function Stop-NotMiyServer {
+    Stop-MiyInstall 'The address answered, but it is not a MIY server. Enter the server address shown on the installation page of your MIY portal. No settings were changed.' 4
+}
+
+function Stop-ServerCheck($ErrorRecord) {
+    # A wrong address, an untrusted certificate and a broken connection each need a different fix.
+    $cause = $ErrorRecord.Exception
+    while ($null -ne $cause -and $cause -isnot [Net.WebException]) { $cause = $cause.InnerException }
+    if ($null -ne $cause) {
+        if ($cause.Status -eq [Net.WebExceptionStatus]::TrustFailure) {
+            Stop-MiyInstall 'This PC does not trust the server certificate. Check the server address, the clock of this PC and the company certificate. No settings were changed.' 4
+        }
+        if ($null -ne $cause.Response) {
+            $status = [int]$cause.Response.StatusCode
+            $cause.Response.Dispose()
+            # Every MIY server has this path. Other statuses can also come from a gateway in front of one.
+            if ($status -in @(404, 405, 410)) { Stop-NotMiyServer }
+            Stop-MiyInstall ('The server answered with an error (HTTP ' + $status + '). Check the server address and retry later. No settings were changed.') 4
+        }
+    }
+    Stop-MiyInstall 'Cannot connect to the server. Check its address, the HTTP/HTTPS scheme and your network. No settings were changed.' 4
+}
+
 function Test-Server([string]$Server) {
     $origin = Get-Origin $Server
     $response = $null
@@ -172,18 +195,21 @@ function Test-Server([string]$Server) {
         $request.UserAgent = 'MiySetup'
         $response = $request.GetResponse()
         if ([int]$response.StatusCode -ne 200) { Stop-MiyInstall 'The server did not return its capabilities directly. Enter the final server address (redirects are not followed).' 4 }
-        if ($response.ContentLength -gt 131072) { Stop-MiyInstall 'The server capabilities response is too large.' 4 }
+        if ($response.ContentLength -gt 131072) { Stop-NotMiyServer }
         $stream = $response.GetResponseStream()
         $memory = New-Object IO.MemoryStream
         $buffer = New-Object byte[] 4096
         $deadline = [DateTime]::UtcNow.AddSeconds(8)
         while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) {
-            if ($memory.Length + $read -gt 131072 -or [DateTime]::UtcNow -gt $deadline) {
-                Stop-MiyInstall 'The server capabilities response exceeded its size or time limit.' 4
-            }
+            if ($memory.Length + $read -gt 131072) { Stop-NotMiyServer }
+            if ([DateTime]::UtcNow -gt $deadline) { throw 'The server sent its reply too slowly.' }
             $memory.Write($buffer, 0, $read)
         }
-        $payload = [Text.UTF8Encoding]::new($false, $true).GetString($memory.ToArray()) | ConvertFrom-Json -ErrorAction Stop
+        $payload = $null
+        try { $payload = [Text.UTF8Encoding]::new($false, $true).GetString($memory.ToArray()) | ConvertFrom-Json -ErrorAction Stop }
+        catch { Stop-NotMiyServer } # Websites answer any path with a page.
+        # MIY servers of every version state their schema, so a mismatch below means another version.
+        if ($null -eq (Get-Option $payload 'schemaVersion')) { Stop-NotMiyServer }
         if ((Get-Option $payload 'schemaVersion') -ne 1 -or (Get-Option $payload 'cliContractVersion') -ne 1 -or
             'auth.device.v1' -notin (Get-Option $payload 'features' @()) -or
             'auth.sessions.v1' -notin (Get-Option $payload 'features' @())) {
@@ -193,7 +219,7 @@ function Test-Server([string]$Server) {
     } catch {
         $known = Get-MiyInstallFailure $_
         if ($known.Known) { throw }
-        Stop-MiyInstall 'Cannot verify the MIY server. Check its address, network, HTTP/HTTPS scheme and the Windows certificate trust. No settings were changed.' 4
+        Stop-ServerCheck $_
     } finally {
         if ($null -ne $memory) { $memory.Dispose() }
         if ($null -ne $stream) { $stream.Dispose() }
