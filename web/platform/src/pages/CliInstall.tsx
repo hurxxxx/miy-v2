@@ -137,6 +137,8 @@ function Install({ guide }: { guide: InstallGuide }) {
       {guide.windowsInstaller && <>
         <p><a className="cli-install-download" href={guide.windowsInstaller.url} download={guide.windowsInstaller.file}>{t("cliInstall.windowsInstaller")}</a>{" · "}<a href={guide.windowsInstaller.checksumUrl}>{t("cliInstall.windowsInstallerChecksum")}</a></p>
         <p>{t("cliInstall.guiServer")}</p>
+        {/* The Windows installer window quotes this name. */}
+        <p><strong>{t("cliInstall.guiServerCommand")}</strong></p>
         <Command label={t("cliInstall.guiServerCommand")} command={guide.serverUrl} />
       </>}
     </details>

@@ -212,6 +212,8 @@ test("one-line commands stay primary when a Windows GUI installer is also publis
   await expect(download).toHaveAttribute("download", file);
   await expect(page.getByRole("link", { name: "설치 파일 SHA-256", exact: true })).toHaveAttribute("href", `${url}.sha256`);
   await expect(page.getByText("처음 설치하는 PC에서는 서버 주소 입력란이 비어 있습니다.", { exact: false })).toBeVisible();
+  // The Windows installer window tells people to look for this name, so it has to be readable on the page.
+  await expect(page.getByText("설치에 입력할 서버 주소", { exact: true })).toBeVisible();
   await expect(page.getByLabel("설치에 입력할 서버 주소", { exact: true })).toHaveText(serverUrl);
   await page.getByRole("button", { name: "설치에 입력할 서버 주소 복사", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & { copiedCommand?: string }).copiedCommand)).toBe(serverUrl);
