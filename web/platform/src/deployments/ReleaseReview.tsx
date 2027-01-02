@@ -215,7 +215,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
           <dt>{t("confirm.version")}</dt>
           <dd>{prod ? prod.version + " → " + dev.version : dev.version}</dd>
           <dt>{t("confirm.owner")}</dt>
-          <dd>{dev.ownerSubject ? personLabel(dev.ownerSubject, dev.ownerName) : dev.appKey ?? dev.appId}</dd>
+          <dd>{dev.ownerName ?? dev.ownerSubject ?? dev.appKey ?? dev.appId}</dd>
           <dt>{t("confirm.people")}</dt><dd>{people}</dd>
           <dt>{t("effect.data")}</dt>
           <dd><DatabaseImpact installed={!!prod} value={review?.plan.releaseImpact.pendingMigrations} /></dd>
@@ -275,6 +275,7 @@ function ReviewPage({ pair, csrf, stale, refresh, revision, feedback, rejection 
           <dl>
             <dt>{t("instance")}</dt><dd><code>{uuid}</code></dd>
             <dt>{t("appKey")}</dt><dd><code>{dev.appKey ?? dev.appId}</code></dd>
+            {dev.ownerSubject && <><dt>{t("confirm.owner")}</dt><dd><code>{dev.ownerSubject}</code></dd></>}
             <dt>{t("release")}</dt><dd><code>{dev.releaseId}</code></dd>
             <dt>{t("candidateCommit")}</dt><dd><code>{dev.sourceCommit || "—"}</code></dd>
             <dt>{t("candidateImage")}</dt><dd><code>{dev.imageId || "—"}</code></dd>

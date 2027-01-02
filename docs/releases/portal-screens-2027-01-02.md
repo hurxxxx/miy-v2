@@ -79,3 +79,9 @@ NOT_RUN
 서버에서 만든 파일 113개는 시험에 쓴 빌드와 바이트까지 같다. 새 파일 8개를 추가하고 `index.html`을 교체했으며 서비스는 재시작하지 않았다. 세 포털의 공개 파일을 대조하고, 관리자 계정으로 고친 세 곳을 실제 화면에서 확인했다. 운영 되돌리기는 NOT_RUN이다.
 
 **되돌리기.** `/srv/miy-prod/evidence/portal-fix-20270102T1053Z`에서 `python3 -B portal.py rollback`을 실행한다. 이전 포털 파일은 `/srv/miy-backups/platform/portal-fix-20270102T1053Z`에 있다.
+
+## 배포 확인 창의 계정 번호
+
+운영 배포 확인 창의 ‘만든 사람’에도 이름 뒤에 계정의 UUID가 나와 이름만 표시한다. 같은 이름이 있을 때 구분할 수 있도록 UUID는 ‘기술 정보’에 둔다. 아직 miy.works에 반영하지 않았다.
+
+타입 검사와 `ui.config.ts`의 시험 382개가 PASS했다.

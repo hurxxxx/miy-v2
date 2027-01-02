@@ -2155,4 +2155,11 @@ test("the review names the owner once and keeps both app links together", async 
   await expect(head).not.toContainText(account);
   const [dev, live] = await Promise.all(["테스트 앱", "운영 앱"].map(name => head.getByRole("link", { name }).boundingBox()));
   expect(live!.y).toBe(dev!.y);
+  await page.getByRole("button", { name: /배포$/ }).last().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("김하늘", { exact: true })).toBeVisible();
+  await expect(dialog).not.toContainText(account);
+  await dialog.getByRole("button", { name: "취소" }).click();
+  await page.getByText("기술 정보").click();
+  await expect(page.locator(".release-identifiers")).toContainText(account);
 });
